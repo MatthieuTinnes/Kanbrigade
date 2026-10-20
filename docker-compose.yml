@@ -1,0 +1,13 @@
+services:
+  kanbrigade:
+    build: .
+    image: kanbrigade:latest
+    init: true
+    restart: unless-stopped
+    ports:
+      - '3000:3000'
+    volumes:
+      - kanbrigade-data:/data
+
+volumes:
+  kanbrigade-data:
