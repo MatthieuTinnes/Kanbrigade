@@ -1,31 +1,65 @@
-import type { AgentKind, AgentMode, AgentRole, Ticket } from '@kanbrigade/shared'
+import type {
+  AgentKind,
+  AgentRole,
+  AgentRun,
+  Project,
+  QuestionOption,
+  RunEventKind,
+  Ticket,
+} from '@kanbrigade/shared'
 
-export interface AgentRunRequest {
-  runId: string
-  ticket: Ticket
-  role: AgentRole
-  mode: AgentMode
-  /** Worktree Git dédié au ticket (`ticket/<id>-<slug>`). */
-  workdir: string
-  /** Session à reprendre après une pause (`defer`). */
-  resumeSessionId?: string
+export interface AskInput {
+  question: string
+  header?: string
+  options: QuestionOption[]
+  multiSelect: boolean
 }
 
-export interface AgentRunHandle {
-  readonly runId: string
-  /** Réponse de l'utilisateur à une question de l'agent. */
-  answer(questionId: string, answer: string): Promise<void>
-  cancel(): Promise<void>
-  /** Se résout à la fin de l'exécution (succès, échec ou pause). */
-  done: Promise<{ status: 'succeeded' | 'failed' | 'paused'; sessionId?: string }>
+export interface AgentRunContext {
+  run: AgentRun
+  project: Project
+  ticket: Ticket
+  /** Worktree du ticket. */
+  workdir: string
+  /** Clone principal : le worktree y garde son dossier `.git`. */
+  repoDir: string
+  /** Prompt initial, ou la réponse à transmettre quand on reprend une session. */
+  prompt: string
+  systemPrompt: string
+  /** URL du serveur MCP de la plateforme, propre à cette exécution. */
+  mcpUrl: string
+  model?: string
+  /** Session de l'agent à reprendre (Claude : session, Codex : thread). */
+  resumeSessionId?: string
+  signal: AbortSignal
+  emit(kind: RunEventKind, text: string, tool?: string): void
+  setSessionId(id: string): void
+  /** Pose une question à l'utilisateur ; se résout avec sa réponse. */
+  ask(input: AskInput): Promise<string>
+}
+
+export interface AgentRunResult {
+  summary: string
+  costUsd?: number
 }
 
 /**
- * Pilotage d'un agent de code. Implémentations prévues : Claude (Claude Agent SDK,
- * `canUseTool` pour `AskUserQuestion`) et Codex (SDK TypeScript ou `codex exec --json`).
- * Le mode synchrone passe par node-pty + tmux, diffusé vers xterm.js.
+ * Pilotage asynchrone d'un agent de code par son SDK. Le mode synchrone
+ * (CLI dans tmux) est géré à part par `TmuxSessions`.
  */
 export interface AgentRunner {
   readonly kind: AgentKind
-  start(request: AgentRunRequest): Promise<AgentRunHandle>
+  run(ctx: AgentRunContext): Promise<AgentRunResult>
+}
+
+export const READ_ONLY_ROLES: readonly AgentRole[] = ['spec']
+
+/** Première ligne non vide d'un texte, raccourcie pour les listes. */
+export function firstLine(text: string, max = 160): string {
+  const line =
+    text
+      .split('\n')
+      .find((l) => l.trim())
+      ?.trim() ?? ''
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line
 }

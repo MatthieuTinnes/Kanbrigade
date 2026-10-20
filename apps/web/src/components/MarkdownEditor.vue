@@ -1,0 +1,201 @@
+<script setup lang="ts">
+import { ref, useTemplateRef, watch } from 'vue'
+import MarkdownView from './MarkdownView.vue'
+
+const props = defineProps<{ modelValue: string; status?: string }>()
+const emit = defineEmits<{ 'update:modelValue': [value: string]; save: [value: string] }>()
+
+const editing = ref(false)
+const draft = ref(props.modelValue)
+const textarea = useTemplateRef<HTMLTextAreaElement>('textarea')
+
+watch(
+  () => props.modelValue,
+  (value) => {
+    if (!editing.value) draft.value = value
+  },
+)
+
+function startEditing() {
+  draft.value = props.modelValue
+  editing.value = true
+  requestAnimationFrame(() => textarea.value?.focus())
+}
+
+function save() {
+  editing.value = false
+  if (draft.value !== props.modelValue) emit('save', draft.value)
+}
+
+function cancel() {
+  editing.value = false
+  draft.value = props.modelValue
+}
+
+/** Coche ou décoche la n-ième case `- [ ]` du markdown. */
+function toggleTask(index: number) {
+  let seen = -1
+  const next = props.modelValue.replace(
+    /^(\s*[-*+] \[)([ xX])(\])/gm,
+    (match, open, mark, close) => {
+      seen++
+      return seen === index ? `${open}${mark === ' ' ? 'x' : ' '}${close}` : match
+    },
+  )
+  if (next !== props.modelValue) emit('save', next)
+}
+
+/** Entoure la sélection (gras, italique, code) ou insère un préfixe de ligne. */
+function format(kind: 'heading' | 'bold' | 'italic' | 'task' | 'code') {
+  if (!editing.value) startEditing()
+  requestAnimationFrame(() => {
+    const el = textarea.value
+    if (!el) return
+    const { selectionStart: start, selectionEnd: end, value } = el
+    const selected = value.slice(start, end)
+    const wrap: Record<string, [string, string]> = {
+      bold: ['**', '**'],
+      italic: ['*', '*'],
+      code: ['`', '`'],
+    }
+    let insert: string
+    if (kind in wrap) {
+      const [before, after] = wrap[kind]!
+      insert = `${before}${selected || 'texte'}${after}`
+    } else {
+      const lineStart = value.lastIndexOf('\n', start - 1) + 1
+      const prefix = kind === 'heading' ? '## ' : '- [ ] '
+      draft.value = value.slice(0, lineStart) + prefix + value.slice(lineStart)
+      return
+    }
+    draft.value = value.slice(0, start) + insert + value.slice(end)
+  })
+}
+</script>
+
+<template>
+  <section aria-label="Description" class="card editor">
+    <div role="toolbar" aria-label="Mise en forme" class="toolbar">
+      <button type="button" aria-label="Titre" class="tool strong" @click="format('heading')">
+        H
+      </button>
+      <button type="button" aria-label="Gras" class="tool strong" @click="format('bold')">B</button>
+      <button type="button" aria-label="Italique" class="tool italic" @click="format('italic')">
+        I
+      </button>
+      <button type="button" aria-label="Liste de tâches" class="tool" @click="format('task')">
+        <svg
+          aria-hidden="true"
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.75"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <rect x="3" y="5" width="4" height="4" rx="1" />
+          <path d="M10 7h11M10 17h11" />
+          <rect x="3" y="15" width="4" height="4" rx="1" />
+        </svg>
+      </button>
+      <button type="button" aria-label="Code" class="tool mono" @click="format('code')">
+        &lt;/&gt;
+      </button>
+      <span class="spacer"></span>
+      <template v-if="editing">
+        <button type="button" class="btn btn-sm btn-ghost" @click="cancel">Annuler</button>
+        <button type="button" class="btn btn-sm btn-primary" @click="save">Enregistrer</button>
+      </template>
+      <template v-else>
+        <span class="status">Markdown · {{ status ?? 'enregistré' }}</span>
+        <button type="button" class="btn btn-sm" @click="startEditing">Modifier</button>
+      </template>
+    </div>
+    <label v-if="editing" for="ticket-body" class="visually-hidden">Corps du ticket</label>
+    <textarea
+      v-if="editing"
+      id="ticket-body"
+      ref="textarea"
+      v-model="draft"
+      class="source mono"
+      rows="18"
+      @keydown.ctrl.enter="save"
+      @keydown.meta.enter="save"
+      @keydown.esc="cancel"
+    ></textarea>
+    <div v-else class="preview" @dblclick="startEditing">
+      <MarkdownView
+        v-if="modelValue.trim()"
+        :source="modelValue"
+        interactive-tasks
+        @toggle-task="toggleTask"
+      />
+      <p v-else class="placeholder">
+        Pas encore de description. L’agent spec la rédigera, ou cliquez sur Modifier.
+      </p>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.editor {
+  overflow: hidden;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--surface-muted);
+}
+.tool {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.tool:hover {
+  background: var(--chip);
+}
+.strong {
+  font-weight: 700;
+}
+.italic {
+  font-style: italic;
+}
+.mono {
+  font-size: 13px;
+}
+.status {
+  font-size: 12px;
+  color: var(--subtle);
+  padding-right: 6px;
+}
+.preview {
+  padding: 20px 24px 24px;
+}
+.placeholder {
+  margin: 0;
+  color: var(--subtle);
+}
+.source {
+  display: block;
+  width: 100%;
+  border: 0;
+  padding: 20px 24px;
+  font-size: 13px;
+  line-height: 1.6;
+  resize: vertical;
+  outline: none;
+}
+</style>

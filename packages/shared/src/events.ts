@@ -1,21 +1,31 @@
 import { z } from 'zod'
-import { AgentQuestion, AgentRun } from './agent-run.js'
+import { AgentQuestion, AgentRun, Review, RunEvent } from './agent-run.js'
+import { ProjectSummary } from './project.js'
 import { Ticket, TicketId } from './ticket.js'
+
+const ProjectScoped = { projectId: z.string() }
 
 /**
  * Flux d'événements unique de la plateforme, consommé par le WebSocket
- * et par le module de notifications (ntfy / Web Push).
+ * et par le module de notifications (Apprise).
  */
 export const ServerEvent = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('ticket.created'), ticket: Ticket }),
-  z.object({ type: z.literal('ticket.updated'), ticket: Ticket }),
-  z.object({ type: z.literal('ticket.deleted'), ticketId: TicketId }),
+  z.object({ type: z.literal('project.updated'), project: ProjectSummary }),
+  z.object({ type: z.literal('project.deleted'), projectId: z.string() }),
+  z.object({ type: z.literal('ticket.created'), ...ProjectScoped, ticket: Ticket }),
+  z.object({ type: z.literal('ticket.updated'), ...ProjectScoped, ticket: Ticket }),
+  z.object({ type: z.literal('ticket.deleted'), ...ProjectScoped, ticketId: TicketId }),
   z.object({ type: z.literal('run.updated'), run: AgentRun }),
+  z.object({ type: z.literal('run.event'), event: RunEvent }),
   z.object({ type: z.literal('agent.question'), question: AgentQuestion }),
-  z.object({ type: z.literal('agent.output'), runId: z.string(), chunk: z.string() }),
-  z.object({ type: z.literal('pr.created'), ticketId: TicketId, url: z.url() }),
-  z.object({ type: z.literal('review.done'), ticketId: TicketId, runId: z.string() }),
-  z.object({ type: z.literal('apk.ready'), ticketId: TicketId, url: z.string() }),
+  z.object({ type: z.literal('question.answered'), question: AgentQuestion }),
+  z.object({ type: z.literal('review.done'), review: Review }),
+  z.object({
+    type: z.literal('pr.created'),
+    ...ProjectScoped,
+    ticketId: TicketId,
+    url: z.string(),
+  }),
 ])
 export type ServerEvent = z.infer<typeof ServerEvent>
 export type ServerEventType = ServerEvent['type']

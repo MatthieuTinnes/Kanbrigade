@@ -1,21 +1,103 @@
-import { Ticket, type CreateTicketBody, type UpdateTicketBody } from '@kanbrigade/shared'
+import {
+  AgentCliStatus,
+  AgentQuestion,
+  AgentRun,
+  ApiError,
+  ProjectSummary,
+  Project,
+  PublicSettings,
+  Review,
+  RunEvent,
+  Ticket,
+  TicketDiff,
+  type AnswerQuestionBody,
+  type AgentRunStatus,
+  type CreateProjectBody,
+  type CreateTicketBody,
+  type StartRunBody,
+  type UpdateProjectBody,
+  type UpdateSettingsBody,
+  type UpdateTicketBody,
+} from '@kanbrigade/shared'
 import { z, type ZodType } from 'zod'
+
+export class RequestError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message)
+  }
+}
 
 async function request<T>(schema: ZodType<T>, path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, {
     ...init,
     headers: init?.body ? { 'content-type': 'application/json' } : undefined,
   })
-  if (!response.ok) throw new Error(`${init?.method ?? 'GET'} ${path} : ${response.status}`)
+  if (!response.ok) {
+    const body = ApiError.safeParse(await response.json().catch(() => undefined))
+    throw new RequestError(response.status, body.success ? body.data.error : response.statusText)
+  }
   return schema.parse(response.status === 204 ? null : await response.json())
 }
 
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  body: JSON.stringify(body),
+})
+
+const ticketPath = (projectId: string, id?: number) =>
+  `/projects/${encodeURIComponent(projectId)}/tickets${id === undefined ? '' : `/${id}`}`
+
 export const api = {
-  listTickets: () => request(z.array(Ticket), '/tickets'),
-  getTicket: (id: number) => request(Ticket, `/tickets/${id}`),
-  createTicket: (body: CreateTicketBody) =>
-    request(Ticket, '/tickets', { method: 'POST', body: JSON.stringify(body) }),
-  updateTicket: (id: number, body: UpdateTicketBody) =>
-    request(Ticket, `/tickets/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
-  deleteTicket: (id: number) => request(z.null(), `/tickets/${id}`, { method: 'DELETE' }),
+  // Projets
+  listProjects: () => request(z.array(ProjectSummary), '/projects'),
+  createProject: (body: CreateProjectBody) => request(Project, '/projects', json('POST', body)),
+  updateProject: (id: string, body: UpdateProjectBody) =>
+    request(Project, `/projects/${encodeURIComponent(id)}`, json('PATCH', body)),
+
+  // Tickets
+  listTickets: (projectId: string) => request(z.array(Ticket), ticketPath(projectId)),
+  getTicket: (projectId: string, id: number) => request(Ticket, ticketPath(projectId, id)),
+  createTicket: (projectId: string, body: CreateTicketBody) =>
+    request(Ticket, ticketPath(projectId), json('POST', body)),
+  updateTicket: (projectId: string, id: number, body: UpdateTicketBody) =>
+    request(Ticket, ticketPath(projectId, id), json('PATCH', body)),
+  deleteTicket: (projectId: string, id: number) =>
+    request(z.null(), ticketPath(projectId, id), { method: 'DELETE' }),
+  ticketRuns: (projectId: string, id: number) =>
+    request(z.array(AgentRun), `${ticketPath(projectId, id)}/runs`),
+  ticketReviews: (projectId: string, id: number) =>
+    request(z.array(Review), `${ticketPath(projectId, id)}/reviews`),
+  ticketDiff: (projectId: string, id: number) =>
+    request(TicketDiff, `${ticketPath(projectId, id)}/diff`),
+  startRun: (projectId: string, id: number, body: StartRunBody) =>
+    request(AgentRun, `${ticketPath(projectId, id)}/runs`, json('POST', body)),
+
+  // Exécutions
+  listRuns: (filter: { projectId?: string; status?: AgentRunStatus[] } = {}) => {
+    const params = new URLSearchParams()
+    if (filter.projectId) params.set('projectId', filter.projectId)
+    if (filter.status) params.set('status', filter.status.join(','))
+    return request(z.array(AgentRun), `/runs?${params}`)
+  },
+  getRun: (id: string) => request(AgentRun, `/runs/${id}`),
+  runEvents: (id: string) => request(z.array(RunEvent), `/runs/${id}/events`),
+  runQuestions: (id: string) => request(z.array(AgentQuestion), `/runs/${id}/questions`),
+  cancelRun: (id: string) => request(AgentRun, `/runs/${id}/cancel`, { method: 'POST' }),
+  runLog: (id: string) => request(z.object({ text: z.string() }), `/runs/${id}/log`),
+  sendInput: (id: string, text: string) =>
+    request(z.null(), `/runs/${id}/input`, json('POST', { text })),
+
+  // Questions
+  pendingQuestions: () => request(z.array(AgentQuestion), '/questions'),
+  answerQuestion: (id: string, body: AnswerQuestionBody) =>
+    request(AgentQuestion, `/questions/${id}/answer`, json('POST', body)),
+
+  // Réglages
+  getSettings: () => request(PublicSettings, '/settings'),
+  updateSettings: (body: UpdateSettingsBody) =>
+    request(PublicSettings, '/settings', json('PATCH', body)),
+  agentStatus: () => request(z.array(AgentCliStatus), '/settings/agents'),
 }

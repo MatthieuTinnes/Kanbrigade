@@ -23,3 +23,11 @@ export const ApiError = z.object({
   error: z.string(),
 })
 export type ApiError = z.infer<typeof ApiError>
+
+export const TicketDiff = z.object({
+  branch: z.string(),
+  base: z.string(),
+  files: z.array(z.object({ path: z.string(), additions: z.number(), deletions: z.number() })),
+  patch: z.string(),
+})
+export type TicketDiff = z.infer<typeof TicketDiff>

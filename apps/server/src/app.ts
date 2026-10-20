@@ -5,34 +5,89 @@ import fastifySwaggerUi from '@fastify/swagger-ui'
 import fastifyWebsocket from '@fastify/websocket'
 import Fastify from 'fastify'
 import {
+  hasZodFastifySchemaValidationErrors,
   jsonSchemaTransform,
   serializerCompiler,
   validatorCompiler,
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod'
+import { ClaudeRunner } from './agents/claude-runner.js'
+import { CodexRunner } from './agents/codex-runner.js'
+import { TmuxSessions } from './agents/tmux.js'
+import type { AgentRunner } from './agents/agent-runner.js'
 import type { Config } from './config.js'
 import { openDatabase } from './db/client.js'
 import { EventBus } from './events/event-bus.js'
+import { HttpError } from './lib/http-error.js'
+import { platformMcpRoutes } from './mcp/platform-mcp.js'
+import { AppriseNotifier } from './notifications/apprise.js'
+import { ProjectService } from './projects/project-service.js'
+import { projectRoutes } from './projects/routes.js'
+import { Workspaces } from './projects/workspaces.js'
 import { healthRoutes } from './routes/health.js'
-import { FsTicketStore } from './tickets/fs-ticket-store.js'
+import { RunService } from './runs/run-service.js'
+import { runRoutes } from './runs/routes.js'
+import { settingsRoutes } from './settings/routes.js'
+import { SettingsService } from './settings/settings-service.js'
+import { terminalRoutes } from './terminal/routes.js'
 import { ticketRoutes } from './tickets/routes.js'
+import { TicketService } from './tickets/ticket-service.js'
 import { wsRoutes } from './ws/routes.js'
 
-export async function buildApp(config: Config) {
+export interface AppOptions {
+  /** Runners d'agents ; remplacés par des faux dans les tests. */
+  runners?: AgentRunner[]
+}
+
+export async function buildApp(config: Config, options: AppOptions = {}) {
   const app = Fastify({
     logger: {
       level: config.logLevel,
-      transport: config.isProduction ? undefined : { target: 'pino-pretty' },
+      transport:
+        config.isProduction || config.logLevel === 'silent' ? undefined : { target: 'pino-pretty' },
     },
   }).withTypeProvider<ZodTypeProvider>()
 
   app.setValidatorCompiler(validatorCompiler)
   app.setSerializerCompiler(serializerCompiler)
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof HttpError) {
+      return reply.code(error.statusCode).send({ error: error.message })
+    }
+    if (hasZodFastifySchemaValidationErrors(error)) {
+      return reply.code(400).send({ error: error.message })
+    }
+    request.log.error({ err: error }, 'erreur non gérée')
+    const statusCode = (error as { statusCode?: number }).statusCode ?? 500
+    return reply
+      .code(statusCode)
+      .send({ error: statusCode < 500 ? (error as Error).message : 'Erreur interne' })
+  })
 
   const db = openDatabase(config)
+
   const events = new EventBus()
-  const tickets = new FsTicketStore(config.ticketsDir)
-  app.addHook('onClose', () => db.$client.close())
+  const settings = new SettingsService(db)
+  const workspaces = new Workspaces(config.reposDir, config.worktreesDir)
+  const projects = new ProjectService(db, events, workspaces, config.projectsDir, app.log)
+  const tickets = new TicketService(projects, events)
+  const runs = new RunService(
+    db,
+    events,
+    projects,
+    tickets,
+    workspaces,
+    settings,
+    new TmuxSessions(),
+    config,
+    options.runners ?? [new ClaudeRunner(), new CodexRunner()],
+    app.log,
+  )
+  new AppriseNotifier(events, settings, app.log)
+  app.addHook('onClose', async () => {
+    await runs.shutdown()
+    db.$client.close()
+  })
 
   // Le schéma OpenAPI est la référence pour les clients non TypeScript (app mobile Kotlin…).
   await app.register(fastifySwagger, {
@@ -42,20 +97,39 @@ export async function buildApp(config: Config) {
   await app.register(fastifySwaggerUi, { routePrefix: '/api/docs' })
   await app.register(fastifyWebsocket)
 
-  await app.register(healthRoutes, { prefix: '/api' })
-  await app.register(ticketRoutes, { prefix: '/api', tickets, events })
+  await app.register(
+    async (api) => {
+      await api.register(healthRoutes)
+      await api.register(projectRoutes, { projects })
+      await api.register(ticketRoutes, { projects, tickets, runs, workspaces })
+      await api.register(runRoutes, { runs })
+      await api.register(settingsRoutes, { settings })
+    },
+    { prefix: '/api' },
+  )
   await app.register(wsRoutes, { events })
+  await app.register(terminalRoutes, { runs })
+  await app.register(platformMcpRoutes, { runs })
 
   // En production, Fastify sert le build Vue (SPA : repli sur index.html).
   if (config.webDistDir && existsSync(config.webDistDir)) {
-    await app.register(fastifyStatic, { root: config.webDistDir, wildcard: false })
+    await app.register(fastifyStatic, { root: config.webDistDir })
     app.setNotFoundHandler((request, reply) => {
-      if (request.method !== 'GET' || request.url.startsWith('/api')) {
+      const path = request.url.split('?')[0]!
+      // Un fichier absent (script, image…) reste un 404 : seules les routes de la SPA
+      // retombent sur index.html.
+      if (
+        request.method !== 'GET' ||
+        /^\/(api|ws|mcp)(\/|$)/.test(path) ||
+        /\.[a-z0-9]+$/i.test(path)
+      ) {
         return reply.code(404).send({ error: 'Not found' })
       }
       return reply.sendFile('index.html')
     })
   }
+
+  app.addHook('onReady', () => runs.recover())
 
   return app
 }

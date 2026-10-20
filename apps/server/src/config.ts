@@ -1,17 +1,25 @@
 import { resolve } from 'node:path'
 
 const dataDir = resolve(process.env.DATA_DIR ?? './data')
+const port = Number(process.env.PORT ?? 3000)
 
 export const config = {
-  port: Number(process.env.PORT ?? 3000),
+  port,
   host: process.env.HOST ?? '127.0.0.1',
   logLevel: process.env.LOG_LEVEL ?? 'info',
   isProduction: process.env.NODE_ENV === 'production',
   dataDir,
   dbFile: resolve(dataDir, 'kanbrigade.db'),
-  ticketsDir: resolve(dataDir, 'tickets'),
+  /** Tickets des projets rangés « dans Kanbrigade ». */
+  projectsDir: resolve(dataDir, 'projects'),
+  /** Clones des dépôts. */
+  reposDir: resolve(dataDir, 'repos'),
+  /** Un worktree Git par ticket. */
+  worktreesDir: resolve(dataDir, 'worktrees'),
   migrationsDir: resolve(process.env.MIGRATIONS_DIR ?? './drizzle'),
   webDistDir: process.env.WEB_DIST_DIR ? resolve(process.env.WEB_DIST_DIR) : undefined,
+  /** Adresse à laquelle les agents joignent le serveur MCP de la plateforme. */
+  internalUrl: process.env.INTERNAL_URL ?? `http://127.0.0.1:${port}`,
 }
 
 export type Config = typeof config

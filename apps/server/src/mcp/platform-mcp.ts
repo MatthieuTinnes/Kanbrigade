@@ -1,0 +1,104 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { ReviewRemark } from '@kanbrigade/shared'
+import type { FastifyPluginAsync } from 'fastify'
+import { z } from 'zod'
+import type { RunService } from '../runs/run-service.js'
+
+/**
+ * Serveur MCP exposé par la plateforme. Claude Code et Codex l'appellent en mode
+ * synchrone comme asynchrone : le ticket reste la seule source de vérité.
+ * Chaque exécution a son URL `/mcp/<jeton>`, qui identifie le ticket concerné.
+ */
+export const platformMcpRoutes: FastifyPluginAsync<{ runs: RunService }> = async (
+  app,
+  { runs },
+) => {
+  app.all<{ Params: { token: string } }>('/mcp/:token', async (request, reply) => {
+    const run = runs.findByMcpToken(request.params.token)
+    if (!run) return reply.code(401).send({ error: 'Jeton MCP inconnu' })
+
+    const server = buildServer(runs, run.id)
+    // Mode sans état : un serveur et un transport par requête.
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
+    reply.hijack()
+    reply.raw.on('close', () => {
+      void transport.close()
+      void server.close()
+    })
+    await server.connect(transport)
+    await transport.handleRequest(request.raw, reply.raw, request.body)
+  })
+}
+
+const text = (value: string) => ({ content: [{ type: 'text' as const, text: value }] })
+
+function buildServer(runs: RunService, runId: string): McpServer {
+  const server = new McpServer({ name: 'kanbrigade', version: '0.0.0' })
+
+  server.registerTool(
+    'get_ticket',
+    {
+      description:
+        'Lit le ticket de cette exécution (ou un autre ticket du projet) : métadonnées et corps markdown.',
+      inputSchema: {
+        id: z.number().int().positive().optional().describe('Autre ticket du projet'),
+      },
+    },
+    async ({ id }) => text(await runs.mcpGetTicket(runId, id)),
+  )
+
+  server.registerTool(
+    'update_ticket',
+    {
+      description:
+        'Réécrit le corps markdown du ticket de cette exécution (texte complet) et/ou son titre.',
+      inputSchema: {
+        body: z.string().optional().describe('Nouveau corps markdown complet du ticket'),
+        title: z.string().min(1).optional(),
+      },
+    },
+    async (input) => text(await runs.mcpUpdateTicket(runId, input)),
+  )
+
+  server.registerTool(
+    'ask_user',
+    {
+      description:
+        "Pose une question à l'utilisateur et attend sa réponse (parfois plusieurs heures). " +
+        'Propose 2 à 4 options ; il peut aussi répondre librement.',
+      inputSchema: {
+        question: z.string().min(1),
+        options: z
+          .array(z.object({ label: z.string(), description: z.string().optional() }))
+          .max(4)
+          .default([]),
+        multiSelect: z.boolean().default(false),
+      },
+    },
+    async (input, extra) => text(await runs.mcpAskUser(runId, input, extra.signal)),
+  )
+
+  server.registerTool(
+    'set_pull_request',
+    {
+      description: 'Enregistre la pull request (ou merge request) ouverte pour ce ticket.',
+      inputSchema: { url: z.url() },
+    },
+    async ({ url }) => text(await runs.mcpSetPullRequest(runId, url)),
+  )
+
+  server.registerTool(
+    'submit_review',
+    {
+      description: 'Dépose la review du ticket : un résumé et des remarques précises.',
+      inputSchema: {
+        summary: z.string().min(1),
+        remarks: z.array(ReviewRemark).default([]),
+      },
+    },
+    async (input) => text(await runs.mcpSubmitReview(runId, input)),
+  )
+
+  return server
+}

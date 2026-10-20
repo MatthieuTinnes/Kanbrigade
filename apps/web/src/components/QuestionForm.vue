@@ -1,0 +1,173 @@
+<script setup lang="ts">
+import type { AgentQuestion } from '@kanbrigade/shared'
+import { computed, ref } from 'vue'
+import { useNow } from '@/composables/useNow'
+import { timeAgo } from '@/lib/format'
+import { useQuestionsStore } from '@/stores/questions'
+
+const props = withDefaults(defineProps<{ question: AgentQuestion; compact?: boolean }>(), {
+  compact: false,
+})
+const emit = defineEmits<{ answered: [] }>()
+
+const questions = useQuestionsStore()
+const now = useNow()
+const OTHER = '__other__'
+const single = ref<string>(props.question.options.length ? '' : OTHER)
+const multiple = ref<string[]>([])
+const other = ref('')
+const details = ref('')
+const error = ref<string>()
+const sending = ref(false)
+const name = `q-${props.question.id}`
+
+const wantsOther = computed(() =>
+  props.question.multiSelect ? multiple.value.includes(OTHER) : single.value === OTHER,
+)
+
+const answer = computed(() => {
+  if (props.question.multiSelect) {
+    return multiple.value.map((v) => (v === OTHER ? other.value.trim() : v)).filter(Boolean)
+  }
+  return wantsOther.value ? other.value.trim() : single.value
+})
+
+const canSend = computed(() =>
+  Array.isArray(answer.value) ? answer.value.length > 0 : answer.value.length > 0,
+)
+
+async function submit() {
+  if (!canSend.value) return
+  sending.value = true
+  error.value = undefined
+  try {
+    await questions.answer(props.question.id, {
+      answer: answer.value,
+      details: details.value || undefined,
+    })
+    emit('answered')
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    sending.value = false
+  }
+}
+</script>
+
+<template>
+  <form class="question-form" :class="{ compact }" @submit.prevent="submit">
+    <div class="label">Question de l’agent · {{ timeAgo(question.createdAt, now) }}</div>
+    <fieldset>
+      <legend>{{ question.question }}</legend>
+      <label v-for="option in question.options" :key="option.label" class="choice">
+        <input
+          v-if="question.multiSelect"
+          v-model="multiple"
+          type="checkbox"
+          :name="name"
+          :value="option.label"
+        />
+        <input v-else v-model="single" type="radio" :name="name" :value="option.label" />
+        <span class="choice-text">
+          <span class="choice-title">{{ option.label }}</span>
+          <span v-if="option.description && !compact" class="choice-desc">{{
+            option.description
+          }}</span>
+        </span>
+      </label>
+      <label class="choice">
+        <input
+          v-if="question.multiSelect"
+          v-model="multiple"
+          type="checkbox"
+          :name="name"
+          :value="OTHER"
+        />
+        <input v-else v-model="single" type="radio" :name="name" :value="OTHER" />
+        <span class="choice-text"><span class="choice-title">Autre réponse…</span></span>
+      </label>
+      <template v-if="wantsOther">
+        <label :for="`${name}-other`" class="visually-hidden">Votre réponse</label>
+        <input :id="`${name}-other`" v-model="other" class="input" placeholder="Votre réponse" />
+      </template>
+    </fieldset>
+    <template v-if="!compact">
+      <label :for="`${name}-details`" class="details-label"
+        >Précisions pour l’agent (facultatif)</label
+      >
+      <textarea
+        :id="`${name}-details`"
+        v-model="details"
+        class="input"
+        rows="3"
+        placeholder="Ex. : prévoir un bouton pour révoquer le lien"
+      ></textarea>
+    </template>
+    <p v-if="error" class="error-text">{{ error }}</p>
+    <div class="actions">
+      <button type="submit" class="btn btn-primary btn-lg" :disabled="sending || !canSend">
+        {{ compact ? 'Envoyer à l’agent' : 'Envoyer la réponse' }}
+      </button>
+      <span v-if="!compact" class="hint">
+        L’agent reprendra depuis sa session sauvegardée, même si vous répondez plus tard.
+      </span>
+    </div>
+  </form>
+</template>
+
+<style scoped>
+.question-form {
+  background: var(--surface);
+  border: 2px solid var(--accent);
+  border-radius: 14px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.question-form.compact {
+  padding: 16px;
+}
+.label {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+}
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+legend {
+  padding: 0;
+  margin-bottom: 12px;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.compact legend {
+  font-size: 17px;
+}
+.details-label {
+  font-size: 14px;
+  font-weight: 500;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.compact .actions .btn {
+  width: 100%;
+}
+.hint {
+  font-size: 13px;
+  color: var(--muted);
+}
+</style>

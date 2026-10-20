@@ -1,17 +1,59 @@
 <script setup lang="ts">
+import { onMounted } from 'vue'
+import AppRail from './components/AppRail.vue'
+import MobileNav from './components/MobileNav.vue'
+import { useIsMobile } from './composables/useIsMobile'
 import { useServerEvents } from './composables/useServerEvents'
+import { useProjectsStore } from './stores/projects'
+import { useQuestionsStore } from './stores/questions'
+import { useRunsStore } from './stores/runs'
 
+const isMobile = useIsMobile()
 const { connected } = useServerEvents()
+const projects = useProjectsStore()
+const questions = useQuestionsStore()
+const runs = useRunsStore()
+
+onMounted(() => {
+  void projects.fetchAll()
+  void questions.load()
+  void runs.load()
+})
 </script>
 
 <template>
-  <header class="topbar">
-    <RouterLink to="/" class="brand">Kanbrigade</RouterLink>
-    <span class="status" :class="{ online: connected }">
-      {{ connected ? 'connecté' : 'hors ligne' }}
-    </span>
-  </header>
-  <main>
-    <RouterView />
-  </main>
+  <div class="shell" :class="{ mobile: isMobile }">
+    <AppRail v-if="!isMobile" />
+    <div class="content">
+      <p v-if="!connected" class="offline" role="status">
+        Connexion au serveur perdue, reconnexion…
+      </p>
+      <RouterView />
+    </div>
+    <MobileNav v-if="isMobile" />
+  </div>
 </template>
+
+<style scoped>
+.shell {
+  min-height: 100vh;
+  display: flex;
+}
+.shell.mobile {
+  flex-direction: column;
+}
+.content {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.offline {
+  margin: 0;
+  padding: 6px 16px;
+  background: var(--warn-soft);
+  color: var(--warn-text);
+  font-size: 13px;
+  text-align: center;
+}
+</style>

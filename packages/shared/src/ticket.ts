@@ -39,3 +39,22 @@ export function slugify(title: string): string {
 export function ticketBranch(ticket: Pick<Ticket, 'id' | 'slug'>): string {
   return `ticket/${ticket.id}-${ticket.slug}`
 }
+
+/** Numéro de PR/MR extrait de son URL (`…/pull/87`, `…/merge_requests/12`). */
+export function prNumber(url: string | undefined): number | undefined {
+  const match = url?.match(/\/(?:pull|pulls|merge_requests)\/(\d+)/)
+  return match ? Number(match[1]) : undefined
+}
+
+export interface Checkbox {
+  text: string
+  checked: boolean
+}
+
+/** Cases à cocher markdown (`- [x] …`) du corps d'un ticket. */
+export function ticketCheckboxes(body: string): Checkbox[] {
+  return [...body.matchAll(/^\s*[-*] \[([ xX])\] (.+)$/gm)].map((m) => ({
+    checked: m[1] !== ' ',
+    text: m[2]!.trim(),
+  }))
+}

@@ -1,0 +1,166 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import type { AgentQuestion, AgentRun, Ticket } from '@kanbrigade/shared'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { AgentRunContext, AgentRunner } from '../agents/agent-runner.js'
+import { buildApp, type App } from '../app.js'
+import { config } from '../config.js'
+
+/** Faux agent : pose une question, écrit la réponse dans le ticket, puis termine. */
+class FakeRunner implements AgentRunner {
+  readonly kind = 'claude' as const
+  contexts: AgentRunContext[] = []
+
+  async run(ctx: AgentRunContext) {
+    this.contexts.push(ctx)
+    ctx.setSessionId('session-1')
+    ctx.emit('text', 'Je lis le ticket.')
+    const answer = await ctx.ask({
+      question: 'Le lien doit-il expirer ?',
+      options: [{ label: '7 jours' }, { label: '30 jours' }],
+      multiSelect: false,
+    })
+    ctx.emit('mcp', 'expiration', 'update_ticket')
+    return { summary: `Réponse reçue : ${answer}` }
+  }
+}
+
+const dir = mkdtempSync(join(tmpdir(), 'kanbrigade-test-'))
+const runner = new FakeRunner()
+let app: App
+
+async function until<T>(read: () => Promise<T>, ok: (value: T) => boolean): Promise<T> {
+  for (let i = 0; i < 100; i++) {
+    const value = await read()
+    if (ok(value)) return value
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  throw new Error('délai dépassé')
+}
+
+const get = async <T>(url: string) => (await app.inject({ method: 'GET', url })).json<T>()
+
+beforeAll(async () => {
+  const repo = join(dir, 'repo')
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo })
+  execFileSync('git', ['init', '-q', '-b', 'main', repo])
+  git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init')
+
+  const dataDir = join(dir, 'data')
+  app = await buildApp(
+    {
+      ...config,
+      logLevel: 'silent',
+      dataDir,
+      dbFile: join(dataDir, 'kanbrigade.db'),
+      projectsDir: join(dataDir, 'projects'),
+      reposDir: join(dataDir, 'repos'),
+      worktreesDir: join(dataDir, 'worktrees'),
+      migrationsDir: resolve(import.meta.dirname, '../../drizzle'),
+      webDistDir: undefined,
+    },
+    { runners: [runner] },
+  )
+  await app.ready()
+
+  await app.inject({
+    method: 'POST',
+    url: '/api/projects',
+    payload: {
+      repoUrl: repo,
+      name: 'carnet',
+      defaultAgents: { spec: 'claude', dev: 'claude', review: 'claude' },
+    },
+  })
+  await until(
+    () => get<{ status: string }>('/api/projects/carnet'),
+    (p) => p.status === 'ready',
+  )
+})
+
+afterAll(async () => {
+  await app?.close()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+describe('cycle d’une exécution', () => {
+  it('lance l’agent dev à l’entrée en Dev, relaie sa question, puis passe le ticket en Review', async () => {
+    await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets',
+      payload: { title: 'Partage par lien' },
+    })
+    await app.inject({
+      method: 'PATCH',
+      url: '/api/projects/carnet/tickets/1',
+      payload: { status: 'dev' },
+    })
+
+    const [question] = await until(
+      () => get<AgentQuestion[]>('/api/questions'),
+      (q) => q.length === 1,
+    )
+    expect(question).toMatchObject({
+      ticketId: 1,
+      role: 'dev',
+      question: 'Le lien doit-il expirer ?',
+    })
+    expect((await get<AgentRun>(`/api/runs/${question!.runId}`)).status).toBe('waiting_input')
+
+    // Le worktree et la branche du ticket existent.
+    const ctx = runner.contexts[0]!
+    expect(ctx.workdir).toContain('ticket-1-partage-par-lien')
+    const ticket = await get<Ticket>('/api/projects/carnet/tickets/1')
+    expect(ticket.branch).toBe('ticket/1-partage-par-lien')
+
+    await app.inject({
+      method: 'POST',
+      url: `/api/questions/${question!.id}/answer`,
+      payload: { answer: '30 jours', details: 'révocable' },
+    })
+
+    const run = await until(
+      () => get<AgentRun>(`/api/runs/${question!.runId}`),
+      (r) => r.status === 'succeeded',
+    )
+    expect(run.result).toBe('Réponse reçue : 30 jours\n\nPrécisions : révocable')
+    expect(run.sessionId).toBe('session-1')
+
+    const events = await get<{ kind: string }[]>(`/api/runs/${run.id}/events`)
+    expect(events.map((e) => e.kind)).toEqual(['status', 'text', 'user', 'mcp'])
+
+    // Fin de l'agent dev : le ticket passe en Review, ce qui lance l'agent review.
+    await until(
+      () => get<Ticket>('/api/projects/carnet/tickets/1'),
+      (t) => t.status === 'review',
+    )
+    const runs = await until(
+      () => get<AgentRun[]>('/api/runs?projectId=carnet'),
+      (r) => r.some((x) => x.role === 'review'),
+    )
+    expect(runs.find((r) => r.role === 'review')?.agent).toBe('claude')
+  })
+
+  it('refuse une deuxième exécution sur un ticket déjà occupé', async () => {
+    await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets',
+      payload: { title: 'Minuteurs' },
+    })
+    const first = await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets/2/runs',
+      payload: { role: 'spec' },
+    })
+    expect(first.statusCode).toBe(201)
+    const second = await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets/2/runs',
+      payload: { role: 'spec' },
+    })
+    expect(second.statusCode).toBe(409)
+    await app.inject({ method: 'POST', url: `/api/runs/${first.json<AgentRun>().id}/cancel` })
+  })
+})

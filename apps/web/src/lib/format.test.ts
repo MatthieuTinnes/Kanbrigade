@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest'
+import { duration, plural, timeAgo } from './format'
+
+const now = Date.parse('2026-10-20T22:00:00Z')
+
+describe('timeAgo', () => {
+  it('arrondit aux minutes, heures et jours', () => {
+    expect(timeAgo('2026-10-20T21:52:00Z', now)).toBe('il y a 8 min')
+    expect(timeAgo('2026-10-20T19:00:00Z', now)).toBe('il y a 3 h')
+    expect(timeAgo('2026-10-17T22:00:00Z', now)).toBe('il y a 3 j')
+  })
+})
+
+describe('duration', () => {
+  it('affiche minutes puis heures', () => {
+    expect(duration('2026-10-20T21:54:00Z', undefined, now)).toBe('6 min')
+    expect(duration('2026-10-20T20:48:00Z', '2026-10-20T22:00:00Z')).toBe('1 h 12')
+    expect(duration(undefined)).toBe('—')
+  })
+})
+
+describe('plural', () => {
+  it('accorde le nom', () => {
+    expect(plural(1, 'ticket')).toBe('1 ticket')
+    expect(plural(3, 'ticket')).toBe('3 tickets')
+  })
+})

@@ -1,0 +1,157 @@
+import { join } from 'node:path'
+import {
+  CreateProjectBody,
+  detectForge,
+  ProjectId,
+  repoName,
+  slugify,
+  type Project,
+  type ProjectSummary,
+  type UpdateProjectBody,
+} from '@kanbrigade/shared'
+import { eq } from 'drizzle-orm'
+import type { FastifyBaseLogger } from 'fastify'
+import type { Db } from '../db/client.js'
+import { projects } from '../db/schema.js'
+import type { EventBus } from '../events/event-bus.js'
+import { conflict, HttpError, notFound } from '../lib/http-error.js'
+import { FsTicketStore } from '../tickets/fs-ticket-store.js'
+import type { TicketStore } from '../tickets/ticket-store.js'
+import type { Workspaces } from './workspaces.js'
+
+type ProjectRow = typeof projects.$inferSelect
+
+export interface ProjectStats {
+  runningCount(projectId: string): number
+  questionCount(projectId: string): number
+}
+
+export class ProjectService {
+  readonly #stores = new Map<string, TicketStore>()
+  #stats?: ProjectStats
+
+  constructor(
+    private readonly db: Db,
+    private readonly events: EventBus,
+    private readonly workspaces: Workspaces,
+    private readonly projectsDir: string,
+    private readonly log: FastifyBaseLogger,
+  ) {}
+
+  /** Branché après coup : le service des exécutions dépend lui-même des projets. */
+  setStats(stats: ProjectStats) {
+    this.#stats = stats
+  }
+
+  list(): Project[] {
+    return this.db.select().from(projects).all().map(toProject)
+  }
+
+  get(id: string): Project {
+    const row = this.db.select().from(projects).where(eq(projects.id, id)).get()
+    if (!row) throw notFound('Projet')
+    return toProject(row)
+  }
+
+  async summaries(): Promise<ProjectSummary[]> {
+    return Promise.all(this.list().map((p) => this.summary(p)))
+  }
+
+  async summary(project: Project): Promise<ProjectSummary> {
+    const tickets = project.status === 'ready' ? await this.tickets(project.id).list() : []
+    return {
+      ...project,
+      ticketCount: tickets.length,
+      runningCount: this.#stats?.runningCount(project.id) ?? 0,
+      questionCount: this.#stats?.questionCount(project.id) ?? 0,
+      worktreeCount: await this.workspaces.worktreeCount(project.id),
+    }
+  }
+
+  /** Enregistre le projet puis clone le dépôt en arrière-plan. */
+  create(input: CreateProjectBody): Project {
+    const body = CreateProjectBody.parse(input)
+    const name = body.name ?? repoName(body.repoUrl)
+    const id = slugify(name)
+    if (!ProjectId.safeParse(id).success) throw new HttpError(400, 'Nom de projet invalide')
+    if (this.db.select().from(projects).where(eq(projects.id, id)).get()) {
+      throw conflict(`Le projet « ${id} » existe déjà`)
+    }
+
+    this.db
+      .insert(projects)
+      .values({
+        id,
+        name,
+        repoUrl: body.repoUrl,
+        forge: detectForge(body.repoUrl),
+        defaultBranch: body.defaultBranch,
+        ticketStore: body.ticketStore,
+        defaultAgents: body.defaultAgents,
+        autoRun: body.autoRun,
+        status: 'cloning',
+      })
+      .run()
+    const project = this.get(id)
+    void this.#publish(project)
+    void this.#clone(project)
+    return project
+  }
+
+  async update(id: string, patch: UpdateProjectBody): Promise<Project> {
+    this.get(id)
+    this.db.update(projects).set(patch).where(eq(projects.id, id)).run()
+    const project = this.get(id)
+    await this.#publish(project)
+    return project
+  }
+
+  /** Magasin de tickets du projet : volume de données ou dossier `.kanban/` du dépôt. */
+  tickets(projectId: string): TicketStore {
+    let store = this.#stores.get(projectId)
+    if (!store) {
+      const project = this.get(projectId)
+      const dir =
+        project.ticketStore === 'repo'
+          ? join(this.workspaces.repoDir(projectId), '.kanban')
+          : join(this.projectsDir, projectId, 'tickets')
+      store = new FsTicketStore(dir)
+      this.#stores.set(projectId, store)
+    }
+    return store
+  }
+
+  async publish(projectId: string) {
+    await this.#publish(this.get(projectId))
+  }
+
+  async #clone(project: Project) {
+    try {
+      await this.workspaces.clone(project)
+      this.db
+        .update(projects)
+        .set({ status: 'ready', error: null })
+        .where(eq(projects.id, project.id))
+        .run()
+    } catch (error) {
+      this.log.error({ err: error, project: project.id }, 'échec du clone')
+      this.db
+        .update(projects)
+        .set({ status: 'error', error: (error as Error).message })
+        .where(eq(projects.id, project.id))
+        .run()
+    }
+    await this.#publish(this.get(project.id))
+  }
+
+  async #publish(project: Project) {
+    this.events.publish({ type: 'project.updated', project: await this.summary(project) })
+  }
+}
+
+function toProject(row: ProjectRow): Project {
+  return {
+    ...row,
+    error: row.error ?? undefined,
+  }
+}

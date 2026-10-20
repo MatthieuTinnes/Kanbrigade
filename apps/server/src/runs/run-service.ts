@@ -1,0 +1,694 @@
+import {
+  AnswerQuestionBody,
+  columnRole,
+  prNumber,
+  StartRunBody,
+  type AgentQuestion,
+  type AgentRun,
+  type AgentRunStatus,
+  type Review,
+  type ReviewRemark,
+  type RunEvent,
+  type RunEventKind,
+  type Ticket,
+  type TicketId,
+} from '@kanbrigade/shared'
+import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
+import type { FastifyBaseLogger } from 'fastify'
+import type { AgentRunContext, AgentRunner, AskInput } from '../agents/agent-runner.js'
+import { initialPrompt, resumePrompt, systemPrompt } from '../agents/prompts.js'
+import { TmuxSessions } from '../agents/tmux.js'
+import { MCP_SERVER_NAME } from '../agents/tool-summary.js'
+import type { Config } from '../config.js'
+import type { Db } from '../db/client.js'
+import { agentRuns, questions, reviews, runEvents } from '../db/schema.js'
+import type { EventBus } from '../events/event-bus.js'
+import { secretToken, shortId } from '../lib/ids.js'
+import { conflict, HttpError, notFound } from '../lib/http-error.js'
+import type { ProjectService } from '../projects/project-service.js'
+import type { Workspaces } from '../projects/workspaces.js'
+import { bundledCodexBin, type SettingsService } from '../settings/settings-service.js'
+import type { TicketService } from '../tickets/ticket-service.js'
+
+type RunRow = typeof agentRuns.$inferSelect
+type QuestionRow = typeof questions.$inferSelect
+
+const ACTIVE: AgentRunStatus[] = ['queued', 'running', 'waiting_input']
+const SYNC_POLL_MS = 5_000
+
+interface PendingAnswer {
+  runId: string
+  resolve(answer: string): void
+  reject(error: Error): void
+}
+
+export interface RunFilter {
+  projectId?: string
+  ticketId?: number
+  status?: AgentRunStatus[]
+  limit?: number
+}
+
+/**
+ * Exécutions d'agents : file persistante dans SQLite, exécution asynchrone par SDK
+ * ou synchrone dans tmux, questions à l'utilisateur et reprise de session.
+ */
+export class RunService {
+  readonly #controllers = new Map<string, AbortController>()
+  readonly #pendingAnswers = new Map<string, PendingAnswer>()
+  /** Réponse à transmettre à une session reprise après un redémarrage du serveur. */
+  readonly #resumePrompts = new Map<string, string>()
+  readonly #syncMonitors = new Map<string, NodeJS.Timeout>()
+  readonly #executions = new Set<Promise<void>>()
+  readonly #runners: Map<string, AgentRunner>
+  /** Arrêt du serveur en cours : plus rien ne démarre ni n'écrit en base. */
+  #closing = false
+
+  constructor(
+    private readonly db: Db,
+    private readonly events: EventBus,
+    private readonly projects: ProjectService,
+    private readonly tickets: TicketService,
+    private readonly workspaces: Workspaces,
+    private readonly settings: SettingsService,
+    private readonly tmux: TmuxSessions,
+    private readonly config: Pick<Config, 'internalUrl'>,
+    runners: AgentRunner[],
+    private readonly log: FastifyBaseLogger,
+  ) {
+    this.#runners = new Map(runners.map((r) => [r.kind, r]))
+    projects.setStats({
+      runningCount: (projectId) => this.#count(projectId, ['queued', 'running']),
+      questionCount: (projectId) => this.pendingQuestions(projectId).length,
+    })
+    tickets.onStatusChange((projectId, ticket) => void this.#autoStart(projectId, ticket))
+  }
+
+  // ── Lecture ──────────────────────────────────────────────────────────────
+
+  list(filter: RunFilter = {}): AgentRun[] {
+    const where: SQL[] = []
+    if (filter.projectId) where.push(eq(agentRuns.projectId, filter.projectId))
+    if (filter.ticketId) where.push(eq(agentRuns.ticketId, filter.ticketId))
+    if (filter.status?.length) where.push(inArray(agentRuns.status, filter.status))
+    return this.db
+      .select()
+      .from(agentRuns)
+      .where(and(...where))
+      .orderBy(desc(agentRuns.createdAt))
+      .limit(filter.limit ?? 200)
+      .all()
+      .map(toRun)
+  }
+
+  get(id: string): AgentRun {
+    return toRun(this.#row(id))
+  }
+
+  findByMcpToken(token: string): AgentRun | undefined {
+    const row = this.db.select().from(agentRuns).where(eq(agentRuns.mcpToken, token)).get()
+    return row && toRun(row)
+  }
+
+  runEvents(runId: string): RunEvent[] {
+    this.#row(runId)
+    return this.db
+      .select()
+      .from(runEvents)
+      .where(eq(runEvents.runId, runId))
+      .orderBy(asc(runEvents.id))
+      .all()
+      .map((e) => ({ ...e, tool: e.tool ?? undefined }))
+  }
+
+  /** Questions sans réponse des exécutions en pause. */
+  pendingQuestions(projectId?: string): AgentQuestion[] {
+    const where = [isNull(questions.answer), eq(agentRuns.status, 'waiting_input')]
+    if (projectId) where.push(eq(agentRuns.projectId, projectId))
+    return this.#questions(and(...where))
+  }
+
+  runQuestions(runId: string): AgentQuestion[] {
+    return this.#questions(eq(questions.runId, runId))
+  }
+
+  reviews(projectId: string, ticketId: number): Review[] {
+    return this.db
+      .select({ review: reviews, run: agentRuns })
+      .from(reviews)
+      .innerJoin(agentRuns, eq(reviews.runId, agentRuns.id))
+      .where(and(eq(agentRuns.projectId, projectId), eq(agentRuns.ticketId, ticketId)))
+      .orderBy(desc(reviews.createdAt))
+      .all()
+      .map(({ review, run }) => toReview(review, run))
+  }
+
+  // ── Démarrage et file ────────────────────────────────────────────────────
+
+  async start(projectId: string, ticketId: TicketId, input: StartRunBody): Promise<AgentRun> {
+    const body = StartRunBody.parse(input)
+    const project = this.projects.get(projectId)
+    const ticket = await this.tickets.get(projectId, ticketId)
+    const active = this.list({ projectId, ticketId, status: ACTIVE })
+    if (active.length) {
+      throw conflict(`Une exécution est déjà en cours sur le ticket #${ticketId}`)
+    }
+
+    const id = shortId()
+    this.db
+      .insert(agentRuns)
+      .values({
+        id,
+        projectId,
+        ticketId,
+        ticketTitle: ticket.title,
+        agent: body.agent ?? project.defaultAgents[body.role],
+        mode: body.mode,
+        role: body.role,
+        status: 'queued',
+        instructions: body.instructions,
+        mcpToken: secretToken(),
+      })
+      .run()
+    const run = this.#publishRun(id)
+    void this.projects.publish(projectId)
+    this.schedule()
+    return run
+  }
+
+  /** Démarre les exécutions en attente, dans la limite d'agents en parallèle. */
+  schedule() {
+    if (this.#closing) return
+    const limit = this.settings.get().parallelism
+    let running = this.db
+      .select({ n: sql<number>`count(*)` })
+      .from(agentRuns)
+      .where(and(eq(agentRuns.status, 'running'), eq(agentRuns.mode, 'async')))
+      .get()!.n
+    const queued = this.db
+      .select()
+      .from(agentRuns)
+      .where(eq(agentRuns.status, 'queued'))
+      .orderBy(asc(agentRuns.createdAt))
+      .all()
+
+    for (const row of queued) {
+      // Le mode synchrone est interactif : il ne fait pas la queue.
+      if (row.mode === 'async' && running >= limit) continue
+      if (row.mode === 'async') running++
+      this.#update(row.id, { status: 'running', startedAt: row.startedAt ?? now() })
+      const run = this.#publishRun(row.id)
+      const execution = row.mode === 'sync' ? this.#startSync(run) : this.#execute(run)
+      this.#executions.add(execution)
+      void execution.finally(() => this.#executions.delete(execution))
+    }
+  }
+
+  /**
+   * Arrête les agents en cours sans changer leur statut : au redémarrage, `recover`
+   * les marque interrompus, et une exécution en pause reprendra sa session.
+   */
+  async shutdown() {
+    this.#closing = true
+    for (const timer of this.#syncMonitors.values()) clearInterval(timer)
+    this.#syncMonitors.clear()
+    for (const controller of this.#controllers.values()) controller.abort()
+    await Promise.allSettled(this.#executions)
+  }
+
+  /** Remet les exécutions dans un état cohérent après un redémarrage du serveur. */
+  async recover() {
+    for (const run of this.list({ status: ['running', 'waiting_input'] })) {
+      if (run.mode === 'sync') {
+        if (run.tmuxSession && (await this.tmux.has(run.tmuxSession))) {
+          this.#monitorSync(run)
+        } else {
+          this.#finish(run.id, 'interrupted', 'Session tmux introuvable après le redémarrage')
+        }
+      } else if (run.status === 'running') {
+        this.#finish(run.id, 'interrupted', 'Interrompue par le redémarrage du serveur')
+      }
+      // Une exécution asynchrone en pause reprendra sa session à la réponse.
+    }
+    this.schedule()
+  }
+
+  async cancel(id: string): Promise<AgentRun> {
+    const run = this.get(id)
+    if (!ACTIVE.includes(run.status)) throw conflict('Cette exécution est déjà terminée')
+    this.#rejectPending(id, new Error('Exécution arrêtée'))
+    const controller = this.#controllers.get(id)
+    if (controller) {
+      // `#execute` enregistre l'arrêt quand le runner rend la main.
+      controller.abort()
+    } else {
+      if (run.tmuxSession) await this.tmux.kill(run.tmuxSession)
+      this.#finish(id, 'cancelled', 'Arrêtée par l’utilisateur')
+    }
+    return this.get(id)
+  }
+
+  async #autoStart(projectId: string, ticket: Ticket) {
+    const role = columnRole(ticket.status)
+    if (!role || !this.projects.get(projectId).autoRun) return
+    try {
+      await this.start(projectId, ticket.id, { role })
+    } catch (error) {
+      if (!(error instanceof HttpError && error.statusCode === 409)) {
+        this.log.error({ err: error, ticket: ticket.id }, 'lancement automatique impossible')
+      }
+    }
+  }
+
+  // ── Exécution asynchrone ─────────────────────────────────────────────────
+
+  async #execute(run: AgentRun) {
+    const controller = new AbortController()
+    this.#controllers.set(run.id, controller)
+    try {
+      const runner = this.#runners.get(run.agent)
+      if (!runner) throw new Error(`Agent inconnu : ${run.agent}`)
+      const { project, ticket, workdir } = await this.#prepare(run)
+      controller.signal.throwIfAborted()
+      const settings = this.settings.get()
+      const resume = this.#resumePrompts.get(run.id)
+      this.#resumePrompts.delete(run.id)
+      if (!resume) this.#emit(run.id, 'status', `Démarrage de l’agent ${run.role} dans ${workdir}`)
+
+      const ctx: AgentRunContext = {
+        run,
+        project,
+        ticket,
+        workdir,
+        repoDir: this.workspaces.repoDir(project.id),
+        prompt:
+          resume ??
+          initialPrompt(run.role, project, ticket, this.#row(run.id).instructions ?? undefined),
+        systemPrompt: systemPrompt(run.role),
+        mcpUrl: this.#mcpUrl(run.id),
+        model: run.agent === 'claude' ? settings.claudeModel : settings.codexModel,
+        resumeSessionId: resume ? run.sessionId : undefined,
+        signal: controller.signal,
+        emit: (kind, text, tool) => this.#emit(run.id, kind, text, tool),
+        setSessionId: (sessionId) => this.#update(run.id, { sessionId }),
+        ask: (input) => this.ask(run.id, input, controller.signal),
+      }
+      const result = await runner.run(ctx)
+      if (this.#closing) return
+      this.#finish(run.id, 'succeeded', result.summary, result.costUsd)
+      await this.#afterSuccess(this.get(run.id))
+    } catch (error) {
+      if (this.#closing) return
+      if (controller.signal.aborted) {
+        this.#finish(run.id, 'cancelled', 'Arrêtée par l’utilisateur')
+      } else {
+        this.log.error({ err: error, run: run.id }, 'échec de l’exécution')
+        this.#emit(run.id, 'error', (error as Error).message)
+        this.#finish(run.id, 'failed', (error as Error).message)
+      }
+    } finally {
+      this.#controllers.delete(run.id)
+      this.#rejectPending(run.id, new Error('Exécution terminée'))
+      if (!this.#closing) {
+        void this.projects.publish(run.projectId)
+        this.schedule()
+      }
+    }
+  }
+
+  /** Worktree du ticket, et branche enregistrée dans le ticket. */
+  async #prepare(run: AgentRun) {
+    const project = this.projects.get(run.projectId)
+    let ticket = await this.tickets.get(run.projectId, run.ticketId)
+    const { dir, branch } = await this.workspaces.ensureWorktree(project, ticket)
+    if (ticket.branch !== branch) {
+      ticket = await this.tickets.update(project.id, ticket.id, { branch })
+    }
+    this.#update(run.id, { workdir: dir })
+    return { project, ticket, workdir: dir }
+  }
+
+  /** Une fois le code écrit, le ticket passe en review (ce qui lance l'agent review). */
+  async #afterSuccess(run: AgentRun) {
+    if (run.role !== 'dev') return
+    const ticket = await this.tickets.get(run.projectId, run.ticketId)
+    if (ticket.status === 'dev') {
+      await this.tickets.update(run.projectId, ticket.id, { status: 'review' })
+    }
+  }
+
+  // ── Mode synchrone (tmux) ────────────────────────────────────────────────
+
+  async #startSync(run: AgentRun) {
+    try {
+      const { project, ticket, workdir } = await this.#prepare(run)
+      const name = TmuxSessions.sessionName(project.id, ticket.id)
+      await this.tmux.kill(name)
+      const prompt = initialPrompt(
+        run.role,
+        project,
+        ticket,
+        this.#row(run.id).instructions ?? undefined,
+      )
+      const settings = this.settings.get()
+      const model = run.agent === 'claude' ? settings.claudeModel : settings.codexModel
+      const command =
+        run.agent === 'claude'
+          ? [
+              'claude',
+              '--mcp-config',
+              JSON.stringify({
+                mcpServers: { [MCP_SERVER_NAME]: { type: 'http', url: this.#mcpUrl(run.id) } },
+              }),
+              '--append-system-prompt',
+              systemPrompt(run.role),
+              ...(run.role === 'spec' ? ['--permission-mode', 'plan'] : []),
+              ...(model ? ['--model', model] : []),
+              prompt,
+            ]
+          : [
+              process.env.CODEX_PATH ?? bundledCodexBin() ?? 'codex',
+              '-c',
+              `mcp_servers.${MCP_SERVER_NAME}.url="${this.#mcpUrl(run.id)}"`,
+              ...(run.role === 'spec' ? ['--sandbox', 'read-only'] : []),
+              ...(model ? ['--model', model] : []),
+              `${systemPrompt(run.role)}\n\n---\n\n${prompt}`,
+            ]
+      await this.tmux.start({ name, cwd: workdir, command, env: { TERM: 'xterm-256color' } })
+      this.#update(run.id, { tmuxSession: name })
+      this.#emit(run.id, 'status', `Session tmux ${name} ouverte dans ${workdir}`)
+      this.#publishRun(run.id)
+      this.#monitorSync(this.get(run.id))
+    } catch (error) {
+      if (this.#closing) return
+      this.#emit(run.id, 'error', (error as Error).message)
+      this.#finish(run.id, 'failed', (error as Error).message)
+    }
+  }
+
+  /** La session synchrone se termine quand le CLI de l'agent quitte. */
+  #monitorSync(run: AgentRun) {
+    const name = run.tmuxSession
+    if (!name || this.#syncMonitors.has(run.id)) return
+    const timer = setInterval(() => {
+      void this.tmux.has(name).then((alive) => {
+        if (alive) return
+        clearInterval(timer)
+        this.#syncMonitors.delete(run.id)
+        if (ACTIVE.includes(this.get(run.id).status)) {
+          this.#rejectPending(run.id, new Error('Session terminée'))
+          this.#finish(run.id, 'succeeded', 'Session terminée')
+          void this.projects.publish(run.projectId)
+        }
+      })
+    }, SYNC_POLL_MS)
+    timer.unref()
+    this.#syncMonitors.set(run.id, timer)
+  }
+
+  async terminalLog(id: string): Promise<string> {
+    const run = this.get(id)
+    if (!run.tmuxSession || !(await this.tmux.has(run.tmuxSession))) return ''
+    return (await this.tmux.capture(run.tmuxSession)).replace(/\s+$/, '')
+  }
+
+  async sendInput(id: string, text: string) {
+    const run = this.get(id)
+    if (run.mode !== 'sync' || !run.tmuxSession || run.status === 'succeeded') {
+      throw conflict('Aucune session interactive pour cette exécution')
+    }
+    await this.tmux.send(run.tmuxSession, text)
+    this.#emit(id, 'user', text)
+  }
+
+  // ── Questions ────────────────────────────────────────────────────────────
+
+  /** Enregistre la question, met l'exécution en pause et attend la réponse. */
+  ask(runId: string, input: AskInput, signal?: AbortSignal): Promise<string> {
+    if (signal?.aborted) return Promise.reject(new Error('Question abandonnée'))
+    const run = this.get(runId)
+    const id = shortId()
+    this.db
+      .insert(questions)
+      .values({
+        id,
+        runId,
+        question: input.question,
+        header: input.header,
+        options: input.options,
+        multiSelect: input.multiSelect,
+      })
+      .run()
+    this.#update(runId, { status: 'waiting_input' })
+    this.#publishRun(runId)
+    const question = this.#question(id)
+    this.events.publish({ type: 'agent.question', question })
+    void this.projects.publish(run.projectId)
+
+    return new Promise<string>((resolve, reject) => {
+      this.#pendingAnswers.set(id, { runId, resolve, reject })
+      signal?.addEventListener(
+        'abort',
+        () => {
+          this.#pendingAnswers.delete(id)
+          reject(new Error('Question abandonnée'))
+        },
+        { once: true },
+      )
+    })
+  }
+
+  answer(questionId: string, input: AnswerQuestionBody): AgentQuestion {
+    const body = AnswerQuestionBody.parse(input)
+    const row = this.db.select().from(questions).where(eq(questions.id, questionId)).get()
+    if (!row) throw notFound('Question')
+    if (row.answer !== null) throw conflict('Cette question a déjà une réponse')
+    const choice = Array.isArray(body.answer) ? body.answer.join(', ') : body.answer
+    const answer = body.details?.trim()
+      ? `${choice}\n\nPrécisions : ${body.details.trim()}`
+      : choice
+
+    this.db
+      .update(questions)
+      .set({ answer, answeredAt: now() })
+      .where(eq(questions.id, questionId))
+      .run()
+    const question = this.#question(questionId)
+    this.events.publish({ type: 'question.answered', question })
+    this.#emit(row.runId, 'user', answer)
+
+    const run = this.get(row.runId)
+    const pending = this.#pendingAnswers.get(questionId)
+    if (pending) {
+      this.#pendingAnswers.delete(questionId)
+      if (run.status === 'waiting_input' && !this.#hasPendingQuestion(run.id)) {
+        this.#update(run.id, { status: 'running' })
+        this.#publishRun(run.id)
+      }
+      pending.resolve(answer)
+    } else if (run.status === 'waiting_input' && run.mode === 'async' && run.sessionId) {
+      // Le processus de l'agent n'existe plus (redémarrage) : on reprend sa session.
+      this.#resumePrompts.set(run.id, resumePrompt(row.question, answer))
+      this.#update(run.id, { status: 'queued' })
+      this.#publishRun(run.id)
+      this.schedule()
+    }
+    void this.projects.publish(run.projectId)
+    return question
+  }
+
+  #hasPendingQuestion(runId: string) {
+    return [...this.#pendingAnswers.values()].some((p) => p.runId === runId)
+  }
+
+  #rejectPending(runId: string, error: Error) {
+    for (const [id, pending] of this.#pendingAnswers) {
+      if (pending.runId !== runId) continue
+      this.#pendingAnswers.delete(id)
+      pending.reject(error)
+    }
+  }
+
+  // ── Outils MCP de la plateforme ──────────────────────────────────────────
+
+  async mcpGetTicket(runId: string, otherId?: number): Promise<string> {
+    const run = this.get(runId)
+    const ticket = await this.tickets.get(run.projectId, otherId ?? run.ticketId)
+    return [
+      `# #${ticket.id} ${ticket.title}`,
+      `Statut : ${ticket.status}`,
+      ticket.branch && `Branche : ${ticket.branch}`,
+      ticket.prUrl && `Pull request : ${ticket.prUrl}`,
+      '',
+      ticket.body || '(corps vide)',
+    ]
+      .filter((line) => line !== undefined)
+      .join('\n')
+  }
+
+  async mcpUpdateTicket(runId: string, input: { body?: string; title?: string }): Promise<string> {
+    const run = this.get(runId)
+    if (input.body === undefined && input.title === undefined) return 'Rien à mettre à jour.'
+    await this.tickets.update(run.projectId, run.ticketId, input)
+    return `Ticket #${run.ticketId} mis à jour.`
+  }
+
+  async mcpAskUser(
+    runId: string,
+    input: {
+      question: string
+      options: { label: string; description?: string }[]
+      multiSelect: boolean
+    },
+    signal: AbortSignal,
+  ): Promise<string> {
+    const answer = await this.ask(runId, input, signal)
+    return `Réponse de l'utilisateur : ${answer}`
+  }
+
+  async mcpSetPullRequest(runId: string, url: string): Promise<string> {
+    const run = this.get(runId)
+    await this.tickets.update(run.projectId, run.ticketId, { prUrl: url })
+    this.events.publish({
+      type: 'pr.created',
+      projectId: run.projectId,
+      ticketId: run.ticketId,
+      url,
+    })
+    this.#emit(
+      runId,
+      'status',
+      `Pull request ${prNumber(url) ? `#${prNumber(url)}` : url} enregistrée`,
+    )
+    return 'Pull request enregistrée sur le ticket.'
+  }
+
+  async mcpSubmitReview(
+    runId: string,
+    input: { summary: string; remarks: ReviewRemark[] },
+  ): Promise<string> {
+    const values = { runId, summary: input.summary, remarks: input.remarks }
+    this.db
+      .insert(reviews)
+      .values(values)
+      .onConflictDoUpdate({ target: reviews.runId, set: values })
+      .run()
+    const row = this.db.select().from(reviews).where(eq(reviews.runId, runId)).get()!
+    this.events.publish({ type: 'review.done', review: toReview(row, this.#row(runId)) })
+    return `Review enregistrée (${input.remarks.length} remarque(s)).`
+  }
+
+  // ── Interne ──────────────────────────────────────────────────────────────
+
+  #mcpUrl(runId: string) {
+    return `${this.config.internalUrl}/mcp/${this.#row(runId).mcpToken}`
+  }
+
+  #row(id: string): RunRow {
+    const row = this.db.select().from(agentRuns).where(eq(agentRuns.id, id)).get()
+    if (!row) throw notFound('Exécution')
+    return row
+  }
+
+  #update(id: string, patch: Partial<RunRow>) {
+    this.db.update(agentRuns).set(patch).where(eq(agentRuns.id, id)).run()
+  }
+
+  #publishRun(id: string): AgentRun {
+    const run = this.get(id)
+    this.events.publish({ type: 'run.updated', run })
+    return run
+  }
+
+  #finish(id: string, status: AgentRunStatus, result: string, costUsd?: number) {
+    this.#update(id, {
+      status,
+      result,
+      finishedAt: now(),
+      ...(costUsd !== undefined && { costUsd }),
+    })
+    this.#publishRun(id)
+  }
+
+  #emit(runId: string, kind: RunEventKind, text: string, tool?: string) {
+    const row = this.db.insert(runEvents).values({ runId, kind, text, tool }).returning().get()
+    this.events.publish({ type: 'run.event', event: { ...row, tool: row.tool ?? undefined } })
+  }
+
+  #count(projectId: string, statuses: AgentRunStatus[]) {
+    return this.db
+      .select({ n: sql<number>`count(*)` })
+      .from(agentRuns)
+      .where(and(eq(agentRuns.projectId, projectId), inArray(agentRuns.status, statuses)))
+      .get()!.n
+  }
+
+  #question(id: string): AgentQuestion {
+    return this.#questions(eq(questions.id, id))[0]!
+  }
+
+  #questions(where: SQL | undefined): AgentQuestion[] {
+    return this.db
+      .select({ question: questions, run: agentRuns })
+      .from(questions)
+      .innerJoin(agentRuns, eq(questions.runId, agentRuns.id))
+      .where(where)
+      .orderBy(asc(questions.createdAt))
+      .all()
+      .map(({ question, run }) => toQuestion(question, run))
+  }
+}
+
+const now = () => new Date().toISOString()
+
+function toRun(row: RunRow): AgentRun {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    ticketId: row.ticketId,
+    ticketTitle: row.ticketTitle,
+    agent: row.agent,
+    mode: row.mode,
+    role: row.role,
+    status: row.status,
+    result: row.result ?? undefined,
+    sessionId: row.sessionId ?? undefined,
+    tmuxSession: row.tmuxSession ?? undefined,
+    workdir: row.workdir ?? undefined,
+    costUsd: row.costUsd ?? undefined,
+    createdAt: row.createdAt,
+    startedAt: row.startedAt ?? undefined,
+    finishedAt: row.finishedAt ?? undefined,
+  }
+}
+
+function toQuestion(row: QuestionRow, run: RunRow): AgentQuestion {
+  return {
+    id: row.id,
+    runId: row.runId,
+    projectId: run.projectId,
+    ticketId: run.ticketId,
+    ticketTitle: run.ticketTitle,
+    agent: run.agent,
+    role: run.role,
+    question: row.question,
+    header: row.header ?? undefined,
+    options: row.options,
+    multiSelect: row.multiSelect,
+    createdAt: row.createdAt,
+    answer: row.answer ?? undefined,
+    answeredAt: row.answeredAt ?? undefined,
+  }
+}
+
+function toReview(row: typeof reviews.$inferSelect, run: RunRow): Review {
+  return {
+    runId: row.runId,
+    projectId: run.projectId,
+    ticketId: run.ticketId,
+    agent: run.agent,
+    summary: row.summary,
+    remarks: row.remarks,
+    createdAt: row.createdAt,
+  }
+}

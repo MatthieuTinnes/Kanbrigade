@@ -1,37 +1,675 @@
 <script setup lang="ts">
-import type { Ticket } from '@kanbrigade/shared'
-import { ref, watchEffect } from 'vue'
+import {
+  AGENT_LABELS,
+  columnRole,
+  DEFAULT_COLUMNS,
+  prNumber,
+  ROLE_LABELS,
+  type ColumnId,
+  type ReviewRemark,
+  type TicketDiff,
+} from '@kanbrigade/shared'
+import { computed, ref, useTemplateRef, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
+import AppIcon from '@/components/AppIcon.vue'
+import MarkdownEditor from '@/components/MarkdownEditor.vue'
+import StartRunMenu from '@/components/StartRunMenu.vue'
+import { useNow } from '@/composables/useNow'
+import { clock, duration, plural, timeAgo } from '@/lib/format'
+import { isActive, MODE_LABELS, RUN_STATUS_LABELS } from '@/lib/labels'
+import { useProjectsStore } from '@/stores/projects'
+import { useQuestionsStore } from '@/stores/questions'
+import { useRunsStore } from '@/stores/runs'
+import { useTicketsStore } from '@/stores/tickets'
 
-const props = defineProps<{ id: number }>()
-const ticket = ref<Ticket>()
+const props = defineProps<{ projectId: string; ticketId: number }>()
+
+const router = useRouter()
+const now = useNow()
+const projects = useProjectsStore()
+const tickets = useTicketsStore()
+const runs = useRunsStore()
+const questions = useQuestionsStore()
+
+const tab = ref<'description' | 'review' | 'diff' | 'frontmatter'>('description')
 const error = ref<string>()
+const saveStatus = ref<string>()
+const diff = ref<TicketDiff>()
+const diffError = ref<string>()
+const ignored = ref(new Set<string>())
+const startMenu = useTemplateRef<InstanceType<typeof StartRunMenu>>('startMenu')
 
-watchEffect(async () => {
+const project = computed(() => projects.byId(props.projectId))
+const ticket = computed(() => tickets.find(props.projectId, props.ticketId))
+const ticketRuns = computed(() => runs.forTicket(props.projectId, props.ticketId))
+const activeRun = computed(() => ticketRuns.value.find(isActive))
+const question = computed(() => questions.forTicket(props.projectId, props.ticketId))
+const reviews = computed(() => runs.reviewsFor(props.projectId, props.ticketId) ?? [])
+const latestReview = computed(() => reviews.value[0])
+const remarks = computed(() =>
+  (latestReview.value?.remarks ?? []).filter((r) => !ignored.value.has(remarkKey(r))),
+)
+const pr = computed(() => prNumber(ticket.value?.prUrl))
+const role = computed(() => (ticket.value && columnRole(ticket.value.status)) ?? 'spec')
+
+watch(
+  () => [props.projectId, props.ticketId] as const,
+  async ([projectId, ticketId]) => {
+    error.value = undefined
+    diff.value = undefined
+    try {
+      await Promise.all([
+        tickets.loadOne(projectId, ticketId),
+        runs.loadReviews(projectId, ticketId),
+        runs.load(projectId),
+      ])
+    } catch (e) {
+      error.value = (e as Error).message
+    }
+  },
+  { immediate: true },
+)
+
+watch(tab, async (value) => {
+  if (value !== 'diff') return
+  diffError.value = undefined
   try {
-    ticket.value = await api.getTicket(props.id)
+    diff.value = await api.ticketDiff(props.projectId, props.ticketId)
+  } catch (e) {
+    diffError.value = (e as Error).message
+  }
+})
+
+async function saveBody(body: string) {
+  saveStatus.value = 'enregistrement…'
+  try {
+    await tickets.update(props.projectId, props.ticketId, { body })
+    saveStatus.value = undefined
+  } catch (e) {
+    saveStatus.value = 'non enregistré'
+    error.value = (e as Error).message
+  }
+}
+
+async function setStatus(status: ColumnId) {
+  try {
+    await tickets.move(
+      props.projectId,
+      props.ticketId,
+      status,
+      tickets.column(props.projectId, status).length,
+    )
   } catch (e) {
     error.value = (e as Error).message
   }
-})
+}
+
+async function cancelRun() {
+  if (!activeRun.value) return
+  try {
+    await runs.cancel(activeRun.value.id)
+  } catch (e) {
+    error.value = (e as Error).message
+  }
+}
+
+async function deleteTicket() {
+  if (!confirm(`Supprimer le ticket #${props.ticketId} ? Son fichier markdown sera effacé.`)) return
+  await api.deleteTicket(props.projectId, props.ticketId)
+  tickets.remove(props.projectId, props.ticketId)
+  await router.push({ name: 'board', params: { projectId: props.projectId } })
+}
+
+function remarkKey(remark: ReviewRemark) {
+  return `${remark.file}:${remark.text}`
+}
+
+function sendBack(remark: ReviewRemark) {
+  startMenu.value?.open({
+    role: 'dev',
+    instructions: `Corrige cette remarque de review${remark.file ? ` (${remark.file})` : ''} : ${remark.text}`,
+  })
+}
+
+const STATUS_DOTS: Record<ColumnId, string> = {
+  backlog: '#9aa1ab',
+  spec: 'var(--accent)',
+  ready: '#0f7b6c',
+  dev: 'var(--ok)',
+  review: 'var(--warn)',
+  done: 'var(--subtle)',
+}
+
+const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
+  bloquant: 'chip-danger',
+  suggestion: 'chip-warn',
+  question: 'chip-info',
+}
 </script>
 
 <template>
-  <p v-if="error">{{ error }}</p>
-  <article v-else-if="ticket">
-    <h1>#{{ ticket.id }} {{ ticket.title }}</h1>
-    <p class="meta">{{ ticket.status }} · {{ ticket.branch ?? 'pas de branche' }}</p>
-    <!-- TODO : éditeur markdown (md-editor-v3 ou Milkdown) -->
-    <pre>{{ ticket.body }}</pre>
-  </article>
+  <div v-if="ticket && project" class="ticket-page">
+    <header class="page-header">
+      <nav aria-label="Fil d’Ariane" class="breadcrumb">
+        <RouterLink :to="{ name: 'board', params: { projectId } }">{{ project.name }}</RouterLink>
+        <span aria-hidden="true">/</span>
+        <RouterLink :to="{ name: 'board', params: { projectId } }">Tableau</RouterLink>
+        <span aria-hidden="true">/</span>
+        <span>#{{ ticket.id }}</span>
+      </nav>
+      <div class="row">
+        <span class="mono ticket-id">#{{ ticket.id }}</span>
+        <h1>{{ ticket.title }}</h1>
+        <label class="status-pill">
+          <span class="dot" :style="{ color: STATUS_DOTS[ticket.status] }"></span>
+          <span class="visually-hidden">Colonne</span>
+          <select
+            :value="ticket.status"
+            @change="setStatus(($event.target as HTMLSelectElement).value as ColumnId)"
+          >
+            <option v-for="column in DEFAULT_COLUMNS" :key="column.id" :value="column.id">
+              {{ column.title }}
+            </option>
+          </select>
+          <AppIcon name="chevron-down" :size="14" :stroke-width="2" />
+        </label>
+        <span class="spacer"></span>
+        <a v-if="ticket.prUrl" :href="ticket.prUrl" target="_blank" rel="noopener" class="btn">
+          Ouvrir la PR{{ pr ? ` #${pr}` : '' }}
+        </a>
+        <template v-if="activeRun">
+          <RouterLink :to="{ name: 'run', params: { runId: activeRun.id } }" class="btn">
+            Voir l’exécution
+          </RouterLink>
+          <button type="button" class="btn btn-danger" @click="cancelRun">Arrêter</button>
+        </template>
+        <button v-else type="button" class="btn" @click="startMenu?.open()">
+          {{ ticketRuns.some((r) => r.role === role) ? 'Relancer' : 'Lancer' }} l’agent
+          {{ ROLE_LABELS[role].toLowerCase() }}
+        </button>
+        <button
+          v-if="ticket.status === 'review'"
+          type="button"
+          class="btn btn-primary"
+          @click="setStatus('done')"
+        >
+          Valider
+        </button>
+        <button
+          v-else-if="ticket.status === 'spec' && !activeRun"
+          type="button"
+          class="btn btn-primary"
+          @click="setStatus('ready')"
+        >
+          Valider la spec
+        </button>
+      </div>
+      <div class="mono file-meta">
+        {{ project.ticketStore === 'repo' ? '.kanban' : 'tickets' }}/{{ ticket.id }}-{{
+          ticket.slug
+        }}.md · modifié {{ timeAgo(ticket.updatedAt, now) }}
+      </div>
+      <p v-if="error" class="error-text" role="alert">{{ error }}</p>
+    </header>
+
+    <div class="page-body">
+      <div class="page-main">
+        <div role="tablist" aria-label="Contenu du ticket" class="tabs">
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="tab === 'description'"
+            @click="tab = 'description'"
+          >
+            Description
+          </button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="tab === 'review'"
+            @click="tab = 'review'"
+          >
+            Review de l’agent<template v-if="latestReview">
+              · {{ latestReview.remarks.length }}</template
+            >
+          </button>
+          <button type="button" role="tab" :aria-selected="tab === 'diff'" @click="tab = 'diff'">
+            Diff<template v-if="diff"> · {{ plural(diff.files.length, 'fichier') }}</template>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="tab === 'frontmatter'"
+            @click="tab = 'frontmatter'"
+          >
+            Frontmatter
+          </button>
+        </div>
+
+        <MarkdownEditor
+          v-if="tab === 'description'"
+          :model-value="ticket.body"
+          :status="saveStatus"
+          @save="saveBody"
+        />
+
+        <section
+          v-if="(tab === 'description' && latestReview) || tab === 'review'"
+          aria-labelledby="rv-title"
+          class="reviews"
+        >
+          <div class="reviews-head">
+            <h2 id="rv-title">Review de l’agent</h2>
+            <span v-if="latestReview" class="reviews-meta">
+              {{ AGENT_LABELS[latestReview.agent] }} ·
+              {{ plural(latestReview.remarks.length, 'remarque') }} ·
+              {{
+                latestReview.remarks.some((r) => r.level === 'bloquant')
+                  ? 'dont bloquantes'
+                  : 'aucune bloquante'
+              }}
+            </span>
+          </div>
+          <p v-if="!latestReview" class="empty card">
+            Pas encore de review. Elle démarre quand le ticket entre en Review.
+          </p>
+          <p v-else class="summary">{{ latestReview.summary }}</p>
+          <article v-for="remark in remarks" :key="remarkKey(remark)" class="card remark">
+            <div class="remark-head">
+              <span class="chip" :class="LEVEL_CHIPS[remark.level]">{{ remark.level }}</span>
+              <span v-if="remark.file" class="mono file">{{ remark.file }}</span>
+            </div>
+            <p>{{ remark.text }}</p>
+            <div class="remark-actions">
+              <button type="button" class="btn btn-md" @click="sendBack(remark)">
+                Renvoyer à l’agent dev
+              </button>
+              <button
+                type="button"
+                class="btn btn-md btn-ghost"
+                @click="ignored.add(remarkKey(remark))"
+              >
+                Ignorer
+              </button>
+            </div>
+          </article>
+        </section>
+
+        <section v-if="tab === 'diff'" aria-label="Diff" class="card diff">
+          <p v-if="diffError" class="empty">{{ diffError }}</p>
+          <p v-else-if="!diff" class="empty">Chargement du diff…</p>
+          <template v-else>
+            <div class="diff-head mono">{{ diff.base }} … {{ diff.branch }}</div>
+            <ul class="diff-files">
+              <li v-for="file in diff.files" :key="file.path" class="mono">
+                <span>{{ file.path }}</span>
+                <span class="add">+{{ file.additions }}</span>
+                <span class="del">−{{ file.deletions }}</span>
+              </li>
+            </ul>
+            <pre class="patch mono">{{ diff.patch || 'Aucune modification.' }}</pre>
+          </template>
+        </section>
+
+        <section v-if="tab === 'frontmatter'" aria-label="Frontmatter" class="card frontmatter">
+          <dl>
+            <dt>id</dt>
+            <dd>{{ ticket.id }}</dd>
+            <dt>title</dt>
+            <dd>{{ ticket.title }}</dd>
+            <dt>status</dt>
+            <dd>{{ ticket.status }}</dd>
+            <dt>position</dt>
+            <dd>{{ ticket.position }}</dd>
+            <dt>branch</dt>
+            <dd>{{ ticket.branch ?? '—' }}</dd>
+            <dt>prUrl</dt>
+            <dd>{{ ticket.prUrl ?? '—' }}</dd>
+            <dt>createdAt</dt>
+            <dd>{{ ticket.createdAt }}</dd>
+            <dt>updatedAt</dt>
+            <dd>{{ ticket.updatedAt }}</dd>
+          </dl>
+          <button type="button" class="btn btn-danger btn-md" @click="deleteTicket">
+            Supprimer le ticket
+          </button>
+        </section>
+      </div>
+
+      <aside aria-label="Détails" class="page-aside">
+        <RouterLink
+          v-if="question"
+          :to="{ name: 'run', params: { runId: question.runId } }"
+          class="card pending"
+        >
+          <span class="pending-label"
+            >Question de l’agent · {{ timeAgo(question.createdAt, now) }}</span
+          >
+          <span class="pending-text">{{ question.question }}</span>
+          <span class="pending-cta">Répondre</span>
+        </RouterLink>
+
+        <section class="card side">
+          <h2 class="section-title">Développement</h2>
+          <dl class="facts">
+            <dt>Branche</dt>
+            <dd class="mono small">{{ ticket.branch ?? 'créée au lancement de l’agent' }}</dd>
+            <dt>PR</dt>
+            <dd>
+              <a v-if="ticket.prUrl" :href="ticket.prUrl" target="_blank" rel="noopener">
+                {{ pr ? `#${pr}` : ticket.prUrl }}
+              </a>
+              <span v-else class="muted">pas encore ouverte</span>
+            </dd>
+            <dt>Agents</dt>
+            <dd class="small">
+              Spec {{ AGENT_LABELS[project.defaultAgents.spec] }} · Dev
+              {{ AGENT_LABELS[project.defaultAgents.dev] }} · Review
+              {{ AGENT_LABELS[project.defaultAgents.review] }}
+            </dd>
+          </dl>
+        </section>
+
+        <section class="card side">
+          <h2 class="section-title">Historique des exécutions</h2>
+          <p v-if="!ticketRuns.length" class="muted small">Aucune exécution pour l’instant.</p>
+          <RouterLink
+            v-for="run in ticketRuns"
+            :key="run.id"
+            :to="{ name: 'run', params: { runId: run.id } }"
+            class="history"
+          >
+            <span class="history-icon" :class="run.status" aria-hidden="true">
+              {{ run.status === 'succeeded' ? '✓' : isActive(run) ? '•' : '×' }}
+            </span>
+            <span class="history-text">
+              <span class="history-title"
+                >{{ ROLE_LABELS[run.role] }} · {{ AGENT_LABELS[run.agent] }}</span
+              >
+              <span class="history-meta">
+                {{ clock(run.startedAt ?? run.createdAt) }} ·
+                {{
+                  isActive(run)
+                    ? RUN_STATUS_LABELS[run.status].toLowerCase()
+                    : duration(run.startedAt, run.finishedAt)
+                }}
+              </span>
+            </span>
+            <span class="history-mode">{{ MODE_LABELS[run.mode] }}</span>
+          </RouterLink>
+        </section>
+      </aside>
+    </div>
+
+    <StartRunMenu ref="startMenu" :project="project" :ticket-id="ticket.id" :default-role="role" />
+  </div>
+  <p v-else-if="error" class="empty error-text">{{ error }}</p>
+  <p v-else class="empty">Chargement…</p>
 </template>
 
 <style scoped>
-.meta {
+.ticket-id {
+  font-size: 15px;
+  color: var(--subtle);
+}
+.file-meta {
+  font-size: 12px;
+  color: var(--subtle);
+}
+.status-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  font-size: 13px;
+  font-weight: 500;
+}
+.status-pill select {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  font-weight: 500;
+  padding-right: 2px;
+  cursor: pointer;
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+.tabs button {
+  flex: 0 0 auto;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+.tabs button[aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+.reviews {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.reviews-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.reviews-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.reviews-meta {
+  font-size: 13px;
+  color: var(--subtle);
+}
+.summary {
+  margin: 0;
+  font-size: 14px;
   color: var(--muted);
 }
-
-pre {
-  white-space: pre-wrap;
+.remark {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.remark-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.remark p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.file {
+  font-size: 12px;
+  color: var(--muted);
+}
+.remark-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.diff {
+  overflow: hidden;
+}
+.diff-head {
+  padding: 10px 16px;
+  font-size: 12px;
+  color: var(--subtle);
+  border-bottom: 1px solid var(--border-soft);
+}
+.diff-files {
+  list-style: none;
+  margin: 0;
+  padding: 8px 16px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.diff-files li {
+  display: flex;
+  gap: 10px;
+  padding: 2px 0;
+}
+.diff-files li span:first-child {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.add {
+  color: var(--ok-text);
+}
+.del {
+  color: var(--danger);
+}
+.patch {
+  margin: 0;
+  padding: 16px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+  max-height: 640px;
+}
+.frontmatter {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: flex-start;
+}
+.frontmatter dl,
+.facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px 16px;
+  font-size: 14px;
+}
+.frontmatter dt {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--subtle);
+}
+.frontmatter dd,
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.facts dt {
+  color: var(--subtle);
+}
+.side {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.small {
+  font-size: 12px;
+}
+.muted {
+  color: var(--subtle);
+}
+.pending {
+  padding: 16px;
+  border: 2px solid var(--accent);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text);
+  text-decoration: none;
+}
+.pending-label {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+.pending-text {
+  font-size: 15px;
+  font-weight: 500;
+}
+.pending-cta {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 14px;
+}
+.history {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 4px 8px;
+  margin: 0 -8px;
+  border-radius: 8px;
+  color: var(--text);
+  text-decoration: none;
+}
+.history:hover {
+  background: var(--surface-subtle);
+  color: var(--text);
+}
+.history-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  flex: 0 0 auto;
+  background: var(--chip);
+  color: var(--muted);
+}
+.history-icon.succeeded {
+  background: var(--ok-soft);
+  color: var(--ok-text);
+}
+.history-icon.running,
+.history-icon.waiting_input,
+.history-icon.queued {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.history-icon.failed,
+.history-icon.interrupted {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.history-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.history-title {
+  font-size: 14px;
+  font-weight: 500;
+}
+.history-meta,
+.history-mode {
+  font-size: 12px;
+  color: var(--subtle);
 }
 </style>

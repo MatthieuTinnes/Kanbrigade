@@ -1,36 +1,50 @@
-import type { ColumnId, ServerEvent, Ticket } from '@kanbrigade/shared'
+import type { ColumnId, CreateTicketBody, Ticket, UpdateTicketBody } from '@kanbrigade/shared'
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { api } from '@/api/client'
 
 export const useTicketsStore = defineStore('tickets', () => {
-  const tickets = ref<Ticket[]>([])
-  const loading = ref(false)
+  /** Tickets par projet. */
+  const byProject = ref<Record<string, Ticket[]>>({})
 
-  const byColumn = computed(() => {
-    const columns = new Map<ColumnId, Ticket[]>()
-    for (const ticket of [...tickets.value].sort((a, b) => a.position - b.position)) {
-      columns.set(ticket.status, [...(columns.get(ticket.status) ?? []), ticket])
-    }
-    return columns
-  })
-
-  async function fetchAll() {
-    loading.value = true
-    try {
-      tickets.value = await api.listTickets()
-    } finally {
-      loading.value = false
-    }
+  function list(projectId: string): Ticket[] {
+    return byProject.value[projectId] ?? []
   }
 
-  async function create(title: string, status: ColumnId = 'backlog') {
-    upsert(await api.createTicket({ title, status }))
+  function find(projectId: string, id: number): Ticket | undefined {
+    return list(projectId).find((t) => t.id === id)
+  }
+
+  /** Tickets d'une colonne, dans l'ordre. */
+  function column(projectId: string, status: ColumnId): Ticket[] {
+    return list(projectId)
+      .filter((t) => t.status === status)
+      .sort((a, b) => a.position - b.position)
+  }
+
+  async function load(projectId: string) {
+    byProject.value[projectId] = await api.listTickets(projectId)
+  }
+
+  async function loadOne(projectId: string, id: number) {
+    upsert(projectId, await api.getTicket(projectId, id))
+  }
+
+  async function create(projectId: string, body: CreateTicketBody) {
+    const ticket = await api.createTicket(projectId, body)
+    upsert(projectId, ticket)
+    return ticket
+  }
+
+  async function update(projectId: string, id: number, patch: UpdateTicketBody) {
+    const ticket = await api.updateTicket(projectId, id, patch)
+    upsert(projectId, ticket)
+    return ticket
   }
 
   /** Déplace un ticket dans une colonne, à l'index donné. */
-  async function move(id: number, status: ColumnId, index: number) {
-    const siblings = (byColumn.value.get(status) ?? []).filter((t) => t.id !== id)
+  async function move(projectId: string, id: number, status: ColumnId, index: number) {
+    const siblings = column(projectId, status).filter((t) => t.id !== id)
     const before = siblings[index - 1]?.position
     const after = siblings[index]?.position
     const position =
@@ -39,23 +53,26 @@ export const useTicketsStore = defineStore('tickets', () => {
         : after === undefined
           ? before + 1
           : (before + after) / 2
-    const ticket = tickets.value.find((t) => t.id === id)
+    const ticket = find(projectId, id)
     if (ticket) Object.assign(ticket, { status, position })
-    upsert(await api.updateTicket(id, { status, position }))
-  }
-
-  function upsert(ticket: Ticket) {
-    const index = tickets.value.findIndex((t) => t.id === ticket.id)
-    if (index === -1) tickets.value.push(ticket)
-    else tickets.value[index] = ticket
-  }
-
-  function applyEvent(event: ServerEvent) {
-    if (event.type === 'ticket.created' || event.type === 'ticket.updated') upsert(event.ticket)
-    if (event.type === 'ticket.deleted') {
-      tickets.value = tickets.value.filter((t) => t.id !== event.ticketId)
+    try {
+      await update(projectId, id, { status, position })
+    } catch (error) {
+      await load(projectId)
+      throw error
     }
   }
 
-  return { tickets, loading, byColumn, fetchAll, create, move, applyEvent }
+  function upsert(projectId: string, ticket: Ticket) {
+    const tickets = (byProject.value[projectId] ??= [])
+    const index = tickets.findIndex((t) => t.id === ticket.id)
+    if (index === -1) tickets.push(ticket)
+    else tickets[index] = ticket
+  }
+
+  function remove(projectId: string, id: number) {
+    byProject.value[projectId] = list(projectId).filter((t) => t.id !== id)
+  }
+
+  return { byProject, list, find, column, load, loadOne, create, update, move, upsert, remove }
 })

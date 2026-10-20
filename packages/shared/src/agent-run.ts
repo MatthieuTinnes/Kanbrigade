@@ -1,15 +1,15 @@
 import { z } from 'zod'
+import { AgentRole } from './column.js'
 import { TicketId } from './ticket.js'
 
 export const AgentKind = z.enum(['claude', 'codex'])
 export type AgentKind = z.infer<typeof AgentKind>
 
+export const AGENT_LABELS: Record<AgentKind, string> = { claude: 'Claude', codex: 'Codex' }
+
 /** `async` : piloté par SDK ; `sync` : CLI dans un PTY tmux, diffusé vers xterm.js. */
 export const AgentMode = z.enum(['async', 'sync'])
 export type AgentMode = z.infer<typeof AgentMode>
-
-export const AgentRole = z.enum(['spec', 'dev', 'review'])
-export type AgentRole = z.infer<typeof AgentRole>
 
 export const AgentRunStatus = z.enum([
   'queued',
@@ -18,27 +18,106 @@ export const AgentRunStatus = z.enum([
   'succeeded',
   'failed',
   'cancelled',
+  'interrupted',
 ])
 export type AgentRunStatus = z.infer<typeof AgentRunStatus>
 
+export const ACTIVE_RUN_STATUSES: readonly AgentRunStatus[] = ['queued', 'running', 'waiting_input']
+
 export const AgentRun = z.object({
   id: z.string(),
+  projectId: z.string(),
   ticketId: TicketId,
+  ticketTitle: z.string(),
   agent: AgentKind,
   mode: AgentMode,
   role: AgentRole,
   status: AgentRunStatus,
+  /** Résumé d'une ligne du résultat (ou de l'erreur). */
+  result: z.string().optional(),
   sessionId: z.string().optional(),
-  startedAt: z.iso.datetime().optional(),
-  finishedAt: z.iso.datetime().optional(),
+  tmuxSession: z.string().optional(),
+  workdir: z.string().optional(),
+  costUsd: z.number().optional(),
+  createdAt: z.string(),
+  startedAt: z.string().optional(),
+  finishedAt: z.string().optional(),
 })
 export type AgentRun = z.infer<typeof AgentRun>
 
-/** Question posée par un agent (outil `ask_user` / `AskUserQuestion`). */
+export const StartRunBody = z.object({
+  role: AgentRole,
+  agent: AgentKind.optional(),
+  mode: AgentMode.default('async'),
+  /** Consigne supplémentaire ajoutée au prompt de l'agent. */
+  instructions: z.string().optional(),
+})
+export type StartRunBody = z.input<typeof StartRunBody>
+
+export const RunEventKind = z.enum(['text', 'tool', 'mcp', 'user', 'status', 'error'])
+export type RunEventKind = z.infer<typeof RunEventKind>
+
+/** Une entrée du fil d'une exécution asynchrone. */
+export const RunEvent = z.object({
+  id: z.number(),
+  runId: z.string(),
+  kind: RunEventKind,
+  text: z.string(),
+  /** Nom de l'outil pour `tool` et `mcp`. */
+  tool: z.string().optional(),
+  at: z.string(),
+})
+export type RunEvent = z.infer<typeof RunEvent>
+
+export const QuestionOption = z.object({
+  label: z.string(),
+  description: z.string().optional(),
+})
+export type QuestionOption = z.infer<typeof QuestionOption>
+
+/** Question posée par un agent (outil `AskUserQuestion` ou `ask_user`). */
 export const AgentQuestion = z.object({
   id: z.string(),
   runId: z.string(),
+  projectId: z.string(),
+  ticketId: TicketId,
+  ticketTitle: z.string(),
+  agent: AgentKind,
+  role: AgentRole,
   question: z.string(),
-  options: z.array(z.string()).optional(),
+  header: z.string().optional(),
+  options: z.array(QuestionOption),
+  multiSelect: z.boolean(),
+  createdAt: z.string(),
+  answer: z.string().optional(),
+  answeredAt: z.string().optional(),
 })
 export type AgentQuestion = z.infer<typeof AgentQuestion>
+
+export const AnswerQuestionBody = z.object({
+  /** Libellé(s) choisi(s) ou réponse libre. */
+  answer: z.union([z.string().min(1), z.array(z.string()).min(1)]),
+  details: z.string().optional(),
+})
+export type AnswerQuestionBody = z.infer<typeof AnswerQuestionBody>
+
+export const ReviewRemark = z.object({
+  level: z.enum(['bloquant', 'suggestion', 'question']),
+  file: z.string().optional(),
+  text: z.string(),
+})
+export type ReviewRemark = z.infer<typeof ReviewRemark>
+
+export const Review = z.object({
+  runId: z.string(),
+  projectId: z.string(),
+  ticketId: TicketId,
+  agent: AgentKind,
+  summary: z.string(),
+  remarks: z.array(ReviewRemark),
+  createdAt: z.string(),
+})
+export type Review = z.infer<typeof Review>
+
+export const SendInputBody = z.object({ text: z.string().min(1) })
+export type SendInputBody = z.infer<typeof SendInputBody>

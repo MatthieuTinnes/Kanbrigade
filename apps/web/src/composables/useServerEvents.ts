@@ -1,26 +1,61 @@
 import { ServerEvent } from '@kanbrigade/shared'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useProjectsStore } from '@/stores/projects'
+import { useQuestionsStore } from '@/stores/questions'
+import { useRunsStore } from '@/stores/runs'
 import { useTicketsStore } from '@/stores/tickets'
 
 /** Connexion WebSocket au flux d'événements, avec reconnexion automatique. */
 export function useServerEvents() {
   const connected = ref(false)
+  const projects = useProjectsStore()
   const tickets = useTicketsStore()
+  const runs = useRunsStore()
+  const questions = useQuestionsStore()
   let socket: WebSocket | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
   let closed = false
+
+  function dispatch(event: ServerEvent) {
+    switch (event.type) {
+      case 'project.updated':
+        return projects.upsert(event.project)
+      case 'project.deleted':
+        return projects.remove(event.projectId)
+      case 'ticket.created':
+      case 'ticket.updated':
+        return tickets.upsert(event.projectId, event.ticket)
+      case 'ticket.deleted':
+        return tickets.remove(event.projectId, event.ticketId)
+      case 'run.updated':
+        return runs.upsert(event.run)
+      case 'run.event':
+        return runs.addEvent(event.event)
+      case 'agent.question':
+        return questions.add(event.question)
+      case 'question.answered':
+        return questions.resolve(event.question)
+      case 'review.done':
+        return runs.addReview(event.review)
+    }
+  }
+
+  async function resync() {
+    await Promise.all([projects.fetchAll(), questions.load(), runs.load()])
+    await Promise.all(Object.keys(tickets.byProject).map((id) => tickets.load(id)))
+  }
 
   function connect() {
     const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     socket = new WebSocket(`${protocol}//${location.host}/ws`)
     socket.onopen = () => {
       connected.value = true
-      // Resynchronise ce qui a pu être manqué pendant la coupure.
-      void tickets.fetchAll()
+      // Rattrape ce qui a pu être manqué pendant la coupure.
+      void resync()
     }
     socket.onmessage = (message) => {
       const event = ServerEvent.safeParse(JSON.parse(String(message.data)))
-      if (event.success) tickets.applyEvent(event.data)
+      if (event.success) dispatch(event.data)
     }
     socket.onclose = () => {
       connected.value = false

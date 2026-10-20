@@ -1,0 +1,80 @@
+import { z } from 'zod'
+import { AgentKind } from './agent-run.js'
+
+export const ProjectId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/)
+export type ProjectId = z.infer<typeof ProjectId>
+
+export const Forge = z.enum(['github', 'gitlab', 'other'])
+export type Forge = z.infer<typeof Forge>
+
+export const TicketStoreKind = z.enum(['kanbrigade', 'repo'])
+export type TicketStoreKind = z.infer<typeof TicketStoreKind>
+
+export const DefaultAgents = z.object({
+  spec: AgentKind,
+  dev: AgentKind,
+  review: AgentKind,
+})
+export type DefaultAgents = z.infer<typeof DefaultAgents>
+
+export const ProjectStatus = z.enum(['cloning', 'ready', 'error'])
+export type ProjectStatus = z.infer<typeof ProjectStatus>
+
+export const Project = z.object({
+  id: ProjectId,
+  name: z.string(),
+  repoUrl: z.string(),
+  forge: Forge,
+  defaultBranch: z.string(),
+  ticketStore: TicketStoreKind,
+  defaultAgents: DefaultAgents,
+  /** Lance l'agent de la colonne quand un ticket y entre. */
+  autoRun: z.boolean(),
+  status: ProjectStatus,
+  error: z.string().optional(),
+  createdAt: z.string(),
+})
+export type Project = z.infer<typeof Project>
+
+export const ProjectSummary = Project.extend({
+  ticketCount: z.number(),
+  runningCount: z.number(),
+  questionCount: z.number(),
+  worktreeCount: z.number(),
+})
+export type ProjectSummary = z.infer<typeof ProjectSummary>
+
+export const CreateProjectBody = z.object({
+  repoUrl: z.string().min(1),
+  name: z.string().min(1).optional(),
+  defaultBranch: z.string().min(1).default('main'),
+  ticketStore: TicketStoreKind.default('kanbrigade'),
+  defaultAgents: DefaultAgents.default({ spec: 'claude', dev: 'claude', review: 'codex' }),
+  autoRun: z.boolean().default(true),
+})
+export type CreateProjectBody = z.input<typeof CreateProjectBody>
+
+export const UpdateProjectBody = Project.pick({
+  name: true,
+  defaultBranch: true,
+  defaultAgents: true,
+  autoRun: true,
+}).partial()
+export type UpdateProjectBody = z.infer<typeof UpdateProjectBody>
+
+export function detectForge(repoUrl: string): Forge {
+  if (/github\.com[:/]/.test(repoUrl)) return 'github'
+  if (/gitlab/.test(repoUrl)) return 'gitlab'
+  return 'other'
+}
+
+/** Nom du dépôt déduit de son URL : `git@github.com:moi/carnet.git` → `carnet`. */
+export function repoName(repoUrl: string): string {
+  return (
+    repoUrl
+      .replace(/\/+$/, '')
+      .split(/[/:]/)
+      .pop()
+      ?.replace(/\.git$/, '') ?? 'projet'
+  )
+}
