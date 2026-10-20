@@ -161,7 +161,14 @@ const readOnlyRole = computed(() => run.value?.role === 'spec')
           <span class="spacer"></span>
           <span>{{ terminalSize }}</span>
         </div>
-        <TerminalView :run-id="run.id" @size="(c, r) => (terminalSize = `${c} × ${r}`)" />
+        <!-- Le run passe en cours avant que la session tmux n'existe : on attend son nom. -->
+        <TerminalView
+          v-if="run.tmuxSession"
+          :key="run.tmuxSession"
+          :run-id="run.id"
+          @size="(c, r) => (terminalSize = `${c} × ${r}`)"
+        />
+        <p v-else class="terminal-pending muted">Ouverture de la session tmux…</p>
         <div class="terminal-bar mono">
           <span>[{{ run.tmuxSession }}] 0:{{ run.agent }}*</span>
           <span class="spacer"></span>
@@ -313,6 +320,13 @@ const readOnlyRole = computed(() => run.value?.role === 'spec')
   background: #1f2228;
   color: var(--rail-icon);
   font-size: 12px;
+}
+.terminal-pending {
+  margin: 0;
+  height: 560px;
+  padding: 12px;
+  color: var(--rail-icon);
+  font-size: 13px;
 }
 .terminal-bar .path {
   overflow: hidden;

@@ -16,7 +16,7 @@ const form = reactive({
     'spec' | 'dev' | 'review',
     AgentKind
   >,
-  autoRun: true,
+  autoRun: false,
 })
 const error = ref<string>()
 const saving = ref(false)
