@@ -1,14 +1,24 @@
 <script setup lang="ts">
-import { AGENT_LABELS, type PublicSettings } from '@kanbrigade/shared'
+import { AGENT_LABELS, type ForgeTokenStatus, type PublicSettings } from '@kanbrigade/shared'
 import { onMounted, ref, toRaw, watch } from 'vue'
+import { api } from '@/api/client'
 import { useSettingsStore } from '@/stores/settings'
 
 const store = useSettingsStore()
 const form = ref<PublicSettings>()
 const saved = ref(false)
 const error = ref<string>()
+const tokens = ref<Partial<Record<ForgeTokenStatus['forge'], ForgeTokenStatus>>>({})
 
-onMounted(() => void store.load())
+async function loadTokens() {
+  const list = await api.forgeTokens().catch(() => [])
+  tokens.value = Object.fromEntries(list.map((t) => [t.forge, t]))
+}
+
+onMounted(() => {
+  void store.load()
+  void loadTokens()
+})
 watch(
   () => store.settings,
   (settings) => {
@@ -22,6 +32,7 @@ async function save() {
   error.value = undefined
   try {
     await store.save(form.value)
+    void loadTokens()
     saved.value = true
     setTimeout(() => (saved.value = false), 2500)
   } catch (e) {
@@ -29,9 +40,24 @@ async function save() {
   }
 }
 
+const SOURCE_LABELS = {
+  settings: 'ce réglage',
+  env: 'variable d’environnement',
+  cli: 'CLI de l’agent',
+} as const
+
+function tokenLine(status: ForgeTokenStatus | undefined): string | undefined {
+  if (!status) return undefined
+  if (!status.ok) return status.error
+  const source = status.source ? ` (${SOURCE_LABELS[status.source]})` : ''
+  return `Valide · ${status.login}${source} · lecture des PR, de la CI et des artefacts`
+}
+
 const NOTIFY_LABELS = {
   question: 'Un agent pose une question',
-  pr: 'Une PR est créée',
+  apk: 'Un APK est prêt',
+  pr: 'Une PR est créée ou fusionnée',
+  ciFailed: 'La CI échoue',
   review: 'Une review est terminée',
   ticketMoved: 'Un ticket change de colonne',
 } as const
@@ -124,7 +150,14 @@ const NOTIFY_LABELS = {
                 class="input"
                 type="password"
                 autocomplete="off"
+                placeholder="gh auth token si vide"
               />
+              <span
+                v-if="tokenLine(tokens.github)"
+                class="status"
+                :class="{ bad: !tokens.github?.ok }"
+                >{{ tokenLine(tokens.github) }}</span
+              >
             </div>
             <div class="field">
               <label for="gl">Instance GitLab</label>
@@ -145,6 +178,12 @@ const NOTIFY_LABELS = {
                 type="password"
                 autocomplete="off"
               />
+              <span
+                v-if="tokens.gitlab?.ok || form.gitlabToken || form.gitlabUrl"
+                class="status"
+                :class="{ bad: !tokens.gitlab?.ok }"
+                >{{ tokenLine(tokens.gitlab) }}</span
+              >
             </div>
             <div class="field">
               <label for="poll">Vérifier l’état de la CI</label>
@@ -156,14 +195,30 @@ const NOTIFY_LABELS = {
             </div>
           </div>
           <p class="hint">
-            Enregistrés dès maintenant ; le suivi des PR, de la CI et des APK par l’API des forges
-            arrive dans une prochaine version. Les agents ouvrent les PR avec <code>gh</code> ou
-            <code>glab</code>.
+            Par interrogation régulière : le serveur n’a pas besoin d’être joignable par des
+            webhooks. Kanbrigade suit la PR de chaque ticket en Dev et en Review (retrouvée par sa
+            branche si l’agent ne l’a pas transmise), récupère l’APK des artefacts de CI et passe le
+            ticket en Fait quand la PR est fusionnée. Les agents ouvrent les PR avec
+            <code>gh</code> ou <code>glab</code>.
           </p>
         </section>
 
         <section id="mobile" class="card panel">
           <h2>Appareils mobiles</h2>
+          <div class="field">
+            <label for="public-url">Adresse du serveur depuis le téléphone</label>
+            <input
+              id="public-url"
+              v-model="form.publicUrl"
+              class="input mono"
+              type="url"
+              placeholder="http://192.168.1.20:3000"
+            />
+            <span class="status neutral"
+              >Lien du QR code de l’APK et des notifications : réseau local, Tailscale ou reverse
+              proxy. Vide : l’adresse de ce navigateur.</span
+            >
+          </div>
           <p class="hint">
             L’interface est une PWA : ouvrez-la sur le téléphone puis « Ajouter à l’écran d’accueil
             ». L’appairage par QR code et les jetons révocables arrivent avec l’authentification.
@@ -308,6 +363,16 @@ const NOTIFY_LABELS = {
 }
 .agent-name {
   font-weight: 600;
+}
+.status {
+  font-size: 12px;
+  color: var(--ok-text);
+}
+.status.bad {
+  color: var(--danger);
+}
+.status.neutral {
+  color: var(--subtle);
 }
 .hint {
   margin: 0;

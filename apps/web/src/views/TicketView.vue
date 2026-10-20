@@ -9,7 +9,8 @@ import {
   type ReviewRemark,
   type TicketDiff,
 } from '@kanbrigade/shared'
-import { computed, ref, useTemplateRef, watch } from 'vue'
+import QRCode from 'qrcode'
+import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
@@ -17,10 +18,21 @@ import MarkdownEditor from '@/components/MarkdownEditor.vue'
 import StartRunMenu from '@/components/StartRunMenu.vue'
 import { useNow } from '@/composables/useNow'
 import { clock, duration, plural, timeAgo } from '@/lib/format'
-import { isActive, MODE_LABELS, RUN_STATUS_LABELS } from '@/lib/labels'
+import {
+  CI_CHECK_MARKS,
+  ciCheckChip,
+  ciFixInstructions,
+  fileSize,
+  isActive,
+  MODE_LABELS,
+  PR_STATE_LABELS,
+  RUN_STATUS_LABELS,
+} from '@/lib/labels'
+import { useForgeStore } from '@/stores/forge'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
 import { useRunsStore } from '@/stores/runs'
+import { useSettingsStore } from '@/stores/settings'
 import { useTicketsStore } from '@/stores/tickets'
 
 const props = defineProps<{ projectId: string; ticketId: number }>()
@@ -31,6 +43,8 @@ const projects = useProjectsStore()
 const tickets = useTicketsStore()
 const runs = useRunsStore()
 const questions = useQuestionsStore()
+const forge = useForgeStore()
+const settings = useSettingsStore()
 
 const tab = ref<'description' | 'review' | 'diff' | 'frontmatter'>('description')
 const error = ref<string>()
@@ -50,7 +64,61 @@ const latestReview = computed(() => reviews.value[0])
 const remarks = computed(() =>
   (latestReview.value?.remarks ?? []).filter((r) => !ignored.value.has(remarkKey(r))),
 )
-const pr = computed(() => prNumber(ticket.value?.prUrl))
+const forgeStatus = computed(() => forge.forTicket(props.projectId, props.ticketId))
+const pr = computed(() => forgeStatus.value?.number ?? prNumber(ticket.value?.prUrl))
+const checks = computed(() =>
+  (forgeStatus.value?.checks ?? []).filter((c) => c.state !== 'skipped'),
+)
+const apk = computed(() =>
+  forgeStatus.value?.state === 'open' ? forgeStatus.value.apk : undefined,
+)
+const apkUrl = computed(() => apk.value && `${settings.publicOrigin}${apk.value.downloadPath}`)
+const apkQr = ref<string>()
+const refreshing = ref(false)
+const forgeError = ref<string>()
+/** Le QR pointe vers localhost : le téléphone ne pourra pas le joindre. */
+const localOnly = computed(
+  () => !settings.settings?.publicUrl && /^(localhost|127\.|\[::1\])/.test(location.hostname),
+)
+
+onMounted(() => void settings.ensure().catch(() => undefined))
+
+watch(
+  apkUrl,
+  async (url) => {
+    const svg =
+      url &&
+      (await QRCode.toString(url, {
+        type: 'svg',
+        margin: 1,
+        errorCorrectionLevel: 'M',
+        color: { dark: '#16181d', light: '#ffffff' },
+      }))
+    apkQr.value = svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : undefined
+  },
+  { immediate: true },
+)
+
+async function refreshForge() {
+  refreshing.value = true
+  forgeError.value = undefined
+  try {
+    await forge.refresh(props.projectId, props.ticketId)
+  } catch (e) {
+    forgeError.value =
+      (e as { status?: number }).status === 404
+        ? 'Aucune PR trouvée pour cette branche.'
+        : (e as Error).message
+  } finally {
+    refreshing.value = false
+  }
+}
+
+function sendCiFailure() {
+  if (forgeStatus.value) {
+    startMenu.value?.open({ role: 'dev', instructions: ciFixInstructions(forgeStatus.value) })
+  }
+}
 const role = computed(() => (ticket.value && columnRole(ticket.value.status)) ?? 'spec')
 
 watch(
@@ -358,10 +426,31 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
             <dt>PR</dt>
             <dd>
               <a v-if="ticket.prUrl" :href="ticket.prUrl" target="_blank" rel="noopener">
-                {{ pr ? `#${pr}` : ticket.prUrl }}
-              </a>
-              <span v-else class="muted">pas encore ouverte</span>
+                {{ pr ? `#${pr}` : ticket.prUrl }}</a
+              ><template v-if="forgeStatus">
+                · {{ PR_STATE_LABELS[forgeStatus.state]
+                }}{{ forgeStatus.draft ? ' · brouillon' : '' }}</template
+              >
+              <span v-if="!ticket.prUrl" class="muted">pas encore ouverte</span>
             </dd>
+            <template v-if="forgeStatus">
+              <dt>CI</dt>
+              <dd class="ci">
+                <span v-if="!checks.length" class="muted small">aucun job sur ce commit</span>
+                <component
+                  :is="check.url ? 'a' : 'span'"
+                  v-for="check in checks"
+                  :key="check.name"
+                  :href="check.url"
+                  target="_blank"
+                  rel="noopener"
+                  class="chip"
+                  :class="ciCheckChip(check.state)"
+                >
+                  {{ check.name }} {{ CI_CHECK_MARKS[check.state] }}
+                </component>
+              </dd>
+            </template>
             <dt>Agents</dt>
             <dd class="small">
               Spec {{ AGENT_LABELS[project.defaultAgents.spec] }} · Dev
@@ -369,6 +458,50 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
               {{ AGENT_LABELS[project.defaultAgents.review] }}
             </dd>
           </dl>
+          <button
+            v-if="forgeStatus?.state === 'open' && forgeStatus.ci === 'failure' && !activeRun"
+            type="button"
+            class="btn btn-md"
+            @click="sendCiFailure"
+          >
+            Renvoyer à l’agent dev
+          </button>
+          <p v-if="forgeStatus?.error" class="error-text small" role="alert">
+            {{ forgeStatus.error }}
+          </p>
+          <p v-if="forgeError" class="muted small" role="status">{{ forgeError }}</p>
+          <div v-if="ticket.prUrl || ticket.branch" class="forge-foot small">
+            <span v-if="forgeStatus" class="muted">
+              Forge vérifiée {{ timeAgo(forgeStatus.checkedAt, now) }}
+            </span>
+            <button type="button" class="link-btn" :disabled="refreshing" @click="refreshForge">
+              {{ refreshing ? 'Vérification…' : 'Actualiser' }}
+            </button>
+          </div>
+        </section>
+
+        <section v-if="apk && apkUrl" class="card side apk">
+          <img
+            v-if="apkQr"
+            :src="apkQr"
+            class="qr"
+            width="112"
+            height="112"
+            :alt="`QR code vers l’APK de la PR #${pr}`"
+          />
+          <div class="apk-text">
+            <h2>APK de test</h2>
+            <p>
+              {{ apk.fileName }} · build de la PR #{{ pr }} · {{ fileSize(apk.size) }}. Scannez
+              depuis le téléphone.
+            </p>
+            <a :href="apk.downloadPath" download>Télécharger l’APK</a>
+            <p v-if="localOnly" class="muted small">
+              Le QR pointe vers {{ settings.publicOrigin }}, injoignable depuis le téléphone :
+              renseignez l’adresse du serveur dans
+              <RouterLink :to="{ name: 'settings', hash: '#mobile' }">Réglages</RouterLink>.
+            </p>
+          </div>
         </section>
 
         <section class="card side">
@@ -589,6 +722,70 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
 }
 .muted {
   color: var(--subtle);
+}
+.ci {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ci a.chip {
+  text-decoration: none;
+}
+.forge-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.small.error-text,
+p.small {
+  margin: 0;
+}
+.link-btn {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+}
+.link-btn:disabled {
+  color: var(--subtle);
+}
+.apk {
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+}
+.qr {
+  flex: 0 0 auto;
+  width: 112px;
+  height: 112px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #ffffff;
+}
+.apk-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.apk-text h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.apk-text p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.apk-text a {
+  font-size: 14px;
+  font-weight: 500;
 }
 .pending {
   padding: 16px;

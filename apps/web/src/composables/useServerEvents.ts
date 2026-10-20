@@ -1,5 +1,6 @@
 import { ServerEvent } from '@kanbrigade/shared'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useForgeStore } from '@/stores/forge'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
 import { useRunsStore } from '@/stores/runs'
@@ -12,6 +13,7 @@ export function useServerEvents() {
   const tickets = useTicketsStore()
   const runs = useRunsStore()
   const questions = useQuestionsStore()
+  const forge = useForgeStore()
   let socket: WebSocket | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
   let closed = false
@@ -26,6 +28,7 @@ export function useServerEvents() {
       case 'ticket.updated':
         return tickets.upsert(event.projectId, event.ticket)
       case 'ticket.deleted':
+        forge.remove(event.projectId, event.ticketId)
         return tickets.remove(event.projectId, event.ticketId)
       case 'run.updated':
         return runs.upsert(event.run)
@@ -37,11 +40,13 @@ export function useServerEvents() {
         return questions.resolve(event.question)
       case 'review.done':
         return runs.addReview(event.review)
+      case 'forge.updated':
+        return forge.upsert(event.status)
     }
   }
 
   async function resync() {
-    await Promise.all([projects.fetchAll(), questions.load(), runs.load()])
+    await Promise.all([projects.fetchAll(), questions.load(), runs.load(), forge.load()])
     await Promise.all(Object.keys(tickets.byProject).map((id) => tickets.load(id)))
   }
 

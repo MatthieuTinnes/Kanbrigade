@@ -24,6 +24,7 @@ import type { Db } from '../db/client.js'
 import { agentRuns, questions, reviews, runEvents } from '../db/schema.js'
 import type { EventBus } from '../events/event-bus.js'
 import { secretToken, shortId } from '../lib/ids.js'
+import type { ForgeService } from '../forges/forge-service.js'
 import { conflict, HttpError, notFound } from '../lib/http-error.js'
 import type { ProjectService } from '../projects/project-service.js'
 import type { Workspaces } from '../projects/workspaces.js'
@@ -69,6 +70,7 @@ export class RunService {
     private readonly events: EventBus,
     private readonly projects: ProjectService,
     private readonly tickets: TicketService,
+    private readonly forge: Pick<ForgeService, 'summary'>,
     private readonly workspaces: Workspaces,
     private readonly settings: SettingsService,
     private readonly tmux: TmuxSessions,
@@ -519,6 +521,7 @@ export class RunService {
       `Statut : ${ticket.status}`,
       ticket.branch && `Branche : ${ticket.branch}`,
       ticket.prUrl && `Pull request : ${ticket.prUrl}`,
+      this.forge.summary(run.projectId, ticket.id),
       '',
       ticket.body || '(corps vide)',
     ]

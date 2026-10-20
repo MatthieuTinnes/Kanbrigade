@@ -1,4 +1,4 @@
-import type { AgentRun, AgentRunStatus } from '@kanbrigade/shared'
+import type { AgentRun, AgentRunStatus, CiCheckState, TicketForgeStatus } from '@kanbrigade/shared'
 
 export const RUN_STATUS_LABELS: Record<AgentRunStatus, string> = {
   queued: 'En file',
@@ -31,4 +31,40 @@ export function runStatusChip(status: AgentRunStatus): string {
     default:
       return ''
   }
+}
+
+export const PR_STATE_LABELS = { open: 'ouverte', merged: 'fusionnée', closed: 'fermée' } as const
+
+/** Classe de pastille d'un job de CI. */
+export function ciCheckChip(state: CiCheckState): string {
+  return { success: 'chip-ok', failure: 'chip-danger', pending: 'chip-outline', skipped: '' }[state]
+}
+
+export const CI_CHECK_MARKS: Record<CiCheckState, string> = {
+  success: '✓',
+  failure: '×',
+  pending: '…',
+  skipped: '–',
+}
+
+export function failedChecks(status: Pick<TicketForgeStatus, 'checks'>): string[] {
+  return status.checks.filter((c) => c.state === 'failure').map((c) => c.name)
+}
+
+/** Consigne pour renvoyer à l'agent dev une PR dont la CI échoue. */
+export function ciFixInstructions(status: TicketForgeStatus): string {
+  const failed = failedChecks(status)
+  return (
+    `La CI échoue sur la PR #${status.number}${failed.length ? ` (${failed.join(', ')})` : ''}. ` +
+    'Lis les journaux des jobs en échec (gh run view --log-failed, ou glab ci view), ' +
+    'corrige, puis pousse sur la même branche.'
+  )
+}
+
+/** « 12,4 Mo ». */
+export function fileSize(bytes: number): string {
+  const mb = bytes / 1024 / 1024
+  return mb >= 1
+    ? `${mb.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`
+    : `${Math.ceil(bytes / 1024)} Ko`
 }

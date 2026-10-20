@@ -3,6 +3,7 @@ import {
   AgentQuestion,
   AgentRun,
   ApiError,
+  ForgeTokenStatus,
   ProjectSummary,
   Project,
   PublicSettings,
@@ -10,6 +11,7 @@ import {
   RunEvent,
   Ticket,
   TicketDiff,
+  TicketForgeStatus,
   type AnswerQuestionBody,
   type AgentRunStatus,
   type CreateProjectBody,
@@ -75,6 +77,15 @@ export const api = {
   startRun: (projectId: string, id: number, body: StartRunBody) =>
     request(AgentRun, `${ticketPath(projectId, id)}/runs`, json('POST', body)),
 
+  // Forges : PR, CI et APK
+  forgeStatuses: (projectId?: string) =>
+    request(
+      z.array(TicketForgeStatus),
+      `/forge${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''}`,
+    ),
+  refreshForge: (projectId: string, id: number) =>
+    request(TicketForgeStatus, `${ticketPath(projectId, id)}/forge/refresh`, { method: 'POST' }),
+
   // Exécutions
   listRuns: (filter: { projectId?: string; status?: AgentRunStatus[] } = {}) => {
     const params = new URLSearchParams()
@@ -100,4 +111,5 @@ export const api = {
   updateSettings: (body: UpdateSettingsBody) =>
     request(PublicSettings, '/settings', json('PATCH', body)),
   agentStatus: () => request(z.array(AgentCliStatus), '/settings/agents'),
+  forgeTokens: () => request(z.array(ForgeTokenStatus), '/settings/forges'),
 }

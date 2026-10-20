@@ -16,6 +16,8 @@ export const config = {
   reposDir: resolve(dataDir, 'repos'),
   /** Un worktree Git par ticket. */
   worktreesDir: resolve(dataDir, 'worktrees'),
+  /** APK récupérés dans les artefacts de CI. */
+  apksDir: resolve(dataDir, 'apks'),
   migrationsDir: resolve(process.env.MIGRATIONS_DIR ?? './drizzle'),
   webDistDir: process.env.WEB_DIST_DIR ? resolve(process.env.WEB_DIST_DIR) : undefined,
   /** Adresse à laquelle les agents joignent le serveur MCP de la plateforme. */

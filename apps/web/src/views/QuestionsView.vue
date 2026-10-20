@@ -5,6 +5,8 @@ import QuestionForm from '@/components/QuestionForm.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { useNow } from '@/composables/useNow'
 import { timeAgo } from '@/lib/format'
+import { failedChecks } from '@/lib/labels'
+import { useForgeStore } from '@/stores/forge'
 import { useQuestionsStore } from '@/stores/questions'
 import { useRunsStore } from '@/stores/runs'
 
@@ -12,6 +14,7 @@ const isMobile = useIsMobile()
 const now = useNow()
 const questions = useQuestionsStore()
 const runs = useRunsStore()
+const forge = useForgeStore()
 
 onMounted(() => {
   void questions.load()
@@ -20,6 +23,15 @@ onMounted(() => {
 
 /** Activité récente : exécutions terminées. */
 const recent = computed(() => runs.all.filter((r) => r.finishedAt).slice(0, 6))
+
+/** PR ouvertes à tester (APK prêt) ou à corriger (CI échouée). */
+const builds = computed(() =>
+  forge.all
+    .filter((s) => s.state === 'open' && (s.apk || s.ci === 'failure'))
+    .map((s) => ({ ...s, at: s.apk?.readyAt ?? s.checkedAt }))
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, 4),
+)
 </script>
 
 <template>
@@ -47,7 +59,31 @@ const recent = computed(() => runs.all.filter((r) => r.finishedAt).slice(0, 6))
         <QuestionForm :question="question" :compact="isMobile" />
       </article>
 
-      <h2 v-if="recent.length" class="section-title">Récemment</h2>
+      <h2 v-if="recent.length || builds.length" class="section-title">Récemment</h2>
+      <div v-for="build in builds" :key="`${build.projectId}:${build.ticketId}`" class="card build">
+        <RouterLink
+          :to="{ name: 'ticket', params: { projectId: build.projectId, ticketId: build.ticketId } }"
+          class="build-text"
+        >
+          <span class="small">
+            <span class="mono">#{{ build.ticketId }}</span> · PR #{{ build.number }}
+            <template v-if="build.ci === 'success'"> · CI ✓</template>
+          </span>
+          <span v-if="build.ci === 'failure'" class="recent-text failure">
+            CI échouée<template v-if="failedChecks(build).length">
+              — {{ failedChecks(build).join(', ') }}</template
+            >
+          </span>
+          <span v-else class="recent-text">APK prêt à tester</span>
+        </RouterLink>
+        <a
+          v-if="build.apk && build.ci !== 'failure'"
+          :href="build.apk.downloadPath"
+          class="btn btn-lg"
+          download
+          >Installer</a
+        >
+      </div>
       <RouterLink
         v-for="run in recent"
         :key="run.id"
@@ -95,6 +131,24 @@ const recent = computed(() => runs.all.filter((r) => r.finishedAt).slice(0, 6))
   gap: 4px;
   color: var(--text);
   text-decoration: none;
+}
+.build {
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.build-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text);
+  text-decoration: none;
+}
+.failure {
+  color: var(--danger);
 }
 .small {
   font-size: 12px;

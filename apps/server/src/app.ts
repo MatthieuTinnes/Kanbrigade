@@ -18,6 +18,8 @@ import type { AgentRunner } from './agents/agent-runner.js'
 import type { Config } from './config.js'
 import { openDatabase } from './db/client.js'
 import { EventBus } from './events/event-bus.js'
+import { ForgeService, type ForgeConnector } from './forges/forge-service.js'
+import { forgeRoutes } from './forges/routes.js'
 import { HttpError } from './lib/http-error.js'
 import { platformMcpRoutes } from './mcp/platform-mcp.js'
 import { AppriseNotifier } from './notifications/apprise.js'
@@ -37,6 +39,8 @@ import { wsRoutes } from './ws/routes.js'
 export interface AppOptions {
   /** Runners d'agents ; remplacés par des faux dans les tests. */
   runners?: AgentRunner[]
+  /** Accès aux forges ; remplacé par un faux dans les tests. */
+  forgeConnector?: ForgeConnector
 }
 
 export async function buildApp(config: Config, options: AppOptions = {}) {
@@ -71,11 +75,22 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
   const workspaces = new Workspaces(config.reposDir, config.worktreesDir)
   const projects = new ProjectService(db, events, workspaces, config.projectsDir, app.log)
   const tickets = new TicketService(projects, events)
+  const forge = new ForgeService(
+    db,
+    events,
+    projects,
+    tickets,
+    settings,
+    config.apksDir,
+    app.log,
+    options.forgeConnector,
+  )
   const runs = new RunService(
     db,
     events,
     projects,
     tickets,
+    forge,
     workspaces,
     settings,
     new TmuxSessions(),
@@ -85,6 +100,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
   )
   new AppriseNotifier(events, settings, app.log)
   app.addHook('onClose', async () => {
+    await forge.stop()
     await runs.shutdown()
     db.$client.close()
   })
@@ -104,6 +120,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       await api.register(ticketRoutes, { projects, tickets, runs, workspaces })
       await api.register(runRoutes, { runs })
       await api.register(settingsRoutes, { settings })
+      await api.register(forgeRoutes, { forge })
     },
     { prefix: '/api' },
   )
@@ -129,7 +146,10 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     })
   }
 
-  app.addHook('onReady', () => runs.recover())
+  app.addHook('onReady', () => {
+    forge.start()
+    return runs.recover()
+  })
 
   return app
 }

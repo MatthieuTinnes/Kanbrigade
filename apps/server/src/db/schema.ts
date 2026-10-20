@@ -1,5 +1,13 @@
 import { sql } from 'drizzle-orm'
-import { index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import {
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core'
 
 const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
 const createdAt = () => text('created_at').notNull().default(now)
@@ -110,6 +118,48 @@ export const reviews = sqliteTable('reviews', {
     .notNull(),
   createdAt: createdAt(),
 })
+
+/** Suivi de la PR/MR d'un ticket par l'API de la forge (interrogée régulièrement). */
+export const ticketForge = sqliteTable(
+  'ticket_forge',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    ticketId: integer('ticket_id').notNull(),
+    url: text('url').notNull(),
+    number: integer('number').notNull(),
+    state: text('state', { enum: ['open', 'merged', 'closed'] }).notNull(),
+    draft: integer('draft', { mode: 'boolean' }).notNull().default(false),
+    title: text('title'),
+    headSha: text('head_sha'),
+    ci: text('ci', { enum: ['none', 'pending', 'success', 'failure'] }).notNull(),
+    checks: text('checks', { mode: 'json' })
+      .$type<
+        { name: string; state: 'pending' | 'success' | 'failure' | 'skipped'; url?: string }[]
+      >()
+      .notNull(),
+    /** Jeton aléatoire de l'URL de téléchargement de l'APK (lien du QR code). */
+    apkToken: text('apk_token'),
+    apk: text('apk', { mode: 'json' }).$type<{
+      fileName: string
+      size: number
+      sha: string
+      file: string
+      readyAt: string
+    }>(),
+    /** Artefacts déjà ouverts sans y trouver d'APK, pour le commit `headSha`. */
+    scannedArtifacts: text('scanned_artifacts', { mode: 'json' }).$type<string[]>().notNull(),
+    /** Commit pour lequel l'échec de la CI a déjà été signalé. */
+    ciFailedSha: text('ci_failed_sha'),
+    error: text('error'),
+    checkedAt: text('checked_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.ticketId] }),
+    uniqueIndex('ticket_forge_apk_token_idx').on(t.apkToken),
+  ],
+)
 
 export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),

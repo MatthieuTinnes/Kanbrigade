@@ -25,6 +25,11 @@ export const Settings = z.object({
   /** Sinon, clé d'une configuration enregistrée sur le serveur Apprise. */
   appriseKey: z.string(),
   notifyOn: NotifyOn,
+  /**
+   * Adresse du serveur vue depuis le téléphone (réseau local, Tailscale…) :
+   * lien du QR code de l'APK et des notifications. Vide : l'adresse du navigateur.
+   */
+  publicUrl: z.string(),
   authMode: z.enum(['password', 'proxy']),
 })
 export type Settings = z.infer<typeof Settings>
@@ -48,6 +53,7 @@ export const DEFAULT_SETTINGS: Settings = {
     ciFailed: true,
     ticketMoved: false,
   },
+  publicUrl: '',
   authMode: 'password',
 }
 

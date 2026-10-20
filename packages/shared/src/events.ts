@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { AgentQuestion, AgentRun, Review, RunEvent } from './agent-run.js'
+import { TicketForgeStatus } from './forge.js'
 import { ProjectSummary } from './project.js'
 import { Ticket, TicketId } from './ticket.js'
 
@@ -25,6 +26,30 @@ export const ServerEvent = z.discriminatedUnion('type', [
     ...ProjectScoped,
     ticketId: TicketId,
     url: z.string(),
+  }),
+  z.object({ type: z.literal('forge.updated'), status: TicketForgeStatus }),
+  z.object({
+    type: z.literal('pr.merged'),
+    ...ProjectScoped,
+    ticketId: TicketId,
+    ticketTitle: z.string(),
+    url: z.string(),
+  }),
+  z.object({
+    type: z.literal('ci.failed'),
+    ...ProjectScoped,
+    ticketId: TicketId,
+    ticketTitle: z.string(),
+    url: z.string(),
+    /** Jobs en échec. */
+    checks: z.array(z.string()),
+  }),
+  z.object({
+    type: z.literal('apk.ready'),
+    ...ProjectScoped,
+    ticketId: TicketId,
+    ticketTitle: z.string(),
+    downloadPath: z.string(),
   }),
 ])
 export type ServerEvent = z.infer<typeof ServerEvent>

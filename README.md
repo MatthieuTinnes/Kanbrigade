@@ -42,8 +42,21 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    modes passent par lui : le ticket reste la seule source de vérité.
 7. **File d’attente** : les exécutions `queued` dans SQLite, avec une limite d’agents en parallèle.
    Au redémarrage, une exécution en pause reprend sa session quand on répond à sa question.
-8. **Notifications** : via un serveur [Apprise API](https://github.com/caronc/apprise-api)
-   (ntfy, Telegram, Gotify, e-mail…) pour les questions, PR et reviews.
+8. **Suivi des forges** (Octokit, `@gitbeaker/rest`) : par interrogation régulière, pas de
+   webhooks. Pour chaque ticket en Dev ou en Review, le serveur lit la PR/MR (retrouvée par sa
+   branche si l’agent ne l’a pas transmise), l’état des jobs de CI et les artefacts. Le premier
+   APK trouvé dans un artefact est extrait et servi par Kanbrigade sous un lien aléatoire
+   (`/api/apks/<jeton>/<fichier>.apk`), affiché en QR code sur la fiche du ticket. Une PR
+   fusionnée fait passer le ticket en Fait.
+   - Jetons : réglages, sinon `GITHUB_TOKEN`/`GH_TOKEN` ou `gh auth token` ; `GITLAB_TOKEN` ou
+     la configuration de `glab`. Il faut la lecture des PR, des checks et des artefacts.
+   - GitLab auto-hébergé : renseigner l’instance dans les réglages si son nom ne contient pas
+     « gitlab ».
+   - QR code : renseigner l’adresse du serveur vue depuis le téléphone (Réglages › Appareils
+     mobiles), sinon il pointe vers l’adresse du navigateur.
+9. **Notifications** : via un serveur [Apprise API](https://github.com/caronc/apprise-api)
+   (ntfy, Telegram, Gotify, e-mail…) pour les questions, PR créées ou fusionnées, CI en échec,
+   APK prêts et reviews.
 
 ## Prérequis sur le serveur
 
@@ -71,7 +84,8 @@ En Docker, `HOME` pointe vers `/data/home` : tout cela vit dans le volume. Par e
 ## Données
 
 Tout vit dans `DATA_DIR` (`./data` en dev, volume `/data` en Docker) : `kanbrigade.db` (SQLite),
-`projects/<projet>/tickets/`, `repos/<projet>/`, `worktrees/<projet>/ticket-<id>-<slug>/`.
+`projects/<projet>/tickets/`, `repos/<projet>/`, `worktrees/<projet>/ticket-<id>-<slug>/`,
+`apks/<projet>/` (dernier APK de chaque ticket).
 
 ## Docker
 
@@ -83,7 +97,7 @@ Une seule image : Fastify sert le build Vue ; les migrations sont appliquées au
 
 ## Pas encore fait
 
-- Suivi des PR, de la CI et des APK par l’API des forges (Octokit, `@gitbeaker/rest`), QR code de l’APK.
+- Fusion de la PR depuis Kanbrigade (« Valider et fusionner ») : on fusionne sur la forge.
 - Authentification (mot de passe ou reverse proxy), appairage mobile par QR et jetons.
   **D’ici là, n’exposez Kanbrigade que derrière un reverse proxy authentifié ou sur le réseau local** :
   l’interface permet de lancer des agents qui exécutent du code.

@@ -25,7 +25,7 @@ export class AppriseNotifier {
   async #handle(event: ServerEvent) {
     const settings = this.settings.get()
     if (!settings.appriseUrl || (!settings.appriseUrls && !settings.appriseKey)) return
-    const notification = this.#format(event, settings.notifyOn)
+    const notification = this.#format(event, settings.notifyOn, settings.publicUrl)
     if (!notification) return
     const base = settings.appriseUrl.replace(/\/+$/, '')
     const stateless = Boolean(settings.appriseUrls)
@@ -54,6 +54,7 @@ export class AppriseNotifier {
   #format(
     event: ServerEvent,
     on: ReturnType<SettingsService['get']>['notifyOn'],
+    publicUrl: string,
   ): Notification | undefined {
     switch (event.type) {
       case 'agent.question':
@@ -67,6 +68,32 @@ export class AppriseNotifier {
       case 'pr.created':
         return on.pr
           ? { title: `#${event.ticketId} · pull request créée`, body: event.url, type: 'success' }
+          : undefined
+      case 'pr.merged':
+        return on.pr
+          ? {
+              title: `#${event.ticketId} · pull request fusionnée`,
+              body: event.ticketTitle,
+              type: 'success',
+            }
+          : undefined
+      case 'ci.failed':
+        return on.ciFailed
+          ? {
+              title: `#${event.ticketId} · CI échouée`,
+              body: `${event.ticketTitle}${event.checks.length ? ` — ${event.checks.join(', ')}` : ''}\n${event.url}`,
+              type: 'failure',
+            }
+          : undefined
+      case 'apk.ready':
+        return on.apk
+          ? {
+              title: `#${event.ticketId} · APK prêt à tester`,
+              body: publicUrl
+                ? `${event.ticketTitle}\n${publicUrl.replace(/\/+$/, '')}${event.downloadPath}`
+                : event.ticketTitle,
+              type: 'success',
+            }
           : undefined
       case 'review.done':
         return on.review
