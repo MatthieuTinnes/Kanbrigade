@@ -182,6 +182,7 @@ export class ForgeService {
       defaultBranch: repo.defaultBranch,
       ticketStore: body.ticketStore,
       defaultAgents: body.defaultAgents,
+      models: body.models,
       autoRun: body.autoRun,
     })
   }

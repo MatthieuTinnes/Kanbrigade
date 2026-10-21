@@ -72,6 +72,7 @@ beforeAll(async () => {
       repoUrl: repo,
       name: 'carnet',
       defaultAgents: { spec: 'claude', dev: 'claude', review: 'claude' },
+      models: { spec: '', dev: 'sonnet', review: '' },
       autoRun: true,
     },
   })
@@ -113,6 +114,8 @@ describe('cycle d’une exécution', () => {
     // Le worktree et la branche du ticket existent.
     const ctx = runner.contexts[0]!
     expect(ctx.workdir).toContain('ticket-1-partage-par-lien')
+    // Modèle fixé par le projet pour l'étape Dev.
+    expect(ctx.model).toBe('sonnet')
     const ticket = await get<Ticket>('/api/projects/carnet/tickets/1')
     expect(ticket.branch).toBe('ticket/1-partage-par-lien')
 
@@ -142,6 +145,12 @@ describe('cycle d’une exécution', () => {
       (r) => r.some((x) => x.role === 'review'),
     )
     expect(runs.find((r) => r.role === 'review')?.agent).toBe('claude')
+    // Pas de modèle pour la Review dans le projet : celui de l'application.
+    await until(
+      async () => runner.contexts.length,
+      (n) => n === 2,
+    )
+    expect(runner.contexts[1]!.model).toBe('')
   })
 
   it('refuse une deuxième exécution sur un ticket déjà occupé', async () => {

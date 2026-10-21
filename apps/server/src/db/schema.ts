@@ -24,6 +24,10 @@ export const projects = sqliteTable('projects', {
   defaultAgents: text('default_agents', { mode: 'json' })
     .$type<{ spec: 'claude' | 'codex'; dev: 'claude' | 'codex'; review: 'claude' | 'codex' }>()
     .notNull(),
+  models: text('models', { mode: 'json' })
+    .$type<{ spec: string; dev: string; review: string }>()
+    .notNull()
+    .default({ spec: '', dev: '', review: '' }),
   autoRun: integer('auto_run', { mode: 'boolean' }).notNull().default(true),
   status: text('status', { enum: ['cloning', 'ready', 'error'] }).notNull(),
   error: text('error'),

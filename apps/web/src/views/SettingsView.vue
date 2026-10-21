@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { AGENT_LABELS, type ForgeTokenStatus, type PublicSettings } from '@kanbrigade/shared'
+import {
+  AGENT_LABELS,
+  type AgentKind,
+  type ForgeTokenStatus,
+  type PublicSettings,
+} from '@kanbrigade/shared'
 import { onMounted, ref, toRaw, watch } from 'vue'
 import { api } from '@/api/client'
 import { useSettingsStore } from '@/stores/settings'
@@ -18,7 +23,13 @@ async function loadTokens() {
 onMounted(() => {
   void store.load()
   void loadTokens()
+  void store.loadModels()
 })
+
+const MODEL_KEYS = { claude: 'claudeModel', codex: 'codexModel' } as const satisfies Record<
+  AgentKind,
+  keyof PublicSettings
+>
 watch(
   () => store.settings,
   (settings) => {
@@ -118,23 +129,27 @@ const NOTIFY_LABELS = {
                 <option disabled>Un conteneur par exécution (bientôt)</option>
               </select>
             </div>
-            <div class="field">
-              <label for="claude-model">Modèle {{ AGENT_LABELS.claude }}</label>
+            <div v-for="(key, agent) in MODEL_KEYS" :key="agent" class="field">
+              <label :for="`${agent}-model`">Modèle {{ AGENT_LABELS[agent] }}</label>
+              <!-- Saisie libre si le CLI n'a pas pu fournir sa liste. -->
               <input
-                id="claude-model"
-                v-model="form.claudeModel"
+                v-if="store.models && !store.models[agent].length"
+                :id="`${agent}-model`"
+                v-model="form[key]"
                 class="input mono"
                 placeholder="par défaut"
               />
-            </div>
-            <div class="field">
-              <label for="codex-model">Modèle {{ AGENT_LABELS.codex }}</label>
-              <input
-                id="codex-model"
-                v-model="form.codexModel"
-                class="input mono"
-                placeholder="par défaut"
-              />
+              <select v-else :id="`${agent}-model`" v-model="form[key]" class="input">
+                <option value="">Par défaut</option>
+                <option
+                  v-for="model in store.modelOptions(agent, form[key])"
+                  :key="model.value"
+                  :value="model.value"
+                  :title="model.description"
+                >
+                  {{ model.label }}
+                </option>
+              </select>
             </div>
           </div>
         </section>

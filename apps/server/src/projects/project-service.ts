@@ -84,6 +84,7 @@ export class ProjectService {
         defaultBranch: body.defaultBranch,
         ticketStore: body.ticketStore,
         defaultAgents: body.defaultAgents,
+        models: body.models,
         autoRun: body.autoRun,
         status: 'cloning',
       })

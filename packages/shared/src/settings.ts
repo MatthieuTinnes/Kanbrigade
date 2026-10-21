@@ -36,7 +36,7 @@ export type Settings = z.infer<typeof Settings>
 
 export const DEFAULT_SETTINGS: Settings = {
   parallelism: 4,
-  claudeModel: 'claude-opus-5-5',
+  claudeModel: '',
   codexModel: '',
   githubToken: '',
   gitlabUrl: '',
@@ -74,6 +74,21 @@ export const AgentCliStatus = z.object({
   version: z.string().optional(),
 })
 export type AgentCliStatus = z.infer<typeof AgentCliStatus>
+
+/** Modèle proposé par le CLI d'un agent (le modèle par défaut correspond à un réglage vide). */
+export const AgentModel = z.object({
+  value: z.string(),
+  label: z.string(),
+  description: z.string().optional(),
+})
+export type AgentModel = z.infer<typeof AgentModel>
+
+/** Listes vides si le CLI n'a pas pu être interrogé. */
+export const AgentModels = z.object({
+  claude: z.array(AgentModel),
+  codex: z.array(AgentModel),
+})
+export type AgentModels = z.infer<typeof AgentModels>
 
 /** Valeur affichée à la place d'un secret déjà enregistré. */
 export const SECRET_MASK = '••••••••'

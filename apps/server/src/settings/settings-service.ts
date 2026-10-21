@@ -1,10 +1,13 @@
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { query } from '@anthropic-ai/claude-agent-sdk'
 import {
   DEFAULT_SETTINGS,
   SECRET_MASK,
   Settings,
   type AgentCliStatus,
+  type AgentModel,
+  type AgentModels,
   type PublicSettings,
   type UpdateSettingsBody,
 } from '@kanbrigade/shared'
@@ -14,7 +17,12 @@ import { settings as settingsTable } from '../db/schema.js'
 
 const SECRET_KEYS = ['githubToken', 'gitlabToken', 'appriseUrls'] as const
 
+/** Durée pendant laquelle la liste des modèles est gardée en mémoire. */
+const MODELS_TTL_MS = 3600_000
+
 export class SettingsService {
+  #models?: { at: number; value: Promise<AgentModels> }
+
   constructor(private readonly db: Db) {}
 
   get(): Settings {
@@ -61,6 +69,57 @@ export class SettingsService {
       { agent: 'claude', available: claude !== undefined, version: claude },
       { agent: 'codex', available: codex !== undefined, version: codex },
     ]
+  }
+
+  /** Modèles proposés par chaque CLI, gardés en mémoire une heure s'ils ont pu être lus. */
+  agentModels(): Promise<AgentModels> {
+    if (this.#models && Date.now() - this.#models.at < MODELS_TTL_MS) return this.#models.value
+    const value = Promise.all([claudeModels(), codexModels()]).then(([claude, codex]) => {
+      if (!claude.length || !codex.length) this.#models = undefined
+      return { claude, codex }
+    })
+    this.#models = { at: Date.now(), value }
+    return value
+  }
+}
+
+/** Interroge le CLI Claude Code sans envoyer de message, le temps de lire son catalogue. */
+async function claudeModels(): Promise<AgentModel[]> {
+  // Le prompt n'est jamais émis : la session ne démarre pas de tour.
+  const idle: AsyncIterable<never> = {
+    [Symbol.asyncIterator]: () => ({ next: () => new Promise<never>(() => {}) }),
+  }
+  const conversation = query({ prompt: idle, options: { settingSources: [] } })
+  try {
+    const timeout = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('timeout')), 30_000).unref(),
+    )
+    const models = await Promise.race([conversation.supportedModels(), timeout])
+    // `default` équivaut à un réglage vide, proposé à part par l'interface.
+    return models
+      .filter((m) => m.value !== 'default')
+      .map((m) => ({ value: m.value, label: m.displayName, description: m.description }))
+  } catch {
+    return []
+  } finally {
+    conversation.close()
+  }
+}
+
+/** Catalogue de `codex debug models`, sans les modèles masqués dans le sélecteur du CLI. */
+async function codexModels(): Promise<AgentModel[]> {
+  const bin = process.env.CODEX_PATH ?? bundledCodexBin() ?? 'codex'
+  const out = await tryExec(bin, ['debug', 'models'], { timeoutMs: 30_000 })
+  if (!out) return []
+  try {
+    const { models } = JSON.parse(out) as {
+      models: { slug: string; display_name: string; description?: string; visibility?: string }[]
+    }
+    return models
+      .filter((m) => m.visibility !== 'hide')
+      .map((m) => ({ value: m.slug, label: m.display_name, description: m.description }))
+  } catch {
+    return []
   }
 }
 

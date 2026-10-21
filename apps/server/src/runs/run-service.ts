@@ -6,6 +6,7 @@ import {
   type AgentQuestion,
   type AgentRun,
   type AgentRunStatus,
+  type Project,
   type Review,
   type ReviewRemark,
   type RunEvent,
@@ -272,7 +273,6 @@ export class RunService {
       if (!runner) throw new Error(`Agent inconnu : ${run.agent}`)
       const { project, ticket, workdir } = await this.#prepare(run)
       controller.signal.throwIfAborted()
-      const settings = this.settings.get()
       const resume = this.#resumePrompts.get(run.id)
       this.#resumePrompts.delete(run.id)
       if (!resume) this.#emit(run.id, 'status', `Démarrage de l’agent ${run.role} dans ${workdir}`)
@@ -288,7 +288,7 @@ export class RunService {
           initialPrompt(run.role, project, ticket, this.#row(run.id).instructions ?? undefined),
         systemPrompt: systemPrompt(run.role),
         mcpUrl: this.#mcpUrl(run.id),
-        model: run.agent === 'claude' ? settings.claudeModel : settings.codexModel,
+        model: this.#model(run, project),
         resumeSessionId: resume ? run.sessionId : undefined,
         signal: controller.signal,
         emit: (kind, text, tool) => this.#emit(run.id, kind, text, tool),
@@ -352,8 +352,7 @@ export class RunService {
         ticket,
         this.#row(run.id).instructions ?? undefined,
       )
-      const settings = this.settings.get()
-      const model = run.agent === 'claude' ? settings.claudeModel : settings.codexModel
+      const model = this.#model(run, project)
       const command =
         run.agent === 'claude'
           ? [
@@ -582,6 +581,17 @@ export class RunService {
   }
 
   // ── Interne ──────────────────────────────────────────────────────────────
+
+  /**
+   * Modèle choisi pour l'étape dans le projet, s'il vise bien cet agent ;
+   * sinon celui de l'application pour l'agent. Vide : le défaut du CLI.
+   */
+  #model(run: AgentRun, project: Project): string {
+    const forRole = project.defaultAgents[run.role] === run.agent ? project.models[run.role] : ''
+    if (forRole) return forRole
+    const settings = this.settings.get()
+    return run.agent === 'claude' ? settings.claudeModel : settings.codexModel
+  }
 
   #mcpUrl(runId: string) {
     return `${this.config.internalUrl}/mcp/${this.#row(runId).mcpToken}`

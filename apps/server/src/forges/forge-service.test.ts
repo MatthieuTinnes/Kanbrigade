@@ -61,6 +61,7 @@ const project: Project = {
   defaultBranch: 'main',
   ticketStore: 'kanbrigade',
   defaultAgents: { spec: 'claude', dev: 'claude', review: 'codex' },
+  models: { spec: '', dev: '', review: '' },
   autoRun: false,
   status: 'ready',
   createdAt: '2026-10-20T10:00:00.000Z',

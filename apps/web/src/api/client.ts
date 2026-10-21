@@ -1,5 +1,6 @@
 import {
   AgentCliStatus,
+  AgentModels,
   AgentQuestion,
   AgentRun,
   ApiError,
@@ -114,5 +115,6 @@ export const api = {
   updateSettings: (body: UpdateSettingsBody) =>
     request(PublicSettings, '/settings', json('PATCH', body)),
   agentStatus: () => request(z.array(AgentCliStatus), '/settings/agents'),
+  agentModels: () => request(AgentModels, '/settings/models'),
   forgeTokens: () => request(z.array(ForgeTokenStatus), '/settings/forges'),
 }
