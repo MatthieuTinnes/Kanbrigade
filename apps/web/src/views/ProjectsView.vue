@@ -12,6 +12,7 @@ import {
 } from '@kanbrigade/shared'
 import { computed, nextTick, onMounted, reactive, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import StepAgentsFields from '@/components/StepAgentsFields.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { plural } from '@/lib/format'
@@ -24,6 +25,7 @@ const projects = useProjectsStore()
 const settings = useSettingsStore()
 const isMobile = useIsMobile()
 const panel = useTemplateRef<HTMLElement>('panel')
+const confirmDelete = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirmDelete')
 
 onMounted(() => {
   void projects.fetchAll()
@@ -160,23 +162,18 @@ async function update() {
   }
 }
 
+/** Projet en cours de suppression : reste affiché dans la modale jusqu'à sa fermeture. */
+const toDelete = ref<ProjectSummary>()
+
+function askDelete() {
+  toDelete.value = selected.value
+  confirmDelete.value?.open()
+}
+
 async function remove() {
-  const p = selected.value
-  if (!p) return
-  const message =
-    `Supprimer le projet « ${p.name} » ? Son tableau, ses tickets, l’historique des agents ` +
-    `et le clone du dépôt seront effacés. Le dépôt distant et ses PR ne sont pas touchés.`
-  if (!confirm(message)) return
-  saving.value = true
-  error.value = undefined
-  try {
-    await projects.deleteProject(p.id)
-    await select(undefined)
-  } catch (e) {
-    error.value = (e as Error).message
-  } finally {
-    saving.value = false
-  }
+  if (!toDelete.value) return
+  await projects.deleteProject(toDelete.value.id)
+  await select(undefined)
 }
 
 // ── Affichage ──
@@ -215,7 +212,7 @@ const STORE_LABELS: Record<TicketStoreKind, string> = {
       </div>
     </header>
 
-    <div class="body">
+    <div class="page-body">
       <section aria-label="Vos projets" class="list">
         <p v-if="projects.loaded && !projects.projects.length" class="card empty">
           Aucun projet. Ajoutez un dépôt pour créer son tableau.
@@ -319,9 +316,9 @@ const STORE_LABELS: Record<TicketStoreKind, string> = {
               Enregistrer
             </button>
             <button type="button" class="btn btn-lg" @click="select(undefined)">Fermer</button>
-            <span v-if="saved" class="ok" role="status">Projet enregistré</span>
+            <span v-if="saved" class="ok-text" role="status">Projet enregistré</span>
             <span class="spacer"></span>
-            <button type="button" class="btn btn-danger btn-lg" :disabled="saving" @click="remove">
+            <button type="button" class="btn btn-danger btn-lg" @click="askDelete">
               Supprimer
             </button>
           </div>
@@ -493,6 +490,24 @@ const STORE_LABELS: Record<TicketStoreKind, string> = {
         </form>
       </aside>
     </div>
+
+    <ConfirmDialog
+      ref="confirmDelete"
+      title="Supprimer le projet ?"
+      confirm-label="Supprimer le projet"
+      :action="remove"
+    >
+      <p>
+        <strong>{{ toDelete?.name }}</strong> et tout ce que Kanbrigade en garde seront effacés :
+      </p>
+      <ul>
+        <li>le tableau et ses tickets ;</li>
+        <li>l’historique des agents, questions et reviews ;</li>
+        <li>le clone du dépôt et les worktrees ;</li>
+        <li>les APK récupérés de la CI.</li>
+      </ul>
+      <p>Le dépôt distant et ses PR ne sont pas touchés.</p>
+    </ConfirmDialog>
   </div>
 </template>
 
@@ -500,13 +515,6 @@ const STORE_LABELS: Record<TicketStoreKind, string> = {
 .subtitle {
   font-size: 14px;
   color: var(--subtle);
-}
-.body {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 24px;
-  padding: 24px 32px 40px;
 }
 .meta,
 .small,
@@ -657,56 +665,6 @@ const STORE_LABELS: Record<TicketStoreKind, string> = {
 .panel-form > :last-child {
   margin-bottom: 20px;
 }
-.ok {
-  color: var(--ok-text);
-  font-weight: 500;
-}
-.segmented {
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  background: var(--segmented);
-  border-radius: 8px;
-}
-.segmented button {
-  height: 28px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 500;
-}
-.segmented button[aria-pressed='true'] {
-  background: var(--surface);
-  color: var(--text);
-}
-fieldset {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-legend {
-  padding: 0;
-  margin-bottom: 8px;
-  font-size: 14px;
-  font-weight: 500;
-}
-.check {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 14px;
-}
-.check input {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--accent);
-}
 .spinner {
   width: 16px;
   height: 16px;
@@ -729,9 +687,6 @@ legend {
   }
 }
 @media (max-width: 720px) {
-  .body {
-    padding: 16px;
-  }
   .steps {
     grid-template-columns: minmax(0, 1fr);
   }

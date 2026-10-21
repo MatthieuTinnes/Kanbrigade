@@ -374,27 +374,6 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
   font-weight: 700;
   letter-spacing: -0.01em;
 }
-.segmented {
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  background: var(--segmented);
-  border-radius: 8px;
-}
-.segmented button {
-  height: 30px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 500;
-}
-.segmented button[aria-pressed='true'] {
-  background: var(--surface);
-  color: var(--text);
-}
 .board-scroll {
   overflow-x: auto;
   padding: 0 24px 32px;

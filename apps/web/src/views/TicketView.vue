@@ -14,6 +14,7 @@ import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
 import StartRunMenu from '@/components/StartRunMenu.vue'
 import { useNow } from '@/composables/useNow'
@@ -53,6 +54,7 @@ const diff = ref<TicketDiff>()
 const diffError = ref<string>()
 const ignored = ref(new Set<string>())
 const startMenu = useTemplateRef<InstanceType<typeof StartRunMenu>>('startMenu')
+const confirmDelete = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirmDelete')
 
 const project = computed(() => projects.byId(props.projectId))
 const ticket = computed(() => tickets.find(props.projectId, props.ticketId))
@@ -183,7 +185,6 @@ async function cancelRun() {
 }
 
 async function deleteTicket() {
-  if (!confirm(`Supprimer le ticket #${props.ticketId} ? Son fichier markdown sera effacé.`)) return
   await api.deleteTicket(props.projectId, props.ticketId)
   tickets.remove(props.projectId, props.ticketId)
   await router.push({ name: 'board', params: { projectId: props.projectId } })
@@ -381,7 +382,7 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
         </section>
 
         <section v-if="tab === 'frontmatter'" aria-label="Frontmatter" class="card frontmatter">
-          <dl>
+          <dl class="facts">
             <dt>id</dt>
             <dd>{{ ticket.id }}</dd>
             <dt>title</dt>
@@ -399,7 +400,7 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
             <dt>updatedAt</dt>
             <dd>{{ ticket.updatedAt }}</dd>
           </dl>
-          <button type="button" class="btn btn-danger btn-md" @click="deleteTicket">
+          <button type="button" class="btn btn-danger btn-md" @click="confirmDelete?.open()">
             Supprimer le ticket
           </button>
         </section>
@@ -536,6 +537,14 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
     </div>
 
     <StartRunMenu ref="startMenu" :project="project" :ticket-id="ticket.id" :default-role="role" />
+    <ConfirmDialog
+      ref="confirmDelete"
+      :title="`Supprimer le ticket #${ticket.id} ?`"
+      confirm-label="Supprimer le ticket"
+      :action="deleteTicket"
+    >
+      <p>Son fichier markdown sera effacé.</p>
+    </ConfirmDialog>
   </div>
   <p v-else-if="error" class="empty error-text">{{ error }}</p>
   <p v-else class="empty">Chargement…</p>
@@ -690,26 +699,9 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
   gap: 16px;
   align-items: flex-start;
 }
-.frontmatter dl,
-.facts {
-  margin: 0;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 10px 16px;
-  font-size: 14px;
-}
 .frontmatter dt {
   font-family: var(--mono);
   font-size: 12px;
-  color: var(--subtle);
-}
-.frontmatter dd,
-.facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.facts dt {
-  color: var(--subtle);
 }
 .side {
   padding: 16px;

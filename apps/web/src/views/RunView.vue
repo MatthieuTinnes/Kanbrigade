@@ -376,20 +376,6 @@ const readOnlyRole = computed(() => run.value?.role === 'spec')
   margin: 1px 0 0;
   accent-color: var(--accent);
 }
-.facts {
-  margin: 0;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 10px 16px;
-  font-size: 14px;
-}
-.facts dt {
-  color: var(--subtle);
-}
-.facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
 .small {
   font-size: 12px;
 }

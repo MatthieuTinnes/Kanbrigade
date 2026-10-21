@@ -119,6 +119,28 @@ code,
   border-radius: 10px;
 }
 
+.segmented {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--segmented);
+  border-radius: 8px;
+}
+.segmented button {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.segmented button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text);
+}
+
 /* ── Pastilles ───────────────────────────────────────── */
 .chip {
   display: inline-flex;
@@ -242,6 +264,22 @@ code,
   flex: 1 1 20px;
 }
 
+/* Liste clé / valeur sur deux colonnes. */
+.facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px 16px;
+  font-size: 14px;
+}
+.facts dt {
+  color: var(--subtle);
+}
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 /* ── Formulaires ─────────────────────────────────────── */
 .field {
   display: flex;
@@ -256,6 +294,30 @@ code,
 .field .hint {
   font-size: 12px;
   color: var(--subtle);
+}
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
 }
 .input {
   height: 40px;
@@ -313,6 +375,10 @@ textarea.input {
 
 .error-text {
   color: var(--danger);
+}
+.ok-text {
+  color: var(--ok-text);
+  font-weight: 500;
 }
 
 @media (max-width: 720px) {

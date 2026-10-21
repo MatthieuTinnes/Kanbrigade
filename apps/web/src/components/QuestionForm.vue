@@ -135,16 +135,7 @@ async function submit() {
   letter-spacing: 0.05em;
   color: var(--accent);
 }
-fieldset {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
 legend {
-  padding: 0;
   margin-bottom: 12px;
   font-size: 19px;
   font-weight: 600;

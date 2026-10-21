@@ -80,7 +80,7 @@ const NOTIFY_LABELS = {
       <h1>Réglages</h1>
     </header>
 
-    <form v-if="form" class="layout" @submit.prevent="save">
+    <form v-if="form" class="page-body" @submit.prevent="save">
       <nav aria-label="Sections des réglages" class="sections">
         <a href="#agents">Agents</a>
         <a href="#forges">Forges et CI</a>
@@ -304,7 +304,7 @@ const NOTIFY_LABELS = {
 
         <div class="save">
           <button type="submit" class="btn btn-primary btn-lg">Enregistrer</button>
-          <span v-if="saved" class="ok" role="status">Réglages enregistrés</span>
+          <span v-if="saved" class="ok-text" role="status">Réglages enregistrés</span>
           <span v-if="error" class="error-text" role="alert">{{ error }}</span>
         </div>
       </div>
@@ -314,13 +314,6 @@ const NOTIFY_LABELS = {
 </template>
 
 <style scoped>
-.layout {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 24px;
-  padding: 24px 32px 40px;
-}
 .sections {
   position: sticky;
   top: 24px;
@@ -399,44 +392,15 @@ const NOTIFY_LABELS = {
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 14px;
 }
-fieldset {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-legend {
-  padding: 0;
-  margin-bottom: 6px;
-  font-size: 14px;
-  font-weight: 500;
-}
 .check {
-  display: flex;
-  align-items: center;
-  gap: 10px;
   min-height: 32px;
-}
-.check input {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--accent);
 }
 .save {
   display: flex;
   align-items: center;
   gap: 16px;
 }
-.ok {
-  color: var(--ok-text);
-  font-weight: 500;
-}
 @media (max-width: 720px) {
-  .layout {
-    padding: 16px;
-  }
   .sections {
     display: none;
   }
