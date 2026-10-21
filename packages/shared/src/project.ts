@@ -50,7 +50,7 @@ export const CreateProjectBody = z.object({
   defaultBranch: z.string().min(1).default('main'),
   ticketStore: TicketStoreKind.default('kanbrigade'),
   defaultAgents: DefaultAgents.default({ spec: 'claude', dev: 'claude', review: 'codex' }),
-  autoRun: z.boolean().default(true),
+  autoRun: z.boolean().default(false),
 })
 export type CreateProjectBody = z.input<typeof CreateProjectBody>
 
