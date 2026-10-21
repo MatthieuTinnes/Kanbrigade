@@ -1,4 +1,10 @@
-import { CreateProjectBody, Project, ProjectSummary, UpdateProjectBody } from '@kanbrigade/shared'
+import {
+  ApiError,
+  CreateProjectBody,
+  Project,
+  ProjectSummary,
+  UpdateProjectBody,
+} from '@kanbrigade/shared'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import type { ProjectService } from './project-service.js'
@@ -38,5 +44,19 @@ export const projectRoutes: FastifyPluginAsyncZod<{ projects: ProjectService }> 
       },
     },
     (request) => projects.update(request.params.projectId, request.body),
+  )
+  app.delete(
+    '/projects/:projectId',
+    {
+      schema: {
+        tags: ['projects'],
+        params: ProjectParams,
+        response: { 204: z.null(), 404: ApiError, 409: ApiError },
+      },
+    },
+    async (request, reply) => {
+      await projects.delete(request.params.projectId)
+      return reply.code(204).send(null)
+    },
   )
 }

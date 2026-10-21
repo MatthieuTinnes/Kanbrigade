@@ -83,6 +83,7 @@ export class RunService {
     projects.setStats({
       runningCount: (projectId) => this.#count(projectId, ['queued', 'running']),
       questionCount: (projectId) => this.pendingQuestions(projectId).length,
+      activeCount: (projectId) => this.#count(projectId, ACTIVE),
     })
     tickets.onStatusChange((projectId, ticket) => void this.#autoStart(projectId, ticket))
   }

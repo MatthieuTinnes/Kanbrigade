@@ -57,6 +57,15 @@ watch(
   { immediate: true },
 )
 
+// Projet supprimé (ici ou ailleurs) : retour à l'accueil.
+watch(
+  () => projects.loaded && !project.value,
+  (missing) => {
+    if (missing) void router.replace({ name: 'home' })
+  },
+  { immediate: true },
+)
+
 const projectQuestions = computed(() => questions.forProject(props.projectId))
 
 function matches(ticket: Ticket): boolean {

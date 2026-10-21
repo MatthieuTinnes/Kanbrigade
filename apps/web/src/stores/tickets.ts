@@ -74,5 +74,23 @@ export const useTicketsStore = defineStore('tickets', () => {
     byProject.value[projectId] = list(projectId).filter((t) => t.id !== id)
   }
 
-  return { byProject, list, find, column, load, loadOne, create, update, move, upsert, remove }
+  /** Oublie les tickets d'un projet supprimé. */
+  function forget(projectId: string) {
+    delete byProject.value[projectId]
+  }
+
+  return {
+    byProject,
+    list,
+    find,
+    column,
+    load,
+    loadOne,
+    create,
+    update,
+    move,
+    upsert,
+    remove,
+    forget,
+  }
 })

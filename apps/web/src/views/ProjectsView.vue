@@ -160,6 +160,25 @@ async function update() {
   }
 }
 
+async function remove() {
+  const p = selected.value
+  if (!p) return
+  const message =
+    `Supprimer le projet « ${p.name} » ? Son tableau, ses tickets, l’historique des agents ` +
+    `et le clone du dépôt seront effacés. Le dépôt distant et ses PR ne sont pas touchés.`
+  if (!confirm(message)) return
+  saving.value = true
+  error.value = undefined
+  try {
+    await projects.deleteProject(p.id)
+    await select(undefined)
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    saving.value = false
+  }
+}
+
 // ── Affichage ──
 
 /** « Claude », ou « Claude · Opus 5.5 » si le projet fixe le modèle de l'étape. */
@@ -301,6 +320,10 @@ const STORE_LABELS: Record<TicketStoreKind, string> = {
             </button>
             <button type="button" class="btn btn-lg" @click="select(undefined)">Fermer</button>
             <span v-if="saved" class="ok" role="status">Projet enregistré</span>
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-danger btn-lg" :disabled="saving" @click="remove">
+              Supprimer
+            </button>
           </div>
           <p v-if="error" class="error-text" role="alert">{{ error }}</p>
         </form>

@@ -1,3 +1,4 @@
+import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   CreateProjectBody,
@@ -24,6 +25,8 @@ type ProjectRow = typeof projects.$inferSelect
 export interface ProjectStats {
   runningCount(projectId: string): number
   questionCount(projectId: string): number
+  /** Exécutions en file, en cours ou en pause. */
+  activeCount(projectId: string): number
 }
 
 export class ProjectService {
@@ -111,6 +114,31 @@ export class ProjectService {
     const project = this.get(id)
     await this.#publish(project)
     return project
+  }
+
+  /**
+   * Supprime le projet, son historique (exécutions, suivi des PR) et ses fichiers :
+   * clone, worktrees et tickets. Le dépôt distant n'est pas touché.
+   */
+  async delete(id: string): Promise<void> {
+    const project = this.get(id)
+    if (project.status === 'cloning') throw conflict('Le dépôt est en cours de clonage')
+    if (this.#stats?.activeCount(id)) {
+      throw conflict('Des agents tournent sur ce projet : arrêtez-les avant de le supprimer')
+    }
+
+    // Les exécutions, questions, reviews et suivis de PR suivent par cascade.
+    this.db.delete(projects).where(eq(projects.id, id)).run()
+    this.#stores.delete(id)
+    this.events.publish({ type: 'project.deleted', projectId: id })
+    try {
+      await Promise.all([
+        this.workspaces.remove(id),
+        rm(join(this.projectsDir, id), { recursive: true, force: true }),
+      ])
+    } catch (error) {
+      this.log.error({ err: error, project: id }, 'fichiers du projet supprimé non effacés')
+    }
   }
 
   /** Magasin de tickets du projet : volume de données ou dossier `.kanban/` du dépôt. */

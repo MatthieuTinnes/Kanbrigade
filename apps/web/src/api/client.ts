@@ -62,6 +62,8 @@ export const api = {
     request(Project, '/projects/repository', json('POST', body)),
   updateProject: (id: string, body: UpdateProjectBody) =>
     request(Project, `/projects/${encodeURIComponent(id)}`, json('PATCH', body)),
+  deleteProject: (id: string) =>
+    request(z.null(), `/projects/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   // Tickets
   listTickets: (projectId: string) => request(z.array(Ticket), ticketPath(projectId)),

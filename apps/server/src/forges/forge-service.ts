@@ -93,6 +93,10 @@ export class ForgeService {
         void this.refresh(event.projectId, event.ticketId).catch(() => undefined)
       }
       if (event.type === 'ticket.deleted') void this.#forget(event.projectId, event.ticketId)
+      // Les lignes de suivi partent avec le projet (cascade) ; restent les APK.
+      if (event.type === 'project.deleted') {
+        void rm(join(this.apksDir, event.projectId), { recursive: true, force: true })
+      }
     })
   }
 

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { AgentQuestion, AgentRun, Ticket } from '@kanbrigade/shared'
@@ -172,5 +172,30 @@ describe('cycle d’une exécution', () => {
     })
     expect(second.statusCode).toBe(409)
     await app.inject({ method: 'POST', url: `/api/runs/${first.json<AgentRun>().id}/cancel` })
+  })
+})
+
+describe('suppression d’un projet', () => {
+  it('refuse tant que des agents tournent, puis efface le projet et ses fichiers', async () => {
+    const refused = await app.inject({ method: 'DELETE', url: '/api/projects/carnet' })
+    expect(refused.statusCode).toBe(409)
+
+    const active = await get<AgentRun[]>(
+      '/api/runs?projectId=carnet&status=queued,running,waiting_input',
+    )
+    for (const run of active)
+      await app.inject({ method: 'POST', url: `/api/runs/${run.id}/cancel` })
+    await until(
+      () => get<AgentRun[]>('/api/runs?projectId=carnet&status=queued,running,waiting_input'),
+      (r) => r.length === 0,
+    )
+
+    const deleted = await app.inject({ method: 'DELETE', url: '/api/projects/carnet' })
+    expect(deleted.statusCode).toBe(204)
+    expect((await app.inject({ method: 'GET', url: '/api/projects/carnet' })).statusCode).toBe(404)
+    expect(await get<AgentRun[]>('/api/runs?projectId=carnet')).toEqual([])
+    expect(existsSync(join(dir, 'data', 'repos', 'carnet'))).toBe(false)
+    expect(existsSync(join(dir, 'data', 'worktrees', 'carnet'))).toBe(false)
+    expect(existsSync(join(dir, 'data', 'projects', 'carnet'))).toBe(false)
   })
 })
