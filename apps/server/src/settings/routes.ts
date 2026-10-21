@@ -1,4 +1,4 @@
-import { AgentCliStatus, PublicSettings, UpdateSettingsBody } from '@kanbrigade/shared'
+import { AgentCliStatus, AgentModels, PublicSettings, UpdateSettingsBody } from '@kanbrigade/shared'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import type { SettingsService } from './settings-service.js'
@@ -21,5 +21,11 @@ export const settingsRoutes: FastifyPluginAsyncZod<{ settings: SettingsService }
     '/settings/agents',
     { schema: { tags: ['settings'], response: { 200: z.array(AgentCliStatus) } } },
     () => settings.agentStatus(),
+  )
+
+  app.get(
+    '/settings/models',
+    { schema: { tags: ['settings'], response: { 200: AgentModels } } },
+    () => settings.agentModels(),
   )
 }

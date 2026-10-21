@@ -17,6 +17,19 @@ export const DefaultAgents = z.object({
 })
 export type DefaultAgents = z.infer<typeof DefaultAgents>
 
+/**
+ * Modèle de chaque étape, pour l'agent par défaut de l'étape. Vide : le modèle
+ * réglé pour cet agent au niveau de l'application.
+ */
+export const RoleModels = z.object({
+  spec: z.string(),
+  dev: z.string(),
+  review: z.string(),
+})
+export type RoleModels = z.infer<typeof RoleModels>
+
+export const DEFAULT_ROLE_MODELS: RoleModels = { spec: '', dev: '', review: '' }
+
 export const ProjectStatus = z.enum(['cloning', 'ready', 'error'])
 export type ProjectStatus = z.infer<typeof ProjectStatus>
 
@@ -28,6 +41,7 @@ export const Project = z.object({
   defaultBranch: z.string(),
   ticketStore: TicketStoreKind,
   defaultAgents: DefaultAgents,
+  models: RoleModels,
   /** Lance l'agent de la colonne quand un ticket y entre. */
   autoRun: z.boolean(),
   status: ProjectStatus,
@@ -50,6 +64,7 @@ export const CreateProjectBody = z.object({
   defaultBranch: z.string().min(1).default('main'),
   ticketStore: TicketStoreKind.default('kanbrigade'),
   defaultAgents: DefaultAgents.default({ spec: 'claude', dev: 'claude', review: 'codex' }),
+  models: RoleModels.default(DEFAULT_ROLE_MODELS),
   autoRun: z.boolean().default(false),
 })
 export type CreateProjectBody = z.input<typeof CreateProjectBody>
@@ -77,6 +92,7 @@ export const UpdateProjectBody = Project.pick({
   name: true,
   defaultBranch: true,
   defaultAgents: true,
+  models: true,
   autoRun: true,
 }).partial()
 export type UpdateProjectBody = z.infer<typeof UpdateProjectBody>
