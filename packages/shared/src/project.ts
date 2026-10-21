@@ -54,6 +54,25 @@ export const CreateProjectBody = z.object({
 })
 export type CreateProjectBody = z.input<typeof CreateProjectBody>
 
+/** Visibilité d'un dépôt créé depuis Kanbrigade ; « interne » : GitLab ou organisation GitHub Enterprise. */
+export const RepoVisibility = z.enum(['private', 'internal', 'public'])
+export type RepoVisibility = z.infer<typeof RepoVisibility>
+
+/** Crée le dépôt sur la forge, puis le projet qui le clone. */
+export const CreateRepositoryBody = CreateProjectBody.omit({
+  repoUrl: true,
+  name: true,
+  defaultBranch: true,
+}).extend({
+  forge: z.enum(['github', 'gitlab']),
+  name: z.string().regex(/^[\w.-]{1,100}$/, 'Nom de dépôt invalide (lettres, chiffres, . _ -)'),
+  /** Organisation GitHub ou groupe GitLab (`groupe/sous-groupe`) ; vide : le compte du jeton. */
+  namespace: z.string().trim().optional(),
+  description: z.string().trim().optional(),
+  visibility: RepoVisibility.default('private'),
+})
+export type CreateRepositoryBody = z.input<typeof CreateRepositoryBody>
+
 export const UpdateProjectBody = Project.pick({
   name: true,
   defaultBranch: true,

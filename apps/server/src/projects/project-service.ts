@@ -72,11 +72,7 @@ export class ProjectService {
   create(input: CreateProjectBody): Project {
     const body = CreateProjectBody.parse(input)
     const name = body.name ?? repoName(body.repoUrl)
-    const id = slugify(name)
-    if (!ProjectId.safeParse(id).success) throw new HttpError(400, 'Nom de projet invalide')
-    if (this.db.select().from(projects).where(eq(projects.id, id)).get()) {
-      throw conflict(`Le projet « ${id} » existe déjà`)
-    }
+    const id = this.availableId(name)
 
     this.db
       .insert(projects)
@@ -96,6 +92,16 @@ export class ProjectService {
     void this.#publish(project)
     void this.#clone(project)
     return project
+  }
+
+  /** Identifiant libre pour un projet de ce nom, sinon une erreur 400 ou 409. */
+  availableId(name: string): string {
+    const id = slugify(name)
+    if (!ProjectId.safeParse(id).success) throw new HttpError(400, 'Nom de projet invalide')
+    if (this.db.select().from(projects).where(eq(projects.id, id)).get()) {
+      throw conflict(`Le projet « ${id} » existe déjà`)
+    }
+    return id
   }
 
   async update(id: string, patch: UpdateProjectBody): Promise<Project> {

@@ -2,8 +2,10 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   aggregateCi,
+  CreateRepositoryBody,
   prNumber,
   type ForgeTokenStatus,
+  type Project,
   type Settings,
   type Ticket,
   type TicketForgeStatus,
@@ -13,6 +15,7 @@ import type { FastifyBaseLogger } from 'fastify'
 import type { Db } from '../db/client.js'
 import { ticketForge } from '../db/schema.js'
 import type { EventBus } from '../events/event-bus.js'
+import { HttpError } from '../lib/http-error.js'
 import { secretToken } from '../lib/ids.js'
 import type { ProjectService } from '../projects/project-service.js'
 import type { SettingsService } from '../settings/settings-service.js'
@@ -28,6 +31,7 @@ import {
 } from './forge-client.js'
 import { GitHubClient, githubLogin } from './github.js'
 import { GitLabClient, gitlabLogin } from './gitlab.js'
+import { createGithubRepository, createGitlabRepository } from './repositories.js'
 
 type Row = typeof ticketForge.$inferSelect
 
@@ -149,6 +153,37 @@ export class ForgeService {
       failure: `échouée (${failed.join(', ')})`,
     }[status.ci]
     return `PR #${status.number} ${state} · CI ${ci}`
+  }
+
+  /** Crée le dépôt sur la forge (avec un README pour qu'il soit clonable), puis son projet. */
+  async createRepository(input: CreateRepositoryBody): Promise<Project> {
+    const body = CreateRepositoryBody.parse(input)
+    // Vérifié avant de créer le dépôt, pour ne pas laisser un dépôt orphelin.
+    this.projects.availableId(body.name)
+    const settings = this.settings.get()
+    const repo = await (async () => {
+      if (body.forge === 'github') {
+        const credentials = await githubCredentials(settings)
+        if (!credentials) throw new ForgeError('Aucun jeton GitHub : Réglages › Forges et CI')
+        return createGithubRepository(credentials.token, body)
+      }
+      const host = URL.canParse(settings.gitlabUrl) ? settings.gitlabUrl : 'https://gitlab.com'
+      const credentials = await gitlabCredentials(settings, new URL(host).host)
+      if (!credentials) throw new ForgeError('Aucun jeton GitLab : Réglages › Forges et CI')
+      return createGitlabRepository(host, credentials.token, body)
+    })().catch((error: unknown) => {
+      this.log.warn({ err: error, repo: body.name }, 'création du dépôt')
+      throw new HttpError(422, creationError(error))
+    })
+    this.log.info({ url: repo.webUrl }, 'dépôt créé')
+    return this.projects.create({
+      repoUrl: repo.repoUrl,
+      name: body.name,
+      defaultBranch: repo.defaultBranch,
+      ticketStore: body.ticketStore,
+      defaultAgents: body.defaultAgents,
+      autoRun: body.autoRun,
+    })
   }
 
   async tokenStatus(): Promise<ForgeTokenStatus[]> {
@@ -452,6 +487,31 @@ function toStatus(row: Row): TicketForgeStatus {
 /** Changement visible, en ignorant l'heure de la vérification. */
 function changed(a: TicketForgeStatus, b: TicketForgeStatus): boolean {
   return JSON.stringify({ ...a, checkedAt: '' }) !== JSON.stringify({ ...b, checkedAt: '' })
+}
+
+/** Motif du refus de la forge : nom déjà pris, droits insuffisants sur le groupe… */
+function creationError(error: unknown): string {
+  if (error instanceof ForgeError) return error.message
+  const e = error as {
+    status?: number
+    response?: { data?: { message?: string; errors?: { message?: string }[] } }
+    cause?: { description?: unknown; response?: { status?: number } }
+  }
+  const status = e.status ?? e.cause?.response?.status
+  if (status === 401 || status === 403) return describe(error)
+  if (status === 404) return 'Organisation ou groupe introuvable avec ce jeton (404)'
+  const description = e.cause?.description
+  const detail =
+    e.response?.data?.errors?.find((x) => x.message)?.message ??
+    (typeof description === 'string'
+      ? description
+      : description && typeof description === 'object'
+        ? Object.entries(description)
+            .map(([field, messages]) => `${field} ${[messages].flat().join(', ')}`)
+            .join(' ; ')
+        : undefined) ??
+    e.response?.data?.message
+  return `La forge a refusé la création du dépôt : ${detail ?? describe(error)}`
 }
 
 /** Message d'erreur lisible (les erreurs HTTP d'Octokit et de gitbeaker sont verbeuses). */

@@ -1,6 +1,13 @@
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import { ApiError, ForgeTokenStatus, TicketForgeStatus, TicketId } from '@kanbrigade/shared'
+import {
+  ApiError,
+  CreateRepositoryBody,
+  ForgeTokenStatus,
+  Project,
+  TicketForgeStatus,
+  TicketId,
+} from '@kanbrigade/shared'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { notFound } from '../lib/http-error.js'
@@ -23,6 +30,20 @@ export const forgeRoutes: FastifyPluginAsyncZod<{ forge: ForgeService }> = async
       },
     },
     (request) => forge.list(request.query.projectId),
+  )
+
+  app.post(
+    '/projects/repository',
+    {
+      schema: {
+        tags: ['projects'],
+        description:
+          'Crée un dépôt sur GitHub ou GitLab (visibilité au choix), puis le projet qui le clone.',
+        body: CreateRepositoryBody,
+        response: { 202: Project, 409: ApiError, 422: ApiError },
+      },
+    },
+    async (request, reply) => reply.code(202).send(await forge.createRepository(request.body)),
   )
 
   app.get(

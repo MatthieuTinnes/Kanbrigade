@@ -41,11 +41,13 @@ const error = ref<string>()
 const newTicket = useTemplateRef<InstanceType<typeof NewTicketDialog>>('newTicket')
 const mobileColumn = ref<ColumnId>('spec')
 
+// Les tickets ne sont lisibles qu'une fois le dépôt cloné : rechargés quand il est prêt.
 watch(
-  () => props.projectId,
-  async (id) => {
+  () => [props.projectId, project.value?.status] as const,
+  async ([id, status]) => {
     projects.lastProjectId = id
     error.value = undefined
+    if (status === 'cloning' || status === 'error') return
     try {
       await tickets.load(id)
     } catch (e) {
