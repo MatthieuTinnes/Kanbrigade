@@ -2,10 +2,13 @@ import { basename } from 'node:path'
 
 export const MCP_SERVER_NAME = 'kanbrigade'
 
-/** `mcp__kanbrigade__update_ticket` → `update_ticket` (outils de la plateforme seulement). */
+/**
+ * Outil de la plateforme, quel que soit le nommage du harnais : `mcp__kanbrigade__update_ticket`
+ * (Claude), `kanbrigade_update_ticket` (OpenCode), `kanbrigade-update_ticket` (Copilot)…
+ */
 export function platformToolName(name: string): string | undefined {
-  const prefix = `mcp__${MCP_SERVER_NAME}__`
-  return name.startsWith(prefix) ? name.slice(prefix.length) : undefined
+  const match = new RegExp(`^(?:mcp__)?${MCP_SERVER_NAME}(?:__|[_./:-])(\\w+)$`).exec(name)
+  return match?.[1]
 }
 
 /** Résumé d'un appel d'outil pour le fil d'une exécution. */

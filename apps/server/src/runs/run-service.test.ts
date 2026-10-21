@@ -58,6 +58,7 @@ beforeAll(async () => {
       projectsDir: join(dataDir, 'projects'),
       reposDir: join(dataDir, 'repos'),
       worktreesDir: join(dataDir, 'worktrees'),
+      harnessesDir: join(dataDir, 'harnesses'),
       migrationsDir: resolve(import.meta.dirname, '../../drizzle'),
       webDistDir: undefined,
     },
@@ -172,6 +173,23 @@ describe('cycle d’une exécution', () => {
     })
     expect(second.statusCode).toBe(409)
     await app.inject({ method: 'POST', url: `/api/runs/${first.json<AgentRun>().id}/cancel` })
+  })
+
+  it('refuse un harnais qui n’est pas installé', async () => {
+    await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets',
+      payload: { title: 'Export CSV' },
+    })
+    for (const mode of ['async', 'sync']) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/projects/carnet/tickets/3/runs',
+        payload: { role: 'spec', agent: 'codex', mode },
+      })
+      expect(response.statusCode).toBe(422)
+      expect(response.json<{ error: string }>().error).toContain('Codex n’est pas installé')
+    }
   })
 })
 

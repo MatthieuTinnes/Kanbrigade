@@ -1,3 +1,4 @@
+import type { DefaultAgents, HarnessId } from '@kanbrigade/shared'
 import { sql } from 'drizzle-orm'
 import {
   index,
@@ -21,9 +22,7 @@ export const projects = sqliteTable('projects', {
   ticketStore: text('ticket_store', { enum: ['kanbrigade', 'repo'] })
     .notNull()
     .default('kanbrigade'),
-  defaultAgents: text('default_agents', { mode: 'json' })
-    .$type<{ spec: 'claude' | 'codex'; dev: 'claude' | 'codex'; review: 'claude' | 'codex' }>()
-    .notNull(),
+  defaultAgents: text('default_agents', { mode: 'json' }).$type<DefaultAgents>().notNull(),
   models: text('models', { mode: 'json' })
     .$type<{ spec: string; dev: string; review: string }>()
     .notNull()
@@ -44,7 +43,7 @@ export const agentRuns = sqliteTable(
       .references(() => projects.id, { onDelete: 'cascade' }),
     ticketId: integer('ticket_id').notNull(),
     ticketTitle: text('ticket_title').notNull(),
-    agent: text('agent', { enum: ['claude', 'codex'] }).notNull(),
+    agent: text('agent').$type<HarnessId>().notNull(),
     mode: text('mode', { enum: ['async', 'sync'] }).notNull(),
     role: text('role', { enum: ['spec', 'dev', 'review'] }).notNull(),
     status: text('status', {

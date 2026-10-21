@@ -16,6 +16,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import StepAgentsFields from '@/components/StepAgentsFields.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { plural } from '@/lib/format'
+import { useHarnessesStore } from '@/stores/harnesses'
 import { useProjectsStore } from '@/stores/projects'
 import { useSettingsStore } from '@/stores/settings'
 
@@ -23,14 +24,19 @@ const route = useRoute()
 const router = useRouter()
 const projects = useProjectsStore()
 const settings = useSettingsStore()
+const harnesses = useHarnessesStore()
 const isMobile = useIsMobile()
 const panel = useTemplateRef<HTMLElement>('panel')
 const confirmDelete = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirmDelete')
 
-onMounted(() => {
+onMounted(async () => {
   void projects.fetchAll()
   void settings.ensure()
   void settings.loadModels()
+  await harnesses.ensure()
+  // Nouveau projet : le premier harnais installé pour chaque étape.
+  const first = harnesses.ready[0]
+  if (first) form.defaultAgents = { spec: first, dev: first, review: first }
 })
 
 // ── Sélection : le panneau de droite modifie le projet choisi, sinon en crée un ──
@@ -54,7 +60,7 @@ const form = reactive({
   repoUrl: '',
   defaultBranch: 'main',
   ticketStore: 'kanbrigade' as TicketStoreKind,
-  defaultAgents: { spec: 'claude', dev: 'claude', review: 'codex' } as DefaultAgents,
+  defaultAgents: { spec: 'claude', dev: 'claude', review: 'claude' } as DefaultAgents,
   models: { ...DEFAULT_ROLE_MODELS } as RoleModels,
   autoRun: false,
 })

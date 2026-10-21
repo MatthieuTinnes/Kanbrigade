@@ -6,6 +6,7 @@ import {
   ProjectId,
   repoName,
   slugify,
+  type HarnessId,
   type Project,
   type ProjectSummary,
   type UpdateProjectBody,
@@ -39,6 +40,8 @@ export class ProjectService {
     private readonly workspaces: Workspaces,
     private readonly projectsDir: string,
     private readonly log: FastifyBaseLogger,
+    /** Harnais des étapes d'un projet créé sans agents : le premier installé. */
+    private readonly defaultHarness: () => HarnessId,
   ) {}
 
   /** Branché après coup : le service des exécutions dépend lui-même des projets. */
@@ -76,6 +79,7 @@ export class ProjectService {
     const body = CreateProjectBody.parse(input)
     const name = body.name ?? repoName(body.repoUrl)
     const id = this.availableId(name)
+    const harness = this.defaultHarness()
 
     this.db
       .insert(projects)
@@ -86,7 +90,7 @@ export class ProjectService {
         forge: detectForge(body.repoUrl),
         defaultBranch: body.defaultBranch,
         ticketStore: body.ticketStore,
-        defaultAgents: body.defaultAgents,
+        defaultAgents: body.defaultAgents ?? { spec: harness, dev: harness, review: harness },
         models: body.models,
         autoRun: body.autoRun,
         status: 'cloning',

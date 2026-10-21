@@ -11,8 +11,8 @@ import {
   validatorCompiler,
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod'
-import { ClaudeRunner } from './agents/claude-runner.js'
-import { CodexRunner } from './agents/codex-runner.js'
+import { HarnessId } from '@kanbrigade/shared'
+import { AcpRunner } from './agents/acp-runner.js'
 import { TmuxSessions } from './agents/tmux.js'
 import type { AgentRunner } from './agents/agent-runner.js'
 import type { Config } from './config.js'
@@ -20,6 +20,8 @@ import { openDatabase } from './db/client.js'
 import { EventBus } from './events/event-bus.js'
 import { ForgeService, type ForgeConnector } from './forges/forge-service.js'
 import { forgeRoutes } from './forges/routes.js'
+import { HarnessService } from './harnesses/harness-service.js'
+import { harnessRoutes } from './harnesses/routes.js'
 import { HttpError } from './lib/http-error.js'
 import { platformMcpRoutes } from './mcp/platform-mcp.js'
 import { AppriseNotifier } from './notifications/apprise.js'
@@ -72,8 +74,17 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
 
   const events = new EventBus()
   const settings = new SettingsService(db)
+  const tmux = new TmuxSessions()
+  const harnesses = new HarnessService(config.harnessesDir, events, tmux, app.log)
   const workspaces = new Workspaces(config.reposDir, config.worktreesDir)
-  const projects = new ProjectService(db, events, workspaces, config.projectsDir, app.log)
+  const projects = new ProjectService(
+    db,
+    events,
+    workspaces,
+    config.projectsDir,
+    app.log,
+    () => harnesses.ready()[0] ?? 'claude',
+  )
   const tickets = new TicketService(projects, events)
   const forge = new ForgeService(
     db,
@@ -93,9 +104,10 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     forge,
     workspaces,
     settings,
-    new TmuxSessions(),
+    tmux,
+    harnesses,
     config,
-    options.runners ?? [new ClaudeRunner(), new CodexRunner()],
+    options.runners ?? HarnessId.options.map((id) => new AcpRunner(id, harnesses)),
     app.log,
   )
   new AppriseNotifier(events, settings, app.log)
@@ -120,12 +132,13 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       await api.register(ticketRoutes, { projects, tickets, runs, workspaces })
       await api.register(runRoutes, { runs })
       await api.register(settingsRoutes, { settings })
+      await api.register(harnessRoutes, { harnesses, projects })
       await api.register(forgeRoutes, { forge })
     },
     { prefix: '/api' },
   )
   await app.register(wsRoutes, { events })
-  await app.register(terminalRoutes, { runs })
+  await app.register(terminalRoutes, { runs, harnesses })
   await app.register(platformMcpRoutes, { runs })
 
   // En production, Fastify sert le build Vue (SPA : repli sur index.html).
@@ -146,9 +159,10 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     })
   }
 
-  app.addHook('onReady', () => {
+  app.addHook('onReady', async () => {
+    await harnesses.load()
     forge.start()
-    return runs.recover()
+    await runs.recover()
   })
 
   return app

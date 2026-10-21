@@ -63,7 +63,8 @@ export const CreateProjectBody = z.object({
   name: z.string().min(1).optional(),
   defaultBranch: z.string().min(1).default('main'),
   ticketStore: TicketStoreKind.default('kanbrigade'),
-  defaultAgents: DefaultAgents.default({ spec: 'claude', dev: 'claude', review: 'codex' }),
+  /** Absent : le premier harnais installé pour chaque étape. */
+  defaultAgents: DefaultAgents.optional(),
   models: RoleModels.default(DEFAULT_ROLE_MODELS),
   autoRun: z.boolean().default(false),
 })

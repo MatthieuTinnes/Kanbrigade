@@ -5,6 +5,8 @@ import { platformToolName, summarizeToolInput } from './tool-summary.js'
 describe('platformToolName', () => {
   it('ne reconnaît que les outils du serveur MCP de la plateforme', () => {
     expect(platformToolName('mcp__kanbrigade__update_ticket')).toBe('update_ticket')
+    expect(platformToolName('kanbrigade_get_ticket')).toBe('get_ticket')
+    expect(platformToolName('kanbrigade-ask_user')).toBe('ask_user')
     expect(platformToolName('mcp__github__create_pr')).toBeUndefined()
     expect(platformToolName('Read')).toBeUndefined()
   })

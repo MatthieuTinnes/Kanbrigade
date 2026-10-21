@@ -1,13 +1,17 @@
 import { z } from 'zod'
 import { AgentRole } from './column.js'
+import { HARNESSES, HarnessId } from './harness.js'
 import { TicketId } from './ticket.js'
 
-export const AgentKind = z.enum(['claude', 'codex'])
-export type AgentKind = z.infer<typeof AgentKind>
+/** L'agent d'une exécution est le harnais qui la pilote. */
+export const AgentKind = HarnessId
+export type AgentKind = HarnessId
 
-export const AGENT_LABELS: Record<AgentKind, string> = { claude: 'Claude', codex: 'Codex' }
+export const AGENT_LABELS = Object.fromEntries(
+  Object.entries(HARNESSES).map(([id, info]) => [id, info.label]),
+) as Record<AgentKind, string>
 
-/** `async` : piloté par SDK ; `sync` : CLI dans un PTY tmux, diffusé vers xterm.js. */
+/** `async` : piloté par ACP ; `sync` : CLI dans un PTY tmux, diffusé vers xterm.js. */
 export const AgentMode = z.enum(['async', 'sync'])
 export type AgentMode = z.infer<typeof AgentMode>
 

@@ -1,10 +1,11 @@
 import {
-  AgentCliStatus,
   AgentModels,
   AgentQuestion,
   AgentRun,
   ApiError,
   ForgeTokenStatus,
+  Harness,
+  HarnessCheck,
   ProjectSummary,
   Project,
   PublicSettings,
@@ -18,6 +19,7 @@ import {
   type CreateProjectBody,
   type CreateRepositoryBody,
   type CreateTicketBody,
+  type HarnessId,
   type StartRunBody,
   type UpdateProjectBody,
   type UpdateSettingsBody,
@@ -116,7 +118,16 @@ export const api = {
   getSettings: () => request(PublicSettings, '/settings'),
   updateSettings: (body: UpdateSettingsBody) =>
     request(PublicSettings, '/settings', json('PATCH', body)),
-  agentStatus: () => request(z.array(AgentCliStatus), '/settings/agents'),
-  agentModels: () => request(AgentModels, '/settings/models'),
   forgeTokens: () => request(z.array(ForgeTokenStatus), '/settings/forges'),
+
+  // Harnais de code
+  listHarnesses: () => request(z.array(Harness), '/harnesses'),
+  harnessModels: () => request(AgentModels, '/harnesses/models'),
+  installHarness: (id: HarnessId) =>
+    request(Harness, `/harnesses/${id}/install`, { method: 'POST' }),
+  uninstallHarness: (id: HarnessId) => request(Harness, `/harnesses/${id}`, { method: 'DELETE' }),
+  checkHarness: (id: HarnessId, force = false) =>
+    request(HarnessCheck, `/harnesses/${id}/check${force ? '?force=true' : ''}`),
+  loginHarness: (id: HarnessId) =>
+    request(z.object({ session: z.string() }), `/harnesses/${id}/login`, { method: 'POST' }),
 }
