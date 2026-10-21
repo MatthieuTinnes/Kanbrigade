@@ -1,4 +1,9 @@
-import type { CreateProjectBody, ProjectSummary, UpdateProjectBody } from '@kanbrigade/shared'
+import type {
+  CreateProjectBody,
+  CreateRepositoryBody,
+  ProjectSummary,
+  UpdateProjectBody,
+} from '@kanbrigade/shared'
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api/client'
@@ -47,6 +52,12 @@ export const useProjectsStore = defineStore('projects', () => {
     return project
   }
 
+  async function createRepository(body: CreateRepositoryBody) {
+    const project = await api.createRepository(body)
+    await fetchAll()
+    return project
+  }
+
   async function update(id: string, body: UpdateProjectBody) {
     await api.updateProject(id, body)
     await fetchAll()
@@ -70,6 +81,7 @@ export const useProjectsStore = defineStore('projects', () => {
     byId,
     fetchAll,
     create,
+    createRepository,
     update,
     upsert,
     remove,

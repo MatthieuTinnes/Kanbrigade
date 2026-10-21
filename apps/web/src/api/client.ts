@@ -15,6 +15,7 @@ import {
   type AnswerQuestionBody,
   type AgentRunStatus,
   type CreateProjectBody,
+  type CreateRepositoryBody,
   type CreateTicketBody,
   type StartRunBody,
   type UpdateProjectBody,
@@ -56,6 +57,8 @@ export const api = {
   // Projets
   listProjects: () => request(z.array(ProjectSummary), '/projects'),
   createProject: (body: CreateProjectBody) => request(Project, '/projects', json('POST', body)),
+  createRepository: (body: CreateRepositoryBody) =>
+    request(Project, '/projects/repository', json('POST', body)),
   updateProject: (id: string, body: UpdateProjectBody) =>
     request(Project, `/projects/${encodeURIComponent(id)}`, json('PATCH', body)),
 
