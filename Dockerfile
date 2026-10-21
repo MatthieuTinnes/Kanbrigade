@@ -14,6 +14,7 @@ RUN pnpm --filter @kanbrigade/server deploy --prod --legacy /out
 
 FROM node:24-bookworm-slim AS runtime
 # git et ssh pour cloner, tmux pour le mode synchrone, gh pour que les agents ouvrent les PR.
+# Aucun harnais de code dans l'image : ils s'installent à la demande (npm) dans le volume.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends git openssh-client ca-certificates curl tmux \
   && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
@@ -23,12 +24,12 @@ RUN apt-get update \
   && apt-get update \
   && apt-get install -y --no-install-recommends gh \
   && rm -rf /var/lib/apt/lists/* \
-  && npm install --global @anthropic-ai/claude-code@2.1.304 \
   && mkdir -p /data/home && chown -R node:node /data
 WORKDIR /app
 COPY --from=build /out ./
 COPY --from=build /app/apps/web/dist ./public
-# HOME dans le volume : identifiants des CLI d'agents (~/.claude, ~/.codex), clés SSH, config gh et git.
+# HOME dans le volume : identifiants des harnais (~/.claude, ~/.codex…), clés SSH, config gh et git.
+# Les harnais eux-mêmes vont dans /data/harnesses.
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3000 \

@@ -1,8 +1,10 @@
 import {
+  AGENT_LABELS,
   AnswerQuestionBody,
   columnRole,
   prNumber,
   StartRunBody,
+  type AgentKind,
   type AgentQuestion,
   type AgentRun,
   type AgentRunStatus,
@@ -19,17 +21,17 @@ import type { FastifyBaseLogger } from 'fastify'
 import type { AgentRunContext, AgentRunner, AskInput } from '../agents/agent-runner.js'
 import { initialPrompt, resumePrompt, systemPrompt } from '../agents/prompts.js'
 import { TmuxSessions } from '../agents/tmux.js'
-import { MCP_SERVER_NAME } from '../agents/tool-summary.js'
 import type { Config } from '../config.js'
 import type { Db } from '../db/client.js'
 import { agentRuns, questions, reviews, runEvents } from '../db/schema.js'
 import type { EventBus } from '../events/event-bus.js'
 import { secretToken, shortId } from '../lib/ids.js'
 import type { ForgeService } from '../forges/forge-service.js'
+import type { HarnessService } from '../harnesses/harness-service.js'
 import { conflict, HttpError, notFound } from '../lib/http-error.js'
 import type { ProjectService } from '../projects/project-service.js'
 import type { Workspaces } from '../projects/workspaces.js'
-import { bundledCodexBin, type SettingsService } from '../settings/settings-service.js'
+import type { SettingsService } from '../settings/settings-service.js'
 import type { TicketService } from '../tickets/ticket-service.js'
 
 type RunRow = typeof agentRuns.$inferSelect
@@ -44,6 +46,12 @@ interface PendingAnswer {
   reject(error: Error): void
 }
 
+/** Question de l'outil MCP `ask_user` dont la réponse partira au tour suivant de l'agent. */
+interface DeferredQuestion {
+  question: string
+  answer: Promise<string>
+}
+
 export interface RunFilter {
   projectId?: string
   ticketId?: number
@@ -52,7 +60,7 @@ export interface RunFilter {
 }
 
 /**
- * Exécutions d'agents : file persistante dans SQLite, exécution asynchrone par SDK
+ * Exécutions d'agents : file persistante dans SQLite, exécution asynchrone par ACP
  * ou synchrone dans tmux, questions à l'utilisateur et reprise de session.
  */
 export class RunService {
@@ -60,6 +68,7 @@ export class RunService {
   readonly #pendingAnswers = new Map<string, PendingAnswer>()
   /** Réponse à transmettre à une session reprise après un redémarrage du serveur. */
   readonly #resumePrompts = new Map<string, string>()
+  readonly #deferred = new Map<string, DeferredQuestion[]>()
   readonly #syncMonitors = new Map<string, NodeJS.Timeout>()
   readonly #executions = new Set<Promise<void>>()
   readonly #runners: Map<string, AgentRunner>
@@ -75,6 +84,7 @@ export class RunService {
     private readonly workspaces: Workspaces,
     private readonly settings: SettingsService,
     private readonly tmux: TmuxSessions,
+    private readonly harnesses: Pick<HarnessService, 'installed'>,
     private readonly config: Pick<Config, 'internalUrl'>,
     runners: AgentRunner[],
     private readonly log: FastifyBaseLogger,
@@ -158,6 +168,9 @@ export class RunService {
       throw conflict(`Une exécution est déjà en cours sur le ticket #${ticketId}`)
     }
 
+    const agent = body.agent ?? project.defaultAgents[body.role]
+    this.#assertReady(agent, body.mode)
+
     const id = shortId()
     this.db
       .insert(agentRuns)
@@ -166,7 +179,7 @@ export class RunService {
         projectId,
         ticketId,
         ticketTitle: ticket.title,
-        agent: body.agent ?? project.defaultAgents[body.role],
+        agent,
         mode: body.mode,
         role: body.role,
         status: 'queued',
@@ -252,6 +265,21 @@ export class RunService {
     return this.get(id)
   }
 
+  /** Le harnais doit être installé : un projet peut viser un harnais désinstallé depuis. */
+  #assertReady(agent: AgentKind, mode: AgentRun['mode']) {
+    const ready =
+      mode === 'sync'
+        ? this.harnesses.installed(agent) !== undefined
+        : (this.#runners.get(agent)?.isReady?.() ?? this.#runners.has(agent))
+    if (!ready) {
+      // 422 et non 409 : le lancement automatique ne doit pas l'ignorer comme un ticket occupé.
+      throw new HttpError(
+        422,
+        `Le harnais ${AGENT_LABELS[agent]} n’est pas installé (Réglages › Harnais)`,
+      )
+    }
+  }
+
   async #autoStart(projectId: string, ticket: Ticket) {
     const role = columnRole(ticket.status)
     if (!role || !this.projects.get(projectId).autoRun) return
@@ -295,6 +323,7 @@ export class RunService {
         emit: (kind, text, tool) => this.#emit(run.id, kind, text, tool),
         setSessionId: (sessionId) => this.#update(run.id, { sessionId }),
         ask: (input) => this.ask(run.id, input, controller.signal),
+        deferredAnswers: () => this.#deferredAnswers(run.id),
       }
       const result = await runner.run(ctx)
       if (this.#closing) return
@@ -311,6 +340,7 @@ export class RunService {
       }
     } finally {
       this.#controllers.delete(run.id)
+      this.#deferred.delete(run.id)
       this.#rejectPending(run.id, new Error('Exécution terminée'))
       if (!this.#closing) {
         void this.projects.publish(run.projectId)
@@ -353,30 +383,22 @@ export class RunService {
         ticket,
         this.#row(run.id).instructions ?? undefined,
       )
-      const model = this.#model(run, project)
-      const command =
-        run.agent === 'claude'
-          ? [
-              'claude',
-              '--mcp-config',
-              JSON.stringify({
-                mcpServers: { [MCP_SERVER_NAME]: { type: 'http', url: this.#mcpUrl(run.id) } },
-              }),
-              '--append-system-prompt',
-              systemPrompt(run.role),
-              ...(run.role === 'spec' ? ['--permission-mode', 'plan'] : []),
-              ...(model ? ['--model', model] : []),
-              prompt,
-            ]
-          : [
-              process.env.CODEX_PATH ?? bundledCodexBin() ?? 'codex',
-              '-c',
-              `mcp_servers.${MCP_SERVER_NAME}.url="${this.#mcpUrl(run.id)}"`,
-              ...(run.role === 'spec' ? ['--sandbox', 'read-only'] : []),
-              ...(model ? ['--model', model] : []),
-              `${systemPrompt(run.role)}\n\n---\n\n${prompt}`,
-            ]
-      await this.tmux.start({ name, cwd: workdir, command, env: { TERM: 'xterm-256color' } })
+      const installed = this.harnesses.installed(run.agent)
+      if (!installed) throw new Error(`Le harnais ${AGENT_LABELS[run.agent]} n’est pas installé`)
+      const { definition, dir } = installed
+      const launch = definition.sync(definition.cli(dir), {
+        role: run.role,
+        mcpUrl: this.#mcpUrl(run.id),
+        systemPrompt: systemPrompt(run.role),
+        prompt,
+        model: this.#model(run, project) || undefined,
+      })
+      await this.tmux.start({
+        name,
+        cwd: workdir,
+        command: [launch.command, ...launch.args],
+        env: { ...launch.env, TERM: 'xterm-256color' },
+      })
       this.#update(run.id, { tmuxSession: name })
       this.#emit(run.id, 'status', `Session tmux ${name} ouverte dans ${workdir}`)
       this.#publishRun(run.id)
@@ -536,6 +558,11 @@ export class RunService {
     return `Ticket #${run.ticketId} mis à jour.`
   }
 
+  /**
+   * En asynchrone, la question est différée : l'outil rend la main tout de suite et la
+   * réponse part au tour suivant de l'agent, si bien qu'aucun délai d'appel MCP du harnais
+   * ne limite l'attente. Le CLI synchrone, lui, attend la réponse dans l'appel.
+   */
   async mcpAskUser(
     runId: string,
     input: {
@@ -545,8 +572,26 @@ export class RunService {
     },
     signal: AbortSignal,
   ): Promise<string> {
+    const controller = this.#controllers.get(runId)
+    if (controller) {
+      const answer = this.ask(runId, input, controller.signal)
+      answer.catch(() => undefined)
+      const list = this.#deferred.get(runId) ?? []
+      list.push({ question: input.question, answer })
+      this.#deferred.set(runId, list)
+      return (
+        'Question transmise à l’utilisateur. Termine ton tour maintenant, sans rien faire d’autre : ' +
+        'sa réponse t’arrivera dans le prochain message.'
+      )
+    }
     const answer = await this.ask(runId, input, signal)
     return `Réponse de l'utilisateur : ${answer}`
+  }
+
+  async #deferredAnswers(runId: string) {
+    const list = this.#deferred.get(runId) ?? []
+    this.#deferred.delete(runId)
+    return Promise.all(list.map(async (d) => ({ question: d.question, answer: await d.answer })))
   }
 
   async mcpSetPullRequest(runId: string, url: string): Promise<string> {
@@ -585,13 +630,12 @@ export class RunService {
 
   /**
    * Modèle choisi pour l'étape dans le projet, s'il vise bien cet agent ;
-   * sinon celui de l'application pour l'agent. Vide : le défaut du CLI.
+   * sinon celui de l'application pour le harnais. Vide : le défaut du harnais.
    */
   #model(run: AgentRun, project: Project): string {
     const forRole = project.defaultAgents[run.role] === run.agent ? project.models[run.role] : ''
     if (forRole) return forRole
-    const settings = this.settings.get()
-    return run.agent === 'claude' ? settings.claudeModel : settings.codexModel
+    return this.settings.get().harnessModels[run.agent] ?? ''
   }
 
   #mcpUrl(runId: string) {

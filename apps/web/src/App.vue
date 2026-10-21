@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import AppRail from './components/AppRail.vue'
 import MobileNav from './components/MobileNav.vue'
 import { useIsMobile } from './composables/useIsMobile'
@@ -8,6 +9,7 @@ import { useProjectsStore } from './stores/projects'
 import { useQuestionsStore } from './stores/questions'
 import { useRunsStore } from './stores/runs'
 
+const route = useRoute()
 const isMobile = useIsMobile()
 const { connected } = useServerEvents()
 const projects = useProjectsStore()
@@ -23,14 +25,14 @@ onMounted(() => {
 
 <template>
   <div class="shell" :class="{ mobile: isMobile }">
-    <AppRail v-if="!isMobile" />
+    <AppRail v-if="!isMobile && !route.meta.bare" />
     <div class="content">
       <p v-if="!connected" class="offline" role="status">
         Connexion au serveur perdue, reconnexion…
       </p>
       <RouterView />
     </div>
-    <MobileNav v-if="isMobile" />
+    <MobileNav v-if="isMobile && !route.meta.bare" />
   </div>
 </template>
 

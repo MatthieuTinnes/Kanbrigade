@@ -9,6 +9,7 @@ import {
 } from '@kanbrigade/shared'
 import { ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
+import { useHarnessesStore } from '@/stores/harnesses'
 import { useRunsStore } from '@/stores/runs'
 import BaseDialog from './BaseDialog.vue'
 
@@ -16,6 +17,7 @@ const props = defineProps<{ project: Project; ticketId: number; defaultRole: Age
 
 const router = useRouter()
 const runs = useRunsStore()
+const harnesses = useHarnessesStore()
 const dialog = useTemplateRef<InstanceType<typeof BaseDialog>>('dialog')
 const role = ref<AgentRole>(props.defaultRole)
 const agent = ref<AgentKind>(props.project.defaultAgents[props.defaultRole])
@@ -77,8 +79,8 @@ defineExpose({ open })
       <div class="field">
         <label for="sr-agent">Agent</label>
         <select id="sr-agent" v-model="agent" class="input">
-          <option v-for="(label, value) in AGENT_LABELS" :key="value" :value="value">
-            {{ label }}
+          <option v-for="id in harnesses.options(agent)" :key="id" :value="id">
+            {{ AGENT_LABELS[id] }}{{ harnesses.ready.includes(id) ? '' : ' (non installé)' }}
           </option>
         </select>
       </div>

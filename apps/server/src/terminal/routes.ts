@@ -1,6 +1,9 @@
+import { HarnessId } from '@kanbrigade/shared'
+import type { WebSocket } from '@fastify/websocket'
 import type { FastifyPluginAsync } from 'fastify'
 import { spawn } from 'node-pty'
 import { z } from 'zod'
+import { HarnessService } from '../harnesses/harness-service.js'
 import type { RunService } from '../runs/run-service.js'
 
 const ClientMessage = z.discriminatedUnion('type', [
@@ -13,10 +16,14 @@ const ClientMessage = z.discriminatedUnion('type', [
 ])
 
 /**
- * Terminal du mode synchrone : chaque onglet ouvre son propre client `tmux attach`
- * dans un PTY. Fermer l'onglet détache le client, la session continue.
+ * Terminaux tmux : le mode synchrone d'une exécution et la connexion d'un harnais.
+ * Chaque onglet ouvre son propre client `tmux attach` dans un PTY. Fermer l'onglet
+ * détache le client, la session continue.
  */
-export const terminalRoutes: FastifyPluginAsync<{ runs: RunService }> = async (app, { runs }) => {
+export const terminalRoutes: FastifyPluginAsync<{
+  runs: RunService
+  harnesses: HarnessService
+}> = async (app, { runs, harnesses }) => {
   app.get<{ Params: { id: string } }>(
     '/ws/terminal/:id',
     { websocket: true },
@@ -26,23 +33,40 @@ export const terminalRoutes: FastifyPluginAsync<{ runs: RunService }> = async (a
         socket.close(4404, 'Aucune session tmux pour cette exécution')
         return
       }
-      const pty = spawn('tmux', ['attach-session', '-t', `=${run.tmuxSession}`], {
-        name: 'xterm-256color',
-        cols: 120,
-        rows: 34,
-        cwd: run.workdir ?? process.cwd(),
-        env: { ...process.env, TERM: 'xterm-256color' } as Record<string, string>,
-      })
-      pty.onData((data) => socket.send(data))
-      pty.onExit(() => socket.close(1000, 'Session détachée'))
-
-      socket.on('message', (raw: Buffer) => {
-        const message = ClientMessage.safeParse(JSON.parse(raw.toString()))
-        if (!message.success) return
-        if (message.data.type === 'input') pty.write(message.data.data)
-        else pty.resize(message.data.cols, message.data.rows)
-      })
-      socket.on('close', () => pty.kill())
+      attach(socket, run.tmuxSession, run.workdir ?? process.cwd())
     },
   )
+
+  app.get<{ Params: { id: string } }>(
+    '/ws/harnesses/:id/login',
+    { websocket: true },
+    async (socket, request) => {
+      const id = HarnessId.safeParse(request.params.id)
+      if (!id.success || !(await harnesses.loginAlive(id.data))) {
+        socket.close(4404, 'Aucune connexion en cours pour ce harnais')
+        return
+      }
+      attach(socket, HarnessService.loginSession(id.data), process.cwd())
+    },
+  )
+}
+
+function attach(socket: WebSocket, session: string, cwd: string) {
+  const pty = spawn('tmux', ['attach-session', '-t', `=${session}`], {
+    name: 'xterm-256color',
+    cols: 120,
+    rows: 34,
+    cwd,
+    env: { ...process.env, TERM: 'xterm-256color' } as Record<string, string>,
+  })
+  pty.onData((data) => socket.send(data))
+  pty.onExit(() => socket.close(1000, 'Session détachée'))
+
+  socket.on('message', (raw: Buffer) => {
+    const message = ClientMessage.safeParse(JSON.parse(raw.toString()))
+    if (!message.success) return
+    if (message.data.type === 'input') pty.write(message.data.data)
+    else pty.resize(message.data.cols, message.data.rows)
+  })
+  socket.on('close', () => pty.kill())
 }

@@ -1,4 +1,11 @@
-import type { AgentRun, AgentRunStatus, CiCheckState, TicketForgeStatus } from '@kanbrigade/shared'
+import type {
+  AgentRun,
+  AgentRunStatus,
+  CiCheckState,
+  Harness,
+  HarnessStatus,
+  TicketForgeStatus,
+} from '@kanbrigade/shared'
 
 export const RUN_STATUS_LABELS: Record<AgentRunStatus, string> = {
   queued: 'En file',
@@ -67,4 +74,30 @@ export function fileSize(bytes: number): string {
   return mb >= 1
     ? `${mb.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`
     : `${Math.ceil(bytes / 1024)} Ko`
+}
+
+export const HARNESS_STATUS_LABELS: Record<HarnessStatus, string> = {
+  absent: 'Non installé',
+  installing: 'Installation…',
+  ready: 'Installé',
+  error: 'Échec de l’installation',
+}
+
+export const HARNESS_STATUS_CHIPS: Record<HarnessStatus, string> = {
+  absent: 'chip-outline',
+  installing: 'chip-info',
+  ready: 'chip-ok',
+  error: 'chip-danger',
+}
+
+/** « v1.0.102 · 189 Mo », ou la version qu'installera Kanbrigade. */
+export function harnessDetails(harness: Harness): string {
+  if (harness.status !== 'ready') return `v${harness.targetVersion}`
+  const size = harness.sizeBytes ? ` · ${Math.round(harness.sizeBytes / 1e6)} Mo` : ''
+  return `v${harness.version}${size}`
+}
+
+/** Une version plus récente est pilotable par cette version de Kanbrigade. */
+export function harnessUpdatable(harness: Harness): boolean {
+  return harness.status === 'ready' && harness.version !== harness.targetVersion
 }

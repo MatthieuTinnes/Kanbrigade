@@ -4,8 +4,9 @@ import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 
-const props = defineProps<{ runId: string }>()
-const emit = defineEmits<{ size: [cols: number, rows: number] }>()
+/** `runId` : la session tmux d'une exécution synchrone ; `path` : un autre terminal (connexion d'un harnais). */
+const props = defineProps<{ runId?: string; path?: string }>()
+const emit = defineEmits<{ size: [cols: number, rows: number]; closed: [] }>()
 
 const container = useTemplateRef<HTMLDivElement>('container')
 const state = ref<'connecting' | 'open' | 'closed'>('connecting')
@@ -36,14 +37,18 @@ onMounted(() => {
   terminal.open(container.value!)
 
   const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
-  socket = new WebSocket(`${protocol}//${location.host}/ws/terminal/${props.runId}`)
+  const path = props.path ?? `/ws/terminal/${props.runId}`
+  socket = new WebSocket(`${protocol}//${location.host}${path}`)
   socket.onopen = () => {
     state.value = 'open'
     fit(fitAddon)
     terminal?.focus()
   }
   socket.onmessage = (message) => terminal?.write(String(message.data))
-  socket.onclose = () => (state.value = 'closed')
+  socket.onclose = () => {
+    state.value = 'closed'
+    emit('closed')
+  }
   terminal.onData((data) => send({ type: 'input', data }))
 
   observer = new ResizeObserver(() => fit(fitAddon))
@@ -61,7 +66,9 @@ onBeforeUnmount(() => {
   <div class="terminal-wrap">
     <div ref="container" class="terminal" role="log" aria-label="Sortie du terminal"></div>
     <p v-if="state === 'closed'" class="closed">
-      Terminal détaché. La session tmux continue si l’agent n’a pas quitté.
+      <slot name="closed"
+        >Terminal détaché. La session tmux continue si l’agent n’a pas quitté.</slot
+      >
     </p>
   </div>
 </template>

@@ -8,6 +8,7 @@ import {
   type RoleModels,
 } from '@kanbrigade/shared'
 import { onMounted } from 'vue'
+import { useHarnessesStore } from '@/stores/harnesses'
 import { useSettingsStore } from '@/stores/settings'
 
 /** Agent et modèle de chaque étape d'un projet. */
@@ -16,10 +17,12 @@ const agents = defineModel<DefaultAgents>('agents', { required: true })
 const models = defineModel<RoleModels>('models', { required: true })
 
 const settings = useSettingsStore()
+const harnesses = useHarnessesStore()
 
 onMounted(() => {
   void settings.ensure()
   void settings.loadModels()
+  void harnesses.ensure()
 })
 
 /** Le modèle choisi vise l'agent précédent : on revient au défaut de l'application. */
@@ -35,7 +38,7 @@ function setModel(role: AgentRole, model: string) {
 function defaultLabel(role: AgentRole): string {
   const agent = agents.value[role]
   const global = settings.globalModel(agent)
-  return `Défaut de l’application · ${global ? settings.modelLabel(agent, global) : 'CLI'}`
+  return `Défaut de l’application · ${global ? settings.modelLabel(agent, global) : 'harnais'}`
 }
 
 const id = (role: AgentRole, field: string) => `${props.idPrefix}-${field}-${role}`
@@ -53,16 +56,16 @@ const id = (role: AgentRole, field: string) => `${props.idPrefix}-${field}-${rol
           :value="agents[role]"
           @change="setAgent(role, ($event.target as HTMLSelectElement).value as AgentKind)"
         >
-          <option v-for="(name, kind) in AGENT_LABELS" :key="kind" :value="kind">
-            {{ name }}
+          <option v-for="kind in harnesses.options(agents[role])" :key="kind" :value="kind">
+            {{ AGENT_LABELS[kind] }}{{ harnesses.ready.includes(kind) ? '' : ' (non installé)' }}
           </option>
         </select>
       </div>
       <div class="field">
         <label :for="id(role, 'model')">Modèle</label>
-        <!-- Saisie libre si le CLI n'a pas pu fournir sa liste. -->
+        <!-- Saisie libre si le harnais n'a pas pu fournir sa liste. -->
         <input
-          v-if="settings.models && !settings.models[agents[role]].length"
+          v-if="settings.models && !settings.hasModels(agents[role])"
           :id="id(role, 'model')"
           class="input mono"
           :value="models[role]"

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { HarnessId } from './harness.js'
 
 export const NotifyOn = z.object({
   question: z.boolean(),
@@ -12,8 +13,8 @@ export type NotifyOn = z.infer<typeof NotifyOn>
 
 export const Settings = z.object({
   parallelism: z.number().int().min(1).max(16),
-  claudeModel: z.string(),
-  codexModel: z.string(),
+  /** Modèle de chaque harnais au niveau de l'application ; absent ou vide : le défaut du harnais. */
+  harnessModels: z.partialRecord(HarnessId, z.string()),
   githubToken: z.string(),
   gitlabUrl: z.string(),
   gitlabToken: z.string(),
@@ -36,8 +37,7 @@ export type Settings = z.infer<typeof Settings>
 
 export const DEFAULT_SETTINGS: Settings = {
   parallelism: 4,
-  claudeModel: '',
-  codexModel: '',
+  harnessModels: {},
   githubToken: '',
   gitlabUrl: '',
   gitlabToken: '',
@@ -67,28 +67,6 @@ export type PublicSettings = z.infer<typeof PublicSettings>
 
 export const UpdateSettingsBody = Settings.partial()
 export type UpdateSettingsBody = z.infer<typeof UpdateSettingsBody>
-
-export const AgentCliStatus = z.object({
-  agent: z.enum(['claude', 'codex']),
-  available: z.boolean(),
-  version: z.string().optional(),
-})
-export type AgentCliStatus = z.infer<typeof AgentCliStatus>
-
-/** Modèle proposé par le CLI d'un agent (le modèle par défaut correspond à un réglage vide). */
-export const AgentModel = z.object({
-  value: z.string(),
-  label: z.string(),
-  description: z.string().optional(),
-})
-export type AgentModel = z.infer<typeof AgentModel>
-
-/** Listes vides si le CLI n'a pas pu être interrogé. */
-export const AgentModels = z.object({
-  claude: z.array(AgentModel),
-  codex: z.array(AgentModel),
-})
-export type AgentModels = z.infer<typeof AgentModels>
 
 /** Valeur affichée à la place d'un secret déjà enregistré. */
 export const SECRET_MASK = '••••••••'

@@ -1,15 +1,29 @@
 <script setup lang="ts">
 import {
-  AGENT_LABELS,
-  type AgentKind,
+  HARNESSES,
   type ForgeTokenStatus,
+  type HarnessId,
   type PublicSettings,
 } from '@kanbrigade/shared'
-import { onMounted, ref, toRaw, watch } from 'vue'
+import { onMounted, ref, toRaw, useTemplateRef, watch } from 'vue'
 import { api } from '@/api/client'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import HarnessLoginDialog from '@/components/HarnessLoginDialog.vue'
+import {
+  HARNESS_STATUS_CHIPS,
+  HARNESS_STATUS_LABELS,
+  harnessDetails,
+  harnessUpdatable,
+} from '@/lib/labels'
+import { useHarnessesStore } from '@/stores/harnesses'
 import { useSettingsStore } from '@/stores/settings'
 
 const store = useSettingsStore()
+const harnesses = useHarnessesStore()
+const login = useTemplateRef<InstanceType<typeof HarnessLoginDialog>>('login')
+const confirmUninstall = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirmUninstall')
+const harnessErrors = ref<Partial<Record<HarnessId, string>>>({})
+const toUninstall = ref<HarnessId>()
 const form = ref<PublicSettings>()
 const saved = ref(false)
 const error = ref<string>()
@@ -20,16 +34,15 @@ async function loadTokens() {
   tokens.value = Object.fromEntries(list.map((t) => [t.forge, t]))
 }
 
-onMounted(() => {
+onMounted(async () => {
   void store.load()
   void loadTokens()
   void store.loadModels()
+  await harnesses.load()
+  // Connexion de chaque harnais installé (gardée une heure par le serveur).
+  for (const id of harnesses.ready) void harnesses.check(id).catch(() => undefined)
 })
 
-const MODEL_KEYS = { claude: 'claudeModel', codex: 'codexModel' } as const satisfies Record<
-  AgentKind,
-  keyof PublicSettings
->
 watch(
   () => store.settings,
   (settings) => {
@@ -37,6 +50,35 @@ watch(
   },
   { immediate: true },
 )
+
+async function harnessAction(id: HarnessId, action: () => Promise<unknown>) {
+  delete harnessErrors.value[id]
+  try {
+    await action()
+  } catch (e) {
+    harnessErrors.value[id] = (e as Error).message
+  }
+}
+
+// Installé ou mis à jour : de nouveaux modèles peuvent être proposés.
+watch(
+  () => harnesses.ready.join(),
+  () => void store.loadModels(true),
+)
+
+function connection(id: HarnessId): string | undefined {
+  const check = harnesses.checks[id]
+  if (!check) return undefined
+  return check.authenticated ? 'connecté' : (check.error ?? 'non connecté').toLowerCase()
+}
+
+async function uninstall() {
+  if (toUninstall.value) await harnesses.uninstall(toUninstall.value)
+}
+
+function setModel(id: HarnessId, value: string) {
+  if (form.value) form.value.harnessModels = { ...form.value.harnessModels, [id]: value }
+}
 
 async function save() {
   if (!form.value) return
@@ -82,7 +124,7 @@ const NOTIFY_LABELS = {
 
     <form v-if="form" class="page-body" @submit.prevent="save">
       <nav aria-label="Sections des réglages" class="sections">
-        <a href="#agents">Agents</a>
+        <a href="#harnesses">Harnais</a>
         <a href="#forges">Forges et CI</a>
         <a href="#mobile">Appareils mobiles</a>
         <a href="#notif">Notifications</a>
@@ -90,26 +132,60 @@ const NOTIFY_LABELS = {
       </nav>
 
       <div class="panels">
-        <section id="agents" class="card panel">
-          <h2>Agents</h2>
-          <div v-for="agent in store.agents" :key="agent.agent" class="agent">
-            <div class="agent-text">
-              <span class="agent-name">{{
-                agent.agent === 'claude' ? 'Claude Code' : 'Codex'
-              }}</span>
-              <span class="hint">
-                {{ agent.agent === 'claude' ? 'Agent SDK et CLI' : 'SDK TypeScript et CLI' }} ·
-                {{ agent.version ?? 'CLI introuvable' }}
-              </span>
-            </div>
-            <span class="chip" :class="agent.available ? 'chip-ok' : 'chip-danger'">
-              {{ agent.available ? 'Détecté' : 'Absent' }}
-            </span>
-          </div>
+        <section id="harnesses" class="card panel">
+          <h2>Harnais</h2>
           <p class="hint">
-            Les agents utilisent les identifiants de leur CLI sur le serveur (<code>claude</code>,
-            <code>codex login</code>).
+            Les outils qui font tourner les agents. Ils s’installent à la demande dans le volume de
+            données, et leurs identifiants restent dans le dossier personnel du serveur.
           </p>
+          <div v-for="h in harnesses.list" :key="h.id" class="agent">
+            <span class="avatar" aria-hidden="true">{{ HARNESSES[h.id].avatar }}</span>
+            <div class="agent-text">
+              <span class="agent-name">{{ HARNESSES[h.id].name }}</span>
+              <span class="hint">
+                {{ harnessDetails(h) }}
+                <template v-if="connection(h.id)"> · {{ connection(h.id) }}</template>
+                <template v-if="harnessUpdatable(h)"> · v{{ h.targetVersion }} disponible</template>
+              </span>
+              <span v-if="h.status === 'error'" class="status bad">{{ h.error }}</span>
+              <span v-if="harnessErrors[h.id]" class="status bad" role="alert">{{
+                harnessErrors[h.id]
+              }}</span>
+            </div>
+            <span class="chip" :class="HARNESS_STATUS_CHIPS[h.status]">
+              {{ HARNESS_STATUS_LABELS[h.status] }}
+            </span>
+            <div class="agent-actions">
+              <button
+                v-if="h.status === 'absent' || h.status === 'error'"
+                type="button"
+                class="btn btn-sm btn-primary"
+                @click="harnessAction(h.id, () => harnesses.install(h.id))"
+              >
+                Installer
+              </button>
+              <template v-else-if="h.status === 'ready'">
+                <button
+                  v-if="harnessUpdatable(h)"
+                  type="button"
+                  class="btn btn-sm"
+                  @click="harnessAction(h.id, () => harnesses.install(h.id))"
+                >
+                  Mettre à jour
+                </button>
+                <button type="button" class="btn btn-sm" @click="login?.open(h.id)">
+                  Se connecter
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost"
+                  @click="((toUninstall = h.id), confirmUninstall?.open())"
+                >
+                  Désinstaller
+                </button>
+              </template>
+            </div>
+          </div>
           <div class="grid">
             <div class="field">
               <label for="par">Agents en parallèle</label>
@@ -129,20 +205,27 @@ const NOTIFY_LABELS = {
                 <option disabled>Un conteneur par exécution (bientôt)</option>
               </select>
             </div>
-            <div v-for="(key, agent) in MODEL_KEYS" :key="agent" class="field">
-              <label :for="`${agent}-model`">Modèle {{ AGENT_LABELS[agent] }}</label>
-              <!-- Saisie libre si le CLI n'a pas pu fournir sa liste. -->
+            <div v-for="id in harnesses.ready" :key="id" class="field">
+              <label :for="`${id}-model`">Modèle {{ HARNESSES[id].label }}</label>
+              <!-- Saisie libre si le harnais n'a pas pu fournir sa liste. -->
               <input
-                v-if="store.models && !store.models[agent].length"
-                :id="`${agent}-model`"
-                v-model="form[key]"
+                v-if="store.models && !store.hasModels(id)"
+                :id="`${id}-model`"
+                :value="form.harnessModels[id] ?? ''"
                 class="input mono"
                 placeholder="par défaut"
+                @change="setModel(id, ($event.target as HTMLInputElement).value.trim())"
               />
-              <select v-else :id="`${agent}-model`" v-model="form[key]" class="input">
+              <select
+                v-else
+                :id="`${id}-model`"
+                :value="form.harnessModels[id] ?? ''"
+                class="input"
+                @change="setModel(id, ($event.target as HTMLSelectElement).value)"
+              >
                 <option value="">Par défaut</option>
                 <option
-                  v-for="model in store.modelOptions(agent, form[key])"
+                  v-for="model in store.modelOptions(id, form.harnessModels[id] ?? '')"
                   :key="model.value"
                   :value="model.value"
                   :title="model.description"
@@ -310,6 +393,19 @@ const NOTIFY_LABELS = {
       </div>
     </form>
     <p v-else class="empty">Chargement…</p>
+
+    <HarnessLoginDialog ref="login" @connected="store.loadModels(true)" />
+    <ConfirmDialog
+      ref="confirmUninstall"
+      :title="`Désinstaller ${toUninstall ? HARNESSES[toUninstall].name : ''} ?`"
+      confirm-label="Désinstaller"
+      :action="uninstall"
+    >
+      <p>
+        Ses paquets sont supprimés du volume de données ; ses identifiants restent dans le dossier
+        personnel du serveur. Vous pourrez le réinstaller à tout moment.
+      </p>
+    </ConfirmDialog>
   </div>
 </template>
 
@@ -371,6 +467,29 @@ const NOTIFY_LABELS = {
 }
 .agent-name {
   font-weight: 600;
+}
+.agent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.avatar {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--chip);
+  font-weight: 700;
+}
+@media (max-width: 560px) {
+  .agent {
+    flex-wrap: wrap;
+  }
+  .agent-text {
+    flex-basis: calc(100% - 44px);
+  }
 }
 .status {
   font-size: 12px;

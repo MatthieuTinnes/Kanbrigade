@@ -1,0 +1,131 @@
+import type { AgentRole, AgentRun, Project, Ticket } from '@kanbrigade/shared'
+import { describe, expect, it } from 'vitest'
+import type { HarnessDefinition } from '../harnesses/catalog.js'
+import type { HarnessService } from '../harnesses/harness-service.js'
+import { AcpRunner } from './acp-runner.js'
+import type { AgentRunContext, AskInput } from './agent-runner.js'
+
+const fixture = new URL('./fixtures/fake-acp-agent.mjs', import.meta.url).pathname
+
+const definition: HarnessDefinition = {
+  id: 'claude',
+  packages: [],
+  version: '0',
+  acp: () => ({ command: process.execPath, args: [fixture] }),
+  cli: () => 'fake',
+  login: [],
+  sync: () => ({ command: 'fake', args: [] }),
+}
+const harnesses = {
+  installed: () => ({ definition, dir: process.cwd(), version: '0' }),
+} as unknown as HarnessService
+
+interface Recorded {
+  events: { kind: string; text: string; tool?: string }[]
+  questions: AskInput[]
+  sessionId?: string
+}
+
+function context(
+  role: AgentRole,
+  prompt: string,
+  options: {
+    answers?: string[]
+    deferred?: { question: string; answer: string }[]
+    model?: string
+    signal?: AbortSignal
+  } = {},
+): [AgentRunContext, Recorded] {
+  const recorded: Recorded = { events: [], questions: [] }
+  const answers = [...(options.answers ?? [])]
+  let deferred = options.deferred ?? []
+  const ctx: AgentRunContext = {
+    run: { id: 'r1', role } as AgentRun,
+    project: {} as Project,
+    ticket: {} as Ticket,
+    workdir: process.cwd(),
+    repoDir: process.cwd(),
+    prompt,
+    systemPrompt: 'Tu es un agent de test.',
+    mcpUrl: 'http://127.0.0.1:1/mcp/x',
+    model: options.model,
+    signal: options.signal ?? new AbortController().signal,
+    emit: (kind, text, tool) => recorded.events.push({ kind, text, tool }),
+    setSessionId: (id) => (recorded.sessionId = id),
+    ask: async (input) => {
+      recorded.questions.push(input)
+      return answers.shift() ?? 'Rouge'
+    },
+    deferredAnswers: async () => {
+      const list = deferred
+      deferred = []
+      return list
+    },
+  }
+  return [ctx, recorded]
+}
+
+const runner = new AcpRunner('claude', harnesses)
+
+describe('AcpRunner', () => {
+  it('relaie le fil, accorde l’écriture au dev et répond au formulaire de question', async () => {
+    const [ctx, recorded] = context('dev', 'SCENARIO:dev', { answers: ['Bleu'] })
+    const result = await runner.run(ctx)
+
+    expect(recorded.sessionId).toBe('fake-session')
+    expect(recorded.events).toEqual([
+      { kind: 'text', text: 'Je lis le ticket.', tool: undefined },
+      { kind: 'mcp', text: '{}', tool: 'get_ticket' },
+      { kind: 'tool', text: 'hello.txt', tool: 'Edit' },
+      {
+        kind: 'text',
+        text: 'Écriture accordée · formulaire {"action":"accept","content":{"question_0":"bleu"}}',
+        tool: undefined,
+      },
+    ])
+    expect(recorded.questions).toEqual([
+      {
+        question: 'Quelle couleur ?',
+        header: 'Couleur',
+        options: [
+          { label: 'Rouge', description: undefined },
+          { label: 'Bleu', description: undefined },
+        ],
+        multiSelect: false,
+      },
+    ])
+    expect(result).toEqual({ summary: expect.stringContaining('Écriture accordée'), costUsd: 0.25 })
+  })
+
+  it('refuse l’écriture à la spec et met une réponse libre dans le champ libre', async () => {
+    const [ctx, recorded] = context('spec', 'SCENARIO:spec', {
+      answers: ['vert\n\nPrécisions : foncé'],
+    })
+    await runner.run(ctx)
+    const texts = recorded.events.map((e) => e.text)
+    expect(texts).toContain('Refusé à l’agent spec : Write hello.txt')
+    expect(texts.at(-1)).toBe(
+      'Écriture refusée · formulaire {"action":"accept","content":{"question_0_custom":"vert\\n\\nPrécisions : foncé"}}',
+    )
+  })
+
+  it('envoie les réponses différées de ask_user au tour suivant', async () => {
+    const [ctx, recorded] = context('dev', 'Bonjour', {
+      deferred: [{ question: 'Quel délai ?', answer: '30 jours' }],
+    })
+    await runner.run(ctx)
+    const texts = recorded.events.filter((e) => e.kind === 'text').map((e) => e.text)
+    expect(texts).toHaveLength(2)
+    expect(texts[0]).toContain('Tu es un agent de test.\n\n---\n\nBonjour')
+    expect(texts[1]).toBe(
+      "Reçu : Réponse de l'utilisateur à ta question « Quel délai ? » : 30 jours\nReprends là où tu t'étais arrêté.",
+    )
+  })
+
+  it('annule le tour en cours quand l’exécution est arrêtée', async () => {
+    const controller = new AbortController()
+    const [ctx] = context('dev', 'SCENARIO:slow', { signal: controller.signal })
+    setTimeout(() => controller.abort(), 300)
+    await expect(runner.run(ctx)).rejects.toThrow()
+  })
+})
