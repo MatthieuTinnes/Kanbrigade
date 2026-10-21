@@ -72,6 +72,7 @@ beforeAll(async () => {
       repoUrl: repo,
       name: 'carnet',
       defaultAgents: { spec: 'claude', dev: 'claude', review: 'claude' },
+      autoRun: true,
     },
   })
   await until(
