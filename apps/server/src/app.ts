@@ -18,6 +18,7 @@ import type { AgentRunner } from './agents/agent-runner.js'
 import type { Config } from './config.js'
 import { openDatabase } from './db/client.js'
 import { EventBus } from './events/event-bus.js'
+import { addToolsToPath, ForgeCliService } from './forges/forge-clis.js'
 import { ForgeService, type ForgeConnector } from './forges/forge-service.js'
 import { forgeRoutes } from './forges/routes.js'
 import { HarnessService } from './harnesses/harness-service.js'
@@ -76,6 +77,8 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
   const settings = new SettingsService(db)
   const tmux = new TmuxSessions()
   const harnesses = new HarnessService(config.harnessesDir, events, tmux, app.log)
+  addToolsToPath(config.toolsDir)
+  const clis = new ForgeCliService(config.toolsDir, events, tmux, settings, app.log)
   const workspaces = new Workspaces(config.reposDir, config.worktreesDir)
   const projects = new ProjectService(
     db,
@@ -133,12 +136,12 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       await api.register(runRoutes, { runs })
       await api.register(settingsRoutes, { settings })
       await api.register(harnessRoutes, { harnesses, projects })
-      await api.register(forgeRoutes, { forge })
+      await api.register(forgeRoutes, { forge, clis })
     },
     { prefix: '/api' },
   )
   await app.register(wsRoutes, { events })
-  await app.register(terminalRoutes, { runs, harnesses })
+  await app.register(terminalRoutes, { runs, harnesses, clis })
   await app.register(platformMcpRoutes, { runs })
 
   // En production, Fastify sert le build Vue (SPA : repli sur index.html).
@@ -161,6 +164,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
 
   app.addHook('onReady', async () => {
     await harnesses.load()
+    await clis.load()
     forge.start()
     await runs.recover()
   })

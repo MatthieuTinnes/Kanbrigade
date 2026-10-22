@@ -1,8 +1,9 @@
-import { HarnessId } from '@kanbrigade/shared'
+import { ForgeKind, HarnessId } from '@kanbrigade/shared'
 import type { WebSocket } from '@fastify/websocket'
 import type { FastifyPluginAsync } from 'fastify'
 import { spawn } from 'node-pty'
 import { z } from 'zod'
+import { ForgeCliService } from '../forges/forge-clis.js'
 import { HarnessService } from '../harnesses/harness-service.js'
 import type { RunService } from '../runs/run-service.js'
 
@@ -16,14 +17,15 @@ const ClientMessage = z.discriminatedUnion('type', [
 ])
 
 /**
- * Terminaux tmux : le mode synchrone d'une exécution et la connexion d'un harnais.
+ * Terminaux tmux : le mode synchrone d'une exécution, la connexion d'un harnais ou de `gh`/`glab`.
  * Chaque onglet ouvre son propre client `tmux attach` dans un PTY. Fermer l'onglet
  * détache le client, la session continue.
  */
 export const terminalRoutes: FastifyPluginAsync<{
   runs: RunService
   harnesses: HarnessService
-}> = async (app, { runs, harnesses }) => {
+  clis: ForgeCliService
+}> = async (app, { runs, harnesses, clis }) => {
   app.get<{ Params: { id: string } }>(
     '/ws/terminal/:id',
     { websocket: true },
@@ -47,6 +49,19 @@ export const terminalRoutes: FastifyPluginAsync<{
         return
       }
       attach(socket, HarnessService.loginSession(id.data), process.cwd())
+    },
+  )
+
+  app.get<{ Params: { forge: string } }>(
+    '/ws/forges/:forge/login',
+    { websocket: true },
+    async (socket, request) => {
+      const forge = ForgeKind.safeParse(request.params.forge)
+      if (!forge.success || !(await clis.loginAlive(forge.data))) {
+        socket.close(4404, 'Aucune connexion en cours pour cette forge')
+        return
+      }
+      attach(socket, ForgeCliService.loginSession(forge.data), process.cwd())
     },
   )
 }

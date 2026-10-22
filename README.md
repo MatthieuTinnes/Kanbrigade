@@ -38,7 +38,11 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    l’onboarding fait choisir, installer et connecter un harnais ; d’autres s’ajoutent dans les
    réglages. Chaque harnais (paquets npm aux versions figées, voir
    `apps/server/src/harnesses/catalog.ts`) s’installe dans `DATA_DIR/harnesses/<id>/`, et sa
-   connexion au fournisseur se fait dans un terminal de l’interface.
+   connexion au fournisseur se fait dans un terminal de l’interface. De même pour `gh` et
+   `glab` (dernière étape de l’onboarding, ou Réglages › Forges et CI) : binaires officiels aux
+   versions figées (`apps/server/src/forges/forge-clis.ts`), installés dans
+   `DATA_DIR/tools/bin/` et ajoutés au PATH du serveur et des agents. Un `gh` ou `glab` déjà
+   présent sur le serveur est utilisé tel quel.
 6. **Deux modes** :
    - _asynchrone_ : le harnais piloté par l’[Agent Client Protocol](https://agentclientprotocol.com)
      (un processus ACP par exécution). Les permissions sont accordées selon le rôle (spec et
@@ -73,12 +77,13 @@ Les agents utilisent les identifiants et outils de l’utilisateur qui fait tour
 
 - `npm` et un accès au registre npm, pour installer les harnais ;
 - une identité git (`git config --global user.name/user.email`) et les clés SSH des dépôts ;
-- `gh auth login` (ou `glab`) pour que l’agent dev ouvre les PR ;
+- `gh` ou `glab` connecté pour que l’agent dev ouvre les PR (Réglages › Forges et CI) ;
 - `tmux` pour le mode synchrone.
 
-En Docker, `HOME` pointe vers `/data/home` : tout cela vit dans le volume, avec les harnais et
-leurs identifiants. Les harnais se connectent depuis l’interface (Réglages › Harnais) ; pour le
-reste, par exemple `docker compose exec kanbrigade gh auth login`.
+En Docker, `HOME` pointe vers `/data/home` : tout cela vit dans le volume, avec les harnais,
+`gh`, `glab` et leurs identifiants. Ils s’installent et se connectent depuis l’interface
+(onboarding, Réglages › Harnais, Réglages › Forges et CI). Pour le reste (identité git, clés
+SSH) : `docker compose exec kanbrigade …`.
 
 ## Scripts
 
@@ -95,7 +100,7 @@ reste, par exemple `docker compose exec kanbrigade gh auth login`.
 
 Tout vit dans `DATA_DIR` (`./data` en dev, volume `/data` en Docker) : `kanbrigade.db` (SQLite),
 `projects/<projet>/tickets/`, `repos/<projet>/`, `worktrees/<projet>/ticket-<id>-<slug>/`,
-`apks/<projet>/` (dernier APK de chaque ticket).
+`apks/<projet>/` (dernier APK de chaque ticket), `harnesses/`, `tools/bin/` (`gh`, `glab`).
 
 ## Docker
 

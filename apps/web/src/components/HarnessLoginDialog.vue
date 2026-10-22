@@ -37,12 +37,21 @@ async function verify() {
   error.value = undefined
   try {
     result.value = await harnesses.check(id.value, true)
-    if (result.value.authenticated) emit('connected', id.value)
+    if (result.value.authenticated) {
+      emit('connected', id.value)
+      close()
+    }
   } catch (e) {
     error.value = (e as Error).message
   } finally {
     checking.value = false
   }
+}
+
+/** Connecté : la fenêtre se ferme, et le terminal avec elle. */
+function close() {
+  dialog.value?.close()
+  session.value = undefined
 }
 
 defineExpose({ open })

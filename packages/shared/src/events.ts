@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { AgentQuestion, AgentRun, Review, RunEvent } from './agent-run.js'
-import { TicketForgeStatus } from './forge.js'
+import { ForgeCli, TicketForgeStatus } from './forge.js'
 import { Harness } from './harness.js'
 import { ProjectSummary } from './project.js'
 import { Ticket, TicketId } from './ticket.js'
@@ -30,6 +30,7 @@ export const ServerEvent = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('forge.updated'), status: TicketForgeStatus }),
   z.object({ type: z.literal('harness.updated'), harness: Harness }),
+  z.object({ type: z.literal('forgeCli.updated'), cli: ForgeCli }),
   z.object({
     type: z.literal('pr.merged'),
     ...ProjectScoped,

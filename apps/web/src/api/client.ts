@@ -3,6 +3,7 @@ import {
   AgentQuestion,
   AgentRun,
   ApiError,
+  ForgeCli,
   ForgeTokenStatus,
   Harness,
   HarnessCheck,
@@ -19,6 +20,7 @@ import {
   type CreateProjectBody,
   type CreateRepositoryBody,
   type CreateTicketBody,
+  type ForgeKind,
   type HarnessId,
   type StartRunBody,
   type UpdateProjectBody,
@@ -118,7 +120,17 @@ export const api = {
   getSettings: () => request(PublicSettings, '/settings'),
   updateSettings: (body: UpdateSettingsBody) =>
     request(PublicSettings, '/settings', json('PATCH', body)),
-  forgeTokens: () => request(z.array(ForgeTokenStatus), '/settings/forges'),
+  forgeTokens: (force = false) =>
+    request(z.array(ForgeTokenStatus), `/settings/forges${force ? '?force=true' : ''}`),
+
+  // CLI des forges (gh, glab)
+  listForgeClis: () => request(z.array(ForgeCli), '/forge-clis'),
+  installForgeCli: (forge: ForgeKind) =>
+    request(ForgeCli, `/forge-clis/${forge}/install`, { method: 'POST' }),
+  uninstallForgeCli: (forge: ForgeKind) =>
+    request(ForgeCli, `/forge-clis/${forge}`, { method: 'DELETE' }),
+  loginForgeCli: (forge: ForgeKind) =>
+    request(z.object({ session: z.string() }), `/forge-clis/${forge}/login`, { method: 'POST' }),
 
   // Harnais de code
   listHarnesses: () => request(z.array(Harness), '/harnesses'),
