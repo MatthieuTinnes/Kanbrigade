@@ -315,7 +315,7 @@ export class RunService {
         prompt:
           resume ??
           initialPrompt(run.role, project, ticket, this.#row(run.id).instructions ?? undefined),
-        systemPrompt: systemPrompt(run.role),
+        systemPrompt: systemPrompt(run.role, 'async'),
         mcpUrl: this.#mcpUrl(run.id),
         model: this.#model(run, project),
         resumeSessionId: resume ? run.sessionId : undefined,
@@ -389,7 +389,7 @@ export class RunService {
       const launch = definition.sync(definition.cli(dir), {
         role: run.role,
         mcpUrl: this.#mcpUrl(run.id),
-        systemPrompt: systemPrompt(run.role),
+        systemPrompt: systemPrompt(run.role, 'sync'),
         prompt,
         model: this.#model(run, project) || undefined,
       })
@@ -559,33 +559,29 @@ export class RunService {
   }
 
   /**
-   * En asynchrone, la question est différée : l'outil rend la main tout de suite et la
-   * réponse part au tour suivant de l'agent, si bien qu'aucun délai d'appel MCP du harnais
-   * ne limite l'attente. Le CLI synchrone, lui, attend la réponse dans l'appel.
+   * La question est différée : l'outil rend la main tout de suite et la réponse part au
+   * tour suivant de l'agent, si bien qu'aucun délai d'appel MCP du harnais ne limite
+   * l'attente. Le mode synchrone n'expose pas cet outil : l'utilisateur répond dans le CLI.
    */
-  async mcpAskUser(
+  mcpAskUser(
     runId: string,
     input: {
       question: string
       options: { label: string; description?: string }[]
       multiSelect: boolean
     },
-    signal: AbortSignal,
-  ): Promise<string> {
+  ): string {
     const controller = this.#controllers.get(runId)
-    if (controller) {
-      const answer = this.ask(runId, input, controller.signal)
-      answer.catch(() => undefined)
-      const list = this.#deferred.get(runId) ?? []
-      list.push({ question: input.question, answer })
-      this.#deferred.set(runId, list)
-      return (
-        'Question transmise à l’utilisateur. Termine ton tour maintenant, sans rien faire d’autre : ' +
-        'sa réponse t’arrivera dans le prochain message.'
-      )
-    }
-    const answer = await this.ask(runId, input, signal)
-    return `Réponse de l'utilisateur : ${answer}`
+    if (!controller) throw conflict('Aucun agent asynchrone en cours pour cette exécution')
+    const answer = this.ask(runId, input, controller.signal)
+    answer.catch(() => undefined)
+    const list = this.#deferred.get(runId) ?? []
+    list.push({ question: input.question, answer })
+    this.#deferred.set(runId, list)
+    return (
+      'Question transmise à l’utilisateur. Termine ton tour maintenant, sans rien faire d’autre : ' +
+      'sa réponse t’arrivera dans le prochain message.'
+    )
   }
 
   async #deferredAnswers(runId: string) {
