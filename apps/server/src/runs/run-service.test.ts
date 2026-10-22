@@ -59,6 +59,7 @@ beforeAll(async () => {
       reposDir: join(dataDir, 'repos'),
       worktreesDir: join(dataDir, 'worktrees'),
       harnessesDir: join(dataDir, 'harnesses'),
+      toolsDir: join(dataDir, 'tools'),
       migrationsDir: resolve(import.meta.dirname, '../../drizzle'),
       webDistDir: undefined,
     },

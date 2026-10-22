@@ -3,7 +3,10 @@ import { join } from 'node:path'
 import {
   aggregateCi,
   CreateRepositoryBody,
+  FORGE_CLIS,
   prNumber,
+  type ForgeCliState,
+  type ForgeKind,
   type ForgeTokenStatus,
   type Project,
   type Settings,
@@ -21,7 +24,13 @@ import type { ProjectService } from '../projects/project-service.js'
 import type { SettingsService } from '../settings/settings-service.js'
 import type { TicketService } from '../tickets/ticket-service.js'
 import { apkCandidates, extractApk } from './apk.js'
-import { githubCredentials, gitlabCredentials } from './credentials.js'
+import {
+  cliInstalled,
+  forgeCliToken,
+  forgetCliTokens,
+  githubCredentials,
+  gitlabCredentials,
+} from './credentials.js'
 import {
   ForgeError,
   resolveRepoTarget,
@@ -57,6 +66,11 @@ export const connectForge: ForgeConnector = async (target, settings) => {
     throw new ForgeError('Aucun jeton GitLab : Réglages › Forges et CI, ou `glab auth login`')
   }
   return new GitLabClient(target, credentials.token, host)
+}
+
+/** Instance GitLab des réglages, sinon gitlab.com. */
+export function gitlabInstance(settings: Pick<Settings, 'gitlabUrl'>): string {
+  return URL.canParse(settings.gitlabUrl) ? settings.gitlabUrl : 'https://gitlab.com'
 }
 
 /** L'instance des réglages si c'est celle du dépôt (elle peut préciser port ou préfixe). */
@@ -191,29 +205,39 @@ export class ForgeService {
     })
   }
 
-  async tokenStatus(): Promise<ForgeTokenStatus[]> {
+  /** `force` : relit les jetons de `gh`/`glab` au lieu de ceux gardés quelques minutes. */
+  async tokenStatus(force = false): Promise<ForgeTokenStatus[]> {
+    if (force) forgetCliTokens()
     const settings = this.settings.get()
     const check = async (
-      forge: ForgeTokenStatus['forge'],
+      forge: ForgeKind,
+      host: string,
       credentials: { token: string; source: ForgeTokenStatus['source'] } | undefined,
       login: (token: string) => Promise<string>,
     ): Promise<ForgeTokenStatus> => {
-      if (!credentials) return { forge, ok: false, error: 'Aucun jeton' }
+      const cli: ForgeCliState = !(await cliInstalled(FORGE_CLIS[forge].command))
+        ? 'absent'
+        : (await forgeCliToken(forge, host))
+          ? 'connected'
+          : 'disconnected'
+      const base = { forge, cli, cliHost: host }
+      if (!credentials) return { ...base, ok: false, error: 'Aucun jeton' }
       try {
         return {
-          forge,
+          ...base,
           source: credentials.source,
           ok: true,
           login: await login(credentials.token),
         }
       } catch (error) {
-        return { forge, source: credentials.source, ok: false, error: describe(error) }
+        return { ...base, source: credentials.source, ok: false, error: describe(error) }
       }
     }
-    const gitlabUrl = URL.canParse(settings.gitlabUrl) ? settings.gitlabUrl : 'https://gitlab.com'
+    const gitlabUrl = gitlabInstance(settings)
+    const gitlabHost = new URL(gitlabUrl).host
     return Promise.all([
-      check('github', await githubCredentials(settings), githubLogin),
-      check('gitlab', await gitlabCredentials(settings, new URL(gitlabUrl).host), (token) =>
+      check('github', 'github.com', await githubCredentials(settings), githubLogin),
+      check('gitlab', gitlabHost, await gitlabCredentials(settings, gitlabHost), (token) =>
         gitlabLogin(gitlabUrl, token),
       ),
     ])

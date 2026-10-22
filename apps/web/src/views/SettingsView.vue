@@ -5,9 +5,10 @@ import {
   type HarnessId,
   type PublicSettings,
 } from '@kanbrigade/shared'
+import { storeToRefs } from 'pinia'
 import { onMounted, ref, toRaw, useTemplateRef, watch } from 'vue'
-import { api } from '@/api/client'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import ForgeCliList from '@/components/ForgeCliList.vue'
 import HarnessLoginDialog from '@/components/HarnessLoginDialog.vue'
 import {
   HARNESS_STATUS_CHIPS,
@@ -15,6 +16,7 @@ import {
   harnessDetails,
   harnessUpdatable,
 } from '@/lib/labels'
+import { useForgeClisStore } from '@/stores/forgeClis'
 import { useHarnessesStore } from '@/stores/harnesses'
 import { useSettingsStore } from '@/stores/settings'
 
@@ -27,16 +29,11 @@ const toUninstall = ref<HarnessId>()
 const form = ref<PublicSettings>()
 const saved = ref(false)
 const error = ref<string>()
-const tokens = ref<Partial<Record<ForgeTokenStatus['forge'], ForgeTokenStatus>>>({})
-
-async function loadTokens() {
-  const list = await api.forgeTokens().catch(() => [])
-  tokens.value = Object.fromEntries(list.map((t) => [t.forge, t]))
-}
+const forgeClis = useForgeClisStore()
+const { tokens } = storeToRefs(forgeClis)
 
 onMounted(async () => {
   void store.load()
-  void loadTokens()
   void store.loadModels()
   await harnesses.load()
   // Connexion de chaque harnais installé (gardée une heure par le serveur).
@@ -85,7 +82,7 @@ async function save() {
   error.value = undefined
   try {
     await store.save(form.value)
-    void loadTokens()
+    void forgeClis.loadTokens()
     saved.value = true
     setTimeout(() => (saved.value = false), 2500)
   } catch (e) {
@@ -96,7 +93,7 @@ async function save() {
 const SOURCE_LABELS = {
   settings: 'ce réglage',
   env: 'variable d’environnement',
-  cli: 'CLI de l’agent',
+  cli: 'gh ou glab',
 } as const
 
 function tokenLine(status: ForgeTokenStatus | undefined): string | undefined {
@@ -239,6 +236,7 @@ const NOTIFY_LABELS = {
 
         <section id="forges" class="card panel">
           <h2>Forges et CI</h2>
+          <ForgeCliList manage />
           <div class="grid">
             <div class="field">
               <label for="gh">Jeton GitHub</label>

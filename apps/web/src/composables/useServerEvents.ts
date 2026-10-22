@@ -1,6 +1,7 @@
 import { ServerEvent } from '@kanbrigade/shared'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useForgeStore } from '@/stores/forge'
+import { useForgeClisStore } from '@/stores/forgeClis'
 import { useHarnessesStore } from '@/stores/harnesses'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
@@ -16,6 +17,7 @@ export function useServerEvents() {
   const questions = useQuestionsStore()
   const forge = useForgeStore()
   const harnesses = useHarnessesStore()
+  const forgeClis = useForgeClisStore()
   let socket: WebSocket | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
   let closed = false
@@ -46,6 +48,8 @@ export function useServerEvents() {
         return forge.upsert(event.status)
       case 'harness.updated':
         return harnesses.upsert(event.harness)
+      case 'forgeCli.updated':
+        return forgeClis.upsert(event.cli)
     }
   }
 
@@ -56,6 +60,7 @@ export function useServerEvents() {
       runs.load(),
       forge.load(),
       harnesses.load(),
+      forgeClis.load(),
     ])
     await Promise.all(Object.keys(tickets.byProject).map((id) => tickets.load(id)))
   }

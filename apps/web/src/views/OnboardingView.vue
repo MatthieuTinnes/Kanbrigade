@@ -2,21 +2,27 @@
 import { HARNESSES, HarnessId, type HarnessCheck } from '@kanbrigade/shared'
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import ForgeCliList from '@/components/ForgeCliList.vue'
 import HarnessLoginDialog from '@/components/HarnessLoginDialog.vue'
 import { harnessDetails } from '@/lib/labels'
+import { useForgeClisStore } from '@/stores/forgeClis'
 import { useHarnessesStore } from '@/stores/harnesses'
 import { useProjectsStore } from '@/stores/projects'
 import { useSettingsStore } from '@/stores/settings'
 
-/** Première initialisation : choisir, installer et connecter un premier harnais. */
+/**
+ * Première initialisation : choisir, installer et connecter un premier harnais,
+ * puis `gh` ou `glab` pour que les agents ouvrent les PR.
+ */
 const router = useRouter()
 const harnesses = useHarnessesStore()
 const projects = useProjectsStore()
 const settings = useSettingsStore()
+const forgeClis = useForgeClisStore()
 const login = useTemplateRef<InstanceType<typeof HarnessLoginDialog>>('login')
 
 const choice = ref<HarnessId>('claude')
-const step = ref<'choose' | 'install' | 'connect' | 'done'>('choose')
+const step = ref<'choose' | 'install' | 'connect' | 'forges' | 'done'>('choose')
 const error = ref<string>()
 const check = ref<HarnessCheck>()
 const checking = ref(false)
@@ -32,6 +38,9 @@ const used = computed(() => {
   }
   return [...counts].sort((a, b) => b[1] - a[1]).map(([id]) => id)
 })
+const forgeConnected = computed(() =>
+  Object.values(forgeClis.tokens).some((t) => t.cli === 'connected'),
+)
 const usedNames = computed(() => used.value.map((id) => HARNESSES[id].name).join(', '))
 
 onMounted(async () => {
@@ -82,7 +91,7 @@ async function verify() {
 }
 
 async function finish() {
-  step.value = 'done'
+  step.value = 'forges'
   await settings.loadModels(true)
 }
 
@@ -90,6 +99,7 @@ const STEPS = [
   { key: 'choose', label: 'Harnais' },
   { key: 'install', label: 'Installation' },
   { key: 'connect', label: 'Connexion' },
+  { key: 'forges', label: 'Forges' },
 ] as const
 const stepIndex = computed(() =>
   step.value === 'done' ? STEPS.length : STEPS.findIndex((s) => s.key === step.value),
@@ -196,6 +206,27 @@ const stepIndex = computed(() =>
           Vérifier à nouveau
         </button>
         <button type="button" class="btn btn-ghost" @click="finish">Continuer sans vérifier</button>
+      </div>
+    </section>
+
+    <section v-else-if="step === 'forges'" class="card panel" aria-live="polite">
+      <h2>GitHub et GitLab</h2>
+      <p class="hint">
+        L’agent dev ouvre les PR avec <code>gh</code> (GitHub) ou les MR avec <code>glab</code>
+        (GitLab), et Kanbrigade suit leur CI avec le même compte. Installez et connectez celui de
+        vos forges : il est téléchargé dans le volume de données, et sa connexion se fait dans un
+        terminal. Vous pourrez y revenir dans les réglages.
+      </p>
+      <ForgeCliList />
+      <div class="actions">
+        <button
+          type="button"
+          class="btn btn-lg"
+          :class="forgeConnected ? 'btn-primary' : 'btn-ghost'"
+          @click="step = 'done'"
+        >
+          {{ forgeConnected ? 'Continuer' : 'Plus tard' }}
+        </button>
       </div>
     </section>
 
