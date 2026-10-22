@@ -50,9 +50,10 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
      natif du harnais) ou par `ask_user`, dont la réponse est envoyée au tour suivant ;
    - _synchrone_ : le CLI du harnais dans une session tmux, diffusée vers xterm.js
      (on peut fermer l’onglet et se rattacher ; sur téléphone, journal en lecture seule).
+     L’agent pose ses questions dans la conversation et l’utilisateur y répond dans le CLI.
 7. **Serveur MCP de la plateforme** (`/mcp/<jeton par exécution>`) : `get_ticket`,
-   `update_ticket`, `ask_user`, `set_pull_request`, `submit_review`. Tous les harnais et les deux
-   modes passent par lui : le ticket reste la seule source de vérité.
+   `update_ticket`, `ask_user` (asynchrone seulement), `set_pull_request`, `submit_review`. Tous
+   les harnais et les deux modes passent par lui : le ticket reste la seule source de vérité.
 8. **File d’attente** : les exécutions `queued` dans SQLite, avec une limite d’agents en parallèle.
    Au redémarrage, une exécution en pause reprend sa session quand on répond à sa question.
 9. **Suivi des forges** (Octokit, `@gitbeaker/rest`) : par interrogation régulière, pas de

@@ -94,8 +94,6 @@ const codex: HarnessDefinition = {
     args: [
       '-c',
       `mcp_servers.${MCP_SERVER_NAME}.url="${ctx.mcpUrl}"`,
-      '-c',
-      `mcp_servers.${MCP_SERVER_NAME}.tool_timeout_sec=${24 * 3600}`,
       ...(ctx.role === 'spec' ? ['--sandbox', 'read-only'] : []),
       ...(ctx.model ? ['--model', ctx.model] : []),
       firstMessage(ctx),
