@@ -1,17 +1,28 @@
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import { ApiError, ForgeTokenStatus, TicketForgeStatus, TicketId } from '@kanbrigade/shared'
+import {
+  ApiError,
+  CreateRepositoryBody,
+  ForgeCli,
+  ForgeKind,
+  ForgeTokenStatus,
+  Project,
+  TicketForgeStatus,
+  TicketId,
+} from '@kanbrigade/shared'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { notFound } from '../lib/http-error.js'
+import type { ForgeCliService } from './forge-clis.js'
 import type { ForgeService } from './forge-service.js'
 
 const TicketParams = z.object({ projectId: z.string(), id: TicketId })
+const CliParams = z.object({ forge: ForgeKind })
 
-export const forgeRoutes: FastifyPluginAsyncZod<{ forge: ForgeService }> = async (
-  app,
-  { forge },
-) => {
+export const forgeRoutes: FastifyPluginAsyncZod<{
+  forge: ForgeService
+  clis: ForgeCliService
+}> = async (app, { forge, clis }) => {
   app.get(
     '/forge',
     {
@@ -23,6 +34,20 @@ export const forgeRoutes: FastifyPluginAsyncZod<{ forge: ForgeService }> = async
       },
     },
     (request) => forge.list(request.query.projectId),
+  )
+
+  app.post(
+    '/projects/repository',
+    {
+      schema: {
+        tags: ['projects'],
+        description:
+          'Crée un dépôt sur GitHub ou GitLab (visibilité au choix), puis le projet qui le clone.',
+        body: CreateRepositoryBody,
+        response: { 202: Project, 409: ApiError, 422: ApiError },
+      },
+    },
+    async (request, reply) => reply.code(202).send(await forge.createRepository(request.body)),
   )
 
   app.get(
@@ -87,10 +112,49 @@ export const forgeRoutes: FastifyPluginAsyncZod<{ forge: ForgeService }> = async
     {
       schema: {
         tags: ['settings'],
-        description: 'Jetons GitHub et GitLab utilisés pour lire PR, CI et artefacts.',
+        description:
+          'Jetons GitHub et GitLab utilisés pour lire PR, CI et artefacts, et état de gh et glab.',
+        querystring: z.object({ force: z.stringbool().optional() }),
         response: { 200: z.array(ForgeTokenStatus) },
       },
     },
-    () => forge.tokenStatus(),
+    (request) => forge.tokenStatus(request.query.force),
+  )
+
+  app.get(
+    '/forge-clis',
+    {
+      schema: {
+        tags: ['forges'],
+        description: '`gh` et `glab`, installés à la demande pour que les agents ouvrent les PR.',
+        response: { 200: z.array(ForgeCli) },
+      },
+    },
+    () => clis.list(),
+  )
+
+  app.post(
+    '/forge-clis/:forge/install',
+    { schema: { tags: ['forges'], params: CliParams, response: { 202: ForgeCli } } },
+    async (request, reply) => reply.code(202).send(clis.install(request.params.forge)),
+  )
+
+  app.delete(
+    '/forge-clis/:forge',
+    { schema: { tags: ['forges'], params: CliParams, response: { 200: ForgeCli, 409: ApiError } } },
+    (request) => clis.uninstall(request.params.forge),
+  )
+
+  /** Ouvre `gh auth login` ou `glab auth login` dans tmux ; le terminal est `/ws/forges/:forge/login`. */
+  app.post(
+    '/forge-clis/:forge/login',
+    {
+      schema: {
+        tags: ['forges'],
+        params: CliParams,
+        response: { 200: z.object({ session: z.string() }), 409: ApiError },
+      },
+    },
+    async (request) => ({ session: await clis.startLogin(request.params.forge) }),
   )
 }

@@ -18,6 +18,10 @@ export const config = {
   worktreesDir: resolve(dataDir, 'worktrees'),
   /** APK récupérés dans les artefacts de CI. */
   apksDir: resolve(dataDir, 'apks'),
+  /** Harnais de code installés à la demande (paquets npm). */
+  harnessesDir: resolve(dataDir, 'harnesses'),
+  /** CLI des forges (`gh`, `glab`) installés à la demande, dans `tools/bin`. */
+  toolsDir: resolve(dataDir, 'tools'),
   migrationsDir: resolve(process.env.MIGRATIONS_DIR ?? './drizzle'),
   webDistDir: process.env.WEB_DIST_DIR ? resolve(process.env.WEB_DIST_DIR) : undefined,
   /** Adresse à laquelle les agents joignent le serveur MCP de la plateforme. */

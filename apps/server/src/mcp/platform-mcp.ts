@@ -1,13 +1,14 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import { ReviewRemark } from '@kanbrigade/shared'
+import { ReviewRemark, type AgentRun } from '@kanbrigade/shared'
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
 import type { RunService } from '../runs/run-service.js'
 
 /**
- * Serveur MCP exposé par la plateforme. Claude Code et Codex l'appellent en mode
- * synchrone comme asynchrone : le ticket reste la seule source de vérité.
+ * Serveur MCP exposé par la plateforme. Les harnais l'appellent en mode synchrone
+ * comme asynchrone : le ticket reste la seule source de vérité. En synchrone, il
+ * n'expose pas `ask_user` : l'utilisateur répond aux questions dans le CLI de l'agent.
  * Chaque exécution a son URL `/mcp/<jeton>`, qui identifie le ticket concerné.
  */
 export const platformMcpRoutes: FastifyPluginAsync<{ runs: RunService }> = async (
@@ -18,7 +19,7 @@ export const platformMcpRoutes: FastifyPluginAsync<{ runs: RunService }> = async
     const run = runs.findByMcpToken(request.params.token)
     if (!run) return reply.code(401).send({ error: 'Jeton MCP inconnu' })
 
-    const server = buildServer(runs, run.id)
+    const server = buildServer(runs, run)
     // Mode sans état : un serveur et un transport par requête.
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
     reply.hijack()
@@ -33,7 +34,7 @@ export const platformMcpRoutes: FastifyPluginAsync<{ runs: RunService }> = async
 
 const text = (value: string) => ({ content: [{ type: 'text' as const, text: value }] })
 
-function buildServer(runs: RunService, runId: string): McpServer {
+function buildServer(runs: RunService, { id: runId, mode }: AgentRun): McpServer {
   const server = new McpServer({ name: 'kanbrigade', version: '0.0.0' })
 
   server.registerTool(
@@ -61,23 +62,25 @@ function buildServer(runs: RunService, runId: string): McpServer {
     async (input) => text(await runs.mcpUpdateTicket(runId, input)),
   )
 
-  server.registerTool(
-    'ask_user',
-    {
-      description:
-        "Pose une question à l'utilisateur et attend sa réponse (parfois plusieurs heures). " +
-        'Propose 2 à 4 options ; il peut aussi répondre librement.',
-      inputSchema: {
-        question: z.string().min(1),
-        options: z
-          .array(z.object({ label: z.string(), description: z.string().optional() }))
-          .max(4)
-          .default([]),
-        multiSelect: z.boolean().default(false),
+  if (mode === 'async') {
+    server.registerTool(
+      'ask_user',
+      {
+        description:
+          "Pose une question à l'utilisateur et attend sa réponse (parfois plusieurs heures). " +
+          'Propose 2 à 4 options ; il peut aussi répondre librement.',
+        inputSchema: {
+          question: z.string().min(1),
+          options: z
+            .array(z.object({ label: z.string(), description: z.string().optional() }))
+            .max(4)
+            .default([]),
+          multiSelect: z.boolean().default(false),
+        },
       },
-    },
-    async (input, extra) => text(await runs.mcpAskUser(runId, input, extra.signal)),
-  )
+      (input) => text(runs.mcpAskUser(runId, input)),
+    )
+  }
 
   server.registerTool(
     'set_pull_request',

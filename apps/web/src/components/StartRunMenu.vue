@@ -9,13 +9,16 @@ import {
 } from '@kanbrigade/shared'
 import { ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
+import { useHarnessesStore } from '@/stores/harnesses'
 import { useRunsStore } from '@/stores/runs'
+import BaseDialog from './BaseDialog.vue'
 
 const props = defineProps<{ project: Project; ticketId: number; defaultRole: AgentRole }>()
 
 const router = useRouter()
 const runs = useRunsStore()
-const dialog = useTemplateRef<HTMLDialogElement>('dialog')
+const harnesses = useHarnessesStore()
+const dialog = useTemplateRef<InstanceType<typeof BaseDialog>>('dialog')
 const role = ref<AgentRole>(props.defaultRole)
 const agent = ref<AgentKind>(props.project.defaultAgents[props.defaultRole])
 const mode = ref<AgentMode>('async')
@@ -28,7 +31,7 @@ function open(preset?: { role?: AgentRole; instructions?: string }) {
   agent.value = props.project.defaultAgents[role.value]
   instructions.value = preset?.instructions ?? ''
   error.value = undefined
-  dialog.value?.showModal()
+  dialog.value?.open()
 }
 
 async function start() {
@@ -53,77 +56,56 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" class="dialog card" aria-labelledby="start-run-title">
-    <form class="form" @submit.prevent="start">
-      <h2 id="start-run-title">Lancer un agent sur #{{ ticketId }}</h2>
-      <div class="grid">
-        <div class="field">
-          <label for="sr-role">Étape</label>
-          <select
-            id="sr-role"
-            v-model="role"
-            class="input"
-            @change="agent = project.defaultAgents[role]"
-          >
-            <option v-for="(label, value) in ROLE_LABELS" :key="value" :value="value">
-              {{ label }}
-            </option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="sr-agent">Agent</label>
-          <select id="sr-agent" v-model="agent" class="input">
-            <option v-for="(label, value) in AGENT_LABELS" :key="value" :value="value">
-              {{ label }}
-            </option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="sr-mode">Mode</label>
-          <select id="sr-mode" v-model="mode" class="input">
-            <option value="async">Asynchrone</option>
-            <option value="sync">Synchrone (terminal)</option>
-          </select>
-        </div>
+  <BaseDialog
+    ref="dialog"
+    :title="`Lancer un agent sur #${ticketId}`"
+    :error="error"
+    @submit="start"
+  >
+    <div class="grid">
+      <div class="field">
+        <label for="sr-role">Étape</label>
+        <select
+          id="sr-role"
+          v-model="role"
+          class="input"
+          @change="agent = project.defaultAgents[role]"
+        >
+          <option v-for="(label, value) in ROLE_LABELS" :key="value" :value="value">
+            {{ label }}
+          </option>
+        </select>
       </div>
       <div class="field">
-        <label for="sr-instructions">Consigne pour l’agent (facultatif)</label>
-        <textarea id="sr-instructions" v-model="instructions" class="input" rows="3"></textarea>
+        <label for="sr-agent">Agent</label>
+        <select id="sr-agent" v-model="agent" class="input">
+          <option v-for="id in harnesses.options(agent)" :key="id" :value="id">
+            {{ AGENT_LABELS[id] }}{{ harnesses.ready.includes(id) ? '' : ' (non installé)' }}
+          </option>
+        </select>
       </div>
-      <p v-if="error" class="error-text">{{ error }}</p>
-      <div class="actions">
-        <button type="button" class="btn" @click="dialog?.close()">Annuler</button>
-        <button type="submit" class="btn btn-primary" :disabled="starting">Lancer</button>
+      <div class="field">
+        <label for="sr-mode">Mode</label>
+        <select id="sr-mode" v-model="mode" class="input">
+          <option value="async">Asynchrone</option>
+          <option value="sync">Synchrone (terminal)</option>
+        </select>
       </div>
-    </form>
-  </dialog>
+    </div>
+    <div class="field">
+      <label for="sr-instructions">Consigne pour l’agent (facultatif)</label>
+      <textarea id="sr-instructions" v-model="instructions" class="input" rows="3"></textarea>
+    </div>
+    <template #actions>
+      <button type="submit" class="btn btn-primary" :disabled="starting">Lancer</button>
+    </template>
+  </BaseDialog>
 </template>
 
 <style scoped>
-.dialog {
-  width: min(560px, calc(100vw - 32px));
-  padding: 24px;
-}
-.dialog::backdrop {
-  background: rgb(22 24 29 / 45%);
-}
-.form {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-h2 {
-  margin: 0;
-  font-size: 18px;
-}
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 12px;
-}
-.actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
 }
 </style>

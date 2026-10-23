@@ -1,5 +1,13 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { useHarnessesStore } from './stores/harnesses'
 import { useProjectsStore } from './stores/projects'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    /** Page plein écran, sans la navigation de l'application. */
+    bare?: boolean
+  }
+}
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -41,6 +49,27 @@ export const router = createRouter({
     { path: '/questions', name: 'questions', component: () => import('./views/QuestionsView.vue') },
     { path: '/projects', name: 'projects', component: () => import('./views/ProjectsView.vue') },
     { path: '/settings', name: 'settings', component: () => import('./views/SettingsView.vue') },
+    {
+      path: '/onboarding',
+      name: 'onboarding',
+      component: () => import('./views/OnboardingView.vue'),
+      meta: { bare: true },
+    },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
+  scrollBehavior: (to) => (to.hash ? { el: to.hash } : undefined),
+})
+
+// Tant qu'aucun harnais n'est installé, les agents ne peuvent rien faire : onboarding.
+router.beforeEach(async (to) => {
+  if (to.name === 'onboarding' || to.name === 'settings') return
+  const harnesses = useHarnessesStore()
+  try {
+    await harnesses.ensure()
+  } catch {
+    return
+  }
+  if (!harnesses.ready.length && !harnesses.list.some((h) => h.status === 'installing')) {
+    return { name: 'onboarding' }
+  }
 })

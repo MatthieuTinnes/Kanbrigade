@@ -15,7 +15,10 @@ export class TmuxSessions {
     command: string[]
     env?: Record<string, string>
   }): Promise<void> {
-    const env = Object.entries(options.env ?? {}).flatMap(([k, v]) => ['-e', `${k}=${v}`])
+    // Le PATH du serveur (avec `gh`/`glab` installés à la demande), même si tmux tournait déjà.
+    const env = Object.entries({ PATH: process.env.PATH ?? '', ...options.env }).flatMap(
+      ([k, v]) => ['-e', `${k}=${v}`],
+    )
     await exec('tmux', [
       'new-session',
       '-d',

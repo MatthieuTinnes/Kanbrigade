@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { HarnessStatus } from './harness.js'
 import { TicketId } from './ticket.js'
 
 export const PullRequestState = z.enum(['open', 'merged', 'closed'])
@@ -51,14 +52,46 @@ export const TicketForgeStatus = z.object({
 })
 export type TicketForgeStatus = z.infer<typeof TicketForgeStatus>
 
+export const ForgeKind = z.enum(['github', 'gitlab'])
+export type ForgeKind = z.infer<typeof ForgeKind>
+
+/** CLI de chaque forge : les agents s'en servent pour ouvrir les PR/MR. */
+export const FORGE_CLIS: Record<ForgeKind, { command: 'gh' | 'glab'; name: string }> = {
+  github: { command: 'gh', name: 'GitHub CLI' },
+  gitlab: { command: 'glab', name: 'GitLab CLI' },
+}
+
+/** CLI d'une forge sur le serveur : installé à la demande, comme les harnais. */
+export const ForgeCli = z.object({
+  forge: ForgeKind,
+  status: HarnessStatus,
+  /** Version installée. */
+  version: z.string().optional(),
+  /** Version qu'installe cette version de Kanbrigade. */
+  targetVersion: z.string(),
+  /** Déjà présent sur le serveur, hors de Kanbrigade : rien à installer. */
+  system: z.boolean(),
+  /** Échec de la dernière installation. */
+  error: z.string().optional(),
+})
+export type ForgeCli = z.infer<typeof ForgeCli>
+
+/** État du CLI d'une forge sur le serveur. */
+export const ForgeCliState = z.enum(['absent', 'disconnected', 'connected'])
+export type ForgeCliState = z.infer<typeof ForgeCliState>
+
 /** État d'un jeton de forge, affiché dans les réglages. */
 export const ForgeTokenStatus = z.object({
-  forge: z.enum(['github', 'gitlab']),
+  forge: ForgeKind,
   /** D'où vient le jeton : réglages, variable d'environnement ou `gh auth token`. */
   source: z.enum(['settings', 'env', 'cli']).optional(),
   ok: z.boolean(),
   login: z.string().optional(),
   error: z.string().optional(),
+  /** `gh` ou `glab` : installé, et connecté à la forge (jeton lisible). */
+  cli: ForgeCliState,
+  /** Hôte auquel le CLI se connecte (`github.com`, ou l'instance GitLab des réglages). */
+  cliHost: z.string(),
 })
 export type ForgeTokenStatus = z.infer<typeof ForgeTokenStatus>
 

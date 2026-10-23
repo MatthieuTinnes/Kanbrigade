@@ -1,12 +1,31 @@
-import { ticketBranch, type AgentRole, type Project, type Ticket } from '@kanbrigade/shared'
+import {
+  ticketBranch,
+  type AgentMode,
+  type AgentRole,
+  type Project,
+  type Ticket,
+} from '@kanbrigade/shared'
 
-const COMMON = `Tu travailles pour Kanbrigade, un kanban qui confie chaque ticket à des agents de code.
+/** En synchrone, l'utilisateur est devant le CLI : les questions se posent dans la conversation. */
+const QUESTIONS: Record<AgentMode, { tool: string; how: string }> = {
+  async: {
+    tool: " ;\n- ask_user : poser une question à l'utilisateur et attendre sa réponse",
+    how: 'pose la question',
+  },
+  sync: {
+    tool: '',
+    how: "pose la question directement dans la conversation (l'utilisateur te répond dans ce terminal)",
+  },
+}
+
+const common = (
+  mode: AgentMode,
+) => `Tu travailles pour Kanbrigade, un kanban qui confie chaque ticket à des agents de code.
 Le serveur MCP « kanbrigade » te donne accès au ticket :
 - get_ticket : lire le ticket (titre, statut, branche, corps markdown) ;
-- update_ticket : réécrire le corps markdown du ticket (ou son titre) ;
-- ask_user : poser une question à l'utilisateur et attendre sa réponse.
+- update_ticket : réécrire le corps markdown du ticket (ou son titre)${QUESTIONS[mode].tool}.
 Le ticket est la seule source de vérité : c'est là que tu consignes la spec, l'avancement et les décisions.
-Quand tu as besoin d'une décision de l'utilisateur, pose la question plutôt que de deviner :
+Quand tu as besoin d'une décision de l'utilisateur, ${QUESTIONS[mode].how} plutôt que de deviner :
 propose 2 à 4 options courtes, chacune avec une description d'une phrase.
 Réponds et rédige en français.`
 
@@ -34,8 +53,8 @@ const ROLES: Record<AgentRole, string> = {
 4. Termine par un résumé d'une phrase de la review.`,
 }
 
-export function systemPrompt(role: AgentRole): string {
-  return `${COMMON}\n\n${ROLES[role]}`
+export function systemPrompt(role: AgentRole, mode: AgentMode): string {
+  return `${common(mode)}\n\n${ROLES[role]}`
 }
 
 export function initialPrompt(

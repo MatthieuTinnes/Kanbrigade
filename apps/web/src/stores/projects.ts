@@ -1,7 +1,13 @@
-import type { CreateProjectBody, ProjectSummary, UpdateProjectBody } from '@kanbrigade/shared'
+import type {
+  CreateProjectBody,
+  CreateRepositoryBody,
+  ProjectSummary,
+  UpdateProjectBody,
+} from '@kanbrigade/shared'
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api/client'
+import { useTicketsStore } from './tickets'
 
 const STORAGE_KEY = 'kanbrigade.project'
 
@@ -47,6 +53,12 @@ export const useProjectsStore = defineStore('projects', () => {
     return project
   }
 
+  async function createRepository(body: CreateRepositoryBody) {
+    const project = await api.createRepository(body)
+    await fetchAll()
+    return project
+  }
+
   async function update(id: string, body: UpdateProjectBody) {
     await api.updateProject(id, body)
     await fetchAll()
@@ -58,8 +70,14 @@ export const useProjectsStore = defineStore('projects', () => {
     else projects.value[index] = project
   }
 
+  async function deleteProject(id: string) {
+    await api.deleteProject(id)
+    remove(id)
+  }
+
   function remove(id: string) {
     projects.value = projects.value.filter((p) => p.id !== id)
+    useTicketsStore().forget(id)
   }
 
   return {
@@ -70,7 +88,9 @@ export const useProjectsStore = defineStore('projects', () => {
     byId,
     fetchAll,
     create,
+    createRepository,
     update,
+    deleteProject,
     upsert,
     remove,
   }

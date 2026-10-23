@@ -1,6 +1,7 @@
 # Kanbrigade
 
-Kanban self-hosted qui confie chaque ticket à des agents de code (Claude Code, Codex) :
+Kanban self-hosted qui confie chaque ticket à des agents de code (Claude Code, Codex, OpenCode,
+GitHub Copilot) :
 un agent **spec** rédige la spec, un agent **dev** l’implémente et ouvre la PR, un agent **review** la relit.
 
 ## Structure
@@ -33,16 +34,29 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    colonne, avec l’agent par défaut du projet. Un agent dev qui réussit fait passer le ticket en
    Review, ce qui lance la review.
 4. **Isolation** : un `git worktree` par ticket, sur la branche `ticket/<id>-<slug>`.
-5. **Deux modes** :
-   - _asynchrone_ : Claude Agent SDK (questions via `AskUserQuestion` / `canUseTool`) ou SDK Codex ;
-   - _synchrone_ : le CLI `claude` ou `codex` dans une session tmux, diffusée vers xterm.js
+5. **Harnais installés à la demande** : l’image n’embarque aucun agent. Au premier lancement,
+   l’onboarding fait choisir, installer et connecter un harnais ; d’autres s’ajoutent dans les
+   réglages. Chaque harnais (paquets npm aux versions figées, voir
+   `apps/server/src/harnesses/catalog.ts`) s’installe dans `DATA_DIR/harnesses/<id>/`, et sa
+   connexion au fournisseur se fait dans un terminal de l’interface. De même pour `gh` et
+   `glab` (dernière étape de l’onboarding, ou Réglages › Forges et CI) : binaires officiels aux
+   versions figées (`apps/server/src/forges/forge-clis.ts`), installés dans
+   `DATA_DIR/tools/bin/` et ajoutés au PATH du serveur et des agents. Un `gh` ou `glab` déjà
+   présent sur le serveur est utilisé tel quel.
+6. **Deux modes** :
+   - _asynchrone_ : le harnais piloté par l’[Agent Client Protocol](https://agentclientprotocol.com)
+     (un processus ACP par exécution). Les permissions sont accordées selon le rôle (spec et
+     review ne modifient pas le dépôt), les questions arrivent par `elicitation/create` (outil
+     natif du harnais) ou par `ask_user`, dont la réponse est envoyée au tour suivant ;
+   - _synchrone_ : le CLI du harnais dans une session tmux, diffusée vers xterm.js
      (on peut fermer l’onglet et se rattacher ; sur téléphone, journal en lecture seule).
-6. **Serveur MCP de la plateforme** (`/mcp/<jeton par exécution>`) : `get_ticket`,
-   `update_ticket`, `ask_user`, `set_pull_request`, `submit_review`. Les deux agents et les deux
-   modes passent par lui : le ticket reste la seule source de vérité.
-7. **File d’attente** : les exécutions `queued` dans SQLite, avec une limite d’agents en parallèle.
+     L’agent pose ses questions dans la conversation et l’utilisateur y répond dans le CLI.
+7. **Serveur MCP de la plateforme** (`/mcp/<jeton par exécution>`) : `get_ticket`,
+   `update_ticket`, `ask_user` (asynchrone seulement), `set_pull_request`, `submit_review`. Tous
+   les harnais et les deux modes passent par lui : le ticket reste la seule source de vérité.
+8. **File d’attente** : les exécutions `queued` dans SQLite, avec une limite d’agents en parallèle.
    Au redémarrage, une exécution en pause reprend sa session quand on répond à sa question.
-8. **Suivi des forges** (Octokit, `@gitbeaker/rest`) : par interrogation régulière, pas de
+9. **Suivi des forges** (Octokit, `@gitbeaker/rest`) : par interrogation régulière, pas de
    webhooks. Pour chaque ticket en Dev ou en Review, le serveur lit la PR/MR (retrouvée par sa
    branche si l’agent ne l’a pas transmise), l’état des jobs de CI et les artefacts. Le premier
    APK trouvé dans un artefact est extrait et servi par Kanbrigade sous un lien aléatoire
@@ -54,21 +68,23 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
      « gitlab ».
    - QR code : renseigner l’adresse du serveur vue depuis le téléphone (Réglages › Appareils
      mobiles), sinon il pointe vers l’adresse du navigateur.
-9. **Notifications** : via un serveur [Apprise API](https://github.com/caronc/apprise-api)
-   (ntfy, Telegram, Gotify, e-mail…) pour les questions, PR créées ou fusionnées, CI en échec,
-   APK prêts et reviews.
+10. **Notifications** : via un serveur [Apprise API](https://github.com/caronc/apprise-api)
+    (ntfy, Telegram, Gotify, e-mail…) pour les questions, PR créées ou fusionnées, CI en échec,
+    APK prêts et reviews.
 
 ## Prérequis sur le serveur
 
 Les agents utilisent les identifiants et outils de l’utilisateur qui fait tourner le serveur :
 
-- `claude` connecté (ou `ANTHROPIC_API_KEY`), `codex login` pour Codex ;
+- `npm` et un accès au registre npm, pour installer les harnais ;
 - une identité git (`git config --global user.name/user.email`) et les clés SSH des dépôts ;
-- `gh auth login` (ou `glab`) pour que l’agent dev ouvre les PR ;
+- `gh` ou `glab` connecté pour que l’agent dev ouvre les PR (Réglages › Forges et CI) ;
 - `tmux` pour le mode synchrone.
 
-En Docker, `HOME` pointe vers `/data/home` : tout cela vit dans le volume. Par exemple :
-`docker compose exec kanbrigade claude` puis `/login`, et `docker compose exec kanbrigade gh auth login`.
+En Docker, `HOME` pointe vers `/data/home` : tout cela vit dans le volume, avec les harnais,
+`gh`, `glab` et leurs identifiants. Ils s’installent et se connectent depuis l’interface
+(onboarding, Réglages › Harnais, Réglages › Forges et CI). Pour le reste (identité git, clés
+SSH) : `docker compose exec kanbrigade …`.
 
 ## Scripts
 
@@ -85,7 +101,7 @@ En Docker, `HOME` pointe vers `/data/home` : tout cela vit dans le volume. Par e
 
 Tout vit dans `DATA_DIR` (`./data` en dev, volume `/data` en Docker) : `kanbrigade.db` (SQLite),
 `projects/<projet>/tickets/`, `repos/<projet>/`, `worktrees/<projet>/ticket-<id>-<slug>/`,
-`apks/<projet>/` (dernier APK de chaque ticket).
+`apks/<projet>/` (dernier APK de chaque ticket), `harnesses/`, `tools/bin/` (`gh`, `glab`).
 
 ## Docker
 

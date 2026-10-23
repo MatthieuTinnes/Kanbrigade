@@ -1,9 +1,12 @@
 import {
-  AgentCliStatus,
+  AgentModels,
   AgentQuestion,
   AgentRun,
   ApiError,
+  ForgeCli,
   ForgeTokenStatus,
+  Harness,
+  HarnessCheck,
   ProjectSummary,
   Project,
   PublicSettings,
@@ -15,7 +18,10 @@ import {
   type AnswerQuestionBody,
   type AgentRunStatus,
   type CreateProjectBody,
+  type CreateRepositoryBody,
   type CreateTicketBody,
+  type ForgeKind,
+  type HarnessId,
   type StartRunBody,
   type UpdateProjectBody,
   type UpdateSettingsBody,
@@ -56,8 +62,12 @@ export const api = {
   // Projets
   listProjects: () => request(z.array(ProjectSummary), '/projects'),
   createProject: (body: CreateProjectBody) => request(Project, '/projects', json('POST', body)),
+  createRepository: (body: CreateRepositoryBody) =>
+    request(Project, '/projects/repository', json('POST', body)),
   updateProject: (id: string, body: UpdateProjectBody) =>
     request(Project, `/projects/${encodeURIComponent(id)}`, json('PATCH', body)),
+  deleteProject: (id: string) =>
+    request(z.null(), `/projects/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   // Tickets
   listTickets: (projectId: string) => request(z.array(Ticket), ticketPath(projectId)),
@@ -110,6 +120,26 @@ export const api = {
   getSettings: () => request(PublicSettings, '/settings'),
   updateSettings: (body: UpdateSettingsBody) =>
     request(PublicSettings, '/settings', json('PATCH', body)),
-  agentStatus: () => request(z.array(AgentCliStatus), '/settings/agents'),
-  forgeTokens: () => request(z.array(ForgeTokenStatus), '/settings/forges'),
+  forgeTokens: (force = false) =>
+    request(z.array(ForgeTokenStatus), `/settings/forges${force ? '?force=true' : ''}`),
+
+  // CLI des forges (gh, glab)
+  listForgeClis: () => request(z.array(ForgeCli), '/forge-clis'),
+  installForgeCli: (forge: ForgeKind) =>
+    request(ForgeCli, `/forge-clis/${forge}/install`, { method: 'POST' }),
+  uninstallForgeCli: (forge: ForgeKind) =>
+    request(ForgeCli, `/forge-clis/${forge}`, { method: 'DELETE' }),
+  loginForgeCli: (forge: ForgeKind) =>
+    request(z.object({ session: z.string() }), `/forge-clis/${forge}/login`, { method: 'POST' }),
+
+  // Harnais de code
+  listHarnesses: () => request(z.array(Harness), '/harnesses'),
+  harnessModels: () => request(AgentModels, '/harnesses/models'),
+  installHarness: (id: HarnessId) =>
+    request(Harness, `/harnesses/${id}/install`, { method: 'POST' }),
+  uninstallHarness: (id: HarnessId) => request(Harness, `/harnesses/${id}`, { method: 'DELETE' }),
+  checkHarness: (id: HarnessId, force = false) =>
+    request(HarnessCheck, `/harnesses/${id}/check${force ? '?force=true' : ''}`),
+  loginHarness: (id: HarnessId) =>
+    request(z.object({ session: z.string() }), `/harnesses/${id}/login`, { method: 'POST' }),
 }

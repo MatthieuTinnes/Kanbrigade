@@ -1,0 +1,1 @@
+ALTER TABLE `projects` ADD `models` text DEFAULT '{"spec":"","dev":"","review":""}' NOT NULL;

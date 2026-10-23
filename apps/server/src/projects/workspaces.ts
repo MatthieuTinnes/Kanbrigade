@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readdir } from 'node:fs/promises'
+import { mkdir, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ticketBranch, type Project, type Ticket } from '@kanbrigade/shared'
 import { branchExists, clone, git, parseNumstat, type DiffFile } from '../lib/git.js'
@@ -22,6 +22,14 @@ export class Workspaces {
   async clone(project: Pick<Project, 'id' | 'repoUrl' | 'defaultBranch'>): Promise<void> {
     await mkdir(this.reposDir, { recursive: true })
     await clone(project.repoUrl, this.repoDir(project.id), project.defaultBranch)
+  }
+
+  /** Efface le clone et les worktrees du projet. */
+  async remove(projectId: string): Promise<void> {
+    await Promise.all([
+      rm(join(this.worktreesDir, projectId), { recursive: true, force: true }),
+      rm(this.repoDir(projectId), { recursive: true, force: true }),
+    ])
   }
 
   async worktreeCount(projectId: string): Promise<number> {

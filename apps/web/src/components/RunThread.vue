@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AgentKind, RunEvent } from '@kanbrigade/shared'
+import { HARNESSES, type AgentKind, type RunEvent } from '@kanbrigade/shared'
 import { computed } from 'vue'
 import MarkdownView from './MarkdownView.vue'
 import { clock } from '@/lib/format'
@@ -31,7 +31,7 @@ function toolSummary(events: RunEvent[]): string {
   return [...counts].map(([tool, n]) => (n > 1 ? `${tool} × ${n}` : tool)).join(' · ')
 }
 
-const avatar = computed(() => (props.agent === 'claude' ? 'C' : 'X'))
+const avatar = computed(() => HARNESSES[props.agent].avatar)
 </script>
 
 <template>

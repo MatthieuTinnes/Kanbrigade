@@ -1,3 +1,4 @@
+import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   CreateProjectBody,
@@ -5,6 +6,7 @@ import {
   ProjectId,
   repoName,
   slugify,
+  type HarnessId,
   type Project,
   type ProjectSummary,
   type UpdateProjectBody,
@@ -24,6 +26,8 @@ type ProjectRow = typeof projects.$inferSelect
 export interface ProjectStats {
   runningCount(projectId: string): number
   questionCount(projectId: string): number
+  /** Exécutions en file, en cours ou en pause. */
+  activeCount(projectId: string): number
 }
 
 export class ProjectService {
@@ -36,6 +40,8 @@ export class ProjectService {
     private readonly workspaces: Workspaces,
     private readonly projectsDir: string,
     private readonly log: FastifyBaseLogger,
+    /** Harnais des étapes d'un projet créé sans agents : le premier installé. */
+    private readonly defaultHarness: () => HarnessId,
   ) {}
 
   /** Branché après coup : le service des exécutions dépend lui-même des projets. */
@@ -72,11 +78,8 @@ export class ProjectService {
   create(input: CreateProjectBody): Project {
     const body = CreateProjectBody.parse(input)
     const name = body.name ?? repoName(body.repoUrl)
-    const id = slugify(name)
-    if (!ProjectId.safeParse(id).success) throw new HttpError(400, 'Nom de projet invalide')
-    if (this.db.select().from(projects).where(eq(projects.id, id)).get()) {
-      throw conflict(`Le projet « ${id} » existe déjà`)
-    }
+    const id = this.availableId(name)
+    const harness = this.defaultHarness()
 
     this.db
       .insert(projects)
@@ -87,7 +90,8 @@ export class ProjectService {
         forge: detectForge(body.repoUrl),
         defaultBranch: body.defaultBranch,
         ticketStore: body.ticketStore,
-        defaultAgents: body.defaultAgents,
+        defaultAgents: body.defaultAgents ?? { spec: harness, dev: harness, review: harness },
+        models: body.models,
         autoRun: body.autoRun,
         status: 'cloning',
       })
@@ -98,12 +102,47 @@ export class ProjectService {
     return project
   }
 
+  /** Identifiant libre pour un projet de ce nom, sinon une erreur 400 ou 409. */
+  availableId(name: string): string {
+    const id = slugify(name)
+    if (!ProjectId.safeParse(id).success) throw new HttpError(400, 'Nom de projet invalide')
+    if (this.db.select().from(projects).where(eq(projects.id, id)).get()) {
+      throw conflict(`Le projet « ${id} » existe déjà`)
+    }
+    return id
+  }
+
   async update(id: string, patch: UpdateProjectBody): Promise<Project> {
     this.get(id)
     this.db.update(projects).set(patch).where(eq(projects.id, id)).run()
     const project = this.get(id)
     await this.#publish(project)
     return project
+  }
+
+  /**
+   * Supprime le projet, son historique (exécutions, suivi des PR) et ses fichiers :
+   * clone, worktrees et tickets. Le dépôt distant n'est pas touché.
+   */
+  async delete(id: string): Promise<void> {
+    const project = this.get(id)
+    if (project.status === 'cloning') throw conflict('Le dépôt est en cours de clonage')
+    if (this.#stats?.activeCount(id)) {
+      throw conflict('Des agents tournent sur ce projet : arrêtez-les avant de le supprimer')
+    }
+
+    // Les exécutions, questions, reviews et suivis de PR suivent par cascade.
+    this.db.delete(projects).where(eq(projects.id, id)).run()
+    this.#stores.delete(id)
+    this.events.publish({ type: 'project.deleted', projectId: id })
+    try {
+      await Promise.all([
+        this.workspaces.remove(id),
+        rm(join(this.projectsDir, id), { recursive: true, force: true }),
+      ])
+    } catch (error) {
+      this.log.error({ err: error, project: id }, 'fichiers du projet supprimé non effacés')
+    }
   }
 
   /** Magasin de tickets du projet : volume de données ou dossier `.kanban/` du dépôt. */

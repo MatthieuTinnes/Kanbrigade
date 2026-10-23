@@ -1,18 +1,17 @@
-import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
 import {
   DEFAULT_SETTINGS,
   SECRET_MASK,
   Settings,
-  type AgentCliStatus,
   type PublicSettings,
   type UpdateSettingsBody,
 } from '@kanbrigade/shared'
-import { tryExec } from '../lib/exec.js'
 import type { Db } from '../db/client.js'
 import { settings as settingsTable } from '../db/schema.js'
 
 const SECRET_KEYS = ['githubToken', 'gitlabToken', 'appriseUrls'] as const
+
+/** Réglages d'avant les harnais installés à la demande, repris dans `harnessModels`. */
+const LEGACY_MODEL_KEYS = { claudeModel: 'claude', codexModel: 'codex' } as const
 
 export class SettingsService {
   constructor(private readonly db: Db) {}
@@ -27,6 +26,13 @@ export class SettingsService {
     )
     const merged = { ...DEFAULT_SETTINGS, ...stored }
     merged.notifyOn = { ...DEFAULT_SETTINGS.notifyOn, ...(stored.notifyOn as object | undefined) }
+    if (!('harnessModels' in stored)) {
+      merged.harnessModels = Object.fromEntries(
+        Object.entries(LEGACY_MODEL_KEYS)
+          .filter(([key]) => typeof stored[key] === 'string' && stored[key])
+          .map(([key, harness]) => [harness, stored[key] as string]),
+      )
+    }
     const parsed = Settings.safeParse(merged)
     return parsed.success ? parsed.data : DEFAULT_SETTINGS
   }
@@ -50,26 +56,5 @@ export class SettingsService {
         .run()
     }
     return this.getPublic()
-  }
-
-  async agentStatus(): Promise<AgentCliStatus[]> {
-    const version = async (bin: string) =>
-      (await tryExec(bin, ['--version'], { timeoutMs: 10_000 }))?.trim().split('\n')[0]
-    const claude = await version('claude')
-    const codex = (await version('codex')) ?? (await version(bundledCodexBin() ?? 'codex'))
-    return [
-      { agent: 'claude', available: claude !== undefined, version: claude },
-      { agent: 'codex', available: codex !== undefined, version: codex },
-    ]
-  }
-}
-
-/** Le SDK Codex embarque le CLI `codex` : on s'en sert si aucun n'est installé. */
-export function bundledCodexBin(): string | undefined {
-  try {
-    const sdk = fileURLToPath(import.meta.resolve('@openai/codex-sdk'))
-    return createRequire(sdk).resolve('@openai/codex/bin/codex.js')
-  } catch {
-    return undefined
   }
 }

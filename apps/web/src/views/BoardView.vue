@@ -41,16 +41,27 @@ const error = ref<string>()
 const newTicket = useTemplateRef<InstanceType<typeof NewTicketDialog>>('newTicket')
 const mobileColumn = ref<ColumnId>('spec')
 
+// Les tickets ne sont lisibles qu'une fois le dépôt cloné : rechargés quand il est prêt.
 watch(
-  () => props.projectId,
-  async (id) => {
+  () => [props.projectId, project.value?.status] as const,
+  async ([id, status]) => {
     projects.lastProjectId = id
     error.value = undefined
+    if (status === 'cloning' || status === 'error') return
     try {
       await tickets.load(id)
     } catch (e) {
       error.value = (e as Error).message
     }
+  },
+  { immediate: true },
+)
+
+// Projet supprimé (ici ou ailleurs) : retour à l'accueil.
+watch(
+  () => projects.loaded && !project.value,
+  (missing) => {
+    if (missing) void router.replace({ name: 'home' })
   },
   { immediate: true },
 )
@@ -362,27 +373,6 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
   font-size: 20px;
   font-weight: 700;
   letter-spacing: -0.01em;
-}
-.segmented {
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  background: var(--segmented);
-  border-radius: 8px;
-}
-.segmented button {
-  height: 30px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 500;
-}
-.segmented button[aria-pressed='true'] {
-  background: var(--surface);
-  color: var(--text);
 }
 .board-scroll {
   overflow-x: auto;
