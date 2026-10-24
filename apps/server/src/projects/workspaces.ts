@@ -19,9 +19,10 @@ export class Workspaces {
     return join(this.worktreesDir, projectId, `ticket-${ticket.id}-${ticket.slug}`)
   }
 
-  async clone(project: Pick<Project, 'id' | 'repoUrl' | 'defaultBranch'>): Promise<void> {
+  /** Clone la branche principale du projet, sinon celle du dépôt ; renvoie la branche extraite. */
+  async clone(project: Pick<Project, 'id' | 'repoUrl' | 'defaultBranch'>): Promise<string> {
     await mkdir(this.reposDir, { recursive: true })
-    await clone(project.repoUrl, this.repoDir(project.id), project.defaultBranch)
+    return clone(project.repoUrl, this.repoDir(project.id), project.defaultBranch || undefined)
   }
 
   /** Efface le clone et les worktrees du projet. */

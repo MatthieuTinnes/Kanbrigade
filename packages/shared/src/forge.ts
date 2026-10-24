@@ -95,6 +95,31 @@ export const ForgeTokenStatus = z.object({
 })
 export type ForgeTokenStatus = z.infer<typeof ForgeTokenStatus>
 
+/** Dépôt accessible avec le jeton d'une forge, proposé à l'ajout d'un projet. */
+export const ForgeRepository = z.object({
+  forge: ForgeKind,
+  /** `moi/carnet`, `groupe/sous-groupe/projet`. */
+  fullName: z.string(),
+  /** URL HTTPS de clone. */
+  repoUrl: z.string(),
+  defaultBranch: z.string().optional(),
+  description: z.string().optional(),
+  private: z.boolean(),
+  /** Dernière activité. */
+  updatedAt: z.string().optional(),
+  /** Projet Kanbrigade qui clone déjà ce dépôt. */
+  projectId: z.string().optional(),
+})
+export type ForgeRepository = z.infer<typeof ForgeRepository>
+
+/** Dépôts des forges connectées ; une forge sans jeton n'est pas listée. */
+export const ForgeRepositories = z.object({
+  repositories: z.array(ForgeRepository),
+  /** Forges connectées dont la liste n'a pas pu être lue. */
+  errors: z.array(z.object({ forge: ForgeKind, error: z.string() })),
+})
+export type ForgeRepositories = z.infer<typeof ForgeRepositories>
+
 /** Agrège l'état des jobs : un échec l'emporte, puis un job en cours. */
 export function aggregateCi(checks: readonly CiCheck[]): CiState {
   const states = checks.map((c) => c.state).filter((s) => s !== 'skipped')

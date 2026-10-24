@@ -88,7 +88,8 @@ export class ProjectService {
         name,
         repoUrl: body.repoUrl,
         forge: detectForge(body.repoUrl),
-        defaultBranch: body.defaultBranch,
+        // Vide jusqu'au clone, qui lit la branche par défaut du dépôt.
+        defaultBranch: body.defaultBranch ?? '',
         ticketStore: body.ticketStore,
         defaultAgents: body.defaultAgents ?? { spec: harness, dev: harness, review: harness },
         models: body.models,
@@ -166,10 +167,10 @@ export class ProjectService {
 
   async #clone(project: Project) {
     try {
-      await this.workspaces.clone(project)
+      const defaultBranch = await this.workspaces.clone(project)
       this.db
         .update(projects)
-        .set({ status: 'ready', error: null })
+        .set({ defaultBranch, status: 'ready', error: null })
         .where(eq(projects.id, project.id))
         .run()
     } catch (error) {

@@ -5,6 +5,7 @@ import {
   CreateRepositoryBody,
   ForgeCli,
   ForgeKind,
+  ForgeRepositories,
   ForgeTokenStatus,
   Project,
   TicketForgeStatus,
@@ -34,6 +35,19 @@ export const forgeRoutes: FastifyPluginAsyncZod<{
       },
     },
     (request) => forge.list(request.query.projectId),
+  )
+
+  app.get(
+    '/forge/repositories',
+    {
+      schema: {
+        tags: ['forges'],
+        description:
+          'Dépôts lisibles avec les jetons GitHub et GitLab, pour choisir celui d’un nouveau projet.',
+        response: { 200: ForgeRepositories },
+      },
+    },
+    () => forge.listRepositories(),
   )
 
   app.post(
