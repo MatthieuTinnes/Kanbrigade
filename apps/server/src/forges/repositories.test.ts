@@ -11,7 +11,7 @@ function fakeGithub() {
     calls.push({ path, body })
     return Response.json(
       {
-        ssh_url: `git@github.com:x/${String(body.name)}.git`,
+        clone_url: `https://github.com/x/${String(body.name)}.git`,
         html_url: `https://github.com/x/${String(body.name)}`,
         default_branch: 'main',
       },
@@ -33,7 +33,7 @@ describe('createGithubRepository', () => {
       { path: '/user/repos', body: { name: 'carnet', auto_init: true, private: true } },
     ])
     expect(repo).toEqual({
-      repoUrl: 'git@github.com:x/carnet.git',
+      repoUrl: 'https://github.com/x/carnet.git',
       defaultBranch: 'main',
       webUrl: 'https://github.com/x/carnet',
     })

@@ -12,7 +12,7 @@ export interface NewRepositoryRequest {
 
 /** Dépôt tout juste créé, initialisé avec un README pour pouvoir être cloné. */
 export interface NewRepository {
-  /** URL SSH : le clone utilise les clés du serveur, comme pour un dépôt existant. */
+  /** URL HTTPS : le clone s'authentifie avec `gh`/`glab`, qui ont servi à créer le dépôt. */
   repoUrl: string
   defaultBranch: string
   webUrl: string
@@ -47,7 +47,7 @@ export async function createGithubRepository(
         private: request.visibility === 'private',
       })
   return {
-    repoUrl: data.ssh_url,
+    repoUrl: data.clone_url,
     defaultBranch: data.default_branch ?? 'main',
     webUrl: data.html_url,
   }
@@ -72,7 +72,7 @@ export async function createGitlabRepository(
     initializeWithReadme: true,
   })
   return {
-    repoUrl: project.ssh_url_to_repo,
+    repoUrl: project.http_url_to_repo,
     defaultBranch: project.default_branch || 'main',
     webUrl: project.web_url,
   }

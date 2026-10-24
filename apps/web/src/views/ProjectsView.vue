@@ -364,7 +364,7 @@ const STORE_LABELS: Record<TicketStoreKind, string> = {
                   <option value="gitlab">GitLab</option>
                 </select>
                 <span class="hint">
-                  Créé avec le jeton de Réglages › Forges et CI, puis cloné par SSH.
+                  Créé avec le jeton de Réglages › Forges et CI, puis cloné en HTTPS.
                 </span>
               </div>
               <div class="field">
@@ -420,11 +420,12 @@ const STORE_LABELS: Record<TicketStoreKind, string> = {
                   v-model="form.repoUrl"
                   class="input mono"
                   type="text"
-                  placeholder="git@github.com:vous/projet.git"
+                  placeholder="https://github.com/vous/projet.git"
                   required
                 />
                 <span class="hint">
-                  GitHub ou GitLab, détecté depuis l’URL. Le clone utilise les clés SSH du serveur.
+                  GitHub ou GitLab, détecté depuis l’URL. En HTTPS, le clone passe par gh ou glab
+                  connecté ; en SSH, par les clés du serveur.
                 </span>
               </div>
               <div class="field">
