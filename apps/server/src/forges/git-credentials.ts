@@ -5,18 +5,25 @@ import { gitlabInstance } from './forge-service.js'
 const INHERITED = Number(process.env.GIT_CONFIG_COUNT) || 0
 
 /**
- * Aides aux identifiants git : en HTTPS, git demande le jeton à `gh` pour github.com et à
- * `glab` pour l'instance GitLab des réglages. Les aides déjà configurées passent avant.
+ * Le serveur n'a pas de clé SSH : git passe en HTTPS, y compris pour les URL SSH de
+ * github.com et de l'instance GitLab des réglages, et demande le jeton à `gh` ou `glab`.
+ * Les aides aux identifiants déjà configurées passent avant.
  */
 export function gitCredentialConfig(gitlabUrl: string): [string, string][] {
+  const gitlab = new URL(gitlabUrl)
+  const gitlabBase = `${gitlab.href.replace(/\/+$/, '')}/`
   return [
     ['credential.https://github.com.helper', '!gh auth git-credential'],
-    [`credential.${new URL(gitlabUrl).origin}.helper`, '!glab auth git-credential'],
+    [`credential.${gitlab.origin}.helper`, '!glab auth git-credential'],
+    ['url.https://github.com/.insteadOf', 'git@github.com:'],
+    ['url.https://github.com/.insteadOf', 'ssh://git@github.com/'],
+    [`url.${gitlabBase}.insteadOf`, `git@${gitlab.hostname}:`],
+    [`url.${gitlabBase}.insteadOf`, `ssh://git@${gitlab.hostname}/`],
   ]
 }
 
 /**
- * Configure les aides par `GIT_CONFIG_*` dans l'environnement du serveur plutôt que dans
+ * Configure git par `GIT_CONFIG_*` dans l'environnement du serveur plutôt que dans
  * `~/.gitconfig` : le clone, les agents et les sessions tmux en héritent, et l'hôte GitLab
  * suit les réglages.
  */

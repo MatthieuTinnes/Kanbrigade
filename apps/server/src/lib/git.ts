@@ -17,7 +17,7 @@ const CLONE_HINTS: [RegExp, string][] = [
   ],
   [
     /Host key verification failed|Permission denied \(publickey\)/i,
-    'Aucune clé SSH acceptée par le serveur : utilisez l’URL HTTPS du dépôt, avec gh ou glab connecté.',
+    'Le serveur n’a pas de clé SSH : utilisez l’URL HTTPS du dépôt, avec gh ou glab connecté.',
   ],
 ]
 

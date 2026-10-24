@@ -7,9 +7,13 @@ import { applyGitCredentials, gitCredentialConfig } from './git-credentials.js'
 
 describe('gitCredentialConfig', () => {
   it('confie github.com à gh et l’instance GitLab des réglages à glab', () => {
-    expect(gitCredentialConfig('https://git.exemple.fr/gitlab')).toEqual([
+    expect(gitCredentialConfig('https://git.exemple.fr/gitlab/')).toEqual([
       ['credential.https://github.com.helper', '!gh auth git-credential'],
       ['credential.https://git.exemple.fr.helper', '!glab auth git-credential'],
+      ['url.https://github.com/.insteadOf', 'git@github.com:'],
+      ['url.https://github.com/.insteadOf', 'ssh://git@github.com/'],
+      ['url.https://git.exemple.fr/gitlab/.insteadOf', 'git@git.exemple.fr:'],
+      ['url.https://git.exemple.fr/gitlab/.insteadOf', 'ssh://git@git.exemple.fr/'],
     ])
   })
 })
@@ -36,8 +40,8 @@ describe('applyGitCredentials', () => {
     await rm(bin, { recursive: true, force: true })
   })
 
-  async function fill(url: string): Promise<string> {
-    const env = {
+  function gitEnv() {
+    return {
       ...process.env,
       PATH: [bin, process.env.PATH].join(delimiter),
       GIT_TERMINAL_PROMPT: '0',
@@ -45,9 +49,14 @@ describe('applyGitCredentials', () => {
       GIT_CONFIG_GLOBAL: '/dev/null',
       GIT_CONFIG_NOSYSTEM: '1',
     }
+  }
+
+  async function fill(url: string): Promise<string> {
     const { protocol, host, pathname } = new URL(url)
     const input = `protocol=${protocol.slice(0, -1)}\nhost=${host}\npath=${pathname.slice(1)}\n\n`
-    return exec('sh', ['-c', `printf '${input}' | git credential fill`], { env })
+    return exec('sh', ['-c', `printf '${input}' | git credential fill`], {
+      env: gitEnv(),
+    })
   }
 
   it('fournit à git le jeton de gh ou de glab selon l’hôte', async () => {
@@ -57,11 +66,23 @@ describe('applyGitCredentials', () => {
     expect(await fill('https://git.exemple.fr/moi/carnet.git')).toContain('password=glab-token')
   })
 
+  it('fait passer les URL SSH des forges en HTTPS', async () => {
+    applyGitCredentials({ gitlabUrl: 'https://git.exemple.fr' })
+    const url = (remote: string) =>
+      exec('git', ['ls-remote', '--get-url', remote], { env: gitEnv() }).then((out) => out.trim())
+
+    expect(await url('git@github.com:moi/carnet.git')).toBe('https://github.com/moi/carnet.git')
+    expect(await url('ssh://git@git.exemple.fr/moi/carnet.git')).toBe(
+      'https://git.exemple.fr/moi/carnet.git',
+    )
+    expect(await url('git@ailleurs.fr:moi/carnet.git')).toBe('git@ailleurs.fr:moi/carnet.git')
+  })
+
   it('remplace ses propres entrées quand les réglages changent', () => {
     applyGitCredentials({ gitlabUrl: 'https://git.exemple.fr' })
     applyGitCredentials({ gitlabUrl: '' })
 
-    expect(process.env.GIT_CONFIG_COUNT).toBe('2')
+    expect(process.env.GIT_CONFIG_COUNT).toBe('6')
     expect(process.env.GIT_CONFIG_KEY_1).toBe('credential.https://gitlab.com.helper')
   })
 })
