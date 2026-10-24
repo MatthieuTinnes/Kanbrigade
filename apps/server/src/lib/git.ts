@@ -30,9 +30,10 @@ export function git(
   return exec('git', args, { cwd, env: gitEnv(), timeoutMs, okCodes })
 }
 
-export async function clone(url: string, dir: string, branch: string): Promise<void> {
+/** Clone `branch`, sinon la branche par défaut du dépôt ; renvoie la branche extraite. */
+export async function clone(url: string, dir: string, branch?: string): Promise<string> {
   try {
-    await exec('git', ['clone', '--branch', branch, url, dir], {
+    await exec('git', ['clone', ...(branch ? ['--branch', branch] : []), url, dir], {
       env: gitEnv(),
       timeoutMs: 15 * 60_000,
     })
@@ -41,6 +42,7 @@ export async function clone(url: string, dir: string, branch: string): Promise<v
       error instanceof CommandError && CLONE_HINTS.find(([re]) => re.test(error.stderr))?.[1]
     throw hint ? new Error(`${(error as Error).message}\n${hint}`) : error
   }
+  return (await git(dir, ['symbolic-ref', '--short', 'HEAD'])).trim()
 }
 
 export async function branchExists(repo: string, ref: string): Promise<boolean> {

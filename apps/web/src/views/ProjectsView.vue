@@ -58,7 +58,8 @@ async function select(id: string | undefined) {
 
 const form = reactive({
   repoUrl: '',
-  defaultBranch: 'main',
+  /** Vide : la branche par défaut du dépôt. */
+  defaultBranch: '',
   ticketStore: 'kanbrigade' as TicketStoreKind,
   defaultAgents: { spec: 'claude', dev: 'claude', review: 'claude' } as DefaultAgents,
   models: { ...DEFAULT_ROLE_MODELS } as RoleModels,
@@ -97,7 +98,11 @@ async function create() {
     const { ticketStore, defaultAgents, models, autoRun } = form
     const project =
       mode.value === 'existing'
-        ? await projects.create({ ...form, repoUrl: form.repoUrl.trim() })
+        ? await projects.create({
+            ...form,
+            repoUrl: form.repoUrl.trim(),
+            defaultBranch: form.defaultBranch.trim() || undefined,
+          })
         : await projects.createRepository({
             ...repo,
             name: repo.name.trim(),
@@ -109,6 +114,7 @@ async function create() {
             autoRun,
           })
     form.repoUrl = ''
+    form.defaultBranch = ''
     Object.assign(repo, { name: '', description: '' })
     await router.push({ name: 'board', params: { projectId: project.id } })
   } catch (e) {
@@ -239,7 +245,10 @@ const STORE_LABELS: Record<TicketStoreKind, string> = {
             ></button>
             <span class="project-title">
               <span class="name">{{ p.name }}</span>
-              <span class="mono meta">{{ FORGE_LABELS[p.forge] }} · {{ p.defaultBranch }}</span>
+              <span class="mono meta"
+                >{{ FORGE_LABELS[p.forge]
+                }}{{ p.defaultBranch ? ` · ${p.defaultBranch}` : '' }}</span
+              >
             </span>
             <RouterLink
               :to="{ name: 'board', params: { projectId: p.id } }"
@@ -435,8 +444,9 @@ const STORE_LABELS: Record<TicketStoreKind, string> = {
                   v-model="form.defaultBranch"
                   class="input mono"
                   type="text"
-                  required
+                  placeholder="Branche par défaut du dépôt"
                 />
+                <span class="hint">Vide : la branche par défaut du dépôt, lue au clone.</span>
               </div>
             </template>
           </section>

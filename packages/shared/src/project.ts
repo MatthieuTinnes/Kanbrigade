@@ -61,7 +61,8 @@ export type ProjectSummary = z.infer<typeof ProjectSummary>
 export const CreateProjectBody = z.object({
   repoUrl: z.string().min(1),
   name: z.string().min(1).optional(),
-  defaultBranch: z.string().min(1).default('main'),
+  /** Absente : la branche par défaut du dépôt, lue après le clone. */
+  defaultBranch: z.string().trim().min(1).optional(),
   ticketStore: TicketStoreKind.default('kanbrigade'),
   /** Absent : le premier harnais installé pour chaque étape. */
   defaultAgents: DefaultAgents.optional(),
