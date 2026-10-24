@@ -133,6 +133,7 @@ describe('cycle d’une exécution', () => {
     )
     expect(run.result).toBe('Réponse reçue : 30 jours\n\nPrécisions : révocable')
     expect(run.sessionId).toBe('session-1')
+    expect(run.model).toBe('sonnet')
 
     const events = await get<{ kind: string }[]>(`/api/runs/${run.id}/events`)
     expect(events.map((e) => e.kind)).toEqual(['status', 'text', 'user', 'mcp'])
@@ -153,6 +154,7 @@ describe('cycle d’une exécution', () => {
       (n) => n === 2,
     )
     expect(runner.contexts[1]!.model).toBe('')
+    expect(runs.find((r) => r.role === 'review')?.model).toBe('')
   })
 
   it('refuse une deuxième exécution sur un ticket déjà occupé', async () => {

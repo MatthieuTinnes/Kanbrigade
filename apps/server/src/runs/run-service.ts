@@ -6,6 +6,7 @@ import {
   StartRunBody,
   type AgentKind,
   type AgentQuestion,
+  type AgentRole,
   type AgentRun,
   type AgentRunStatus,
   type Project,
@@ -184,6 +185,7 @@ export class RunService {
         role: body.role,
         status: 'queued',
         instructions: body.instructions,
+        model: this.#model(project, body.role, agent),
         mcpToken: secretToken(),
       })
       .run()
@@ -317,7 +319,7 @@ export class RunService {
           initialPrompt(run.role, project, ticket, this.#row(run.id).instructions ?? undefined),
         systemPrompt: systemPrompt(run.role, 'async'),
         mcpUrl: this.#mcpUrl(run.id),
-        model: this.#model(run, project),
+        model: run.model ?? this.#model(project, run.role, run.agent),
         resumeSessionId: resume ? run.sessionId : undefined,
         signal: controller.signal,
         emit: (kind, text, tool) => this.#emit(run.id, kind, text, tool),
@@ -391,7 +393,7 @@ export class RunService {
         mcpUrl: this.#mcpUrl(run.id),
         systemPrompt: systemPrompt(run.role, 'sync'),
         prompt,
-        model: this.#model(run, project) || undefined,
+        model: (run.model ?? this.#model(project, run.role, run.agent)) || undefined,
       })
       await this.tmux.start({
         name,
@@ -628,10 +630,10 @@ export class RunService {
    * Modèle choisi pour l'étape dans le projet, s'il vise bien cet agent ;
    * sinon celui de l'application pour le harnais. Vide : le défaut du harnais.
    */
-  #model(run: AgentRun, project: Project): string {
-    const forRole = project.defaultAgents[run.role] === run.agent ? project.models[run.role] : ''
+  #model(project: Project, role: AgentRole, agent: AgentKind): string {
+    const forRole = project.defaultAgents[role] === agent ? project.models[role] : ''
     if (forRole) return forRole
-    return this.settings.get().harnessModels[run.agent] ?? ''
+    return this.settings.get().harnessModels[agent] ?? ''
   }
 
   #mcpUrl(runId: string) {
@@ -705,6 +707,7 @@ function toRun(row: RunRow): AgentRun {
     mode: row.mode,
     role: row.role,
     status: row.status,
+    model: row.model ?? undefined,
     result: row.result ?? undefined,
     sessionId: row.sessionId ?? undefined,
     tmuxSession: row.tmuxSession ?? undefined,
