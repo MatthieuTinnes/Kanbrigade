@@ -79,14 +79,14 @@ Les agents utilisent les identifiants et outils de l’utilisateur qui fait tour
 - `npm` et un accès au registre npm, pour installer les harnais ;
 - une identité git (`git config --global user.name/user.email`) ;
 - `gh` ou `glab` connecté (Réglages › Forges et CI) : l’agent dev ouvre les PR avec, et git
-  s’en sert pour cloner et pousser les dépôts en HTTPS. Pour un dépôt en SSH, il faut les clés
-  du serveur et l’hôte dans `~/.ssh/known_hosts` ;
+  s’en sert pour cloner et pousser. Il n’y a pas de clé SSH : les URL SSH de github.com et de
+  l’instance GitLab passent en HTTPS ;
 - `tmux` pour le mode synchrone.
 
 En Docker, `HOME` pointe vers `/data/home` : tout cela vit dans le volume, avec les harnais,
 `gh`, `glab` et leurs identifiants. Ils s’installent et se connectent depuis l’interface
-(onboarding, Réglages › Harnais, Réglages › Forges et CI). Pour le reste (identité git, clés
-SSH) : `docker compose exec kanbrigade …`.
+(onboarding, Réglages › Harnais, Réglages › Forges et CI). Pour le reste (identité git) :
+`docker compose exec kanbrigade …`.
 
 ## Scripts
 
