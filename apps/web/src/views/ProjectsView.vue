@@ -13,6 +13,7 @@ import {
 import { computed, nextTick, onMounted, reactive, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import RepoPicker from '@/components/RepoPicker.vue'
 import StepAgentsFields from '@/components/StepAgentsFields.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { plural } from '@/lib/format'
@@ -422,6 +423,7 @@ const STORE_LABELS: Record<TicketStoreKind, string> = {
               </fieldset>
             </template>
             <template v-else>
+              <RepoPicker @select="form.repoUrl = $event.repoUrl" />
               <div class="field">
                 <label for="repo">URL du dépôt</label>
                 <input
@@ -433,8 +435,9 @@ const STORE_LABELS: Record<TicketStoreKind, string> = {
                   required
                 />
                 <span class="hint">
-                  GitHub ou GitLab, détecté depuis l’URL. Tout passe par HTTPS avec gh ou glab
-                  connecté : une URL SSH est convertie en HTTPS.
+                  Remplie par la liste ci-dessus, ou à coller. GitHub ou GitLab, détecté depuis
+                  l’URL. Tout passe par HTTPS avec gh ou glab connecté : une URL SSH est convertie
+                  en HTTPS.
                 </span>
               </div>
               <div class="field">

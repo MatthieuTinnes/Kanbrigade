@@ -4,6 +4,7 @@ import {
   AgentRun,
   ApiError,
   ForgeCli,
+  ForgeRepositories,
   ForgeTokenStatus,
   Harness,
   HarnessCheck,
@@ -93,6 +94,7 @@ export const api = {
       z.array(TicketForgeStatus),
       `/forge${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''}`,
     ),
+  forgeRepositories: () => request(ForgeRepositories, '/forge/repositories'),
   refreshForge: (projectId: string, id: number) =>
     request(TicketForgeStatus, `${ticketPath(projectId, id)}/forge/refresh`, { method: 'POST' }),
 
