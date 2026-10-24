@@ -424,8 +424,8 @@ const STORE_LABELS: Record<TicketStoreKind, string> = {
                   required
                 />
                 <span class="hint">
-                  GitHub ou GitLab, détecté depuis l’URL (HTTPS ou SSH). Le clone passe par gh ou
-                  glab connecté.
+                  GitHub ou GitLab, détecté depuis l’URL. Tout passe par HTTPS avec gh ou glab
+                  connecté : une URL SSH est convertie en HTTPS.
                 </span>
               </div>
               <div class="field">
