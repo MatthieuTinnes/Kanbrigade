@@ -324,6 +324,10 @@ export class RunService {
         signal: controller.signal,
         emit: (kind, text, tool) => this.#emit(run.id, kind, text, tool),
         setSessionId: (sessionId) => this.#update(run.id, { sessionId }),
+        setCost: (costUsd) => {
+          this.#update(run.id, { costUsd })
+          this.#publishRun(run.id)
+        },
         ask: (input) => this.ask(run.id, input, controller.signal),
         deferredAnswers: () => this.#deferredAnswers(run.id),
       }

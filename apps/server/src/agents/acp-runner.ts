@@ -331,7 +331,10 @@ class Thread {
         break
       }
       case 'usage_update':
-        if (update.cost?.currency === 'USD') this.costUsd = update.cost.amount
+        if (update.cost?.currency === 'USD') {
+          this.costUsd = update.cost.amount
+          this.ctx.setCost(update.cost.amount)
+        }
         break
     }
   }

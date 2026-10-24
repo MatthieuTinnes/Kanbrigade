@@ -24,6 +24,7 @@ interface Recorded {
   events: { kind: string; text: string; tool?: string }[]
   questions: AskInput[]
   sessionId?: string
+  costUsd?: number
 }
 
 function context(
@@ -52,6 +53,7 @@ function context(
     signal: options.signal ?? new AbortController().signal,
     emit: (kind, text, tool) => recorded.events.push({ kind, text, tool }),
     setSessionId: (id) => (recorded.sessionId = id),
+    setCost: (usd) => (recorded.costUsd = usd),
     ask: async (input) => {
       recorded.questions.push(input)
       return answers.shift() ?? 'Rouge'
@@ -95,6 +97,7 @@ describe('AcpRunner', () => {
       },
     ])
     expect(result).toEqual({ summary: expect.stringContaining('Écriture accordée'), costUsd: 0.25 })
+    expect(recorded.costUsd).toBe(0.25)
   })
 
   it('refuse l’écriture à la spec et met une réponse libre dans le champ libre', async () => {

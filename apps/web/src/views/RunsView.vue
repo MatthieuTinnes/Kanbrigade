@@ -3,7 +3,7 @@ import { AGENT_LABELS, ROLE_LABELS, type AgentRun } from '@kanbrigade/shared'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useNow } from '@/composables/useNow'
-import { clock, duration, timeAgo } from '@/lib/format'
+import { clock, duration, timeAgo, usd } from '@/lib/format'
 import { isActive, RUN_STATUS_LABELS } from '@/lib/labels'
 import { useProjectsStore } from '@/stores/projects'
 import { useRunsStore } from '@/stores/runs'
@@ -107,6 +107,7 @@ function resultText(run: AgentRun): string {
               <th scope="col">Modèle</th>
               <th scope="col">Début</th>
               <th scope="col">Durée</th>
+              <th scope="col">Coût estimé</th>
               <th scope="col">Résultat</th>
             </tr>
           </thead>
@@ -146,6 +147,9 @@ function resultText(run: AgentRun): string {
                     ? '—'
                     : duration(run.startedAt, run.finishedAt, now)
                 }}
+              </td>
+              <td class="nowrap" :class="{ muted: run.costUsd === undefined }">
+                {{ usd(run.costUsd) }}
               </td>
               <td class="result">{{ resultText(run) }}</td>
             </tr>
