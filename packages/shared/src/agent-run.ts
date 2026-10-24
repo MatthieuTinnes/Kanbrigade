@@ -37,6 +37,8 @@ export const AgentRun = z.object({
   mode: AgentMode,
   role: AgentRole,
   status: AgentRunStatus,
+  /** Modèle demandé au lancement ; vide : le défaut du harnais. Absent pour les anciennes exécutions. */
+  model: z.string().optional(),
   /** Résumé d'une ligne du résultat (ou de l'erreur). */
   result: z.string().optional(),
   sessionId: z.string().optional(),

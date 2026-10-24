@@ -17,6 +17,7 @@ class FakeRunner implements AgentRunner {
     this.contexts.push(ctx)
     ctx.setSessionId('session-1')
     ctx.emit('text', 'Je lis le ticket.')
+    ctx.setCost(0.12)
     const answer = await ctx.ask({
       question: 'Le lien doit-il expirer ?',
       options: [{ label: '7 jours' }, { label: '30 jours' }],
@@ -111,7 +112,11 @@ describe('cycle d’une exécution', () => {
       role: 'dev',
       question: 'Le lien doit-il expirer ?',
     })
-    expect((await get<AgentRun>(`/api/runs/${question!.runId}`)).status).toBe('waiting_input')
+    // Le coût est enregistré avant la fin de l'exécution.
+    expect(await get<AgentRun>(`/api/runs/${question!.runId}`)).toMatchObject({
+      status: 'waiting_input',
+      costUsd: 0.12,
+    })
 
     // Le worktree et la branche du ticket existent.
     const ctx = runner.contexts[0]!
@@ -133,6 +138,7 @@ describe('cycle d’une exécution', () => {
     )
     expect(run.result).toBe('Réponse reçue : 30 jours\n\nPrécisions : révocable')
     expect(run.sessionId).toBe('session-1')
+    expect(run.model).toBe('sonnet')
 
     const events = await get<{ kind: string }[]>(`/api/runs/${run.id}/events`)
     expect(events.map((e) => e.kind)).toEqual(['status', 'text', 'user', 'mcp'])
@@ -153,6 +159,7 @@ describe('cycle d’une exécution', () => {
       (n) => n === 2,
     )
     expect(runner.contexts[1]!.model).toBe('')
+    expect(runs.find((r) => r.role === 'review')?.model).toBe('')
   })
 
   it('refuse une deuxième exécution sur un ticket déjà occupé', async () => {

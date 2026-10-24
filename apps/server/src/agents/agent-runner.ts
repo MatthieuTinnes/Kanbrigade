@@ -33,6 +33,8 @@ export interface AgentRunContext {
   signal: AbortSignal
   emit(kind: RunEventKind, text: string, tool?: string): void
   setSessionId(id: string): void
+  /** Coût cumulé estimé par le harnais, enregistré au fil de l'exécution. */
+  setCost(usd: number): void
   /** Pose une question à l'utilisateur ; se résout avec sa réponse. */
   ask(input: AskInput): Promise<string>
   /**

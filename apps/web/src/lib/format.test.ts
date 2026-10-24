@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { duration, plural, timeAgo } from './format'
+import { duration, plural, timeAgo, usd } from './format'
 
 const now = Date.parse('2026-10-20T22:00:00Z')
 
@@ -16,6 +16,15 @@ describe('duration', () => {
     expect(duration('2026-10-20T21:54:00Z', undefined, now)).toBe('6 min')
     expect(duration('2026-10-20T20:48:00Z', '2026-10-20T22:00:00Z')).toBe('1 h 12')
     expect(duration(undefined)).toBe('—')
+  })
+})
+
+describe('usd', () => {
+  it('arrondit au centime', () => {
+    expect(usd(0.25)).toBe('0,25 $')
+    expect(usd(1234.5).replace(/\s/g, ' ')).toBe('1 234,50 $')
+    expect(usd(0.001)).toBe('< 0,01 $')
+    expect(usd(undefined)).toBe('—')
   })
 })
 

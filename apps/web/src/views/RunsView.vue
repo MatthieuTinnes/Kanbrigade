@@ -3,7 +3,7 @@ import { AGENT_LABELS, ROLE_LABELS, type AgentRun } from '@kanbrigade/shared'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useNow } from '@/composables/useNow'
-import { clock, duration, timeAgo } from '@/lib/format'
+import { clock, duration, timeAgo, usd } from '@/lib/format'
 import { isActive, RUN_STATUS_LABELS } from '@/lib/labels'
 import { useProjectsStore } from '@/stores/projects'
 import { useRunsStore } from '@/stores/runs'
@@ -104,8 +104,10 @@ function resultText(run: AgentRun): string {
               <th scope="col">Ticket</th>
               <th scope="col">Étape</th>
               <th scope="col">Agent</th>
+              <th scope="col">Modèle</th>
               <th scope="col">Début</th>
               <th scope="col">Durée</th>
+              <th scope="col">Coût estimé</th>
               <th scope="col">Résultat</th>
             </tr>
           </thead>
@@ -134,6 +136,10 @@ function resultText(run: AgentRun): string {
               <td>
                 {{ AGENT_LABELS[run.agent] }} <span class="muted">· {{ run.mode }}</span>
               </td>
+              <td class="nowrap">
+                <span v-if="run.model" class="mono model">{{ run.model }}</span>
+                <span v-else class="muted">{{ run.model === '' ? 'Par défaut' : '—' }}</span>
+              </td>
               <td class="nowrap">{{ clock(run.startedAt ?? run.createdAt) }}</td>
               <td class="nowrap">
                 {{
@@ -141,6 +147,9 @@ function resultText(run: AgentRun): string {
                     ? '—'
                     : duration(run.startedAt, run.finishedAt, now)
                 }}
+              </td>
+              <td class="nowrap" :class="{ muted: run.costUsd === undefined }">
+                {{ usd(run.costUsd) }}
               </td>
               <td class="result">{{ resultText(run) }}</td>
             </tr>
@@ -246,6 +255,9 @@ tr:last-child td {
 }
 .muted {
   color: var(--subtle);
+}
+.model {
+  font-size: 13px;
 }
 .nowrap {
   white-space: nowrap;

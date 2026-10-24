@@ -9,7 +9,7 @@ import RunThread from '@/components/RunThread.vue'
 import TerminalView from '@/components/TerminalView.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { useNow } from '@/composables/useNow'
-import { clock, duration, timeAgo } from '@/lib/format'
+import { clock, duration, timeAgo, usd } from '@/lib/format'
 import { isActive, MODE_LABELS, RUN_STATUS_LABELS, runStatusChip } from '@/lib/labels'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
@@ -146,7 +146,7 @@ const readOnlyRole = computed(() => run.value?.role === 'spec')
         <template v-if="!isActive(run) && run.startedAt">
           · {{ duration(run.startedAt, run.finishedAt) }}</template
         >
-        <template v-if="run.costUsd"> · {{ run.costUsd.toFixed(2) }} $</template>
+        <template v-if="run.costUsd !== undefined"> · {{ usd(run.costUsd) }}</template>
       </div>
       <p v-if="run.result && !isActive(run)" class="result">{{ run.result }}</p>
       <p v-if="error" class="error-text" role="alert">{{ error }}</p>

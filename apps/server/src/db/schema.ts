@@ -58,6 +58,8 @@ export const agentRuns = sqliteTable(
       ],
     }).notNull(),
     instructions: text('instructions'),
+    /** Modèle demandé au lancement (vide : le défaut du harnais ; null : non enregistré). */
+    model: text('model'),
     result: text('result'),
     /** Session de l'agent, pour reprendre une exécution après une pause ou un redémarrage. */
     sessionId: text('session_id'),
