@@ -1,3 +1,4 @@
+import { gitConfigEnv } from '../forges/git-credentials.js'
 import { exec, tryExec } from '../lib/exec.js'
 
 /**
@@ -15,10 +16,13 @@ export class TmuxSessions {
     command: string[]
     env?: Record<string, string>
   }): Promise<void> {
-    // Le PATH du serveur (avec `gh`/`glab` installés à la demande), même si tmux tournait déjà.
-    const env = Object.entries({ PATH: process.env.PATH ?? '', ...options.env }).flatMap(
-      ([k, v]) => ['-e', `${k}=${v}`],
-    )
+    // Le PATH du serveur (avec `gh`/`glab` installés à la demande) et ses aides aux identifiants
+    // git, même si tmux tournait déjà.
+    const env = Object.entries({
+      PATH: process.env.PATH ?? '',
+      ...gitConfigEnv(),
+      ...options.env,
+    }).flatMap(([k, v]) => ['-e', `${k}=${v}`])
     await exec('tmux', [
       'new-session',
       '-d',

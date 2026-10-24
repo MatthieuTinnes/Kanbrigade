@@ -77,8 +77,10 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
 Les agents utilisent les identifiants et outils de l’utilisateur qui fait tourner le serveur :
 
 - `npm` et un accès au registre npm, pour installer les harnais ;
-- une identité git (`git config --global user.name/user.email`) et les clés SSH des dépôts ;
-- `gh` ou `glab` connecté pour que l’agent dev ouvre les PR (Réglages › Forges et CI) ;
+- une identité git (`git config --global user.name/user.email`) ;
+- `gh` ou `glab` connecté (Réglages › Forges et CI) : l’agent dev ouvre les PR avec, et git
+  s’en sert pour cloner et pousser les dépôts en HTTPS. Pour un dépôt en SSH, il faut les clés
+  du serveur et l’hôte dans `~/.ssh/known_hosts` ;
 - `tmux` pour le mode synchrone.
 
 En Docker, `HOME` pointe vers `/data/home` : tout cela vit dans le volume, avec les harnais,

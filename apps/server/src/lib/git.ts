@@ -1,7 +1,25 @@
-import { exec, tryExec } from './exec.js'
+import { CommandError, exec, tryExec } from './exec.js'
 
-/** Les commandes git ne doivent jamais attendre une saisie (mot de passe, clé SSH…). */
-const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' }
+/**
+ * Les commandes git ne doivent jamais attendre une saisie (mot de passe, clé SSH…).
+ * Environnement lu à chaque appel : PATH (`gh`, `glab`) et aides aux identifiants sont
+ * complétés au démarrage du serveur.
+ */
+function gitEnv(): NodeJS.ProcessEnv {
+  return { ...process.env, GIT_TERMINAL_PROMPT: '0' }
+}
+
+/** Pistes pour les échecs d'authentification les plus courants du clone. */
+const CLONE_HINTS: [RegExp, string][] = [
+  [
+    /could not read Username|Authentication failed/i,
+    'Connectez gh ou glab (Réglages › Forges et CI) pour cloner en HTTPS.',
+  ],
+  [
+    /Host key verification failed|Permission denied \(publickey\)/i,
+    'Aucune clé SSH acceptée par le serveur : utilisez l’URL HTTPS du dépôt, avec gh ou glab connecté.',
+  ],
+]
 
 export function git(
   cwd: string,
@@ -9,11 +27,20 @@ export function git(
   timeoutMs?: number,
   okCodes?: number[],
 ): Promise<string> {
-  return exec('git', args, { cwd, env, timeoutMs, okCodes })
+  return exec('git', args, { cwd, env: gitEnv(), timeoutMs, okCodes })
 }
 
 export async function clone(url: string, dir: string, branch: string): Promise<void> {
-  await exec('git', ['clone', '--branch', branch, url, dir], { env, timeoutMs: 15 * 60_000 })
+  try {
+    await exec('git', ['clone', '--branch', branch, url, dir], {
+      env: gitEnv(),
+      timeoutMs: 15 * 60_000,
+    })
+  } catch (error) {
+    const hint =
+      error instanceof CommandError && CLONE_HINTS.find(([re]) => re.test(error.stderr))?.[1]
+    throw hint ? new Error(`${(error as Error).message}\n${hint}`) : error
+  }
 }
 
 export async function branchExists(repo: string, ref: string): Promise<boolean> {

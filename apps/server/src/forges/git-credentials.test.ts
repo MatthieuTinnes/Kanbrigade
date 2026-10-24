@@ -1,0 +1,67 @@
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { exec } from '../lib/exec.js'
+import { applyGitCredentials, gitCredentialConfig } from './git-credentials.js'
+
+describe('gitCredentialConfig', () => {
+  it('confie github.com à gh et l’instance GitLab des réglages à glab', () => {
+    expect(gitCredentialConfig('https://git.exemple.fr/gitlab')).toEqual([
+      ['credential.https://github.com.helper', '!gh auth git-credential'],
+      ['credential.https://git.exemple.fr.helper', '!glab auth git-credential'],
+    ])
+  })
+})
+
+describe('applyGitCredentials', () => {
+  const saved = { ...process.env }
+  let bin: string
+
+  beforeEach(async () => {
+    // Faux `gh` et `glab` : ils répondent au protocole d'aide aux identifiants de git.
+    bin = await mkdtemp(join(tmpdir(), 'kb-git-credentials-'))
+    for (const command of ['gh', 'glab']) {
+      const script = join(bin, command)
+      await writeFile(
+        script,
+        `#!/bin/sh\ncat >/dev/null\necho username=${command}-user\necho password=${command}-token\n`,
+      )
+      await chmod(script, 0o755)
+    }
+  })
+
+  afterEach(async () => {
+    process.env = { ...saved }
+    await rm(bin, { recursive: true, force: true })
+  })
+
+  async function fill(url: string): Promise<string> {
+    const env = {
+      ...process.env,
+      PATH: [bin, process.env.PATH].join(delimiter),
+      GIT_TERMINAL_PROMPT: '0',
+      // Isole des aides configurées sur la machine.
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+    }
+    const { protocol, host, pathname } = new URL(url)
+    const input = `protocol=${protocol.slice(0, -1)}\nhost=${host}\npath=${pathname.slice(1)}\n\n`
+    return exec('sh', ['-c', `printf '${input}' | git credential fill`], { env })
+  }
+
+  it('fournit à git le jeton de gh ou de glab selon l’hôte', async () => {
+    applyGitCredentials({ gitlabUrl: 'https://git.exemple.fr' })
+
+    expect(await fill('https://github.com/moi/carnet.git')).toContain('password=gh-token')
+    expect(await fill('https://git.exemple.fr/moi/carnet.git')).toContain('password=glab-token')
+  })
+
+  it('remplace ses propres entrées quand les réglages changent', () => {
+    applyGitCredentials({ gitlabUrl: 'https://git.exemple.fr' })
+    applyGitCredentials({ gitlabUrl: '' })
+
+    expect(process.env.GIT_CONFIG_COUNT).toBe('2')
+    expect(process.env.GIT_CONFIG_KEY_1).toBe('credential.https://gitlab.com.helper')
+  })
+})

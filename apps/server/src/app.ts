@@ -20,6 +20,7 @@ import { openDatabase } from './db/client.js'
 import { EventBus } from './events/event-bus.js'
 import { addToolsToPath, ForgeCliService } from './forges/forge-clis.js'
 import { ForgeService, type ForgeConnector } from './forges/forge-service.js'
+import { applyGitCredentials } from './forges/git-credentials.js'
 import { forgeRoutes } from './forges/routes.js'
 import { HarnessService } from './harnesses/harness-service.js'
 import { harnessRoutes } from './harnesses/routes.js'
@@ -78,6 +79,8 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
   const tmux = new TmuxSessions()
   const harnesses = new HarnessService(config.harnessesDir, events, tmux, app.log)
   addToolsToPath(config.toolsDir)
+  applyGitCredentials(settings.get())
+  settings.onUpdate(applyGitCredentials)
   const clis = new ForgeCliService(config.toolsDir, events, tmux, settings, app.log)
   const workspaces = new Workspaces(config.reposDir, config.worktreesDir)
   const projects = new ProjectService(
