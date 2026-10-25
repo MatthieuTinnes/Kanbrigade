@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import {
+  ANDROID_SDK_LICENSE_URL,
+  COMMIT_FORMAT_LABELS,
+  DEFAULT_GIT_SETTINGS,
+  GIT_LANGUAGE_SUGGESTIONS,
   HARNESSES,
   type ForgeTokenStatus,
   type HarnessId,
@@ -8,6 +12,7 @@ import {
 import { storeToRefs } from 'pinia'
 import { onMounted, ref, toRaw, useTemplateRef, watch } from 'vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import DevToolList from '@/components/DevToolList.vue'
 import ForgeCliList from '@/components/ForgeCliList.vue'
 import HarnessLoginDialog from '@/components/HarnessLoginDialog.vue'
 import {
@@ -16,11 +21,14 @@ import {
   harnessDetails,
   harnessUpdatable,
 } from '@/lib/labels'
+import { THEME_LABELS } from '@/lib/theme'
 import { useForgeClisStore } from '@/stores/forgeClis'
 import { useHarnessesStore } from '@/stores/harnesses'
 import { useSettingsStore } from '@/stores/settings'
+import { useTheme } from '@/composables/useTheme'
 
 const store = useSettingsStore()
+const theme = useTheme()
 const harnesses = useHarnessesStore()
 const login = useTemplateRef<InstanceType<typeof HarnessLoginDialog>>('login')
 const confirmUninstall = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirmUninstall')
@@ -116,19 +124,43 @@ const NOTIFY_LABELS = {
 <template>
   <div>
     <header class="page-header">
+      <nav aria-label="Fil d’Ariane" class="breadcrumb">
+        <span class="scope">Application</span>
+      </nav>
       <h1>Réglages</h1>
     </header>
 
     <form v-if="form" class="page-body" @submit.prevent="save">
       <nav aria-label="Sections des réglages" class="sections">
+        <a href="#appearance">Apparence</a>
         <a href="#harnesses">Harnais</a>
         <a href="#forges">Forges et CI</a>
+        <a href="#git">Commits et PR</a>
+        <a href="#tools">Outils de développement</a>
         <a href="#mobile">Appareils mobiles</a>
         <a href="#notif">Notifications</a>
         <a href="#access">Accès</a>
       </nav>
 
       <div class="panels">
+        <section id="appearance" class="card panel">
+          <h2>Apparence</h2>
+          <div role="group" aria-label="Thème" class="segmented">
+            <button
+              v-for="(label, value) in THEME_LABELS"
+              :key="value"
+              type="button"
+              :aria-pressed="theme.preference.value === value"
+              @click="theme.preference.value = value"
+            >
+              {{ label }}
+            </button>
+          </div>
+          <p class="hint">
+            Ce choix ne s’applique qu’à ce navigateur. « Système » suit le thème de l’appareil.
+          </p>
+        </section>
+
         <section id="harnesses" class="card panel">
           <h2>Harnais</h2>
           <p class="hint">
@@ -232,6 +264,13 @@ const NOTIFY_LABELS = {
               </select>
             </div>
           </div>
+          <label class="check">
+            <input v-model="form.autoReview" type="checkbox" />
+            Lancer l’agent review quand un ticket entre en Review
+          </label>
+          <p class="hint">
+            Pour les projets en lancement automatique ; chaque projet peut changer ce réglage.
+          </p>
         </section>
 
         <section id="forges" class="card panel">
@@ -297,6 +336,82 @@ const NOTIFY_LABELS = {
             ticket en Fait quand la PR est fusionnée. Les agents ouvrent les PR avec
             <code>gh</code> ou <code>glab</code>.
           </p>
+        </section>
+
+        <section id="git" class="card panel">
+          <h2>Commits et PR</h2>
+          <div class="grid">
+            <div class="field">
+              <label for="git-name">Nom de l’auteur</label>
+              <input
+                id="git-name"
+                v-model.trim="form.git.userName"
+                class="input"
+                type="text"
+                autocomplete="off"
+                placeholder="configuration git du serveur"
+              />
+            </div>
+            <div class="field">
+              <label for="git-email">E-mail de l’auteur</label>
+              <input
+                id="git-email"
+                v-model.trim="form.git.userEmail"
+                class="input"
+                type="email"
+                autocomplete="off"
+                placeholder="configuration git du serveur"
+              />
+            </div>
+            <div class="field">
+              <label for="git-format">Format des commits</label>
+              <select id="git-format" v-model="form.git.commitFormat" class="input">
+                <option v-for="(label, value) in COMMIT_FORMAT_LABELS" :key="value" :value="value">
+                  {{ label }}
+                </option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="git-language">Langue des commits et des PR</label>
+              <input
+                id="git-language"
+                v-model.trim="form.git.language"
+                class="input"
+                type="text"
+                autocomplete="off"
+                list="git-languages"
+                :placeholder="DEFAULT_GIT_SETTINGS.language"
+              />
+              <datalist id="git-languages">
+                <option
+                  v-for="language in GIT_LANGUAGE_SUGGESTIONS"
+                  :key="language"
+                  :value="language"
+                />
+              </datalist>
+            </div>
+          </div>
+          <p class="hint">
+            Auteur des commits des agents (vide : <code>user.name</code> et
+            <code>user.email</code> de la configuration git du serveur), format de leurs messages et
+            langue des messages, du titre et de la description des pull requests (à choisir dans la
+            liste ou à écrire ; vide : l’anglais). Chaque projet peut les changer.
+          </p>
+        </section>
+
+        <section id="tools" class="card panel">
+          <h2>Outils de développement</h2>
+          <p class="hint">
+            Pour que les agents installent, testent et lancent les projets. mise installe dans le
+            volume de données les versions de Node, Python, Java… que demande chaque dépôt
+            (<code>.nvmrc</code>, <code>.python-version</code>, <code>.tool-versions</code>,
+            <code>mise.toml</code>), sans droits administrateur. Le SDK Android (command-line tools,
+            JDK 17) sert à construire les applications Android avec Gradle. Chacun s’active dans les
+            projets qui en ont besoin, et s’installe tout seul au premier qui l’active. Installer le
+            SDK Android, ici ou depuis un projet, vaut acceptation de ses
+            <a :href="ANDROID_SDK_LICENSE_URL" target="_blank" rel="noopener">licences</a>.
+          </p>
+          <DevToolList />
         </section>
 
         <section id="mobile" class="card panel">
@@ -408,47 +523,6 @@ const NOTIFY_LABELS = {
 </template>
 
 <style scoped>
-.sections {
-  position: sticky;
-  top: 24px;
-  flex: 0 0 200px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.sections a {
-  display: flex;
-  align-items: center;
-  min-height: 40px;
-  padding: 0 12px;
-  border-radius: 8px;
-  color: var(--muted);
-  font-weight: 500;
-  text-decoration: none;
-}
-.sections a:hover {
-  background: var(--surface);
-  color: var(--text);
-}
-.panels {
-  flex: 1 1 560px;
-  min-width: 0;
-  max-width: 860px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.panel {
-  padding: 20px 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  scroll-margin-top: 24px;
-}
-.panel h2 {
-  margin: 0;
-  font-size: 17px;
-}
 .agent {
   display: flex;
   align-items: center;
@@ -516,10 +590,5 @@ const NOTIFY_LABELS = {
   display: flex;
   align-items: center;
   gap: 16px;
-}
-@media (max-width: 720px) {
-  .sections {
-    display: none;
-  }
 }
 </style>

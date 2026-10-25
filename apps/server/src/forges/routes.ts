@@ -5,6 +5,7 @@ import {
   CreateRepositoryBody,
   ForgeCli,
   ForgeKind,
+  ForgeRepositories,
   ForgeTokenStatus,
   Project,
   TicketForgeStatus,
@@ -13,6 +14,7 @@ import {
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { notFound } from '../lib/http-error.js'
+import type { DevApkService } from '../apks/dev-apk-service.js'
 import type { ForgeCliService } from './forge-clis.js'
 import type { ForgeService } from './forge-service.js'
 
@@ -22,7 +24,8 @@ const CliParams = z.object({ forge: ForgeKind })
 export const forgeRoutes: FastifyPluginAsyncZod<{
   forge: ForgeService
   clis: ForgeCliService
-}> = async (app, { forge, clis }) => {
+  devApks: DevApkService
+}> = async (app, { forge, clis, devApks }) => {
   app.get(
     '/forge',
     {
@@ -34,6 +37,19 @@ export const forgeRoutes: FastifyPluginAsyncZod<{
       },
     },
     (request) => forge.list(request.query.projectId),
+  )
+
+  app.get(
+    '/forge/repositories',
+    {
+      schema: {
+        tags: ['forges'],
+        description:
+          'Dépôts lisibles avec les jetons GitHub et GitLab, pour choisir celui d’un nouveau projet.',
+        response: { 200: ForgeRepositories },
+      },
+    },
+    () => forge.listRepositories(),
   )
 
   app.post(
@@ -89,13 +105,13 @@ export const forgeRoutes: FastifyPluginAsyncZod<{
       schema: {
         tags: ['forges'],
         description:
-          'Télécharge l’APK produit par la CI. Le jeton aléatoire du lien sert de clé : ' +
+          'Télécharge l’APK produit par la CI ou par l’agent dev. Le jeton aléatoire du lien sert de clé : ' +
           'c’est l’adresse du QR code.',
         params: z.object({ token: z.string(), fileName: z.string() }),
       },
     },
     async (request, reply) => {
-      const apk = forge.apkFile(request.params.token)
+      const apk = forge.apkFile(request.params.token) ?? devApks.file(request.params.token)
       const size = apk && (await stat(apk.path).catch(() => undefined))?.size
       if (!apk || size === undefined) throw notFound('APK')
       return reply

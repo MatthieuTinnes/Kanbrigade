@@ -15,6 +15,7 @@ import { eq } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
 import type { Db } from '../db/client.js'
 import { projects } from '../db/schema.js'
+import type { DevToolService } from '../dev-tools/dev-tool-service.js'
 import type { EventBus } from '../events/event-bus.js'
 import { conflict, HttpError, notFound } from '../lib/http-error.js'
 import { FsTicketStore } from '../tickets/fs-ticket-store.js'
@@ -42,6 +43,7 @@ export class ProjectService {
     private readonly log: FastifyBaseLogger,
     /** Harnais des étapes d'un projet créé sans agents : le premier installé. */
     private readonly defaultHarness: () => HarnessId,
+    private readonly devTools: Pick<DevToolService, 'ensure'>,
   ) {}
 
   /** Branché après coup : le service des exécutions dépend lui-même des projets. */
@@ -88,17 +90,23 @@ export class ProjectService {
         name,
         repoUrl: body.repoUrl,
         forge: detectForge(body.repoUrl),
-        defaultBranch: body.defaultBranch,
+        // Vide jusqu'au clone, qui lit la branche par défaut du dépôt.
+        defaultBranch: body.defaultBranch ?? '',
         ticketStore: body.ticketStore,
         defaultAgents: body.defaultAgents ?? { spec: harness, dev: harness, review: harness },
         models: body.models,
+        mise: body.mise,
+        git: body.git,
+        android: body.android,
         autoRun: body.autoRun,
+        autoReview: body.autoReview,
         status: 'cloning',
       })
       .run()
     const project = this.get(id)
     void this.#publish(project)
     void this.#clone(project)
+    this.#requireTools(project)
     return project
   }
 
@@ -117,7 +125,14 @@ export class ProjectService {
     this.db.update(projects).set(patch).where(eq(projects.id, id)).run()
     const project = this.get(id)
     await this.#publish(project)
+    this.#requireTools(project)
     return project
+  }
+
+  /** Installe mise et le SDK Android dès qu'un projet les active, sans attendre son premier agent. */
+  #requireTools(project: Project) {
+    if (project.mise) void this.devTools.ensure('mise')
+    if (project.android) void this.devTools.ensure('android-sdk')
   }
 
   /**
@@ -166,10 +181,10 @@ export class ProjectService {
 
   async #clone(project: Project) {
     try {
-      await this.workspaces.clone(project)
+      const defaultBranch = await this.workspaces.clone(project)
       this.db
         .update(projects)
-        .set({ status: 'ready', error: null })
+        .set({ defaultBranch, status: 'ready', error: null })
         .where(eq(projects.id, project.id))
         .run()
     } catch (error) {

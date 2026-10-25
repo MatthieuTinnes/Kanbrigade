@@ -37,6 +37,8 @@ export const AgentRun = z.object({
   mode: AgentMode,
   role: AgentRole,
   status: AgentRunStatus,
+  /** Modèle demandé au lancement ; vide : le défaut du harnais. Absent pour les anciennes exécutions. */
+  model: z.string().optional(),
   /** Résumé d'une ligne du résultat (ou de l'erreur). */
   result: z.string().optional(),
   sessionId: z.string().optional(),
@@ -55,8 +57,22 @@ export const StartRunBody = z.object({
   mode: AgentMode.default('async'),
   /** Consigne supplémentaire ajoutée au prompt de l'agent. */
   instructions: z.string().optional(),
+  /** Modèle à utiliser ; absent ou vide : modèle de l'étape du projet, puis celui de l'application. */
+  model: z
+    .string()
+    .trim()
+    .max(100)
+    .regex(/^[\w.:/@[\]-]*$/, 'Nom de modèle invalide')
+    .optional(),
 })
 export type StartRunBody = z.input<typeof StartRunBody>
+
+/** Renvoie le ticket à l'agent dev avec des remarques de review : il repasse en Dev. */
+export const ReworkBody = z.object({
+  /** Remarques de l'utilisateur, éventuellement reprises de la review de l'agent. */
+  comment: z.string().trim().min(1),
+})
+export type ReworkBody = z.infer<typeof ReworkBody>
 
 export const RunEventKind = z.enum(['text', 'tool', 'mcp', 'user', 'status', 'error'])
 export type RunEventKind = z.infer<typeof RunEventKind>

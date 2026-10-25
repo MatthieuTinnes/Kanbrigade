@@ -33,6 +33,13 @@ export const Apk = z.object({
 })
 export type Apk = z.infer<typeof Apk>
 
+/**
+ * APK construit par l'agent dev dans le worktree du ticket (projet Android avec le SDK), servi
+ * par la plateforme comme ceux de la CI. `sha` : le commit du worktree au moment du build.
+ */
+export const DevApk = Apk.extend({ projectId: z.string(), ticketId: TicketId })
+export type DevApk = z.infer<typeof DevApk>
+
 /** Suivi d'une PR/MR par l'API de la forge : état, CI et APK. */
 export const TicketForgeStatus = z.object({
   projectId: z.string(),
@@ -94,6 +101,31 @@ export const ForgeTokenStatus = z.object({
   cliHost: z.string(),
 })
 export type ForgeTokenStatus = z.infer<typeof ForgeTokenStatus>
+
+/** Dépôt accessible avec le jeton d'une forge, proposé à l'ajout d'un projet. */
+export const ForgeRepository = z.object({
+  forge: ForgeKind,
+  /** `moi/carnet`, `groupe/sous-groupe/projet`. */
+  fullName: z.string(),
+  /** URL HTTPS de clone. */
+  repoUrl: z.string(),
+  defaultBranch: z.string().optional(),
+  description: z.string().optional(),
+  private: z.boolean(),
+  /** Dernière activité. */
+  updatedAt: z.string().optional(),
+  /** Projet Kanbrigade qui clone déjà ce dépôt. */
+  projectId: z.string().optional(),
+})
+export type ForgeRepository = z.infer<typeof ForgeRepository>
+
+/** Dépôts des forges connectées ; une forge sans jeton n'est pas listée. */
+export const ForgeRepositories = z.object({
+  repositories: z.array(ForgeRepository),
+  /** Forges connectées dont la liste n'a pas pu être lue. */
+  errors: z.array(z.object({ forge: ForgeKind, error: z.string() })),
+})
+export type ForgeRepositories = z.infer<typeof ForgeRepositories>
 
 /** Agrège l'état des jobs : un échec l'emporte, puis un job en cours. */
 export function aggregateCi(checks: readonly CiCheck[]): CiState {

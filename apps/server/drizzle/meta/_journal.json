@@ -22,6 +22,48 @@
       "when": 1792612629072,
       "tag": "0002_project_models",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1792844118996,
+      "tag": "0003_run_model",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1792921445725,
+      "tag": "0004_project_mise",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1792922695281,
+      "tag": "0005_project_git",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1792923590361,
+      "tag": "0006_project_android",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1792925283597,
+      "tag": "0007_dev_apks",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1792929431463,
+      "tag": "0008_project_auto_review",
+      "breakpoints": true
     }
   ]
 }

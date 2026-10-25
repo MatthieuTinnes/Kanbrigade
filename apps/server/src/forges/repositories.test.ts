@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createGithubRepository } from './repositories.js'
+import { createGithubRepository, listGithubRepositories } from './repositories.js'
 
 /** Fausse API GitHub : enregistre les créations demandées. */
 function fakeGithub() {
@@ -11,7 +11,7 @@ function fakeGithub() {
     calls.push({ path, body })
     return Response.json(
       {
-        ssh_url: `git@github.com:x/${String(body.name)}.git`,
+        clone_url: `https://github.com/x/${String(body.name)}.git`,
         html_url: `https://github.com/x/${String(body.name)}`,
         default_branch: 'main',
       },
@@ -33,7 +33,7 @@ describe('createGithubRepository', () => {
       { path: '/user/repos', body: { name: 'carnet', auto_init: true, private: true } },
     ])
     expect(repo).toEqual({
-      repoUrl: 'git@github.com:x/carnet.git',
+      repoUrl: 'https://github.com/x/carnet.git',
       defaultBranch: 'main',
       webUrl: 'https://github.com/x/carnet',
     })
@@ -64,5 +64,38 @@ describe('createGithubRepository', () => {
       ),
     ).rejects.toThrow('organisation')
     expect(github.calls).toEqual([])
+  })
+})
+
+describe('listGithubRepositories', () => {
+  it('liste les dépôts du jeton sans les archivés', async () => {
+    const repo = (name: string, archived = false) => ({
+      full_name: `moi/${name}`,
+      clone_url: `https://github.com/moi/${name}.git`,
+      default_branch: 'develop',
+      description: null,
+      private: true,
+      archived,
+      pushed_at: '2026-10-20T10:00:00Z',
+    })
+    const paths: string[] = []
+    const fetch = async (input: string | URL | Request) => {
+      const url = new URL(String(input))
+      paths.push(`${url.pathname}${url.search}`)
+      return Response.json([repo('carnet'), repo('ancien', true)])
+    }
+    const repos = await listGithubRepositories('jeton', { fetch: fetch as typeof globalThis.fetch })
+    expect(paths).toEqual(['/user/repos?per_page=100&sort=pushed'])
+    expect(repos).toEqual([
+      {
+        forge: 'github',
+        fullName: 'moi/carnet',
+        repoUrl: 'https://github.com/moi/carnet.git',
+        defaultBranch: 'develop',
+        description: undefined,
+        private: true,
+        updatedAt: '2026-10-20T10:00:00Z',
+      },
+    ])
   })
 })

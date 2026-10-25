@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import { useRoute } from 'vue-router'
-import AppRail from './components/AppRail.vue'
+import AppSidebar from './components/AppSidebar.vue'
 import MobileNav from './components/MobileNav.vue'
 import { useIsMobile } from './composables/useIsMobile'
 import { useServerEvents } from './composables/useServerEvents'
+import { useTheme } from './composables/useTheme'
 import { useProjectsStore } from './stores/projects'
 import { useQuestionsStore } from './stores/questions'
 import { useRunsStore } from './stores/runs'
 
 const route = useRoute()
 const isMobile = useIsMobile()
+useTheme()
 const { connected } = useServerEvents()
 const projects = useProjectsStore()
 const questions = useQuestionsStore()
@@ -25,7 +27,7 @@ onMounted(() => {
 
 <template>
   <div class="shell" :class="{ mobile: isMobile }">
-    <AppRail v-if="!isMobile && !route.meta.bare" />
+    <AppSidebar v-if="!isMobile && !route.meta.bare" />
     <div class="content">
       <p v-if="!connected" class="offline" role="status">
         Connexion au serveur perdue, reconnexion…

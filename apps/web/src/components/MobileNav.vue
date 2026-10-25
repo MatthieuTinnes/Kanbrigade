@@ -9,34 +9,51 @@ const route = useRoute()
 const projects = useProjectsStore()
 const questions = useQuestionsStore()
 
-const links = computed<{ to: object; label: string; icon: IconName; active: boolean }[]>(() => [
-  {
-    to: projects.defaultProjectId
-      ? { name: 'board', params: { projectId: projects.defaultProjectId } }
-      : { name: 'projects' },
-    label: 'Tableau',
-    icon: 'board',
-    active: route.name === 'board' || route.name === 'ticket' || route.name === 'projects',
-  },
-  {
-    to: { name: 'questions' },
-    label: questions.count ? `Questions · ${questions.count}` : 'Questions',
-    icon: 'question',
-    active: route.name === 'questions',
-  },
-  {
-    to: { name: 'runs' },
-    label: 'Exécutions',
-    icon: 'runs',
-    active: route.name === 'runs' || route.name === 'run',
-  },
-  {
-    to: { name: 'settings' },
-    label: 'Réglages',
-    icon: 'settings',
-    active: route.name === 'settings',
-  },
-])
+const links = computed<
+  { to: object; label: string; title: string; icon: IconName; active: boolean; badge?: number }[]
+>(() => {
+  const name = route.name
+  return [
+    {
+      to: projects.defaultProjectId
+        ? { name: 'board', params: { projectId: projects.defaultProjectId } }
+        : { name: 'projects' },
+      label: 'Tableau',
+      title: 'Tableau',
+      icon: 'board',
+      active: name === 'board' || name === 'ticket',
+    },
+    {
+      to: { name: 'questions' },
+      label: 'Questions',
+      title: questions.count ? `Questions, ${questions.count} en attente` : 'Questions',
+      icon: 'question',
+      active: name === 'questions',
+      badge: questions.count,
+    },
+    {
+      to: { name: 'runs' },
+      label: 'Exécutions',
+      title: 'Exécutions',
+      icon: 'runs',
+      active: name === 'runs' || name === 'run',
+    },
+    {
+      to: { name: 'projects' },
+      label: 'Projets',
+      title: 'Projets',
+      icon: 'folder',
+      active: name === 'projects' || name === 'project-new' || name === 'project-settings',
+    },
+    {
+      to: { name: 'settings' },
+      label: 'Réglages',
+      title: 'Réglages',
+      icon: 'gear',
+      active: name === 'settings',
+    },
+  ]
+})
 </script>
 
 <template>
@@ -46,10 +63,12 @@ const links = computed<{ to: object; label: string; icon: IconName; active: bool
       :key="link.icon"
       :to="link.to"
       :aria-current="link.active ? 'page' : undefined"
+      :aria-label="link.title"
       :class="{ active: link.active }"
     >
       <AppIcon :name="link.icon" />
-      {{ link.label }}
+      <span v-if="link.badge" class="badge" aria-hidden="true">{{ link.badge }}</span>
+      <span aria-hidden="true">{{ link.label }}</span>
     </RouterLink>
   </nav>
 </template>
@@ -60,12 +79,13 @@ const links = computed<{ to: object; label: string; icon: IconName; active: bool
   bottom: 0;
   z-index: 10;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
   background: var(--surface);
   border-top: 1px solid var(--border);
 }
 .mobile-nav a {
+  position: relative;
   min-height: 52px;
   display: flex;
   flex-direction: column;
@@ -80,5 +100,21 @@ const links = computed<{ to: object; label: string; icon: IconName; active: bool
 .mobile-nav a.active {
   color: var(--accent);
   font-weight: 600;
+}
+.badge {
+  position: absolute;
+  top: 4px;
+  left: calc(50% + 6px);
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 </style>

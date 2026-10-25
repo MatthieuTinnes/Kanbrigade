@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import fastifyStatic from '@fastify/static'
 import fastifySwagger from '@fastify/swagger'
 import fastifySwaggerUi from '@fastify/swagger-ui'
@@ -13,13 +14,19 @@ import {
 } from 'fastify-type-provider-zod'
 import { HarnessId } from '@kanbrigade/shared'
 import { AcpRunner } from './agents/acp-runner.js'
+import { applyMiseSettings } from './agents/agent-env.js'
+import { DevApkService } from './apks/dev-apk-service.js'
+import { devApkRoutes } from './apks/routes.js'
 import { TmuxSessions } from './agents/tmux.js'
 import type { AgentRunner } from './agents/agent-runner.js'
 import type { Config } from './config.js'
 import { openDatabase } from './db/client.js'
+import { DevToolService } from './dev-tools/dev-tool-service.js'
+import { devToolRoutes } from './dev-tools/routes.js'
 import { EventBus } from './events/event-bus.js'
 import { addToolsToPath, ForgeCliService } from './forges/forge-clis.js'
 import { ForgeService, type ForgeConnector } from './forges/forge-service.js'
+import { applyGitCredentials } from './forges/git-credentials.js'
 import { forgeRoutes } from './forges/routes.js'
 import { HarnessService } from './harnesses/harness-service.js'
 import { harnessRoutes } from './harnesses/routes.js'
@@ -78,7 +85,11 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
   const tmux = new TmuxSessions()
   const harnesses = new HarnessService(config.harnessesDir, events, tmux, app.log)
   addToolsToPath(config.toolsDir)
+  applyGitCredentials(settings.get())
+  settings.onUpdate(applyGitCredentials)
+  applyMiseSettings(join(config.toolsDir, 'mise'), [config.reposDir, config.worktreesDir])
   const clis = new ForgeCliService(config.toolsDir, events, tmux, settings, app.log)
+  const devTools = new DevToolService(config.toolsDir, events, app.log)
   const workspaces = new Workspaces(config.reposDir, config.worktreesDir)
   const projects = new ProjectService(
     db,
@@ -87,6 +98,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     config.projectsDir,
     app.log,
     () => harnesses.ready()[0] ?? 'claude',
+    devTools,
   )
   const tickets = new TicketService(projects, events)
   const forge = new ForgeService(
@@ -99,6 +111,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     app.log,
     options.forgeConnector,
   )
+  const devApks = new DevApkService(db, events, config.apksDir, app.log)
   const runs = new RunService(
     db,
     events,
@@ -109,6 +122,8 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     settings,
     tmux,
     harnesses,
+    devTools,
+    devApks,
     config,
     options.runners ?? HarnessId.options.map((id) => new AcpRunner(id, harnesses)),
     app.log,
@@ -136,7 +151,9 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       await api.register(runRoutes, { runs })
       await api.register(settingsRoutes, { settings })
       await api.register(harnessRoutes, { harnesses, projects })
-      await api.register(forgeRoutes, { forge, clis })
+      await api.register(forgeRoutes, { forge, clis, devApks })
+      await api.register(devApkRoutes, { devApks })
+      await api.register(devToolRoutes, { tools: devTools })
     },
     { prefix: '/api' },
   )
@@ -165,6 +182,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
   app.addHook('onReady', async () => {
     await harnesses.load()
     await clis.load()
+    await devTools.load()
     forge.start()
     await runs.recover()
   })

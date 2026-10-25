@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { AgentKind } from './agent-run.js'
+import { DEFAULT_PROJECT_GIT, ProjectGitSettings } from './git.js'
 
 export const ProjectId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/)
 export type ProjectId = z.infer<typeof ProjectId>
@@ -30,6 +31,15 @@ export type RoleModels = z.infer<typeof RoleModels>
 
 export const DEFAULT_ROLE_MODELS: RoleModels = { spec: '', dev: '', review: '' }
 
+/** Lancement automatique de la review dans un projet ; vide : le réglage de l'application. */
+export const AutoReview = z.enum(['', 'on', 'off'])
+export type AutoReview = z.infer<typeof AutoReview>
+
+/** La review se lance-t-elle d'elle-même quand un ticket entre en Review ? */
+export function resolveAutoReview(app: boolean, project: AutoReview): boolean {
+  return project === '' ? app : project === 'on'
+}
+
 export const ProjectStatus = z.enum(['cloning', 'ready', 'error'])
 export type ProjectStatus = z.infer<typeof ProjectStatus>
 
@@ -42,8 +52,22 @@ export const Project = z.object({
   ticketStore: TicketStoreKind,
   defaultAgents: DefaultAgents,
   models: RoleModels,
+  /**
+   * Installe mise si besoin, puis les versions de Node, Python, Java… que demande le dépôt
+   * (`.nvmrc`, `.python-version`, `mise.toml`) avant les agents dev et review.
+   */
+  mise: z.boolean(),
+  /** Identité et conventions git des agents ; un champ vide reprend le réglage de l'application. */
+  git: ProjectGitSettings,
+  /**
+   * Installe le SDK Android (command-line tools, JDK 17) si besoin, et le donne aux agents
+   * (`ANDROID_HOME`, `JAVA_HOME`) : Gradle y télécharge les plateformes et build-tools du projet.
+   */
+  android: z.boolean(),
   /** Lance l'agent de la colonne quand un ticket y entre. */
   autoRun: z.boolean(),
+  /** Avec `autoRun`, lance aussi l'agent review ; sinon la colonne Review attend un lancement manuel. */
+  autoReview: AutoReview,
   status: ProjectStatus,
   error: z.string().optional(),
   createdAt: z.string(),
@@ -61,12 +85,17 @@ export type ProjectSummary = z.infer<typeof ProjectSummary>
 export const CreateProjectBody = z.object({
   repoUrl: z.string().min(1),
   name: z.string().min(1).optional(),
-  defaultBranch: z.string().min(1).default('main'),
+  /** Absente : la branche par défaut du dépôt, lue après le clone. */
+  defaultBranch: z.string().trim().min(1).optional(),
   ticketStore: TicketStoreKind.default('kanbrigade'),
   /** Absent : le premier harnais installé pour chaque étape. */
   defaultAgents: DefaultAgents.optional(),
   models: RoleModels.default(DEFAULT_ROLE_MODELS),
+  mise: z.boolean().default(false),
+  git: ProjectGitSettings.default(DEFAULT_PROJECT_GIT),
+  android: z.boolean().default(false),
   autoRun: z.boolean().default(false),
+  autoReview: AutoReview.default(''),
 })
 export type CreateProjectBody = z.input<typeof CreateProjectBody>
 
@@ -94,7 +123,11 @@ export const UpdateProjectBody = Project.pick({
   defaultBranch: true,
   defaultAgents: true,
   models: true,
+  mise: true,
+  git: true,
+  android: true,
   autoRun: true,
+  autoReview: true,
 }).partial()
 export type UpdateProjectBody = z.infer<typeof UpdateProjectBody>
 

@@ -1,4 +1,4 @@
-import type { DefaultAgents, HarnessId } from '@kanbrigade/shared'
+import type { DefaultAgents, HarnessId, ProjectGitSettings } from '@kanbrigade/shared'
 import { sql } from 'drizzle-orm'
 import {
   index,
@@ -27,7 +27,20 @@ export const projects = sqliteTable('projects', {
     .$type<{ spec: string; dev: string; review: string }>()
     .notNull()
     .default({ spec: '', dev: '', review: '' }),
+  /** Versions d'outils du projet par mise. */
+  mise: integer('mise', { mode: 'boolean' }).notNull().default(false),
+  /** Identité et conventions git des agents ; champ vide : le réglage de l'application. */
+  git: text('git', { mode: 'json' })
+    .$type<ProjectGitSettings>()
+    .notNull()
+    .default({ userName: '', userEmail: '', commitFormat: '', language: '' }),
+  /** SDK Android et JDK 17 pour les agents. */
+  android: integer('android', { mode: 'boolean' }).notNull().default(false),
   autoRun: integer('auto_run', { mode: 'boolean' }).notNull().default(true),
+  /** Lancement automatique de la review ; vide : le réglage de l'application. */
+  autoReview: text('auto_review', { enum: ['', 'on', 'off'] })
+    .notNull()
+    .default(''),
   status: text('status', { enum: ['cloning', 'ready', 'error'] }).notNull(),
   error: text('error'),
   createdAt: createdAt(),
@@ -58,6 +71,8 @@ export const agentRuns = sqliteTable(
       ],
     }).notNull(),
     instructions: text('instructions'),
+    /** Modèle demandé au lancement (vide : le défaut du harnais ; null : non enregistré). */
+    model: text('model'),
     result: text('result'),
     /** Session de l'agent, pour reprendre une exécution après une pause ou un redémarrage. */
     sessionId: text('session_id'),
@@ -161,6 +176,30 @@ export const ticketForge = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.projectId, t.ticketId] }),
     uniqueIndex('ticket_forge_apk_token_idx').on(t.apkToken),
+  ],
+)
+
+/** Dernier APK construit par l'agent dev dans le worktree de chaque ticket (projets Android). */
+export const devApks = sqliteTable(
+  'dev_apks',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    ticketId: integer('ticket_id').notNull(),
+    /** Jeton aléatoire de l'URL de téléchargement (lien du QR code). */
+    token: text('token').notNull(),
+    fileName: text('file_name').notNull(),
+    size: integer('size').notNull(),
+    /** Commit du worktree au moment du build. */
+    sha: text('sha').notNull(),
+    /** Chemin dans le dossier des APK. */
+    file: text('file').notNull(),
+    readyAt: text('ready_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.ticketId] }),
+    uniqueIndex('dev_apks_token_idx').on(t.token),
   ],
 )
 

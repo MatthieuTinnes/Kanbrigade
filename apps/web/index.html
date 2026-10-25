@@ -4,6 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#16181d" />
+    <script>
+      // Pose le thème avant le premier rendu (mêmes clé et valeurs que lib/theme.ts).
+      try {
+        var pref = null
+        try {
+          pref = localStorage.getItem('kanbrigade.theme')
+        } catch (e) {}
+        var dark =
+          pref === 'dark' ||
+          (pref !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#181b21' : '#16181d'
+      } catch (e) {}
+    </script>
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <title>Kanbrigade</title>
   </head>

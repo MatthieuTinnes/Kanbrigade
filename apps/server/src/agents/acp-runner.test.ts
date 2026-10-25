@@ -1,4 +1,10 @@
-import type { AgentRole, AgentRun, Project, Ticket } from '@kanbrigade/shared'
+import {
+  DEFAULT_GIT_SETTINGS,
+  type AgentRole,
+  type AgentRun,
+  type Project,
+  type Ticket,
+} from '@kanbrigade/shared'
 import { describe, expect, it } from 'vitest'
 import type { HarnessDefinition } from '../harnesses/catalog.js'
 import type { HarnessService } from '../harnesses/harness-service.js'
@@ -24,6 +30,7 @@ interface Recorded {
   events: { kind: string; text: string; tool?: string }[]
   questions: AskInput[]
   sessionId?: string
+  costUsd?: number
 }
 
 function context(
@@ -45,13 +52,16 @@ function context(
     ticket: {} as Ticket,
     workdir: process.cwd(),
     repoDir: process.cwd(),
+    env: {},
     prompt,
     systemPrompt: 'Tu es un agent de test.',
     mcpUrl: 'http://127.0.0.1:1/mcp/x',
     model: options.model,
+    git: DEFAULT_GIT_SETTINGS,
     signal: options.signal ?? new AbortController().signal,
     emit: (kind, text, tool) => recorded.events.push({ kind, text, tool }),
     setSessionId: (id) => (recorded.sessionId = id),
+    setCost: (usd) => (recorded.costUsd = usd),
     ask: async (input) => {
       recorded.questions.push(input)
       return answers.shift() ?? 'Rouge'
@@ -95,6 +105,7 @@ describe('AcpRunner', () => {
       },
     ])
     expect(result).toEqual({ summary: expect.stringContaining('Écriture accordée'), costUsd: 0.25 })
+    expect(recorded.costUsd).toBe(0.25)
   })
 
   it('refuse l’écriture à la spec et met une réponse libre dans le champ libre', async () => {

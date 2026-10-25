@@ -243,7 +243,7 @@ const stepIndex = computed(() =>
         <button
           type="button"
           class="btn btn-primary btn-lg"
-          @click="router.push({ name: 'projects' })"
+          @click="router.push({ name: projects.projects.length ? 'projects' : 'project-new' })"
         >
           {{ projects.projects.length ? 'Voir mes projets' : 'Créer un premier projet' }}
         </button>

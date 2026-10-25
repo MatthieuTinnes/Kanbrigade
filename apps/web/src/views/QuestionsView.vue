@@ -37,6 +37,9 @@ const builds = computed(() =>
 <template>
   <div>
     <header class="page-header">
+      <nav aria-label="Fil d’Ariane" class="breadcrumb">
+        <span class="scope">Tous les projets</span>
+      </nav>
       <h1>Questions</h1>
     </header>
     <div class="body">

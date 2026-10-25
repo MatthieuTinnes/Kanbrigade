@@ -28,11 +28,19 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
 ## Fonctionnement
 
 1. **Projets** : un projet = un dépôt git, cloné dans `DATA_DIR/repos/<projet>`.
+   Il se crée depuis Projets › Nouveau projet (dépôt, tickets, agents, options : seul le dépôt
+   est requis) et se règle dans ses Paramètres, sous le projet dans le menu latéral. Le menu
+   range ses entrées par portée (projet courant, tous les projets, application) et se replie en
+   icônes avec la touche `[`.
 2. **Tickets** : un fichier markdown par ticket (`<id>-<slug>.md`, métadonnées en frontmatter),
    dans le volume de données ou dans le dossier `.kanban/` du dépôt (interface `TicketStore`).
 3. **Lancement automatique** : un ticket qui entre en Spec, Dev ou Review lance l’agent de la
    colonne, avec l’agent par défaut du projet. Un agent dev qui réussit fait passer le ticket en
-   Review, ce qui lance la review.
+   Review, ce qui lance la review. Le lancement automatique de la review se désactive dans les
+   réglages (Harnais) ou par projet, qui peut aussi reprendre le réglage de l’application : le
+   ticket attend alors en Review qu’on lance l’agent à la main. Depuis l’onglet Review du ticket,
+   vos remarques (écrites à la main ou reprises de la review de l’agent) renvoient le ticket en
+   Dev : l’agent dev les corrige sur la même branche et met à jour la PR existante.
 4. **Isolation** : un `git worktree` par ticket, sur la branche `ticket/<id>-<slug>`.
 5. **Harnais installés à la demande** : l’image n’embarque aucun agent. Au premier lancement,
    l’onboarding fait choisir, installer et connecter un harnais ; d’autres s’ajoutent dans les
@@ -43,7 +51,32 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    versions figées (`apps/server/src/forges/forge-clis.ts`), installés dans
    `DATA_DIR/tools/bin/` et ajoutés au PATH du serveur et des agents. Un `gh` ou `glab` déjà
    présent sur le serveur est utilisé tel quel.
-6. **Deux modes** :
+6. **Outils des projets** : un projet peut activer [mise](https://mise.jdx.dev). Avant un agent
+   dev ou review, Kanbrigade installe alors dans `DATA_DIR/tools/mise/` les versions de Node,
+   Python, Java… que demande le dépôt (`.nvmrc`, `.python-version`, `.tool-versions`,
+   `mise.toml`), et les shims de mise passent devant le PATH des agents de ce projet ; les harnais
+   écrits en JavaScript gardent le node du serveur. mise lui-même (binaire figé dans
+   `apps/server/src/dev-tools/mise.ts`) s'installe dans `DATA_DIR/tools/bin/` au premier projet
+   qui l'active, et se met à jour dans Réglages › Outils de développement.
+   - _SDK Android_ (option du projet, serveur Linux x64) : command-line tools et JDK 17 Temurin,
+     aux versions et empreintes figées dans `apps/server/src/dev-tools/android-sdk.ts`, installés
+     dans `DATA_DIR/tools/android/`, licences acceptées. Les agents du projet reçoivent
+     `ANDROID_HOME` et `JAVA_HOME`, et Gradle télécharge dans le SDK les plateformes et
+     build-tools du projet. Pas d'émulateur : construction et tests unitaires seulement. Gradle
+     demande de la mémoire : prévoir `MEMORY_LIMIT=6g` ou plus en déploiement.
+   - _APK de l'agent dev_ : l'agent dev construit l'APK de debug avant de terminer. Quand il
+     réussit (ou que sa session synchrone se ferme), Kanbrigade prend l'APK construit pendant
+     l'exécution dans `build/outputs/apk/` du worktree (debug ou universel d'abord), le copie dans
+     `DATA_DIR/apks/` et le sert sous un lien aléatoire, en QR code sur la fiche du ticket, comme
+     ceux de la CI (le plus récent des deux l'emporte). Sans PR ni CI, donc. La fiche (avec la date
+     de build) et la carte du ticket gardent le dernier APK quel que soit l'état du ticket, même
+     terminé ou sa PR fusionnée.
+7. **Commits et PR** (Réglages › Commits et PR, modifiables par projet) : auteur des commits des
+   agents (`GIT_AUTHOR_*` et `GIT_COMMITTER_*` dans leur environnement ; vide : la configuration
+   git du serveur), format des messages (Conventional Commits, gitmoji, les deux, ou celui du
+   dépôt) et langue des commits, du titre et de la description des PR (anglais par défaut).
+   L'agent dev reçoit le format et la langue dans son prompt système.
+8. **Deux modes** :
    - _asynchrone_ : le harnais piloté par l’[Agent Client Protocol](https://agentclientprotocol.com)
      (un processus ACP par exécution). Les permissions sont accordées selon le rôle (spec et
      review ne modifient pas le dépôt), les questions arrivent par `elicitation/create` (outil
@@ -51,40 +84,49 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    - _synchrone_ : le CLI du harnais dans une session tmux, diffusée vers xterm.js
      (on peut fermer l’onglet et se rattacher ; sur téléphone, journal en lecture seule).
      L’agent pose ses questions dans la conversation et l’utilisateur y répond dans le CLI.
-7. **Serveur MCP de la plateforme** (`/mcp/<jeton par exécution>`) : `get_ticket`,
+
+   Au lancement manuel (dialogue « Lancer un agent »), on choisit l’étape, l’agent, le mode, le
+   modèle (liste du harnais, ou saisie libre s’il n’en fournit pas) et une consigne ; sans choix,
+   le modèle est celui de l’étape du projet, puis celui de l’application, puis le défaut du harnais.
+
+9. **Serveur MCP de la plateforme** (`/mcp/<jeton par exécution>`) : `get_ticket`,
    `update_ticket`, `ask_user` (asynchrone seulement), `set_pull_request`, `submit_review`. Tous
    les harnais et les deux modes passent par lui : le ticket reste la seule source de vérité.
-8. **File d’attente** : les exécutions `queued` dans SQLite, avec une limite d’agents en parallèle.
-   Au redémarrage, une exécution en pause reprend sa session quand on répond à sa question.
-9. **Suivi des forges** (Octokit, `@gitbeaker/rest`) : par interrogation régulière, pas de
-   webhooks. Pour chaque ticket en Dev ou en Review, le serveur lit la PR/MR (retrouvée par sa
-   branche si l’agent ne l’a pas transmise), l’état des jobs de CI et les artefacts. Le premier
-   APK trouvé dans un artefact est extrait et servi par Kanbrigade sous un lien aléatoire
-   (`/api/apks/<jeton>/<fichier>.apk`), affiché en QR code sur la fiche du ticket. Une PR
-   fusionnée fait passer le ticket en Fait.
-   - Jetons : réglages, sinon `GITHUB_TOKEN`/`GH_TOKEN` ou `gh auth token` ; `GITLAB_TOKEN` ou
-     la configuration de `glab`. Il faut la lecture des PR, des checks et des artefacts.
-   - GitLab auto-hébergé : renseigner l’instance dans les réglages si son nom ne contient pas
-     « gitlab ».
-   - QR code : renseigner l’adresse du serveur vue depuis le téléphone (Réglages › Appareils
-     mobiles), sinon il pointe vers l’adresse du navigateur.
-10. **Notifications** : via un serveur [Apprise API](https://github.com/caronc/apprise-api)
+10. **File d’attente** : les exécutions `queued` dans SQLite, avec une limite d’agents en parallèle.
+    Au redémarrage, une exécution en pause reprend sa session quand on répond à sa question.
+11. **Suivi des forges** (Octokit, `@gitbeaker/rest`) : par interrogation régulière, pas de
+    webhooks. Pour chaque ticket en Dev ou en Review, le serveur lit la PR/MR (retrouvée par sa
+    branche si l’agent ne l’a pas transmise), l’état des jobs de CI et les artefacts. Le premier
+    APK trouvé dans un artefact est extrait et servi par Kanbrigade sous un lien aléatoire
+    (`/api/apks/<jeton>/<fichier>.apk`), affiché en QR code sur la fiche du ticket. Une PR
+    fusionnée fait passer le ticket en Fait.
+    - Jetons : réglages, sinon `GITHUB_TOKEN`/`GH_TOKEN` ou `gh auth token` ; `GITLAB_TOKEN` ou
+      la configuration de `glab`. Il faut la lecture des PR, des checks et des artefacts.
+    - GitLab auto-hébergé : renseigner l’instance dans les réglages si son nom ne contient pas
+      « gitlab ».
+    - QR code : renseigner l’adresse du serveur vue depuis le téléphone (Réglages › Appareils
+      mobiles), sinon il pointe vers l’adresse du navigateur.
+12. **Notifications** : via un serveur [Apprise API](https://github.com/caronc/apprise-api)
     (ntfy, Telegram, Gotify, e-mail…) pour les questions, PR créées ou fusionnées, CI en échec,
     APK prêts et reviews.
+13. **Mode sombre** : Réglages › Apparence, au choix Système (par défaut, suit l’appareil), Clair ou
+    Sombre. Le choix est mémorisé par navigateur (`localStorage`), sans réglage serveur.
 
 ## Prérequis sur le serveur
 
 Les agents utilisent les identifiants et outils de l’utilisateur qui fait tourner le serveur :
 
 - `npm` et un accès au registre npm, pour installer les harnais ;
-- une identité git (`git config --global user.name/user.email`) et les clés SSH des dépôts ;
-- `gh` ou `glab` connecté pour que l’agent dev ouvre les PR (Réglages › Forges et CI) ;
+- une identité git : Réglages › Commits et PR, sinon `git config --global user.name/user.email` ;
+- `gh` ou `glab` connecté (Réglages › Forges et CI) : l’agent dev ouvre les PR avec, et git
+  s’en sert pour cloner et pousser. Il n’y a pas de clé SSH : les URL SSH de github.com et de
+  l’instance GitLab passent en HTTPS ;
 - `tmux` pour le mode synchrone.
 
 En Docker, `HOME` pointe vers `/data/home` : tout cela vit dans le volume, avec les harnais,
 `gh`, `glab` et leurs identifiants. Ils s’installent et se connectent depuis l’interface
-(onboarding, Réglages › Harnais, Réglages › Forges et CI). Pour le reste (identité git, clés
-SSH) : `docker compose exec kanbrigade …`.
+(onboarding, Réglages › Harnais, Réglages › Forges et CI, Réglages › Commits et PR). Pour le
+reste : `docker compose exec kanbrigade …`.
 
 ## Scripts
 
@@ -101,7 +143,10 @@ SSH) : `docker compose exec kanbrigade …`.
 
 Tout vit dans `DATA_DIR` (`./data` en dev, volume `/data` en Docker) : `kanbrigade.db` (SQLite),
 `projects/<projet>/tickets/`, `repos/<projet>/`, `worktrees/<projet>/ticket-<id>-<slug>/`,
-`apks/<projet>/` (dernier APK de chaque ticket), `harnesses/`, `tools/bin/` (`gh`, `glab`).
+`apks/<projet>/` (dernier APK de chaque ticket), `harnesses/`, `tools/bin/` (`gh`, `glab`, `mise`),
+`tools/mise/` (versions d’outils installées par mise et leurs shims), `tools/android/` (SDK
+Android et JDK). En déploiement, `tools/` peut être un volume à part (`TOOLS_DIR` dans
+`deploy/.env.example`). Le cache de Gradle est dans `HOME` (`~/.gradle`).
 
 ## Docker
 

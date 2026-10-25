@@ -5,12 +5,13 @@ import {
   DEFAULT_SETTINGS,
   type CiCheck,
   type Project,
+  type ProjectGitSettings,
   type ServerEvent,
   type Ticket,
 } from '@kanbrigade/shared'
 import type { FastifyBaseLogger } from 'fastify'
 import { zipSync } from 'fflate'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDatabase } from '../db/client.js'
 import { EventBus } from '../events/event-bus.js'
 import type { ProjectService } from '../projects/project-service.js'
@@ -18,6 +19,15 @@ import type { SettingsService } from '../settings/settings-service.js'
 import type { TicketService } from '../tickets/ticket-service.js'
 import type { ArtifactRef, ForgeClient, PullRequestInfo } from './forge-client.js'
 import { ForgeService } from './forge-service.js'
+
+vi.mock('./repositories.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./repositories.js')>()),
+  createGithubRepository: async () => ({
+    repoUrl: 'https://github.com/moi/potager.git',
+    defaultBranch: 'main',
+    webUrl: 'https://github.com/moi/potager',
+  }),
+}))
 
 /** Fausse forge : l'état de la PR et de la CI est piloté par le test. */
 class FakeForge implements ForgeClient {
@@ -62,7 +72,11 @@ const project: Project = {
   ticketStore: 'kanbrigade',
   defaultAgents: { spec: 'claude', dev: 'claude', review: 'codex' },
   models: { spec: '', dev: '', review: '' },
+  mise: false,
+  git: { userName: '', userEmail: '', commitFormat: '', language: '' },
+  android: false,
   autoRun: false,
+  autoReview: '',
   status: 'ready',
   createdAt: '2026-10-20T10:00:00.000Z',
 }
@@ -179,5 +193,56 @@ describe('ForgeService', () => {
     }
     const status = await service.refresh('carnet', 41)
     expect(status).toMatchObject({ number: 7, error: 'Jeton refusé par la forge (401)' })
+  })
+})
+
+describe('ForgeService.createRepository', () => {
+  it('crée le projet avec tous ses réglages, sans ceux du dépôt', async () => {
+    const created: unknown[] = []
+    const projects = {
+      list: () => [],
+      availableId: (name: string) => name,
+      create: (input: unknown) => {
+        created.push(input)
+        return project
+      },
+    }
+    const git: ProjectGitSettings = {
+      userName: 'Robot',
+      userEmail: 'robot@example.com',
+      commitFormat: 'conventional',
+      language: '',
+    }
+    const creator = new ForgeService(
+      openDatabase({
+        dbFile: join(mkdtempSync(join(tmpdir(), 'kanbrigade-forge-')), 'kanbrigade.db'),
+        migrationsDir: resolve(import.meta.dirname, '../../drizzle'),
+      }),
+      new EventBus(),
+      projects as unknown as ProjectService,
+      {} as TicketService,
+      { get: () => ({ ...DEFAULT_SETTINGS, githubToken: 'jeton' }) } as unknown as SettingsService,
+      apksDir,
+      { info: () => undefined, warn: () => undefined } as unknown as FastifyBaseLogger,
+    )
+    await creator.createRepository({
+      forge: 'github',
+      name: 'potager',
+      visibility: 'public',
+      mise: true,
+      git,
+      android: true,
+      autoRun: true,
+    })
+    expect(created).toHaveLength(1)
+    expect(created[0]).toMatchObject({
+      repoUrl: 'https://github.com/moi/potager.git',
+      name: 'potager',
+      defaultBranch: 'main',
+      mise: true,
+      git,
+      android: true,
+      autoRun: true,
+    })
   })
 })

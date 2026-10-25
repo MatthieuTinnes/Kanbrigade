@@ -2,7 +2,10 @@
 import {
   AGENT_LABELS,
   DEFAULT_COLUMNS,
+  DEFAULT_SETTINGS,
   ROLE_LABELS,
+  resolveAutoReview,
+  type AgentRole,
   type ColumnId,
   type Ticket,
 } from '@kanbrigade/shared'
@@ -17,10 +20,12 @@ import TicketCard from '@/components/TicketCard.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { clock } from '@/lib/format'
 import { isActive } from '@/lib/labels'
+import { useDevApksStore } from '@/stores/devApks'
 import { useForgeStore } from '@/stores/forge'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
 import { useRunsStore } from '@/stores/runs'
+import { useSettingsStore } from '@/stores/settings'
 import { useTicketsStore } from '@/stores/tickets'
 
 const props = defineProps<{ projectId: string }>()
@@ -32,8 +37,21 @@ const tickets = useTicketsStore()
 const runs = useRunsStore()
 const questions = useQuestionsStore()
 const forge = useForgeStore()
+const devApks = useDevApksStore()
+const settings = useSettingsStore()
+
+void settings.ensure()
 
 const project = computed(() => projects.byId(props.projectId))
+
+/** Étapes dont l'agent démarre quand un ticket entre dans leur colonne. */
+const autoRoles = computed<AgentRole[]>(() => {
+  const p = project.value
+  if (!p?.autoRun) return []
+  const app = settings.settings?.autoReview ?? DEFAULT_SETTINGS.autoReview
+  return resolveAutoReview(app, p.autoReview) ? ['spec', 'dev', 'review'] : ['spec', 'dev']
+})
+
 const view = ref<'board' | 'list'>('board')
 const search = ref('')
 const filter = ref<'all' | 'active' | 'question'>('all')
@@ -137,7 +155,12 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
 <template>
   <div class="board-page">
     <header class="topbar">
-      <ProjectSwitcher :current="project?.name ?? projectId" />
+      <!-- Sur ordinateur, le projet se change depuis le menu latéral. -->
+      <ProjectSwitcher v-if="isMobile" :current="project?.name ?? projectId" />
+      <nav v-else aria-label="Fil d’Ariane" class="breadcrumb">
+        <span class="scope scope-project">Projet</span>
+        <strong class="project-name">{{ project?.name ?? projectId }}</strong>
+      </nav>
       <span v-if="project" class="mono meta">
         {{ project.forge === 'other' ? 'git' : project.forge }} · {{ project.defaultBranch }} ·
         {{ project.worktreeCount }} worktree{{ project.worktreeCount > 1 ? 's' : '' }}
@@ -196,6 +219,7 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
             :question="questions.forTicket(projectId, ticket.id)"
             :reviews="runs.reviewsFor(projectId, ticket.id)"
             :forge="forge.forTicket(projectId, ticket.id)"
+            :dev-apk="devApks.forTicket(projectId, ticket.id)"
             actions
           />
           <label :for="`move-${ticket.id}`" class="visually-hidden"
@@ -243,7 +267,7 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
               <h2>{{ column.title }}</h2>
               <span>{{ columns[column.id]?.length ?? 0 }}</span>
             </div>
-            <div v-if="column.role && project?.autoRun" class="hint">
+            <div v-if="column.role && project && autoRoles.includes(column.role)" class="hint">
               <AppIcon name="bolt" :size="14" :stroke-width="2" />
               Lance l’agent {{ ROLE_LABELS[column.role].toLowerCase() }} ·
               {{ AGENT_LABELS[project.defaultAgents[column.role]] }}
@@ -267,6 +291,7 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
                 :question="questions.forTicket(projectId, ticket.id)"
                 :reviews="runs.reviewsFor(projectId, ticket.id)"
                 :forge="forge.forTicket(projectId, ticket.id)"
+                :dev-apk="devApks.forTicket(projectId, ticket.id)"
               />
             </VueDraggable>
           </section>
@@ -306,11 +331,7 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
       </div>
     </template>
 
-    <NewTicketDialog
-      ref="newTicket"
-      :project-id="projectId"
-      :auto-run="project?.autoRun ?? false"
-    />
+    <NewTicketDialog ref="newTicket" :project-id="projectId" :auto-roles="autoRoles" />
   </div>
 </template>
 
@@ -328,6 +349,10 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
   padding: 14px 24px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+}
+.project-name {
+  color: var(--text);
+  font-size: 15px;
 }
 .meta {
   font-size: 12px;
@@ -486,9 +511,9 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
   color: var(--subtle);
 }
 .mobile-tabs button[aria-selected='true'] {
-  background: var(--rail);
-  border-color: var(--rail);
-  color: #fff;
+  background: var(--rail-selected);
+  border-color: var(--rail-selected);
+  color: var(--on-rail);
 }
 .mobile-tabs button[aria-selected='true'] span {
   color: var(--rail-icon);

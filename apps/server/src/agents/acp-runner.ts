@@ -54,7 +54,9 @@ export class AcpRunner implements AgentRunner {
     if (!installed) throw new Error(`Le harnais ${AGENT_LABELS[this.kind]} n’est pas installé`)
     const { definition, dir } = installed
     const thread = new Thread(ctx)
-    const agent = new AcpProcess(definition.acp(dir, { model: ctx.model }), ctx.workdir, {
+    const launch = definition.acp(dir, { model: ctx.model })
+    const env = { ...ctx.env, ...launch.env }
+    const agent = new AcpProcess({ ...launch, env }, ctx.workdir, {
       update: ({ update }) => thread.update(update),
       permission: async (request) => permission(ctx, request),
       elicitation: (request) => elicit(ctx, request),
@@ -331,7 +333,10 @@ class Thread {
         break
       }
       case 'usage_update':
-        if (update.cost?.currency === 'USD') this.costUsd = update.cost.amount
+        if (update.cost?.currency === 'USD') {
+          this.costUsd = update.cost.amount
+          this.ctx.setCost(update.cost.amount)
+        }
         break
     }
   }

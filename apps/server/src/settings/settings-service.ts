@@ -14,7 +14,14 @@ const SECRET_KEYS = ['githubToken', 'gitlabToken', 'appriseUrls'] as const
 const LEGACY_MODEL_KEYS = { claudeModel: 'claude', codexModel: 'codex' } as const
 
 export class SettingsService {
+  readonly #listeners: ((settings: Settings) => void)[] = []
+
   constructor(private readonly db: Db) {}
+
+  /** Appelé après chaque modification des réglages. */
+  onUpdate(listener: (settings: Settings) => void) {
+    this.#listeners.push(listener)
+  }
 
   get(): Settings {
     const stored = Object.fromEntries(
@@ -26,6 +33,7 @@ export class SettingsService {
     )
     const merged = { ...DEFAULT_SETTINGS, ...stored }
     merged.notifyOn = { ...DEFAULT_SETTINGS.notifyOn, ...(stored.notifyOn as object | undefined) }
+    merged.git = { ...DEFAULT_SETTINGS.git, ...(stored.git as object | undefined) }
     if (!('harnessModels' in stored)) {
       merged.harnessModels = Object.fromEntries(
         Object.entries(LEGACY_MODEL_KEYS)
@@ -55,6 +63,8 @@ export class SettingsService {
         .onConflictDoUpdate({ target: settingsTable.key, set: { value } })
         .run()
     }
+    const current = this.get()
+    for (const listener of this.#listeners) listener(current)
     return this.getPublic()
   }
 }

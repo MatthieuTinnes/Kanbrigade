@@ -1,6 +1,7 @@
 import type {
   AgentKind,
   AgentRun,
+  GitSettings,
   Project,
   QuestionOption,
   RunEventKind,
@@ -22,17 +23,23 @@ export interface AgentRunContext {
   workdir: string
   /** Clone principal : le worktree y garde son dossier `.git`. */
   repoDir: string
+  /** Environnement de l'agent : PATH, git et outils qu'active le projet (mise, SDK Android). */
+  env: Record<string, string>
   /** Prompt initial, ou la réponse à transmettre quand on reprend une session. */
   prompt: string
   systemPrompt: string
   /** URL du serveur MCP de la plateforme, propre à cette exécution. */
   mcpUrl: string
   model?: string
+  /** Identité et conventions git du projet, complétées par les réglages de l'application. */
+  git: GitSettings
   /** Session ACP de l'agent à reprendre. */
   resumeSessionId?: string
   signal: AbortSignal
   emit(kind: RunEventKind, text: string, tool?: string): void
   setSessionId(id: string): void
+  /** Coût cumulé estimé par le harnais, enregistré au fil de l'exécution. */
+  setCost(usd: number): void
   /** Pose une question à l'utilisateur ; se résout avec sa réponse. */
   ask(input: AskInput): Promise<string>
   /**

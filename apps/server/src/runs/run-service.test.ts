@@ -17,6 +17,7 @@ class FakeRunner implements AgentRunner {
     this.contexts.push(ctx)
     ctx.setSessionId('session-1')
     ctx.emit('text', 'Je lis le ticket.')
+    ctx.setCost(0.12)
     const answer = await ctx.ask({
       question: 'Le lien doit-il expirer ?',
       options: [{ label: '7 jours' }, { label: '30 jours' }],
@@ -75,6 +76,7 @@ beforeAll(async () => {
       name: 'carnet',
       defaultAgents: { spec: 'claude', dev: 'claude', review: 'claude' },
       models: { spec: '', dev: 'sonnet', review: '' },
+      git: { userName: '', userEmail: 'dev@carnet.fr', commitFormat: '', language: 'français' },
       autoRun: true,
     },
   })
@@ -111,13 +113,25 @@ describe('cycle d’une exécution', () => {
       role: 'dev',
       question: 'Le lien doit-il expirer ?',
     })
-    expect((await get<AgentRun>(`/api/runs/${question!.runId}`)).status).toBe('waiting_input')
+    // Le coût est enregistré avant la fin de l'exécution.
+    expect(await get<AgentRun>(`/api/runs/${question!.runId}`)).toMatchObject({
+      status: 'waiting_input',
+      costUsd: 0.12,
+    })
 
     // Le worktree et la branche du ticket existent.
     const ctx = runner.contexts[0]!
     expect(ctx.workdir).toContain('ticket-1-partage-par-lien')
     // Modèle fixé par le projet pour l'étape Dev.
     expect(ctx.model).toBe('sonnet')
+    // Réglages git du projet, complétés par ceux de l'application.
+    expect(ctx.git).toEqual({
+      userName: '',
+      userEmail: 'dev@carnet.fr',
+      commitFormat: 'conventional',
+      language: 'français',
+    })
+    expect(ctx.systemPrompt).toContain('pull request dans cette langue : français')
     const ticket = await get<Ticket>('/api/projects/carnet/tickets/1')
     expect(ticket.branch).toBe('ticket/1-partage-par-lien')
 
@@ -133,6 +147,7 @@ describe('cycle d’une exécution', () => {
     )
     expect(run.result).toBe('Réponse reçue : 30 jours\n\nPrécisions : révocable')
     expect(run.sessionId).toBe('session-1')
+    expect(run.model).toBe('sonnet')
 
     const events = await get<{ kind: string }[]>(`/api/runs/${run.id}/events`)
     expect(events.map((e) => e.kind)).toEqual(['status', 'text', 'user', 'mcp'])
@@ -153,6 +168,7 @@ describe('cycle d’une exécution', () => {
       (n) => n === 2,
     )
     expect(runner.contexts[1]!.model).toBe('')
+    expect(runs.find((r) => r.role === 'review')?.model).toBe('')
   })
 
   it('refuse une deuxième exécution sur un ticket déjà occupé', async () => {
@@ -190,6 +206,137 @@ describe('cycle d’une exécution', () => {
       })
       expect(response.statusCode).toBe(422)
       expect(response.json<{ error: string }>().error).toContain('Codex n’est pas installé')
+    }
+  })
+
+  it('ne lance la review que si le projet ou, à défaut, l’application le demande', async () => {
+    const reviewRuns = async () =>
+      (await get<AgentRun[]>('/api/runs?projectId=carnet')).filter(
+        (r) => r.ticketId === 4 && r.role === 'review',
+      )
+    const moveTo = (status: string) =>
+      app.inject({
+        method: 'PATCH',
+        url: '/api/projects/carnet/tickets/4',
+        payload: { status },
+      })
+    const setProject = (autoReview: string) =>
+      app.inject({ method: 'PATCH', url: '/api/projects/carnet', payload: { autoReview } })
+
+    await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets',
+      payload: { title: 'Thème sombre' },
+    })
+    await app.inject({ method: 'PATCH', url: '/api/settings', payload: { autoReview: false } })
+    for (const autoReview of ['', 'off']) {
+      await setProject(autoReview)
+      await moveTo('review')
+      await new Promise((r) => setTimeout(r, 200))
+      expect(await reviewRuns()).toEqual([])
+      await moveTo('backlog')
+    }
+
+    // Le projet l'emporte sur l'application.
+    await setProject('on')
+    await moveTo('review')
+    await until(reviewRuns, (r) => r.length === 1)
+    await app.inject({ method: 'PATCH', url: '/api/settings', payload: { autoReview: true } })
+  })
+
+  it('renvoie le ticket à l’agent dev avec les remarques de l’utilisateur', async () => {
+    await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets',
+      payload: { title: 'Import OPML', status: 'review' },
+    })
+    const empty = await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets/5/rework',
+      payload: { comment: '  ' },
+    })
+    expect(empty.statusCode).toBe(400)
+
+    // Le ticket créé en Review a lancé sa review : un seul agent à la fois.
+    const busy = await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets/5/rework',
+      payload: { comment: 'Gérer les flux sans titre' },
+    })
+    expect(busy.statusCode).toBe(409)
+    const active = await get<AgentRun[]>(
+      '/api/runs?projectId=carnet&status=queued,running,waiting_input',
+    )
+    for (const run of active.filter((r) => r.ticketId === 5)) {
+      await app.inject({ method: 'POST', url: `/api/runs/${run.id}/cancel` })
+    }
+    await until(
+      () => get<AgentRun[]>('/api/runs?projectId=carnet&status=queued,running,waiting_input'),
+      (r) => !r.some((x) => x.ticketId === 5),
+    )
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets/5/rework',
+      payload: { comment: 'Gérer les flux sans titre' },
+    })
+    expect(response.statusCode).toBe(201)
+    expect(response.json<AgentRun>()).toMatchObject({ role: 'dev', ticketId: 5 })
+    expect((await get<Ticket>('/api/projects/carnet/tickets/5')).status).toBe('dev')
+
+    const ctx = await until(
+      async () => runner.contexts.find((c) => c.ticket.id === 5 && c.run.role === 'dev'),
+      Boolean,
+    )
+    expect(ctx!.prompt).toContain('Le ticket revient de review')
+    expect(ctx!.prompt).toContain('Gérer les flux sans titre')
+    // Le lancement automatique de la colonne Dev n'a pas lancé un second agent.
+    const devRuns = (await get<AgentRun[]>('/api/runs?projectId=carnet')).filter(
+      (r) => r.ticketId === 5 && r.role === 'dev',
+    )
+    expect(devRuns).toHaveLength(1)
+  })
+
+  it('enregistre le modèle choisi au lancement manuel, sinon résout le modèle habituel', async () => {
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets',
+      payload: { title: 'Mode hors ligne' },
+    })
+    const ticketId = created.json<Ticket>().id
+    const start = (model?: string) =>
+      app.inject({
+        method: 'POST',
+        url: `/api/projects/carnet/tickets/${ticketId}/runs`,
+        payload: { role: 'dev', model },
+      })
+    const stop = async (run: AgentRun) => {
+      await app.inject({ method: 'POST', url: `/api/runs/${run.id}/cancel` })
+      await until(
+        () => get<AgentRun>(`/api/runs/${run.id}`),
+        (r) => r.status === 'cancelled',
+      )
+    }
+
+    // Modèle choisi : stocké sur l'exécution et transmis à l'agent (au trim près).
+    const chosen = await start('  opus  ')
+    expect(chosen.statusCode).toBe(201)
+    expect(chosen.json<AgentRun>().model).toBe('opus')
+    const ctx = await until(
+      async () => runner.contexts.find((c) => c.run.id === chosen.json<AgentRun>().id),
+      Boolean,
+    )
+    expect(ctx!.model).toBe('opus')
+    await stop(chosen.json<AgentRun>())
+
+    // Un nom de modèle avec des caractères inattendus est refusé.
+    expect((await start('opus; rm -rf /')).statusCode).toBe(400)
+
+    // Sans choix (absent ou vide) : modèle de l'étape du projet.
+    for (const model of [undefined, '  ']) {
+      const run = await start(model)
+      expect(run.json<AgentRun>().model).toBe('sonnet')
+      await stop(run.json<AgentRun>())
     }
   })
 })

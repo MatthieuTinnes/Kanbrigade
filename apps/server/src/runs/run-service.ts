@@ -1,16 +1,23 @@
 import {
   AGENT_LABELS,
   AnswerQuestionBody,
+  DEV_TOOLS,
   columnRole,
   prNumber,
+  resolveAutoReview,
+  resolveGitSettings,
   StartRunBody,
   type AgentKind,
   type AgentQuestion,
+  type AgentRole,
   type AgentRun,
   type AgentRunStatus,
+  type DevToolId,
+  type GitSettings,
   type Project,
   type Review,
   type ReviewRemark,
+  type ReworkBody,
   type RunEvent,
   type RunEventKind,
   type Ticket,
@@ -18,12 +25,15 @@ import {
 } from '@kanbrigade/shared'
 import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
+import { agentEnv } from '../agents/agent-env.js'
 import type { AgentRunContext, AgentRunner, AskInput } from '../agents/agent-runner.js'
-import { initialPrompt, resumePrompt, systemPrompt } from '../agents/prompts.js'
+import { initialPrompt, resumePrompt, reworkInstructions, systemPrompt } from '../agents/prompts.js'
 import { TmuxSessions } from '../agents/tmux.js'
 import type { Config } from '../config.js'
 import type { Db } from '../db/client.js'
 import { agentRuns, questions, reviews, runEvents } from '../db/schema.js'
+import type { DevApkService } from '../apks/dev-apk-service.js'
+import type { DevToolService } from '../dev-tools/dev-tool-service.js'
 import type { EventBus } from '../events/event-bus.js'
 import { secretToken, shortId } from '../lib/ids.js'
 import type { ForgeService } from '../forges/forge-service.js'
@@ -85,6 +95,11 @@ export class RunService {
     private readonly settings: SettingsService,
     private readonly tmux: TmuxSessions,
     private readonly harnesses: Pick<HarnessService, 'installed'>,
+    private readonly devTools: Pick<
+      DevToolService,
+      'ready' | 'ensure' | 'get' | 'installVersions' | 'androidSdk'
+    >,
+    private readonly devApks: Pick<DevApkService, 'publish'>,
     private readonly config: Pick<Config, 'internalUrl'>,
     runners: AgentRunner[],
     private readonly log: FastifyBaseLogger,
@@ -184,12 +199,26 @@ export class RunService {
         role: body.role,
         status: 'queued',
         instructions: body.instructions,
+        model: body.model?.trim() || this.#model(project, body.role, agent),
         mcpToken: secretToken(),
       })
       .run()
     const run = this.#publishRun(id)
     void this.projects.publish(projectId)
     this.schedule()
+    return run
+  }
+
+  /**
+   * Renvoie le ticket à l'agent dev avec les remarques de l'utilisateur. L'agent démarre avant
+   * le retour en Dev : le lancement automatique de la colonne trouve le ticket occupé.
+   */
+  async rework(projectId: string, ticketId: TicketId, body: ReworkBody): Promise<AgentRun> {
+    const run = await this.start(projectId, ticketId, {
+      role: 'dev',
+      instructions: reworkInstructions(body.comment),
+    })
+    await this.tickets.update(projectId, ticketId, { status: 'dev' })
     return run
   }
 
@@ -282,7 +311,14 @@ export class RunService {
 
   async #autoStart(projectId: string, ticket: Ticket) {
     const role = columnRole(ticket.status)
-    if (!role || !this.projects.get(projectId).autoRun) return
+    const project = this.projects.get(projectId)
+    if (!role || !project.autoRun) return
+    if (
+      role === 'review' &&
+      !resolveAutoReview(this.settings.get().autoReview, project.autoReview)
+    ) {
+      return
+    }
     try {
       await this.start(projectId, ticket.id, { role })
     } catch (error) {
@@ -304,7 +340,11 @@ export class RunService {
       controller.signal.throwIfAborted()
       const resume = this.#resumePrompts.get(run.id)
       this.#resumePrompts.delete(run.id)
+      const setupError = resume
+        ? undefined
+        : await this.#setup(run, project, workdir, controller.signal)
       if (!resume) this.#emit(run.id, 'status', `Démarrage de l’agent ${run.role} dans ${workdir}`)
+      const git = this.#git(project)
 
       const ctx: AgentRunContext = {
         run,
@@ -312,21 +352,34 @@ export class RunService {
         ticket,
         workdir,
         repoDir: this.workspaces.repoDir(project.id),
+        env: this.#agentEnv(project, git),
         prompt:
           resume ??
-          initialPrompt(run.role, project, ticket, this.#row(run.id).instructions ?? undefined),
-        systemPrompt: systemPrompt(run.role, 'async'),
+          initialPrompt(
+            run.role,
+            project,
+            ticket,
+            this.#row(run.id).instructions ?? undefined,
+            setupError,
+          ),
+        systemPrompt: systemPrompt(run.role, 'async', git),
         mcpUrl: this.#mcpUrl(run.id),
-        model: this.#model(run, project),
+        model: run.model ?? this.#model(project, run.role, run.agent),
+        git,
         resumeSessionId: resume ? run.sessionId : undefined,
         signal: controller.signal,
         emit: (kind, text, tool) => this.#emit(run.id, kind, text, tool),
         setSessionId: (sessionId) => this.#update(run.id, { sessionId }),
+        setCost: (costUsd) => {
+          this.#update(run.id, { costUsd })
+          this.#publishRun(run.id)
+        },
         ask: (input) => this.ask(run.id, input, controller.signal),
         deferredAnswers: () => this.#deferredAnswers(run.id),
       }
       const result = await runner.run(ctx)
       if (this.#closing) return
+      await this.#publishApk(this.get(run.id))
       this.#finish(run.id, 'succeeded', result.summary, result.costUsd)
       await this.#afterSuccess(this.get(run.id))
     } catch (error) {
@@ -361,6 +414,91 @@ export class RunService {
     return { project, ticket, workdir: dir }
   }
 
+  /**
+   * Avant un agent dev ou review : les outils qu'active le projet. mise et le SDK Android
+   * s'installent s'ils manquent, puis mise installe les versions d'outils du dépôt. Un échec
+   * n'arrête pas l'agent : il l'apprend dans son premier message. Renvoie la fin de la sortie
+   * des échecs.
+   */
+  async #setup(
+    run: AgentRun,
+    project: Project,
+    workdir: string,
+    signal?: AbortSignal,
+  ): Promise<string | undefined> {
+    if (run.role === 'spec') return undefined
+    const failures: string[] = []
+    const step = async (label: string, job: () => Promise<void>) => {
+      try {
+        await job()
+      } catch (error) {
+        if (signal?.aborted) throw error
+        const output = tail((error as Error).message)
+        this.#emit(run.id, 'error', `${label} : échec\n${output}`)
+        failures.push(`${label} :\n${output}`)
+      }
+    }
+    if (project.android) {
+      await step(DEV_TOOLS['android-sdk'].name, () => this.#require(run.id, 'android-sdk'))
+    }
+    if (project.mise) {
+      const label = 'Versions d’outils du projet (mise install)'
+      await step(label, async () => {
+        await this.#require(run.id, 'mise')
+        this.#emit(run.id, 'status', label)
+        await this.devTools.installVersions(workdir, signal)
+      })
+    }
+    return failures.join('\n\n') || undefined
+  }
+
+  /** Installe l'outil s'il manque encore, en le disant dans le fil de l'exécution. */
+  async #require(runId: string, id: DevToolId) {
+    if (this.devTools.ready(id)) return
+    const { name } = DEV_TOOLS[id]
+    this.#emit(runId, 'status', `Installation de ${name}`)
+    if (!(await this.devTools.ensure(id))) {
+      throw new Error(`Installation de ${name} impossible : ${this.devTools.get(id).error}`)
+    }
+  }
+
+  /** Environnement des agents du projet, avec les outils qu'il active. */
+  #agentEnv(project: Project, git: GitSettings): Record<string, string> {
+    return agentEnv({
+      mise: project.mise,
+      android: project.android ? this.devTools.androidSdk() : undefined,
+      git,
+    })
+  }
+
+  /**
+   * Fin d'un agent dev sur un projet Android avec le SDK : l'APK qu'il a construit pendant
+   * l'exécution est mis à disposition par QR code sur la fiche du ticket.
+   */
+  async #publishApk(run: AgentRun) {
+    const project = this.projects.get(run.projectId)
+    if (run.role !== 'dev' || !project.android || !run.workdir || !run.startedAt) return
+    try {
+      const ticket = await this.tickets.get(run.projectId, run.ticketId)
+      const apk = await this.devApks.publish(
+        project.id,
+        ticket,
+        run.workdir,
+        new Date(run.startedAt),
+      )
+      this.#emit(
+        run.id,
+        'status',
+        apk
+          ? `APK disponible par QR code sur la fiche du ticket : ${apk.fileName}`
+          : 'Aucun APK construit pendant l’exécution',
+      )
+    } catch (error) {
+      this.log.error({ err: error, run: run.id }, 'APK de l’agent dev non publié')
+      this.#emit(run.id, 'error', `APK non publié : ${(error as Error).message}`)
+    }
+  }
+
   /** Une fois le code écrit, le ticket passe en review (ce qui lance l'agent review). */
   async #afterSuccess(run: AgentRun) {
     if (run.role !== 'dev') return
@@ -377,27 +515,30 @@ export class RunService {
       const { project, ticket, workdir } = await this.#prepare(run)
       const name = TmuxSessions.sessionName(project.id, ticket.id)
       await this.tmux.kill(name)
+      const setupError = await this.#setup(run, project, workdir)
       const prompt = initialPrompt(
         run.role,
         project,
         ticket,
         this.#row(run.id).instructions ?? undefined,
+        setupError,
       )
       const installed = this.harnesses.installed(run.agent)
       if (!installed) throw new Error(`Le harnais ${AGENT_LABELS[run.agent]} n’est pas installé`)
       const { definition, dir } = installed
+      const git = this.#git(project)
       const launch = definition.sync(definition.cli(dir), {
         role: run.role,
         mcpUrl: this.#mcpUrl(run.id),
-        systemPrompt: systemPrompt(run.role, 'sync'),
+        systemPrompt: systemPrompt(run.role, 'sync', git),
         prompt,
-        model: this.#model(run, project) || undefined,
+        model: (run.model ?? this.#model(project, run.role, run.agent)) || undefined,
       })
       await this.tmux.start({
         name,
         cwd: workdir,
         command: [launch.command, ...launch.args],
-        env: { ...launch.env, TERM: 'xterm-256color' },
+        env: { ...this.#agentEnv(project, git), ...launch.env, TERM: 'xterm-256color' },
       })
       this.#update(run.id, { tmuxSession: name })
       this.#emit(run.id, 'status', `Session tmux ${name} ouverte dans ${workdir}`)
@@ -421,6 +562,7 @@ export class RunService {
         this.#syncMonitors.delete(run.id)
         if (ACTIVE.includes(this.get(run.id).status)) {
           this.#rejectPending(run.id, new Error('Session terminée'))
+          void this.#publishApk(this.get(run.id))
           this.#finish(run.id, 'succeeded', 'Session terminée')
           void this.projects.publish(run.projectId)
         }
@@ -628,10 +770,15 @@ export class RunService {
    * Modèle choisi pour l'étape dans le projet, s'il vise bien cet agent ;
    * sinon celui de l'application pour le harnais. Vide : le défaut du harnais.
    */
-  #model(run: AgentRun, project: Project): string {
-    const forRole = project.defaultAgents[run.role] === run.agent ? project.models[run.role] : ''
+  #model(project: Project, role: AgentRole, agent: AgentKind): string {
+    const forRole = project.defaultAgents[role] === agent ? project.models[role] : ''
     if (forRole) return forRole
-    return this.settings.get().harnessModels[run.agent] ?? ''
+    return this.settings.get().harnessModels[agent] ?? ''
+  }
+
+  /** Identité et conventions git du projet, complétées par celles de l'application. */
+  #git(project: Project): GitSettings {
+    return resolveGitSettings(this.settings.get().git, project.git)
   }
 
   #mcpUrl(runId: string) {
@@ -705,6 +852,7 @@ function toRun(row: RunRow): AgentRun {
     mode: row.mode,
     role: row.role,
     status: row.status,
+    model: row.model ?? undefined,
     result: row.result ?? undefined,
     sessionId: row.sessionId ?? undefined,
     tmuxSession: row.tmuxSession ?? undefined,
@@ -745,4 +893,9 @@ function toReview(row: typeof reviews.$inferSelect, run: RunRow): Review {
     remarks: row.remarks,
     createdAt: row.createdAt,
   }
+}
+
+/** Fin de la sortie d'une commande en échec : ses dernières lignes expliquent l'erreur. */
+function tail(output: string, lines = 30): string {
+  return output.trim().split('\n').slice(-lines).join('\n').slice(-4000)
 }

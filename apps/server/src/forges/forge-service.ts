@@ -7,6 +7,7 @@ import {
   prNumber,
   type ForgeCliState,
   type ForgeKind,
+  type ForgeRepositories,
   type ForgeTokenStatus,
   type Project,
   type Settings,
@@ -33,6 +34,7 @@ import {
 } from './credentials.js'
 import {
   ForgeError,
+  parseRepoUrl,
   resolveRepoTarget,
   type ForgeClient,
   type PullRequestInfo,
@@ -40,7 +42,13 @@ import {
 } from './forge-client.js'
 import { GitHubClient, githubLogin } from './github.js'
 import { GitLabClient, gitlabLogin } from './gitlab.js'
-import { createGithubRepository, createGitlabRepository } from './repositories.js'
+import {
+  createGithubRepository,
+  createGitlabRepository,
+  listGithubRepositories,
+  listGitlabRepositories,
+  type RepositoryInfo,
+} from './repositories.js'
 
 type Row = typeof ticketForge.$inferSelect
 
@@ -194,15 +202,50 @@ export class ForgeService {
       throw new HttpError(422, creationError(error))
     })
     this.log.info({ url: repo.webUrl }, 'dépôt créé')
+    // Tous les réglages du projet suivent ; `CreateProjectBody` écarte ceux du dépôt (forge, visibilité…).
     return this.projects.create({
+      ...body,
       repoUrl: repo.repoUrl,
-      name: body.name,
       defaultBranch: repo.defaultBranch,
-      ticketStore: body.ticketStore,
-      defaultAgents: body.defaultAgents,
-      models: body.models,
-      autoRun: body.autoRun,
     })
+  }
+
+  /** Dépôts lisibles avec les jetons des forges, les plus récemment actifs d'abord. */
+  async listRepositories(): Promise<ForgeRepositories> {
+    const settings = this.settings.get()
+    const gitlabUrl = gitlabInstance(settings)
+    const sources: [ForgeKind, () => Promise<RepositoryInfo[] | undefined>][] = [
+      [
+        'github',
+        async () => {
+          const credentials = await githubCredentials(settings)
+          return credentials && listGithubRepositories(credentials.token)
+        },
+      ],
+      [
+        'gitlab',
+        async () => {
+          const credentials = await gitlabCredentials(settings, new URL(gitlabUrl).host)
+          return credentials && listGitlabRepositories(gitlabUrl, credentials.token)
+        },
+      ],
+    ]
+    const errors: ForgeRepositories['errors'] = []
+    const lists = await Promise.all(
+      sources.map(([forge, list]) =>
+        list().catch((error: unknown) => {
+          this.log.warn({ err: error, forge }, 'liste des dépôts')
+          errors.push({ forge, error: describe(error) })
+          return undefined
+        }),
+      ),
+    )
+    const projects = new Map(this.projects.list().map((p) => [repoKey(p.repoUrl), p.id]))
+    const repositories = lists
+      .flatMap((list) => list ?? [])
+      .map((repo) => ({ ...repo, projectId: projects.get(repoKey(repo.repoUrl)) }))
+      .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
+    return { repositories, errors }
   }
 
   /** `force` : relit les jetons de `gh`/`glab` au lieu de ceux gardés quelques minutes. */
@@ -511,6 +554,12 @@ function toStatus(row: Row): TicketForgeStatus {
     checkedAt: row.checkedAt,
     error: row.error ?? undefined,
   }
+}
+
+/** Même dépôt quelle que soit la forme de l'URL : SSH ou HTTPS, avec ou sans `.git`. */
+function repoKey(url: string): string {
+  const repo = parseRepoUrl(url)
+  return repo ? `${repo.host}/${repo.path.toLowerCase()}` : url
 }
 
 /** Changement visible, en ignorant l'heure de la vérification. */

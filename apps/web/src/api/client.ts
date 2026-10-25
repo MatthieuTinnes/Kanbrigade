@@ -3,7 +3,10 @@ import {
   AgentQuestion,
   AgentRun,
   ApiError,
+  DevApk,
+  DevTool,
   ForgeCli,
+  ForgeRepositories,
   ForgeTokenStatus,
   Harness,
   HarnessCheck,
@@ -20,8 +23,10 @@ import {
   type CreateProjectBody,
   type CreateRepositoryBody,
   type CreateTicketBody,
+  type DevToolId,
   type ForgeKind,
   type HarnessId,
+  type ReworkBody,
   type StartRunBody,
   type UpdateProjectBody,
   type UpdateSettingsBody,
@@ -86,12 +91,20 @@ export const api = {
     request(TicketDiff, `${ticketPath(projectId, id)}/diff`),
   startRun: (projectId: string, id: number, body: StartRunBody) =>
     request(AgentRun, `${ticketPath(projectId, id)}/runs`, json('POST', body)),
+  reworkTicket: (projectId: string, id: number, body: ReworkBody) =>
+    request(AgentRun, `${ticketPath(projectId, id)}/rework`, json('POST', body)),
 
   // Forges : PR, CI et APK
   forgeStatuses: (projectId?: string) =>
     request(
       z.array(TicketForgeStatus),
       `/forge${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''}`,
+    ),
+  forgeRepositories: () => request(ForgeRepositories, '/forge/repositories'),
+  devApks: (projectId?: string) =>
+    request(
+      z.array(DevApk),
+      `/dev-apks${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''}`,
     ),
   refreshForge: (projectId: string, id: number) =>
     request(TicketForgeStatus, `${ticketPath(projectId, id)}/forge/refresh`, { method: 'POST' }),
@@ -131,6 +144,12 @@ export const api = {
     request(ForgeCli, `/forge-clis/${forge}`, { method: 'DELETE' }),
   loginForgeCli: (forge: ForgeKind) =>
     request(z.object({ session: z.string() }), `/forge-clis/${forge}/login`, { method: 'POST' }),
+
+  // Outils de développement (mise)
+  listDevTools: () => request(z.array(DevTool), '/dev-tools'),
+  installDevTool: (id: DevToolId) =>
+    request(DevTool, `/dev-tools/${id}/install`, { method: 'POST' }),
+  uninstallDevTool: (id: DevToolId) => request(DevTool, `/dev-tools/${id}`, { method: 'DELETE' }),
 
   // Harnais de code
   listHarnesses: () => request(z.array(Harness), '/harnesses'),
