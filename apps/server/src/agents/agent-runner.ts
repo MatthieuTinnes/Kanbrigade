@@ -23,6 +23,8 @@ export interface AgentRunContext {
   workdir: string
   /** Clone principal : le worktree y garde son dossier `.git`. */
   repoDir: string
+  /** Environnement de l'agent : PATH, git et outils qu'active le projet (mise, SDK Android). */
+  env: Record<string, string>
   /** Prompt initial, ou la réponse à transmettre quand on reprend une session. */
   prompt: string
   systemPrompt: string

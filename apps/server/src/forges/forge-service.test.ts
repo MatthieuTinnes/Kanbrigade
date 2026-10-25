@@ -64,6 +64,7 @@ const project: Project = {
   models: { spec: '', dev: '', review: '' },
   mise: false,
   git: { userName: '', userEmail: '', commitFormat: '', language: '' },
+  android: false,
   autoRun: false,
   status: 'ready',
   createdAt: '2026-10-20T10:00:00.000Z',

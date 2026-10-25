@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import {
   AGENT_LABELS,
+  ANDROID_SDK_LICENSE_URL,
   DEFAULT_PROJECT_GIT,
   DEFAULT_ROLE_MODELS,
+  DEV_TOOLS,
   ROLE_LABELS,
   type AgentRole,
   type DefaultAgents,
+  type DevToolId,
   type ProjectSummary,
   type RepoVisibility,
   type RoleModels,
@@ -70,6 +73,7 @@ const form = reactive({
   models: { ...DEFAULT_ROLE_MODELS } as RoleModels,
   mise: false,
   git: { ...DEFAULT_PROJECT_GIT },
+  android: false,
   autoRun: false,
 })
 /** Dépôt existant à cloner, ou nouveau dépôt créé sur la forge. */
@@ -102,7 +106,7 @@ async function create() {
   saving.value = true
   error.value = undefined
   try {
-    const { ticketStore, defaultAgents, models, mise, git, autoRun } = form
+    const { ticketStore, defaultAgents, models, mise, android, git, autoRun } = form
     const project =
       mode.value === 'existing'
         ? await projects.create({
@@ -120,6 +124,7 @@ async function create() {
             models,
             mise,
             git,
+            android,
             autoRun,
           })
     form.repoUrl = ''
@@ -142,6 +147,7 @@ const edit = reactive({
   models: { ...DEFAULT_ROLE_MODELS },
   mise: false,
   git: { ...DEFAULT_PROJECT_GIT },
+  android: false,
   autoRun: false,
 })
 const saved = ref(false)
@@ -161,6 +167,7 @@ watch(
       models: { ...p.models },
       mise: p.mise,
       git: { ...p.git },
+      android: p.android,
       autoRun: p.autoRun,
     })
   },
@@ -208,13 +215,19 @@ const MISE_HINT =
   '.tool-versions, mise.toml), installées avant les agents dev et review. ' +
   'mise s’installe sur le serveur au premier projet qui l’active.'
 
-/** Installation de mise en cours ou en échec, pour un projet qui l'active. */
-const miseState = computed(() => {
-  const tool = devTools.tools.mise
-  if (tool?.status === 'installing') return 'Installation de mise en cours…'
-  if (tool?.status === 'error') return `Installation de mise impossible : ${tool.error}`
+const ANDROID_HINT =
+  'Command-line tools et JDK 17, pour construire et tester l’application avec Gradle ' +
+  '(serveur Linux x64) ; Gradle télécharge les plateformes et build-tools du projet. ' +
+  'Pas d’émulateur : les tests instrumentés ne tournent pas.'
+
+/** Installation en cours ou en échec d'un outil, pour un projet qui l'active. */
+function toolState(id: DevToolId): string | undefined {
+  const tool = devTools.tools[id]
+  const { name } = DEV_TOOLS[id]
+  if (tool?.status === 'installing') return `Installation de ${name} en cours…`
+  if (tool?.status === 'error') return `Installation de ${name} impossible : ${tool.error}`
   return undefined
-})
+}
 
 /** « Claude », ou « Claude · Opus 5.5 » si le projet fixe le modèle de l'étape. */
 function stepLabel(p: ProjectSummary, role: AgentRole): string {
@@ -363,7 +376,22 @@ const STORE_LABELS: Record<TicketStoreKind, string> = {
               Installer les versions d’outils du projet avec mise
             </label>
             <p class="hint">{{ MISE_HINT }}</p>
-            <p v-if="edit.mise && miseState" class="hint" role="status">{{ miseState }}</p>
+            <p v-if="edit.mise && toolState('mise')" class="hint" role="status">
+              {{ toolState('mise') }}
+            </p>
+            <label class="check">
+              <input v-model="edit.android" type="checkbox" />
+              Installer le SDK Android
+            </label>
+            <p class="hint">
+              {{ ANDROID_HINT }} En l’activant, vous acceptez les
+              <a :href="ANDROID_SDK_LICENSE_URL" target="_blank" rel="noopener"
+                >licences du SDK Android</a
+              >.
+            </p>
+            <p v-if="edit.android && toolState('android-sdk')" class="hint" role="status">
+              {{ toolState('android-sdk') }}
+            </p>
           </section>
 
           <section class="group">
@@ -542,6 +570,16 @@ const STORE_LABELS: Record<TicketStoreKind, string> = {
               Installer les versions d’outils du projet avec mise
             </label>
             <p class="hint">{{ MISE_HINT }}</p>
+            <label class="check">
+              <input v-model="form.android" type="checkbox" />
+              Installer le SDK Android
+            </label>
+            <p class="hint">
+              {{ ANDROID_HINT }} En l’activant, vous acceptez les
+              <a :href="ANDROID_SDK_LICENSE_URL" target="_blank" rel="noopener"
+                >licences du SDK Android</a
+              >.
+            </p>
           </section>
 
           <section class="group">

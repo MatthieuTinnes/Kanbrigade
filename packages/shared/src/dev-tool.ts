@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { HarnessStatus } from './harness.js'
 
 /** Outils de développement installés à la demande, pour que les agents lancent les projets. */
-export const DevToolId = z.enum(['mise'])
+export const DevToolId = z.enum(['mise', 'android-sdk'])
 export type DevToolId = z.infer<typeof DevToolId>
 
 export const DEV_TOOLS: Record<DevToolId, { command: string; name: string; description: string }> =
@@ -13,7 +13,16 @@ export const DEV_TOOLS: Record<DevToolId, { command: string; name: string; descr
       description:
         'Installe les versions de Node, Python, Java… du projet (.nvmrc, .python-version, mise.toml)',
     },
+    'android-sdk': {
+      command: 'sdkmanager',
+      name: 'SDK Android',
+      description:
+        'Command-line tools et JDK 17 pour construire les applications Android avec Gradle',
+    },
   }
+
+/** Licences que l'installation du SDK Android accepte au nom de l'utilisateur. */
+export const ANDROID_SDK_LICENSE_URL = 'https://developer.android.com/studio/terms'
 
 /** Outil de développement sur le serveur : installé à la demande, comme les CLI des forges. */
 export const DevTool = z.object({

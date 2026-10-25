@@ -50,6 +50,11 @@ export const Project = z.object({
   mise: z.boolean(),
   /** Identité et conventions git des agents ; un champ vide reprend le réglage de l'application. */
   git: ProjectGitSettings,
+  /**
+   * Installe le SDK Android (command-line tools, JDK 17) si besoin, et le donne aux agents
+   * (`ANDROID_HOME`, `JAVA_HOME`) : Gradle y télécharge les plateformes et build-tools du projet.
+   */
+  android: z.boolean(),
   /** Lance l'agent de la colonne quand un ticket y entre. */
   autoRun: z.boolean(),
   status: ProjectStatus,
@@ -77,6 +82,7 @@ export const CreateProjectBody = z.object({
   models: RoleModels.default(DEFAULT_ROLE_MODELS),
   mise: z.boolean().default(false),
   git: ProjectGitSettings.default(DEFAULT_PROJECT_GIT),
+  android: z.boolean().default(false),
   autoRun: z.boolean().default(false),
 })
 export type CreateProjectBody = z.input<typeof CreateProjectBody>
@@ -107,6 +113,7 @@ export const UpdateProjectBody = Project.pick({
   models: true,
   mise: true,
   git: true,
+  android: true,
   autoRun: true,
 }).partial()
 export type UpdateProjectBody = z.infer<typeof UpdateProjectBody>

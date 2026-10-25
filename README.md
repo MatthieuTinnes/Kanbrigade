@@ -48,8 +48,14 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    Python, Java… que demande le dépôt (`.nvmrc`, `.python-version`, `.tool-versions`,
    `mise.toml`), et les shims de mise passent devant le PATH des agents de ce projet ; les harnais
    écrits en JavaScript gardent le node du serveur. mise lui-même (binaire figé dans
-   `apps/server/src/dev-tools/dev-tool-service.ts`) s'installe dans `DATA_DIR/tools/bin/` au
-   premier projet qui l'active, et se met à jour dans Réglages › Outils de développement.
+   `apps/server/src/dev-tools/mise.ts`) s'installe dans `DATA_DIR/tools/bin/` au premier projet
+   qui l'active, et se met à jour dans Réglages › Outils de développement.
+   - _SDK Android_ (option du projet, serveur Linux x64) : command-line tools et JDK 17 Temurin,
+     aux versions et empreintes figées dans `apps/server/src/dev-tools/android-sdk.ts`, installés
+     dans `DATA_DIR/tools/android/`, licences acceptées. Les agents du projet reçoivent
+     `ANDROID_HOME` et `JAVA_HOME`, et Gradle télécharge dans le SDK les plateformes et
+     build-tools du projet. Pas d'émulateur : construction et tests unitaires seulement. Gradle
+     demande de la mémoire : prévoir `MEMORY_LIMIT=6g` ou plus en déploiement.
 7. **Commits et PR** (Réglages › Commits et PR, modifiables par projet) : auteur des commits des
    agents (`GIT_AUTHOR_*` et `GIT_COMMITTER_*` dans leur environnement ; vide : la configuration
    git du serveur), format des messages (Conventional Commits, gitmoji, les deux, ou celui du
@@ -116,7 +122,9 @@ reste : `docker compose exec kanbrigade …`.
 Tout vit dans `DATA_DIR` (`./data` en dev, volume `/data` en Docker) : `kanbrigade.db` (SQLite),
 `projects/<projet>/tickets/`, `repos/<projet>/`, `worktrees/<projet>/ticket-<id>-<slug>/`,
 `apks/<projet>/` (dernier APK de chaque ticket), `harnesses/`, `tools/bin/` (`gh`, `glab`, `mise`),
-`tools/mise/` (versions d’outils installées par mise et leurs shims).
+`tools/mise/` (versions d’outils installées par mise et leurs shims), `tools/android/` (SDK
+Android et JDK). En déploiement, `tools/` peut être un volume à part (`TOOLS_DIR` dans
+`deploy/.env.example`). Le cache de Gradle est dans `HOME` (`~/.gradle`).
 
 ## Docker
 

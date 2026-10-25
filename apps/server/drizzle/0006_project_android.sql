@@ -1,0 +1,1 @@
+ALTER TABLE `projects` ADD `android` integer DEFAULT false NOT NULL;

@@ -37,6 +37,19 @@ describe('agentEnv', () => {
 
   it('garde le PATH du serveur sinon', () => {
     expect(agentEnv().PATH).toBe(process.env.PATH)
+    expect(agentEnv()).not.toHaveProperty('ANDROID_HOME')
+  })
+
+  it('donne le SDK Android et son JDK, derrière les shims de mise', () => {
+    const env = agentEnv({ mise: true, android: { home: '/sdk', javaHome: '/jdk' } })
+    expect(env).toMatchObject({ ANDROID_HOME: '/sdk', ANDROID_SDK_ROOT: '/sdk', JAVA_HOME: '/jdk' })
+    expect(env.PATH!.split(delimiter).slice(0, 4)).toEqual([
+      miseShimsDir(),
+      '/sdk/cmdline-tools/latest/bin',
+      '/sdk/platform-tools',
+      '/jdk/bin',
+    ])
+    expect(env.GRADLE_OPTS).toContain('-Dorg.gradle.daemon.idletimeout=')
   })
 
   it('fixe l’auteur et le committer des commits quand l’identité est réglée', () => {

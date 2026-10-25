@@ -28,22 +28,44 @@ export function applyMiseSettings(dataDir: string, trustedDirs: string[]) {
     .join(delimiter)
 }
 
+/** SDK Android à donner aux agents : `ANDROID_HOME`, et le JDK qui va avec. */
+export interface AndroidSdk {
+  home: string
+  javaHome?: string
+}
+
+/** Un démon Gradle inactif s'arrête au bout de 15 min (3 h par défaut) : il garde 1 à 2 Go. */
+const GRADLE_DAEMON_IDLE_MS = 15 * 60_000
+
 /**
  * Environnement des agents, en mode asynchrone comme dans tmux : le PATH du serveur (avec
- * `gh`/`glab` installés à la demande) et la configuration de git et de mise. `mise` : le projet
- * utilise mise, dont les shims passent alors devant le PATH. `git` : l'auteur des commits,
- * s'il est réglé (sinon celui de la configuration git du serveur).
+ * `gh`/`glab` installés à la demande) et la configuration de git et de mise, plus les outils
+ * qu'active le projet. `mise` : ses shims passent devant le PATH. `android` : le SDK Android et
+ * son JDK, derrière les shims de mise. `git` : l'auteur des commits, s'il est réglé (sinon
+ * celui de la configuration git du serveur).
  */
 export function agentEnv({
   mise = false,
+  android,
   git,
-}: { mise?: boolean; git?: Pick<GitSettings, 'userName' | 'userEmail'> } = {}): Record<
-  string,
-  string
-> {
-  const path = process.env.PATH ?? ''
+}: {
+  mise?: boolean
+  android?: AndroidSdk
+  git?: Pick<GitSettings, 'userName' | 'userEmail'>
+} = {}): Record<string, string> {
+  const path = [
+    ...(mise ? [miseShimsDir()] : []),
+    ...(android
+      ? [
+          join(android.home, 'cmdline-tools', 'latest', 'bin'),
+          join(android.home, 'platform-tools'),
+          ...(android.javaHome ? [join(android.javaHome, 'bin')] : []),
+        ]
+      : []),
+    process.env.PATH ?? '',
+  ]
   return {
-    PATH: mise ? [miseShimsDir(), path].join(delimiter) : path,
+    PATH: path.join(delimiter),
     ...gitConfigEnv(),
     ...gitIdentityEnv(git),
     ...Object.fromEntries(
@@ -52,6 +74,17 @@ export function agentEnv({
           entry[0].startsWith('MISE_') && entry[1] !== undefined,
       ),
     ),
+    ...(android && {
+      ANDROID_HOME: android.home,
+      ANDROID_SDK_ROOT: android.home,
+      ...(android.javaHome && { JAVA_HOME: android.javaHome }),
+      GRADLE_OPTS: [
+        `-Dorg.gradle.daemon.idletimeout=${GRADLE_DAEMON_IDLE_MS}`,
+        process.env.GRADLE_OPTS,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    }),
   }
 }
 

@@ -34,6 +34,8 @@ export const projects = sqliteTable('projects', {
     .$type<ProjectGitSettings>()
     .notNull()
     .default({ userName: '', userEmail: '', commitFormat: '', language: '' }),
+  /** SDK Android et JDK 17 pour les agents. */
+  android: integer('android', { mode: 'boolean' }).notNull().default(false),
   autoRun: integer('auto_run', { mode: 'boolean' }).notNull().default(true),
   status: text('status', { enum: ['cloning', 'ready', 'error'] }).notNull(),
   error: text('error'),
