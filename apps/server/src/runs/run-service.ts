@@ -4,6 +4,7 @@ import {
   DEV_TOOLS,
   columnRole,
   prNumber,
+  resolveAutoReview,
   resolveGitSettings,
   StartRunBody,
   type AgentKind,
@@ -16,6 +17,7 @@ import {
   type Project,
   type Review,
   type ReviewRemark,
+  type ReworkBody,
   type RunEvent,
   type RunEventKind,
   type Ticket,
@@ -25,7 +27,7 @@ import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
 import { agentEnv } from '../agents/agent-env.js'
 import type { AgentRunContext, AgentRunner, AskInput } from '../agents/agent-runner.js'
-import { initialPrompt, resumePrompt, systemPrompt } from '../agents/prompts.js'
+import { initialPrompt, resumePrompt, reworkInstructions, systemPrompt } from '../agents/prompts.js'
 import { TmuxSessions } from '../agents/tmux.js'
 import type { Config } from '../config.js'
 import type { Db } from '../db/client.js'
@@ -207,6 +209,19 @@ export class RunService {
     return run
   }
 
+  /**
+   * Renvoie le ticket à l'agent dev avec les remarques de l'utilisateur. L'agent démarre avant
+   * le retour en Dev : le lancement automatique de la colonne trouve le ticket occupé.
+   */
+  async rework(projectId: string, ticketId: TicketId, body: ReworkBody): Promise<AgentRun> {
+    const run = await this.start(projectId, ticketId, {
+      role: 'dev',
+      instructions: reworkInstructions(body.comment),
+    })
+    await this.tickets.update(projectId, ticketId, { status: 'dev' })
+    return run
+  }
+
   /** Démarre les exécutions en attente, dans la limite d'agents en parallèle. */
   schedule() {
     if (this.#closing) return
@@ -296,7 +311,14 @@ export class RunService {
 
   async #autoStart(projectId: string, ticket: Ticket) {
     const role = columnRole(ticket.status)
-    if (!role || !this.projects.get(projectId).autoRun) return
+    const project = this.projects.get(projectId)
+    if (!role || !project.autoRun) return
+    if (
+      role === 'review' &&
+      !resolveAutoReview(this.settings.get().autoReview, project.autoReview)
+    ) {
+      return
+    }
     try {
       await this.start(projectId, ticket.id, { role })
     } catch (error) {

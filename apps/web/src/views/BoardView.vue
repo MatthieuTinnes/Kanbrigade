@@ -2,7 +2,10 @@
 import {
   AGENT_LABELS,
   DEFAULT_COLUMNS,
+  DEFAULT_SETTINGS,
   ROLE_LABELS,
+  resolveAutoReview,
+  type AgentRole,
   type ColumnId,
   type Ticket,
 } from '@kanbrigade/shared'
@@ -22,6 +25,7 @@ import { useForgeStore } from '@/stores/forge'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
 import { useRunsStore } from '@/stores/runs'
+import { useSettingsStore } from '@/stores/settings'
 import { useTicketsStore } from '@/stores/tickets'
 
 const props = defineProps<{ projectId: string }>()
@@ -34,8 +38,20 @@ const runs = useRunsStore()
 const questions = useQuestionsStore()
 const forge = useForgeStore()
 const devApks = useDevApksStore()
+const settings = useSettingsStore()
+
+void settings.ensure()
 
 const project = computed(() => projects.byId(props.projectId))
+
+/** Étapes dont l'agent démarre quand un ticket entre dans leur colonne. */
+const autoRoles = computed<AgentRole[]>(() => {
+  const p = project.value
+  if (!p?.autoRun) return []
+  const app = settings.settings?.autoReview ?? DEFAULT_SETTINGS.autoReview
+  return resolveAutoReview(app, p.autoReview) ? ['spec', 'dev', 'review'] : ['spec', 'dev']
+})
+
 const view = ref<'board' | 'list'>('board')
 const search = ref('')
 const filter = ref<'all' | 'active' | 'question'>('all')
@@ -246,7 +262,7 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
               <h2>{{ column.title }}</h2>
               <span>{{ columns[column.id]?.length ?? 0 }}</span>
             </div>
-            <div v-if="column.role && project?.autoRun" class="hint">
+            <div v-if="column.role && project && autoRoles.includes(column.role)" class="hint">
               <AppIcon name="bolt" :size="14" :stroke-width="2" />
               Lance l’agent {{ ROLE_LABELS[column.role].toLowerCase() }} ·
               {{ AGENT_LABELS[project.defaultAgents[column.role]] }}
@@ -310,11 +326,7 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
       </div>
     </template>
 
-    <NewTicketDialog
-      ref="newTicket"
-      :project-id="projectId"
-      :auto-run="project?.autoRun ?? false"
-    />
+    <NewTicketDialog ref="newTicket" :project-id="projectId" :auto-roles="autoRoles" />
   </div>
 </template>
 

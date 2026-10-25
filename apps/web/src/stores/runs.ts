@@ -56,6 +56,13 @@ export const useRunsStore = defineStore('runs', () => {
     return run
   }
 
+  /** Renvoie le ticket à l'agent dev avec des remarques de review. */
+  async function rework(projectId: string, ticketId: number, comment: string) {
+    const run = await api.reworkTicket(projectId, ticketId, { comment })
+    upsert(run)
+    return run
+  }
+
   async function cancel(id: string) {
     upsert(await api.cancelRun(id))
   }
@@ -90,6 +97,7 @@ export const useRunsStore = defineStore('runs', () => {
     loadReviews,
     reviewsFor,
     start,
+    rework,
     cancel,
     upsert,
     addEvent,

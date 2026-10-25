@@ -210,6 +210,7 @@ export class ForgeService {
       defaultAgents: body.defaultAgents,
       models: body.models,
       autoRun: body.autoRun,
+      autoReview: body.autoReview,
     })
   }
 

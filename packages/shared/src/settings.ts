@@ -20,6 +20,8 @@ export const Settings = z.object({
   gitlabUrl: z.string(),
   gitlabToken: z.string(),
   ciPollMinutes: z.number().int().min(1),
+  /** Lance l'agent review quand un ticket entre en Review (projets en lancement auto), modifiable par projet. */
+  autoReview: z.boolean(),
   /** Identité et conventions des commits et des PR des agents, modifiables par projet. */
   git: GitSettings,
   /** Serveur Apprise API, ex. http://apprise:8000. */
@@ -45,6 +47,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gitlabUrl: '',
   gitlabToken: '',
   ciPollMinutes: 2,
+  autoReview: true,
   git: DEFAULT_GIT_SETTINGS,
   appriseUrl: '',
   appriseUrls: '',

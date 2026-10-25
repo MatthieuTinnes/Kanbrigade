@@ -26,6 +26,7 @@ import {
   type DevToolId,
   type ForgeKind,
   type HarnessId,
+  type ReworkBody,
   type StartRunBody,
   type UpdateProjectBody,
   type UpdateSettingsBody,
@@ -90,6 +91,8 @@ export const api = {
     request(TicketDiff, `${ticketPath(projectId, id)}/diff`),
   startRun: (projectId: string, id: number, body: StartRunBody) =>
     request(AgentRun, `${ticketPath(projectId, id)}/runs`, json('POST', body)),
+  reworkTicket: (projectId: string, id: number, body: ReworkBody) =>
+    request(AgentRun, `${ticketPath(projectId, id)}/rework`, json('POST', body)),
 
   // Forges : PR, CI et APK
   forgeStatuses: (projectId?: string) =>

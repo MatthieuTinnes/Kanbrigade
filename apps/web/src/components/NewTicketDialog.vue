@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { DEFAULT_COLUMNS, type ColumnId } from '@kanbrigade/shared'
+import { columnRole, DEFAULT_COLUMNS, type AgentRole, type ColumnId } from '@kanbrigade/shared'
 import { ref, useTemplateRef } from 'vue'
 import { useTicketsStore } from '@/stores/tickets'
 import BaseDialog from './BaseDialog.vue'
 
-const props = defineProps<{ projectId: string; autoRun: boolean }>()
+/** `autoRoles` : étapes dont l'agent démarre à l'entrée dans leur colonne. */
+const props = defineProps<{ projectId: string; autoRoles: AgentRole[] }>()
 const emit = defineEmits<{ created: [id: number] }>()
 
 const tickets = useTicketsStore()
@@ -61,7 +62,7 @@ defineExpose({ open })
           {{ column.title }}
         </option>
       </select>
-      <span v-if="autoRun && DEFAULT_COLUMNS.find((c) => c.id === status)?.role" class="hint">
+      <span v-if="autoRoles.some((role) => role === columnRole(status))" class="hint">
         L’agent {{ status }} démarrera dès la création.
       </span>
     </div>

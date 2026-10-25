@@ -60,6 +60,13 @@ export const StartRunBody = z.object({
 })
 export type StartRunBody = z.input<typeof StartRunBody>
 
+/** Renvoie le ticket à l'agent dev avec des remarques de review : il repasse en Dev. */
+export const ReworkBody = z.object({
+  /** Remarques de l'utilisateur, éventuellement reprises de la review de l'agent. */
+  comment: z.string().trim().min(1),
+})
+export type ReworkBody = z.infer<typeof ReworkBody>
+
 export const RunEventKind = z.enum(['text', 'tool', 'mcp', 'user', 'status', 'error'])
 export type RunEventKind = z.infer<typeof RunEventKind>
 

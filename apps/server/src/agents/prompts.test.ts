@@ -21,6 +21,7 @@ const project: Project = {
   git: DEFAULT_PROJECT_GIT,
   android: false,
   autoRun: false,
+  autoReview: '',
   status: 'ready',
   createdAt: '2026-10-20T10:00:00.000Z',
 }
@@ -47,6 +48,14 @@ describe('initialPrompt', () => {
     expect(initialPrompt('review', android, ticket)).not.toContain('par QR code')
     expect(initialPrompt('spec', android, ticket)).not.toContain('ANDROID_HOME')
     expect(initialPrompt('dev', project, ticket)).not.toContain('ANDROID_HOME')
+  })
+
+  it('fait reprendre la pull request existante à l’agent dev', () => {
+    const prUrl = 'https://github.com/moi/carnet/pull/7'
+    const prompt = initialPrompt('dev', project, { ...ticket, prUrl })
+    expect(prompt).toContain(`La pull request existe déjà (${prUrl})`)
+    expect(prompt).not.toContain('ouvre la pull request')
+    expect(initialPrompt('dev', project, ticket)).toContain('ouvre la pull request')
   })
 })
 

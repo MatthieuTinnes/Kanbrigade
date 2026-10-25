@@ -95,7 +95,13 @@ export function initialPrompt(
     `Branche : ${ticket.branch ?? ticketBranch(ticket)} · branche principale : ${project.defaultBranch}.`,
   ]
   if (role === 'spec') lines.push('Rédige la spec de ce ticket.')
-  if (role === 'dev') lines.push('Implémente ce ticket et ouvre la pull request.')
+  if (role === 'dev' && ticket.prUrl) {
+    lines.push(
+      `La pull request existe déjà (${ticket.prUrl}) : pousse tes commits sur la branche, sans en ouvrir une autre.`,
+    )
+  } else if (role === 'dev') {
+    lines.push('Implémente ce ticket et ouvre la pull request.')
+  }
   if (role === 'review') {
     lines.push(
       `Fais la review de ce ticket (diff : git diff origin/${project.defaultBranch}...HEAD).`,
@@ -104,6 +110,11 @@ export function initialPrompt(
   if (role !== 'spec') lines.push(...toolLines(role, project, setupError))
   if (instructions?.trim()) lines.push('', `Consigne de l'utilisateur : ${instructions.trim()}`)
   return lines.join('\n')
+}
+
+/** Consigne de l'agent dev quand l'utilisateur lui renvoie le ticket depuis la review. */
+export function reworkInstructions(comment: string): string {
+  return `Le ticket revient de review. Corrige ces remarques, puis vérifie le build et les tests :\n${comment.trim()}`
 }
 
 /** Outils qu'active le projet, pour les agents qui exécutent du code. */

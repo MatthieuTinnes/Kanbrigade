@@ -32,7 +32,11 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    dans le volume de données ou dans le dossier `.kanban/` du dépôt (interface `TicketStore`).
 3. **Lancement automatique** : un ticket qui entre en Spec, Dev ou Review lance l’agent de la
    colonne, avec l’agent par défaut du projet. Un agent dev qui réussit fait passer le ticket en
-   Review, ce qui lance la review.
+   Review, ce qui lance la review. Le lancement automatique de la review se désactive dans les
+   réglages (Harnais) ou par projet, qui peut aussi reprendre le réglage de l’application : le
+   ticket attend alors en Review qu’on lance l’agent à la main. Depuis l’onglet Review du ticket,
+   vos remarques (écrites à la main ou reprises de la review de l’agent) renvoient le ticket en
+   Dev : l’agent dev les corrige sur la même branche et met à jour la PR existante.
 4. **Isolation** : un `git worktree` par ticket, sur la branche `ticket/<id>-<slug>`.
 5. **Harnais installés à la demande** : l’image n’embarque aucun agent. Au premier lancement,
    l’onboarding fait choisir, installer et connecter un harnais ; d’autres s’ajoutent dans les
