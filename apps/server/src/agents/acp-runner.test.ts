@@ -1,4 +1,10 @@
-import type { AgentRole, AgentRun, Project, Ticket } from '@kanbrigade/shared'
+import {
+  DEFAULT_GIT_SETTINGS,
+  type AgentRole,
+  type AgentRun,
+  type Project,
+  type Ticket,
+} from '@kanbrigade/shared'
 import { describe, expect, it } from 'vitest'
 import type { HarnessDefinition } from '../harnesses/catalog.js'
 import type { HarnessService } from '../harnesses/harness-service.js'
@@ -50,6 +56,7 @@ function context(
     systemPrompt: 'Tu es un agent de test.',
     mcpUrl: 'http://127.0.0.1:1/mcp/x',
     model: options.model,
+    git: DEFAULT_GIT_SETTINGS,
     signal: options.signal ?? new AbortController().signal,
     emit: (kind, text, tool) => recorded.events.push({ kind, text, tool }),
     setSessionId: (id) => (recorded.sessionId = id),

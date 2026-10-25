@@ -1,6 +1,12 @@
-import { DEFAULT_ROLE_MODELS, type Project, type Ticket } from '@kanbrigade/shared'
+import {
+  DEFAULT_GIT_SETTINGS,
+  DEFAULT_PROJECT_GIT,
+  DEFAULT_ROLE_MODELS,
+  type Project,
+  type Ticket,
+} from '@kanbrigade/shared'
 import { describe, expect, it } from 'vitest'
-import { initialPrompt } from './prompts.js'
+import { initialPrompt, systemPrompt } from './prompts.js'
 
 const project: Project = {
   id: 'carnet',
@@ -12,6 +18,7 @@ const project: Project = {
   defaultAgents: { spec: 'claude', dev: 'claude', review: 'claude' },
   models: DEFAULT_ROLE_MODELS,
   mise: true,
+  git: DEFAULT_PROJECT_GIT,
   autoRun: false,
   status: 'ready',
   createdAt: '2026-10-20T10:00:00.000Z',
@@ -26,5 +33,17 @@ describe('initialPrompt', () => {
     expect(prompt).toContain('`mise install` a échoué avant toi :\nnode@99 introuvable')
     expect(initialPrompt('spec', project, ticket)).not.toContain('mise')
     expect(initialPrompt('review', { ...project, mise: false }, ticket)).not.toContain('mise')
+  })
+})
+
+describe('systemPrompt', () => {
+  it('donne à l’agent dev le format et la langue des commits et de la PR', () => {
+    const prompt = systemPrompt('dev', 'async', {
+      ...DEFAULT_GIT_SETTINGS,
+      commitFormat: 'gitmoji',
+    })
+    expect(prompt).toContain('format des messages de commit : gitmoji')
+    expect(prompt).toContain('description de la pull request dans cette langue : anglais')
+    expect(systemPrompt('review', 'async', DEFAULT_GIT_SETTINGS)).not.toContain('Conventions git')
   })
 })

@@ -1,0 +1,1 @@
+ALTER TABLE `projects` ADD `git` text DEFAULT '{"userName":"","userEmail":"","commitFormat":"","language":""}' NOT NULL;

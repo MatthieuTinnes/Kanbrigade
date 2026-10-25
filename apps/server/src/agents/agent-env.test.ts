@@ -38,4 +38,17 @@ describe('agentEnv', () => {
   it('garde le PATH du serveur sinon', () => {
     expect(agentEnv().PATH).toBe(process.env.PATH)
   })
+
+  it('fixe l’auteur et le committer des commits quand l’identité est réglée', () => {
+    const env = agentEnv({ git: { userName: 'Brigade', userEmail: 'bot@exemple.fr' } })
+    expect(env).toMatchObject({
+      GIT_AUTHOR_NAME: 'Brigade',
+      GIT_COMMITTER_NAME: 'Brigade',
+      GIT_AUTHOR_EMAIL: 'bot@exemple.fr',
+      GIT_COMMITTER_EMAIL: 'bot@exemple.fr',
+    })
+    const nameOnly = agentEnv({ git: { userName: 'Brigade', userEmail: '' } })
+    expect(nameOnly).not.toHaveProperty('GIT_AUTHOR_EMAIL')
+    expect(agentEnv()).not.toHaveProperty('GIT_AUTHOR_NAME')
+  })
 })

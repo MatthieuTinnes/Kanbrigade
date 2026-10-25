@@ -76,6 +76,7 @@ beforeAll(async () => {
       name: 'carnet',
       defaultAgents: { spec: 'claude', dev: 'claude', review: 'claude' },
       models: { spec: '', dev: 'sonnet', review: '' },
+      git: { userName: '', userEmail: 'dev@carnet.fr', commitFormat: '', language: 'français' },
       autoRun: true,
     },
   })
@@ -123,6 +124,14 @@ describe('cycle d’une exécution', () => {
     expect(ctx.workdir).toContain('ticket-1-partage-par-lien')
     // Modèle fixé par le projet pour l'étape Dev.
     expect(ctx.model).toBe('sonnet')
+    // Réglages git du projet, complétés par ceux de l'application.
+    expect(ctx.git).toEqual({
+      userName: '',
+      userEmail: 'dev@carnet.fr',
+      commitFormat: 'conventional',
+      language: 'français',
+    })
+    expect(ctx.systemPrompt).toContain('pull request dans cette langue : français')
     const ticket = await get<Ticket>('/api/projects/carnet/tickets/1')
     expect(ticket.branch).toBe('ticket/1-partage-par-lien')
 

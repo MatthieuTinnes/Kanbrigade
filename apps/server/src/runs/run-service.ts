@@ -3,12 +3,14 @@ import {
   AnswerQuestionBody,
   columnRole,
   prNumber,
+  resolveGitSettings,
   StartRunBody,
   type AgentKind,
   type AgentQuestion,
   type AgentRole,
   type AgentRun,
   type AgentRunStatus,
+  type GitSettings,
   type Project,
   type Review,
   type ReviewRemark,
@@ -313,6 +315,7 @@ export class RunService {
         ? undefined
         : await this.#setup(run, project, workdir, controller.signal)
       if (!resume) this.#emit(run.id, 'status', `Démarrage de l’agent ${run.role} dans ${workdir}`)
+      const git = this.#git(project)
 
       const ctx: AgentRunContext = {
         run,
@@ -329,9 +332,10 @@ export class RunService {
             this.#row(run.id).instructions ?? undefined,
             setupError,
           ),
-        systemPrompt: systemPrompt(run.role, 'async'),
+        systemPrompt: systemPrompt(run.role, 'async', git),
         mcpUrl: this.#mcpUrl(run.id),
         model: run.model ?? this.#model(project, run.role, run.agent),
+        git,
         resumeSessionId: resume ? run.sessionId : undefined,
         signal: controller.signal,
         emit: (kind, text, tool) => this.#emit(run.id, kind, text, tool),
@@ -437,10 +441,11 @@ export class RunService {
       const installed = this.harnesses.installed(run.agent)
       if (!installed) throw new Error(`Le harnais ${AGENT_LABELS[run.agent]} n’est pas installé`)
       const { definition, dir } = installed
+      const git = this.#git(project)
       const launch = definition.sync(definition.cli(dir), {
         role: run.role,
         mcpUrl: this.#mcpUrl(run.id),
-        systemPrompt: systemPrompt(run.role, 'sync'),
+        systemPrompt: systemPrompt(run.role, 'sync', git),
         prompt,
         model: (run.model ?? this.#model(project, run.role, run.agent)) || undefined,
       })
@@ -448,7 +453,7 @@ export class RunService {
         name,
         cwd: workdir,
         command: [launch.command, ...launch.args],
-        env: { ...agentEnv({ mise: project.mise }), ...launch.env, TERM: 'xterm-256color' },
+        env: { ...agentEnv({ mise: project.mise, git }), ...launch.env, TERM: 'xterm-256color' },
       })
       this.#update(run.id, { tmuxSession: name })
       this.#emit(run.id, 'status', `Session tmux ${name} ouverte dans ${workdir}`)
@@ -683,6 +688,11 @@ export class RunService {
     const forRole = project.defaultAgents[role] === agent ? project.models[role] : ''
     if (forRole) return forRole
     return this.settings.get().harnessModels[agent] ?? ''
+  }
+
+  /** Identité et conventions git du projet, complétées par celles de l'application. */
+  #git(project: Project): GitSettings {
+    return resolveGitSettings(this.settings.get().git, project.git)
   }
 
   #mcpUrl(runId: string) {

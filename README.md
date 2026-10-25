@@ -50,7 +50,12 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    écrits en JavaScript gardent le node du serveur. mise lui-même (binaire figé dans
    `apps/server/src/dev-tools/dev-tool-service.ts`) s'installe dans `DATA_DIR/tools/bin/` au
    premier projet qui l'active, et se met à jour dans Réglages › Outils de développement.
-7. **Deux modes** :
+7. **Commits et PR** (Réglages › Commits et PR, modifiables par projet) : auteur des commits des
+   agents (`GIT_AUTHOR_*` et `GIT_COMMITTER_*` dans leur environnement ; vide : la configuration
+   git du serveur), format des messages (Conventional Commits, gitmoji, les deux, ou celui du
+   dépôt) et langue des commits, du titre et de la description des PR (anglais par défaut).
+   L'agent dev reçoit le format et la langue dans son prompt système.
+8. **Deux modes** :
    - _asynchrone_ : le harnais piloté par l’[Agent Client Protocol](https://agentclientprotocol.com)
      (un processus ACP par exécution). Les permissions sont accordées selon le rôle (spec et
      review ne modifient pas le dépôt), les questions arrivent par `elicitation/create` (outil
@@ -58,12 +63,12 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    - _synchrone_ : le CLI du harnais dans une session tmux, diffusée vers xterm.js
      (on peut fermer l’onglet et se rattacher ; sur téléphone, journal en lecture seule).
      L’agent pose ses questions dans la conversation et l’utilisateur y répond dans le CLI.
-8. **Serveur MCP de la plateforme** (`/mcp/<jeton par exécution>`) : `get_ticket`,
+9. **Serveur MCP de la plateforme** (`/mcp/<jeton par exécution>`) : `get_ticket`,
    `update_ticket`, `ask_user` (asynchrone seulement), `set_pull_request`, `submit_review`. Tous
    les harnais et les deux modes passent par lui : le ticket reste la seule source de vérité.
-9. **File d’attente** : les exécutions `queued` dans SQLite, avec une limite d’agents en parallèle.
-   Au redémarrage, une exécution en pause reprend sa session quand on répond à sa question.
-10. **Suivi des forges** (Octokit, `@gitbeaker/rest`) : par interrogation régulière, pas de
+10. **File d’attente** : les exécutions `queued` dans SQLite, avec une limite d’agents en parallèle.
+    Au redémarrage, une exécution en pause reprend sa session quand on répond à sa question.
+11. **Suivi des forges** (Octokit, `@gitbeaker/rest`) : par interrogation régulière, pas de
     webhooks. Pour chaque ticket en Dev ou en Review, le serveur lit la PR/MR (retrouvée par sa
     branche si l’agent ne l’a pas transmise), l’état des jobs de CI et les artefacts. Le premier
     APK trouvé dans un artefact est extrait et servi par Kanbrigade sous un lien aléatoire
@@ -75,7 +80,7 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
       « gitlab ».
     - QR code : renseigner l’adresse du serveur vue depuis le téléphone (Réglages › Appareils
       mobiles), sinon il pointe vers l’adresse du navigateur.
-11. **Notifications** : via un serveur [Apprise API](https://github.com/caronc/apprise-api)
+12. **Notifications** : via un serveur [Apprise API](https://github.com/caronc/apprise-api)
     (ntfy, Telegram, Gotify, e-mail…) pour les questions, PR créées ou fusionnées, CI en échec,
     APK prêts et reviews.
 
@@ -84,7 +89,7 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
 Les agents utilisent les identifiants et outils de l’utilisateur qui fait tourner le serveur :
 
 - `npm` et un accès au registre npm, pour installer les harnais ;
-- une identité git (`git config --global user.name/user.email`) ;
+- une identité git : Réglages › Commits et PR, sinon `git config --global user.name/user.email` ;
 - `gh` ou `glab` connecté (Réglages › Forges et CI) : l’agent dev ouvre les PR avec, et git
   s’en sert pour cloner et pousser. Il n’y a pas de clé SSH : les URL SSH de github.com et de
   l’instance GitLab passent en HTTPS ;
@@ -92,8 +97,8 @@ Les agents utilisent les identifiants et outils de l’utilisateur qui fait tour
 
 En Docker, `HOME` pointe vers `/data/home` : tout cela vit dans le volume, avec les harnais,
 `gh`, `glab` et leurs identifiants. Ils s’installent et se connectent depuis l’interface
-(onboarding, Réglages › Harnais, Réglages › Forges et CI). Pour le reste (identité git) :
-`docker compose exec kanbrigade …`.
+(onboarding, Réglages › Harnais, Réglages › Forges et CI, Réglages › Commits et PR). Pour le
+reste : `docker compose exec kanbrigade …`.
 
 ## Scripts
 

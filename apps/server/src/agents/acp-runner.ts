@@ -56,7 +56,7 @@ export class AcpRunner implements AgentRunner {
     const { definition, dir } = installed
     const thread = new Thread(ctx)
     const launch = definition.acp(dir, { model: ctx.model })
-    const env = { ...agentEnv({ mise: ctx.project.mise }), ...launch.env }
+    const env = { ...agentEnv({ mise: ctx.project.mise, git: ctx.git }), ...launch.env }
     const agent = new AcpProcess({ ...launch, env }, ctx.workdir, {
       update: ({ update }) => thread.update(update),
       permission: async (request) => permission(ctx, request),

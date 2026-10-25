@@ -1,4 +1,4 @@
-import type { DefaultAgents, HarnessId } from '@kanbrigade/shared'
+import type { DefaultAgents, HarnessId, ProjectGitSettings } from '@kanbrigade/shared'
 import { sql } from 'drizzle-orm'
 import {
   index,
@@ -29,6 +29,11 @@ export const projects = sqliteTable('projects', {
     .default({ spec: '', dev: '', review: '' }),
   /** Versions d'outils du projet par mise. */
   mise: integer('mise', { mode: 'boolean' }).notNull().default(false),
+  /** Identité et conventions git des agents ; champ vide : le réglage de l'application. */
+  git: text('git', { mode: 'json' })
+    .$type<ProjectGitSettings>()
+    .notNull()
+    .default({ userName: '', userEmail: '', commitFormat: '', language: '' }),
   autoRun: integer('auto_run', { mode: 'boolean' }).notNull().default(true),
   status: text('status', { enum: ['cloning', 'ready', 'error'] }).notNull(),
   error: text('error'),

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   AGENT_LABELS,
+  DEFAULT_PROJECT_GIT,
   DEFAULT_ROLE_MODELS,
   ROLE_LABELS,
   type AgentRole,
@@ -13,6 +14,7 @@ import {
 import { computed, nextTick, onMounted, reactive, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import ProjectGitFields from '@/components/ProjectGitFields.vue'
 import RepoPicker from '@/components/RepoPicker.vue'
 import StepAgentsFields from '@/components/StepAgentsFields.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
@@ -67,6 +69,7 @@ const form = reactive({
   defaultAgents: { spec: 'claude', dev: 'claude', review: 'claude' } as DefaultAgents,
   models: { ...DEFAULT_ROLE_MODELS } as RoleModels,
   mise: false,
+  git: { ...DEFAULT_PROJECT_GIT },
   autoRun: false,
 })
 /** Dépôt existant à cloner, ou nouveau dépôt créé sur la forge. */
@@ -99,7 +102,7 @@ async function create() {
   saving.value = true
   error.value = undefined
   try {
-    const { ticketStore, defaultAgents, models, mise, autoRun } = form
+    const { ticketStore, defaultAgents, models, mise, git, autoRun } = form
     const project =
       mode.value === 'existing'
         ? await projects.create({
@@ -116,6 +119,7 @@ async function create() {
             defaultAgents,
             models,
             mise,
+            git,
             autoRun,
           })
     form.repoUrl = ''
@@ -137,6 +141,7 @@ const edit = reactive({
   defaultAgents: { ...form.defaultAgents },
   models: { ...DEFAULT_ROLE_MODELS },
   mise: false,
+  git: { ...DEFAULT_PROJECT_GIT },
   autoRun: false,
 })
 const saved = ref(false)
@@ -155,6 +160,7 @@ watch(
       defaultAgents: { ...p.defaultAgents },
       models: { ...p.models },
       mise: p.mise,
+      git: { ...p.git },
       autoRun: p.autoRun,
     })
   },
@@ -218,6 +224,10 @@ function stepLabel(p: ProjectSummary, role: AgentRole): string {
     ? `${AGENT_LABELS[agent]} · ${settings.modelLabel(agent, model)}`
     : AGENT_LABELS[agent]
 }
+
+const GIT_HINT =
+  'Auteur, format et langue des commits et des pull requests des agents. ' +
+  'Vide : le réglage de l’application (Réglages › Commits et PR).'
 
 const FORGE_LABELS = { github: 'GitHub', gitlab: 'GitLab', other: 'Git' }
 const STORE_LABELS: Record<TicketStoreKind, string> = {
@@ -354,6 +364,12 @@ const STORE_LABELS: Record<TicketStoreKind, string> = {
             </label>
             <p class="hint">{{ MISE_HINT }}</p>
             <p v-if="edit.mise && miseState" class="hint" role="status">{{ miseState }}</p>
+          </section>
+
+          <section class="group">
+            <h3 class="section-title">Commits et PR</h3>
+            <ProjectGitFields v-model="edit.git" id-prefix="edit" />
+            <p class="hint">{{ GIT_HINT }}</p>
           </section>
 
           <div class="actions">
@@ -526,6 +542,12 @@ const STORE_LABELS: Record<TicketStoreKind, string> = {
               Installer les versions d’outils du projet avec mise
             </label>
             <p class="hint">{{ MISE_HINT }}</p>
+          </section>
+
+          <section class="group">
+            <h3 class="section-title">Commits et PR</h3>
+            <ProjectGitFields v-model="form.git" id-prefix="new" />
+            <p class="hint">{{ GIT_HINT }}</p>
           </section>
 
           <div class="actions">
