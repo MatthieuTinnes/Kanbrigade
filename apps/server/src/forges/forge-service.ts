@@ -202,15 +202,11 @@ export class ForgeService {
       throw new HttpError(422, creationError(error))
     })
     this.log.info({ url: repo.webUrl }, 'dépôt créé')
+    // Tous les réglages du projet suivent ; `CreateProjectBody` écarte ceux du dépôt (forge, visibilité…).
     return this.projects.create({
+      ...body,
       repoUrl: repo.repoUrl,
-      name: body.name,
       defaultBranch: repo.defaultBranch,
-      ticketStore: body.ticketStore,
-      defaultAgents: body.defaultAgents,
-      models: body.models,
-      autoRun: body.autoRun,
-      autoReview: body.autoReview,
     })
   }
 
