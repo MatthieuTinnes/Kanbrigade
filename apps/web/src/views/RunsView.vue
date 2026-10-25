@@ -66,7 +66,10 @@ function resultText(run: AgentRun): string {
 
 <template>
   <div>
-    <header class="page-header runs-header">
+    <header class="page-header">
+      <nav aria-label="Fil d’Ariane" class="breadcrumb">
+        <span class="scope">Tous les projets</span>
+      </nav>
       <div class="row">
         <h1>Exécutions</h1>
         <label for="runs-project" class="visually-hidden">Projet</label>
@@ -162,9 +165,6 @@ function resultText(run: AgentRun): string {
 </template>
 
 <style scoped>
-.runs-header {
-  padding-top: 20px;
-}
 .queue {
   font-size: 13px;
   color: var(--muted);

@@ -155,7 +155,12 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
 <template>
   <div class="board-page">
     <header class="topbar">
-      <ProjectSwitcher :current="project?.name ?? projectId" />
+      <!-- Sur ordinateur, le projet se change depuis le menu latéral. -->
+      <ProjectSwitcher v-if="isMobile" :current="project?.name ?? projectId" />
+      <nav v-else aria-label="Fil d’Ariane" class="breadcrumb">
+        <span class="scope scope-project">Projet</span>
+        <strong class="project-name">{{ project?.name ?? projectId }}</strong>
+      </nav>
       <span v-if="project" class="mono meta">
         {{ project.forge === 'other' ? 'git' : project.forge }} · {{ project.defaultBranch }} ·
         {{ project.worktreeCount }} worktree{{ project.worktreeCount > 1 ? 's' : '' }}
@@ -344,6 +349,10 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
   padding: 14px 24px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+}
+.project-name {
+  color: var(--text);
+  font-size: 15px;
 }
 .meta {
   font-size: 12px;

@@ -28,6 +28,10 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
 ## Fonctionnement
 
 1. **Projets** : un projet = un dépôt git, cloné dans `DATA_DIR/repos/<projet>`.
+   Il se crée depuis Projets › Nouveau projet (dépôt, tickets, agents, options : seul le dépôt
+   est requis) et se règle dans ses Paramètres, sous le projet dans le menu latéral. Le menu
+   range ses entrées par portée (projet courant, tous les projets, application) et se replie en
+   icônes avec la touche `[`.
 2. **Tickets** : un fichier markdown par ticket (`<id>-<slug>.md`, métadonnées en frontmatter),
    dans le volume de données ou dans le dossier `.kanban/` du dépôt (interface `TicketStore`).
 3. **Lancement automatique** : un ticket qui entre en Spec, Dev ou Review lance l’agent de la

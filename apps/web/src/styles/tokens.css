@@ -18,6 +18,12 @@
   --rail-active: #2a2e36;
   --rail-icon: #b4bac5;
   --rail-border: #3a3f49;
+  --rail-surface: #1f2228;
+  --rail-muted: #8b92a0;
+  --rail-link: #d5d9e0;
+  --rail-live: #3fbf73;
+  --rail-live-text: #8fd3a8;
+  --rail-accent-text: #a9bcff;
 
   --accent: #2f5bea;
   --accent-strong: #1e3faf;
