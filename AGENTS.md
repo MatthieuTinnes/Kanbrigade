@@ -1,0 +1,111 @@
+# AGENTS.md
+
+This file provides guidance to coding agents (Claude Code, Codex, OpenCode, Copilot…) when working
+with code in this repository.
+
+Kanbrigade is a self-hosted kanban board that hands each ticket to coding agents (Claude Code, Codex,
+OpenCode, Copilot): a **spec** agent writes the spec, a **dev** agent implements it and opens the
+PR, a **review** agent reviews it. The README (in French) is the functional reference; keep it up
+to date when behavior changes.
+
+## Commands
+
+pnpm monorepo, Node ≥ 24 (`.nvmrc`).
+
+```sh
+pnpm install
+cp .env.example .env
+pnpm dev                 # web on :5173 (Vite), API on :3000 (tsx watch)
+pnpm build
+pnpm typecheck           # tsc + vue-tsc
+pnpm test                # Vitest in every package
+pnpm lint                # ESLint
+pnpm format              # Prettier (format:check in check mode)
+pnpm --filter @kanbrigade/server db:generate   # Drizzle migration after editing src/db/schema.ts
+```
+
+Single test file / single test:
+
+```sh
+pnpm --filter @kanbrigade/server exec vitest run src/runs/run-service.test.ts
+pnpm --filter @kanbrigade/server exec vitest run -t "test name"
+```
+
+CI (`.github/workflows/deploy.yml`) runs `lint`, `typecheck` and `test`, then builds the Docker image
+and deploys: push to `develop` → preprod, push to `main` → prod.
+
+API docs: http://localhost:3000/api/docs (OpenAPI generated from the zod schemas).
+
+## Architecture
+
+- `packages/shared` — zod schemas and types shared by front and back (projects, tickets, runs,
+  questions, settings, harnesses, forges, and the `ServerEvent` union). Exported as TS source, no
+  build step. Any API or event shape change starts here.
+- `apps/server` — Fastify 5 with `fastify-type-provider-zod`: routes validate and serialize with the
+  shared zod schemas, which also produce the OpenAPI spec. ESM: relative imports use `.js`
+  extensions.
+- `apps/web` — Vue 3 + Pinia + Vue Router PWA. `@/` aliases `src/`. `api/client.ts` wraps `fetch`
+  on `/api`; `composables/useServerEvents.ts` holds the single WebSocket (`/ws`) and dispatches each
+  `ServerEvent` to the matching Pinia store (`upsert`/`remove`), so stores stay in sync without
+  refetching.
+
+### Server wiring
+
+`apps/server/src/app.ts` (`buildApp`) is the composition root: it builds every service by hand
+(no DI container), registers routes under `/api`, plus `/ws`, the terminal routes and the platform
+MCP server, and serves the Vue build in production. `AppOptions` lets tests inject fake
+`AgentRunner`s and a fake `ForgeConnector`. Each domain folder (`projects/`, `tickets/`, `runs/`,
+`forges/`, `harnesses/`, `dev-tools/`, `settings/`) has a `*-service.ts` and a `routes.ts`.
+
+Services publish changes on `EventBus` (`events/event-bus.ts`), which `/ws` relays to the browser
+and `AppriseNotifier` turns into notifications. When adding state the UI shows, emit an event and
+handle it in `useServerEvents`.
+
+### Data
+
+- SQLite via Drizzle (`db/schema.ts`, migrations in `apps/server/drizzle/`, applied at startup):
+  projects, runs, questions, settings, forge tracking.
+- Tickets are **not** in SQLite: one markdown file per ticket with frontmatter, behind the
+  `TicketStore` interface (`tickets/ticket-store.ts`, `fs-ticket-store.ts`).
+- Everything lives under `DATA_DIR` (`./data` in dev, `/data` in Docker): db, tickets, repo clones,
+  one git worktree per ticket (branch `ticket/<id>-<slug>`), harnesses, `tools/bin` (`gh`, `glab`,
+  `mise`), APKs.
+
+### Agent runs
+
+`runs/run-service.ts` is the core: SQLite-backed queue with a parallelism limit, auto-start when a
+ticket enters Spec/Dev/Review, dev success moves the ticket to Review, and recovery on restart.
+
+- Async mode: `agents/acp-runner.ts` drives the harness over the Agent Client Protocol (one ACP
+  process per run, permissions by role: spec and review cannot modify the repo).
+- Sync mode: the harness CLI in a tmux session (`agents/tmux.ts`), streamed to xterm.js through
+  `terminal/routes.ts`.
+- Both modes talk back through the platform MCP server (`mcp/platform-mcp.ts`, `/mcp/<per-run
+token>`: `get_ticket`, `update_ticket`, `ask_user`, `set_pull_request`, `submit_review`). The
+  ticket is the single source of truth.
+- `agents/prompts.ts` builds the system prompts (including git conventions and language);
+  `agents/agent-env.ts` builds the agents' environment (PATH, git credentials, git identity, mise
+  shims).
+- Harnesses, `gh`/`glab` and `mise` are installed on demand at pinned versions
+  (`harnesses/catalog.ts`, `forges/forge-clis.ts`, `dev-tools/dev-tool-service.ts`).
+- `forges/forge-service.ts` polls GitHub/GitLab (no webhooks) for PR state, CI jobs and APK
+  artifacts; a merged PR moves the ticket to Done.
+
+`runs/run-service.test.ts` is an integration test of a full run cycle: it builds the real app
+against a temp git repo with a `FakeRunner`.
+
+## Conventions
+
+- Code comments, log messages, UI strings and the README are in French.
+- Prettier: no semicolons, single quotes, width 100, trailing commas.
+
+### Commits and pull requests
+
+- [Conventional Commits](https://www.conventionalcommits.org), written in **English**: commit
+  subject, commit body, PR title and PR description. Lowercase imperative subject, no trailing
+  period, usually no scope (e.g. `feat: let projects install their tool versions with mise`,
+  `fix: rewrite forge SSH URLs to HTTPS`). Types in use: `feat`, `fix`, `ci`, `chore`.
+- Branches are named `<type>/<short-topic>` (e.g. `feat/forge-repo-picker`) and PRs target
+  `develop`; `main` is production.
+- The PR title is the Conventional Commit subject. The description follows the sections
+  `## Problem`, `## Changes` (grouped under `###` subheadings when large) and `## Tests`.
