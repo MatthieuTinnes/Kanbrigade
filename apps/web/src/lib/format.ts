@@ -1,5 +1,10 @@
 const timeFormat = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' })
 const dateFormat = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' })
+const dateYearFormat = new Intl.DateTimeFormat('fr-FR', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
 const usdFormat = new Intl.NumberFormat('fr-FR', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
@@ -37,6 +42,12 @@ export function clock(iso: string | undefined, now = new Date()): string {
   yesterday.setDate(now.getDate() - 1)
   if (day(date) === day(yesterday)) return `hier ${time}`
   return `${dateFormat.format(date)} ${time}`
+}
+
+/** « 12 oct. 2026 à 18:10 » : date et heure complètes. */
+export function dateTime(iso: string): string {
+  const date = new Date(iso)
+  return `${dateYearFormat.format(date)} à ${timeFormat.format(date)}`
 }
 
 /** « 0,25 $ », « < 0,01 $ » ; « — » quand le harnais ne donne pas de coût. */

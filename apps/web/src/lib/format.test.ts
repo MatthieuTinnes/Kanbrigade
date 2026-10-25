@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { duration, plural, timeAgo, usd } from './format'
+import { dateTime, duration, plural, timeAgo, usd } from './format'
 
 const now = Date.parse('2026-10-20T22:00:00Z')
 
@@ -32,5 +32,11 @@ describe('plural', () => {
   it('accorde le nom', () => {
     expect(plural(1, 'ticket')).toBe('1 ticket')
     expect(plural(3, 'ticket')).toBe('3 tickets')
+  })
+})
+
+describe('dateTime', () => {
+  it('affiche la date et l’heure', () => {
+    expect(dateTime('2026-10-12T18:10:00')).toBe('12 oct. 2026 à 18:10')
   })
 })

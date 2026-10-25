@@ -18,8 +18,8 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
 import StartRunMenu from '@/components/StartRunMenu.vue'
 import { useNow } from '@/composables/useNow'
-import { testApk } from '@/lib/apk'
-import { clock, duration, plural, timeAgo } from '@/lib/format'
+import { latestApk } from '@/lib/apk'
+import { clock, dateTime, duration, plural, timeAgo } from '@/lib/format'
 import {
   CI_CHECK_MARKS,
   ciCheckChip,
@@ -78,10 +78,9 @@ const pr = computed(() => forgeStatus.value?.number ?? prNumber(ticket.value?.pr
 const checks = computed(() =>
   (forgeStatus.value?.checks ?? []).filter((c) => c.state !== 'skipped'),
 )
-const testable = computed(
-  () =>
-    ticket.value &&
-    testApk(ticket.value, forgeStatus.value, devApks.forTicket(props.projectId, props.ticketId)),
+/** Gardé quel que soit l'état du ticket : on peut retester un ticket terminé. */
+const testable = computed(() =>
+  latestApk(forgeStatus.value, devApks.forTicket(props.projectId, props.ticketId)),
 )
 const apk = computed(() => testable.value?.apk)
 /** « build de la PR #12 », ou « build de l'agent dev (commit 1a2b3c4) ». */
@@ -554,6 +553,7 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
               {{ apk.fileName }} · {{ apkSource }} · {{ fileSize(apk.size) }}. Scannez depuis le
               téléphone.
             </p>
+            <p class="small">Construit le {{ dateTime(apk.readyAt) }}</p>
             <a :href="apk.downloadPath" download>Télécharger l’APK</a>
             <p v-if="localOnly" class="muted small">
               Le QR pointe vers {{ settings.publicOrigin }}, injoignable depuis le téléphone :
