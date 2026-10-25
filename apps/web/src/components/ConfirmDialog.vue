@@ -61,12 +61,12 @@ defineExpose({ open })
 .btn-danger-solid {
   border-color: transparent;
   background: var(--danger);
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 600;
 }
 .btn-danger-solid:hover {
   background: var(--danger);
-  color: #fff;
+  color: var(--on-accent);
   filter: brightness(0.9);
 }
 </style>

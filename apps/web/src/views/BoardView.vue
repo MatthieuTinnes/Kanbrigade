@@ -513,7 +513,7 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
 .mobile-tabs button[aria-selected='true'] {
   background: var(--rail);
   border-color: var(--rail);
-  color: #fff;
+  color: var(--on-accent);
 }
 .mobile-tabs button[aria-selected='true'] span {
   color: var(--rail-icon);

@@ -49,7 +49,7 @@ defineExpose({
   padding: 24px;
 }
 .dialog::backdrop {
-  background: rgb(22 24 29 / 45%);
+  background: var(--overlay);
 }
 .form {
   display: flex;

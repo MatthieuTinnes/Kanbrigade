@@ -5,12 +5,14 @@ import AppSidebar from './components/AppSidebar.vue'
 import MobileNav from './components/MobileNav.vue'
 import { useIsMobile } from './composables/useIsMobile'
 import { useServerEvents } from './composables/useServerEvents'
+import { useTheme } from './composables/useTheme'
 import { useProjectsStore } from './stores/projects'
 import { useQuestionsStore } from './stores/questions'
 import { useRunsStore } from './stores/runs'
 
 const route = useRoute()
 const isMobile = useIsMobile()
+useTheme()
 const { connected } = useServerEvents()
 const projects = useProjectsStore()
 const questions = useQuestionsStore()

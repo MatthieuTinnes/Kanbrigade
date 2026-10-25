@@ -177,7 +177,7 @@ const showBranch = computed(
   cursor: grab;
 }
 .ticket:hover {
-  border-color: #c9ced8;
+  border-color: var(--border-hover);
 }
 .top {
   display: flex;

@@ -84,12 +84,12 @@ code,
 .btn-primary {
   border-color: transparent;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 600;
 }
 .btn-primary:hover {
   background: var(--accent-strong);
-  color: #fff;
+  color: var(--on-accent);
 }
 .btn-danger {
   color: var(--danger);

@@ -21,11 +21,14 @@ import {
   harnessDetails,
   harnessUpdatable,
 } from '@/lib/labels'
+import { THEME_LABELS } from '@/lib/theme'
 import { useForgeClisStore } from '@/stores/forgeClis'
 import { useHarnessesStore } from '@/stores/harnesses'
 import { useSettingsStore } from '@/stores/settings'
+import { useTheme } from '@/composables/useTheme'
 
 const store = useSettingsStore()
+const theme = useTheme()
 const harnesses = useHarnessesStore()
 const login = useTemplateRef<InstanceType<typeof HarnessLoginDialog>>('login')
 const confirmUninstall = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirmUninstall')
@@ -129,6 +132,7 @@ const NOTIFY_LABELS = {
 
     <form v-if="form" class="page-body" @submit.prevent="save">
       <nav aria-label="Sections des réglages" class="sections">
+        <a href="#appearance">Apparence</a>
         <a href="#harnesses">Harnais</a>
         <a href="#forges">Forges et CI</a>
         <a href="#git">Commits et PR</a>
@@ -139,6 +143,24 @@ const NOTIFY_LABELS = {
       </nav>
 
       <div class="panels">
+        <section id="appearance" class="card panel">
+          <h2>Apparence</h2>
+          <div role="group" aria-label="Thème" class="segmented">
+            <button
+              v-for="(label, value) in THEME_LABELS"
+              :key="value"
+              type="button"
+              :aria-pressed="theme.preference.value === value"
+              @click="theme.preference.value = value"
+            >
+              {{ label }}
+            </button>
+          </div>
+          <p class="hint">
+            Ce choix ne s’applique qu’à ce navigateur. « Système » suit le thème de l’appareil.
+          </p>
+        </section>
+
         <section id="harnesses" class="card panel">
           <h2>Harnais</h2>
           <p class="hint">

@@ -502,7 +502,7 @@ const ctaLabel = computed(() => {
 }
 .current .step-num {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   box-shadow: none;
 }
 .done .step-num {

@@ -192,7 +192,7 @@ function resultText(run: AgentRun): string {
 .filters button[aria-pressed='true'] {
   border-color: var(--rail);
   background: var(--rail);
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 600;
 }
 .table-wrap {
