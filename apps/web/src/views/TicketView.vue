@@ -78,7 +78,6 @@ const pr = computed(() => forgeStatus.value?.number ?? prNumber(ticket.value?.pr
 const checks = computed(() =>
   (forgeStatus.value?.checks ?? []).filter((c) => c.state !== 'skipped'),
 )
-/** Gardé quel que soit l'état du ticket : on peut retester un ticket terminé. */
 const testable = computed(() =>
   latestApk(forgeStatus.value, devApks.forTicket(props.projectId, props.ticketId)),
 )

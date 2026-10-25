@@ -13,7 +13,7 @@ import { computed, ref } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { useNow } from '@/composables/useNow'
 import { duration, plural } from '@/lib/format'
-import { testApk } from '@/lib/apk'
+import { latestApk } from '@/lib/apk'
 import { ciFixInstructions, failedChecks, isActive } from '@/lib/labels'
 import { useRunsStore } from '@/stores/runs'
 
@@ -63,9 +63,9 @@ const prState = computed(() => {
   return props.ticket.status === 'done' && pr.value ? 'Terminé' : undefined
 })
 
-/** CI et APK ne concernent que les PR ouvertes. */
+/** La CI ne concerne que les PR ouvertes ; l'APK reste, quel que soit l'état du ticket. */
 const openPr = computed(() => (props.forge?.state === 'open' ? props.forge : undefined))
-const apk = computed(() => testApk(props.ticket, props.forge, props.devApk)?.apk)
+const apk = computed(() => latestApk(props.forge, props.devApk)?.apk)
 const failed = computed(() => (openPr.value ? failedChecks(openPr.value) : []))
 const canSendBack = computed(
   () => openPr.value?.ci === 'failure' && !(props.run && isActive(props.run)),
