@@ -6,11 +6,16 @@ import { exec } from '../lib/exec.js'
 import { download } from './download.js'
 import type { DevToolInstaller } from './installer.js'
 
-/** Command-line tools du dépôt de Google (`repository2-3.xml`), avec leur empreinte. */
+/**
+ * Command-line tools du dépôt de Google (`repository2-3.xml`), avec leur empreinte. Pas la 23 :
+ * son sdkmanager passe la main au nouveau CLI `android`, ignore `--licenses` et n'écrit aucune
+ * licence ; ce CLI télécharge 250 Mo de plus dans HOME et n'écrit que celles des paquets qu'il
+ * installe. Celui de la 22, déjà déclaré obsolète, les accepte encore toutes.
+ */
 const CMDLINE_TOOLS = {
-  version: '23.0',
-  url: 'https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip',
-  sha1: 'e025545c62a8e64c7559119566a569fb1dec5f60',
+  version: '22.0',
+  url: 'https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip',
+  sha1: '040d3996a65543d22ec4bf73e4c37aa37a8d4af4',
 }
 
 /** JDK 17 : celui que demandent sdkmanager et les versions d'Android Gradle Plugin courantes. */
@@ -100,7 +105,8 @@ export function androidSdkInstaller(root: string): DevToolInstaller {
 export async function acceptLicenses(sdkmanager: string, home: string, javaHome: string) {
   const out = await exec(
     'sh',
-    ['-c', 'yes | "$0" "$@"', sdkmanager, `--sdk_root=${home}`, '--licenses'],
+    // Avec sa sortie d'erreur : c'est là que sdkmanager explique pourquoi il n'a rien fait.
+    ['-c', 'yes | "$0" "$@" 2>&1', sdkmanager, `--sdk_root=${home}`, '--licenses'],
     {
       env: { ...process.env, JAVA_HOME: javaHome },
       timeoutMs: STEP_TIMEOUT_MS,
