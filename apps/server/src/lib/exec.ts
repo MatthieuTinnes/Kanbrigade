@@ -19,14 +19,12 @@ export function exec(
     env?: NodeJS.ProcessEnv
     timeoutMs?: number
     signal?: AbortSignal
-    /** Écrit sur l'entrée standard de la commande. */
-    input?: string
     /** Codes de sortie acceptés en plus de 0 (`git diff --no-index` sort en 1). */
     okCodes?: number[]
   } = {},
 ): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = execFile(
+    execFile(
       command,
       args,
       {
@@ -45,11 +43,6 @@ export function exec(
         }
       },
     )
-    if (options.input !== undefined) {
-      // La commande peut quitter sans tout lire : EPIPE n'est pas une erreur.
-      child.stdin?.on('error', () => undefined)
-      child.stdin?.end(options.input)
-    }
   })
 }
 

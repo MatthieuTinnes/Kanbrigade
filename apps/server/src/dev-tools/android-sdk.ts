@@ -41,10 +41,12 @@ export function systemAndroidSdk(): AndroidSdk | undefined {
 export function androidSdkInstaller(root: string): DevToolInstaller {
   const { home, javaHome } = androidPaths(root)
   const latest = join(home, 'cmdline-tools', 'latest')
+  const license = join(home, 'licenses', 'android-sdk-license')
   return {
     // Changer l'un ou l'autre propose la mise à jour.
     version: `${CMDLINE_TOOLS.version} · JDK ${JDK.release}`,
-    installedPath: join(latest, 'bin', 'sdkmanager'),
+    // Sans licences acceptées, Gradle ne télécharge rien : l'installation est à refaire.
+    installedPath: license,
 
     async detect() {
       const sdk = systemAndroidSdk()
@@ -81,15 +83,31 @@ export function androidSdkInstaller(root: string): DevToolInstaller {
       await rm(latest, { recursive: true, force: true })
       await rename(join(work, 'cmdline-tools'), latest)
 
-      await exec(join(latest, 'bin', 'sdkmanager'), [`--sdk_root=${home}`, '--licenses'], {
-        env: { ...process.env, JAVA_HOME: javaHome },
-        input: 'y\n'.repeat(50),
-        timeoutMs: STEP_TIMEOUT_MS,
-      })
+      await acceptLicenses(join(latest, 'bin', 'sdkmanager'), home, javaHome)
     },
 
     async uninstall() {
       await rm(join(root, 'android'), { recursive: true, force: true })
     },
+  }
+}
+
+/**
+ * Accepte les licences du SDK par `yes |`, et non par une réponse écrite d'avance : une entrée
+ * qui s'épuise fait refuser les licences suivantes, sans que sdkmanager échoue. Échoue si la
+ * licence du SDK n'est pas écrite dans `<home>/licenses`.
+ */
+export async function acceptLicenses(sdkmanager: string, home: string, javaHome: string) {
+  const out = await exec(
+    'sh',
+    ['-c', 'yes | "$0" "$@"', sdkmanager, `--sdk_root=${home}`, '--licenses'],
+    {
+      env: { ...process.env, JAVA_HOME: javaHome },
+      timeoutMs: STEP_TIMEOUT_MS,
+    },
+  )
+  if (!existsSync(join(home, 'licenses', 'android-sdk-license'))) {
+    const tail = out.trim().split('\n').slice(-10).join('\n')
+    throw new Error(`Licences du SDK Android non acceptées par sdkmanager :\n${tail}`)
   }
 }
