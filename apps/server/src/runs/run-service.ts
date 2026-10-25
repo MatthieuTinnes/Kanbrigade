@@ -30,6 +30,7 @@ import { TmuxSessions } from '../agents/tmux.js'
 import type { Config } from '../config.js'
 import type { Db } from '../db/client.js'
 import { agentRuns, questions, reviews, runEvents } from '../db/schema.js'
+import type { DevApkService } from '../apks/dev-apk-service.js'
 import type { DevToolService } from '../dev-tools/dev-tool-service.js'
 import type { EventBus } from '../events/event-bus.js'
 import { secretToken, shortId } from '../lib/ids.js'
@@ -96,6 +97,7 @@ export class RunService {
       DevToolService,
       'ready' | 'ensure' | 'get' | 'installVersions' | 'androidSdk'
     >,
+    private readonly devApks: Pick<DevApkService, 'publish'>,
     private readonly config: Pick<Config, 'internalUrl'>,
     runners: AgentRunner[],
     private readonly log: FastifyBaseLogger,
@@ -355,6 +357,7 @@ export class RunService {
       }
       const result = await runner.run(ctx)
       if (this.#closing) return
+      await this.#publishApk(this.get(run.id))
       this.#finish(run.id, 'succeeded', result.summary, result.costUsd)
       await this.#afterSuccess(this.get(run.id))
     } catch (error) {
@@ -446,6 +449,34 @@ export class RunService {
     })
   }
 
+  /**
+   * Fin d'un agent dev sur un projet Android avec le SDK : l'APK qu'il a construit pendant
+   * l'exécution est mis à disposition par QR code sur la fiche du ticket.
+   */
+  async #publishApk(run: AgentRun) {
+    const project = this.projects.get(run.projectId)
+    if (run.role !== 'dev' || !project.android || !run.workdir || !run.startedAt) return
+    try {
+      const ticket = await this.tickets.get(run.projectId, run.ticketId)
+      const apk = await this.devApks.publish(
+        project.id,
+        ticket,
+        run.workdir,
+        new Date(run.startedAt),
+      )
+      this.#emit(
+        run.id,
+        'status',
+        apk
+          ? `APK disponible par QR code sur la fiche du ticket : ${apk.fileName}`
+          : 'Aucun APK construit pendant l’exécution',
+      )
+    } catch (error) {
+      this.log.error({ err: error, run: run.id }, 'APK de l’agent dev non publié')
+      this.#emit(run.id, 'error', `APK non publié : ${(error as Error).message}`)
+    }
+  }
+
   /** Une fois le code écrit, le ticket passe en review (ce qui lance l'agent review). */
   async #afterSuccess(run: AgentRun) {
     if (run.role !== 'dev') return
@@ -509,6 +540,7 @@ export class RunService {
         this.#syncMonitors.delete(run.id)
         if (ACTIVE.includes(this.get(run.id).status)) {
           this.#rejectPending(run.id, new Error('Session terminée'))
+          void this.#publishApk(this.get(run.id))
           this.#finish(run.id, 'succeeded', 'Session terminée')
           void this.projects.publish(run.projectId)
         }
