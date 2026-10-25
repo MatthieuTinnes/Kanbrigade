@@ -68,8 +68,9 @@ handle it in `useServerEvents`.
 - Tickets are **not** in SQLite: one markdown file per ticket with frontmatter, behind the
   `TicketStore` interface (`tickets/ticket-store.ts`, `fs-ticket-store.ts`).
 - Everything lives under `DATA_DIR` (`./data` in dev, `/data` in Docker): db, tickets, repo clones,
-  one git worktree per ticket (branch `ticket/<id>-<slug>`), harnesses, `tools/bin` (`gh`, `glab`,
-  `mise`), APKs.
+  one git worktree per ticket (branch `ticket/<id>-<slug>`), harnesses, `tools/` (`bin/` with `gh`,
+  `glab` and `mise`, `mise/` tool versions, `android/` SDK and JDK; its own volume in deployment
+  when `TOOLS_DIR` is set), APKs.
 
 ### Agent runs
 
@@ -85,9 +86,10 @@ token>`: `get_ticket`, `update_ticket`, `ask_user`, `set_pull_request`, `submit_
   ticket is the single source of truth.
 - `agents/prompts.ts` builds the system prompts (including git conventions and language);
   `agents/agent-env.ts` builds the agents' environment (PATH, git credentials, git identity, mise
-  shims).
-- Harnesses, `gh`/`glab` and `mise` are installed on demand at pinned versions
-  (`harnesses/catalog.ts`, `forges/forge-clis.ts`, `dev-tools/dev-tool-service.ts`).
+  shims, Android SDK and JDK); `RunService` passes it to the runner as `ctx.env` and to tmux.
+- Harnesses, `gh`/`glab`, `mise` and the Android SDK are installed on demand at pinned versions
+  (`harnesses/catalog.ts`, `forges/forge-clis.ts`, one installer per tool in `dev-tools/`, behind
+  `dev-tools/dev-tool-service.ts`). Projects opt into mise and the Android SDK.
 - `forges/forge-service.ts` polls GitHub/GitLab (no webhooks) for PR state, CI jobs and APK
   artifacts; a merged PR moves the ticket to Done.
 
