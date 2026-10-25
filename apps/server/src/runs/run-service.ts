@@ -199,7 +199,7 @@ export class RunService {
         role: body.role,
         status: 'queued',
         instructions: body.instructions,
-        model: this.#model(project, body.role, agent),
+        model: body.model?.trim() || this.#model(project, body.role, agent),
         mcpToken: secretToken(),
       })
       .run()
