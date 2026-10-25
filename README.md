@@ -84,6 +84,11 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    - _synchrone_ : le CLI du harnais dans une session tmux, diffusée vers xterm.js
      (on peut fermer l’onglet et se rattacher ; sur téléphone, journal en lecture seule).
      L’agent pose ses questions dans la conversation et l’utilisateur y répond dans le CLI.
+
+   Au lancement manuel (dialogue « Lancer un agent »), on choisit l’étape, l’agent, le mode, le
+   modèle (liste du harnais, ou saisie libre s’il n’en fournit pas) et une consigne ; sans choix,
+   le modèle est celui de l’étape du projet, puis celui de l’application, puis le défaut du harnais.
+
 9. **Serveur MCP de la plateforme** (`/mcp/<jeton par exécution>`) : `get_ticket`,
    `update_ticket`, `ask_user` (asynchrone seulement), `set_pull_request`, `submit_review`. Tous
    les harnais et les deux modes passent par lui : le ticket reste la seule source de vérité.

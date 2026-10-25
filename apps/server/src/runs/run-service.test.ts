@@ -296,6 +296,49 @@ describe('cycle d’une exécution', () => {
     )
     expect(devRuns).toHaveLength(1)
   })
+
+  it('enregistre le modèle choisi au lancement manuel, sinon résout le modèle habituel', async () => {
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets',
+      payload: { title: 'Mode hors ligne' },
+    })
+    const ticketId = created.json<Ticket>().id
+    const start = (model?: string) =>
+      app.inject({
+        method: 'POST',
+        url: `/api/projects/carnet/tickets/${ticketId}/runs`,
+        payload: { role: 'dev', model },
+      })
+    const stop = async (run: AgentRun) => {
+      await app.inject({ method: 'POST', url: `/api/runs/${run.id}/cancel` })
+      await until(
+        () => get<AgentRun>(`/api/runs/${run.id}`),
+        (r) => r.status === 'cancelled',
+      )
+    }
+
+    // Modèle choisi : stocké sur l'exécution et transmis à l'agent (au trim près).
+    const chosen = await start('  opus  ')
+    expect(chosen.statusCode).toBe(201)
+    expect(chosen.json<AgentRun>().model).toBe('opus')
+    const ctx = await until(
+      async () => runner.contexts.find((c) => c.run.id === chosen.json<AgentRun>().id),
+      Boolean,
+    )
+    expect(ctx!.model).toBe('opus')
+    await stop(chosen.json<AgentRun>())
+
+    // Un nom de modèle avec des caractères inattendus est refusé.
+    expect((await start('opus; rm -rf /')).statusCode).toBe(400)
+
+    // Sans choix (absent ou vide) : modèle de l'étape du projet.
+    for (const model of [undefined, '  ']) {
+      const run = await start(model)
+      expect(run.json<AgentRun>().model).toBe('sonnet')
+      await stop(run.json<AgentRun>())
+    }
+  })
 })
 
 describe('suppression d’un projet', () => {

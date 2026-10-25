@@ -57,6 +57,13 @@ export const StartRunBody = z.object({
   mode: AgentMode.default('async'),
   /** Consigne supplémentaire ajoutée au prompt de l'agent. */
   instructions: z.string().optional(),
+  /** Modèle à utiliser ; absent ou vide : modèle de l'étape du projet, puis celui de l'application. */
+  model: z
+    .string()
+    .trim()
+    .max(100)
+    .regex(/^[\w.:/@[\]-]*$/, 'Nom de modèle invalide')
+    .optional(),
 })
 export type StartRunBody = z.input<typeof StartRunBody>
 
