@@ -17,6 +17,7 @@ import RepoPicker from '@/components/RepoPicker.vue'
 import StepAgentsFields from '@/components/StepAgentsFields.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { plural } from '@/lib/format'
+import { useDevToolsStore } from '@/stores/devTools'
 import { useHarnessesStore } from '@/stores/harnesses'
 import { useProjectsStore } from '@/stores/projects'
 import { useSettingsStore } from '@/stores/settings'
@@ -26,6 +27,7 @@ const router = useRouter()
 const projects = useProjectsStore()
 const settings = useSettingsStore()
 const harnesses = useHarnessesStore()
+const devTools = useDevToolsStore()
 const isMobile = useIsMobile()
 const panel = useTemplateRef<HTMLElement>('panel')
 const confirmDelete = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirmDelete')
@@ -64,6 +66,7 @@ const form = reactive({
   ticketStore: 'kanbrigade' as TicketStoreKind,
   defaultAgents: { spec: 'claude', dev: 'claude', review: 'claude' } as DefaultAgents,
   models: { ...DEFAULT_ROLE_MODELS } as RoleModels,
+  mise: false,
   autoRun: false,
 })
 /** Dépôt existant à cloner, ou nouveau dépôt créé sur la forge. */
@@ -96,7 +99,7 @@ async function create() {
   saving.value = true
   error.value = undefined
   try {
-    const { ticketStore, defaultAgents, models, autoRun } = form
+    const { ticketStore, defaultAgents, models, mise, autoRun } = form
     const project =
       mode.value === 'existing'
         ? await projects.create({
@@ -112,6 +115,7 @@ async function create() {
             ticketStore,
             defaultAgents,
             models,
+            mise,
             autoRun,
           })
     form.repoUrl = ''
@@ -132,6 +136,7 @@ const edit = reactive({
   defaultBranch: '',
   defaultAgents: { ...form.defaultAgents },
   models: { ...DEFAULT_ROLE_MODELS },
+  mise: false,
   autoRun: false,
 })
 const saved = ref(false)
@@ -149,6 +154,7 @@ watch(
       defaultBranch: p.defaultBranch,
       defaultAgents: { ...p.defaultAgents },
       models: { ...p.models },
+      mise: p.mise,
       autoRun: p.autoRun,
     })
   },
@@ -190,6 +196,19 @@ async function remove() {
 }
 
 // ── Affichage ──
+
+const MISE_HINT =
+  'Node, Python, Java… aux versions que demande le dépôt (.nvmrc, .python-version, ' +
+  '.tool-versions, mise.toml), installées avant les agents dev et review. ' +
+  'mise s’installe sur le serveur au premier projet qui l’active.'
+
+/** Installation de mise en cours ou en échec, pour un projet qui l'active. */
+const miseState = computed(() => {
+  const tool = devTools.tools.mise
+  if (tool?.status === 'installing') return 'Installation de mise en cours…'
+  if (tool?.status === 'error') return `Installation de mise impossible : ${tool.error}`
+  return undefined
+})
 
 /** « Claude », ou « Claude · Opus 5.5 » si le projet fixe le modèle de l'étape. */
 function stepLabel(p: ProjectSummary, role: AgentRole): string {
@@ -325,6 +344,16 @@ const STORE_LABELS: Record<TicketStoreKind, string> = {
               <input v-model="edit.autoRun" type="checkbox" />
               Lancer l’agent de la colonne quand un ticket y entre
             </label>
+          </section>
+
+          <section class="group">
+            <h3 class="section-title">Outils</h3>
+            <label class="check">
+              <input v-model="edit.mise" type="checkbox" />
+              Installer les versions d’outils du projet avec mise
+            </label>
+            <p class="hint">{{ MISE_HINT }}</p>
+            <p v-if="edit.mise && miseState" class="hint" role="status">{{ miseState }}</p>
           </section>
 
           <div class="actions">
@@ -488,6 +517,15 @@ const STORE_LABELS: Record<TicketStoreKind, string> = {
               <input v-model="form.autoRun" type="checkbox" />
               Lancer l’agent de la colonne quand un ticket y entre
             </label>
+          </section>
+
+          <section class="group">
+            <h3 class="section-title">Outils</h3>
+            <label class="check">
+              <input v-model="form.mise" type="checkbox" />
+              Installer les versions d’outils du projet avec mise
+            </label>
+            <p class="hint">{{ MISE_HINT }}</p>
           </section>
 
           <div class="actions">

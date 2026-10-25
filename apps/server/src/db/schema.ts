@@ -27,6 +27,8 @@ export const projects = sqliteTable('projects', {
     .$type<{ spec: string; dev: string; review: string }>()
     .notNull()
     .default({ spec: '', dev: '', review: '' }),
+  /** Versions d'outils du projet par mise. */
+  mise: integer('mise', { mode: 'boolean' }).notNull().default(false),
   autoRun: integer('auto_run', { mode: 'boolean' }).notNull().default(true),
   status: text('status', { enum: ['cloning', 'ready', 'error'] }).notNull(),
   error: text('error'),

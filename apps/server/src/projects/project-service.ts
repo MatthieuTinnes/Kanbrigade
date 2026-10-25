@@ -15,6 +15,7 @@ import { eq } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
 import type { Db } from '../db/client.js'
 import { projects } from '../db/schema.js'
+import type { DevToolService } from '../dev-tools/dev-tool-service.js'
 import type { EventBus } from '../events/event-bus.js'
 import { conflict, HttpError, notFound } from '../lib/http-error.js'
 import { FsTicketStore } from '../tickets/fs-ticket-store.js'
@@ -42,6 +43,7 @@ export class ProjectService {
     private readonly log: FastifyBaseLogger,
     /** Harnais des étapes d'un projet créé sans agents : le premier installé. */
     private readonly defaultHarness: () => HarnessId,
+    private readonly devTools: Pick<DevToolService, 'ensure'>,
   ) {}
 
   /** Branché après coup : le service des exécutions dépend lui-même des projets. */
@@ -93,6 +95,7 @@ export class ProjectService {
         ticketStore: body.ticketStore,
         defaultAgents: body.defaultAgents ?? { spec: harness, dev: harness, review: harness },
         models: body.models,
+        mise: body.mise,
         autoRun: body.autoRun,
         status: 'cloning',
       })
@@ -100,6 +103,7 @@ export class ProjectService {
     const project = this.get(id)
     void this.#publish(project)
     void this.#clone(project)
+    this.#requireTools(project)
     return project
   }
 
@@ -118,7 +122,13 @@ export class ProjectService {
     this.db.update(projects).set(patch).where(eq(projects.id, id)).run()
     const project = this.get(id)
     await this.#publish(project)
+    this.#requireTools(project)
     return project
+  }
+
+  /** Installe mise dès qu'un projet l'active, sans attendre son premier agent. */
+  #requireTools(project: Project) {
+    if (project.mise) void this.devTools.ensure('mise')
   }
 
   /**

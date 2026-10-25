@@ -42,6 +42,11 @@ export const Project = z.object({
   ticketStore: TicketStoreKind,
   defaultAgents: DefaultAgents,
   models: RoleModels,
+  /**
+   * Installe mise si besoin, puis les versions de Node, Python, Java… que demande le dépôt
+   * (`.nvmrc`, `.python-version`, `mise.toml`) avant les agents dev et review.
+   */
+  mise: z.boolean(),
   /** Lance l'agent de la colonne quand un ticket y entre. */
   autoRun: z.boolean(),
   status: ProjectStatus,
@@ -67,6 +72,7 @@ export const CreateProjectBody = z.object({
   /** Absent : le premier harnais installé pour chaque étape. */
   defaultAgents: DefaultAgents.optional(),
   models: RoleModels.default(DEFAULT_ROLE_MODELS),
+  mise: z.boolean().default(false),
   autoRun: z.boolean().default(false),
 })
 export type CreateProjectBody = z.input<typeof CreateProjectBody>
@@ -95,6 +101,7 @@ export const UpdateProjectBody = Project.pick({
   defaultBranch: true,
   defaultAgents: true,
   models: true,
+  mise: true,
   autoRun: true,
 }).partial()
 export type UpdateProjectBody = z.infer<typeof UpdateProjectBody>

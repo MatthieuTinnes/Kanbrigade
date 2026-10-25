@@ -1,5 +1,5 @@
-import { gitConfigEnv } from '../forges/git-credentials.js'
 import { exec, tryExec } from '../lib/exec.js'
+import { agentEnv, withServerNode } from './agent-env.js'
 
 /**
  * Sessions tmux du mode synchrone : le CLI de l'agent tourne dans tmux, si bien
@@ -13,16 +13,14 @@ export class TmuxSessions {
   async start(options: {
     name: string
     cwd: string
-    command: string[]
+    command: [string, ...string[]]
     env?: Record<string, string>
   }): Promise<void> {
-    // Le PATH du serveur (avec `gh`/`glab` installés à la demande) et ses aides aux identifiants
-    // git, même si tmux tournait déjà.
-    const env = Object.entries({
-      PATH: process.env.PATH ?? '',
-      ...gitConfigEnv(),
-      ...options.env,
-    }).flatMap(([k, v]) => ['-e', `${k}=${v}`])
+    // L'environnement des agents, même si tmux tournait déjà avec un autre.
+    const env = Object.entries({ ...agentEnv(), ...options.env }).flatMap(([k, v]) => [
+      '-e',
+      `${k}=${v}`,
+    ])
     await exec('tmux', [
       'new-session',
       '-d',
@@ -36,7 +34,7 @@ export class TmuxSessions {
       options.cwd,
       ...env,
       '--',
-      ...options.command,
+      ...withServerNode(options.command),
     ])
   }
 

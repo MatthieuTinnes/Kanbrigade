@@ -24,14 +24,17 @@ WORKDIR /app
 COPY --from=build /out ./
 COPY --from=build /app/apps/web/dist ./public
 # HOME dans le volume : identifiants des harnais (~/.claude, ~/.codex…), clés SSH, config gh et git.
-# Les harnais eux-mêmes vont dans /data/harnesses, gh et glab dans /data/tools/bin.
+# Les harnais eux-mêmes vont dans /data/harnesses, gh, glab et mise dans /data/tools/bin, et
+# les versions d'outils installées par mise (Node, Python, Java…) dans /data/tools/mise.
+# /data/tools/bin dans le PATH : `docker compose exec kanbrigade mise …` les trouve aussi.
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3000 \
     DATA_DIR=/data \
     HOME=/data/home \
+    MISE_DATA_DIR=/data/tools/mise \
     WEB_DIST_DIR=/app/public \
-    PATH=/app/node_modules/.bin:$PATH
+    PATH=/data/tools/bin:/app/node_modules/.bin:$PATH
 VOLUME /data
 USER node
 EXPOSE 3000

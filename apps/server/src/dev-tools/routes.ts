@@ -1,0 +1,42 @@
+import { ApiError, DevTool, DevToolId } from '@kanbrigade/shared'
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
+import { z } from 'zod'
+import type { DevToolService } from './dev-tool-service.js'
+
+const ToolParams = z.object({ id: DevToolId })
+
+export const devToolRoutes: FastifyPluginAsyncZod<{ tools: DevToolService }> = async (
+  app,
+  { tools },
+) => {
+  app.get(
+    '/dev-tools',
+    {
+      schema: {
+        tags: ['dev-tools'],
+        description:
+          'Outils installés à la demande pour que les agents lancent les projets (mise : Node, Python, Java…).',
+        response: { 200: z.array(DevTool) },
+      },
+    },
+    () => tools.list(),
+  )
+
+  app.post(
+    '/dev-tools/:id/install',
+    { schema: { tags: ['dev-tools'], params: ToolParams, response: { 202: DevTool } } },
+    async (request, reply) => reply.code(202).send(tools.install(request.params.id)),
+  )
+
+  app.delete(
+    '/dev-tools/:id',
+    {
+      schema: {
+        tags: ['dev-tools'],
+        params: ToolParams,
+        response: { 200: DevTool, 409: ApiError },
+      },
+    },
+    (request) => tools.uninstall(request.params.id),
+  )
+}
