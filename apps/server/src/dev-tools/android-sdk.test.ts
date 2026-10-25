@@ -42,7 +42,7 @@ describe('acceptLicenses', () => {
 
   it('échoue avec la sortie de sdkmanager si la licence n’est pas écrite', async () => {
     const refusing = join(dir, 'refus')
-    writeFileSync(refusing, '#!/bin/sh\necho "Licence refusée"\n')
+    writeFileSync(refusing, '#!/bin/sh\necho "Licence refusée" >&2\n')
     chmodSync(refusing, 0o755)
     await expect(acceptLicenses(refusing, join(dir, 'vide'), '/jdk')).rejects.toThrow(
       'Licence refusée',
