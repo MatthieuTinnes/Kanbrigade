@@ -31,6 +31,15 @@ export type RoleModels = z.infer<typeof RoleModels>
 
 export const DEFAULT_ROLE_MODELS: RoleModels = { spec: '', dev: '', review: '' }
 
+/** Lancement automatique de la review dans un projet ; vide : le réglage de l'application. */
+export const AutoReview = z.enum(['', 'on', 'off'])
+export type AutoReview = z.infer<typeof AutoReview>
+
+/** La review se lance-t-elle d'elle-même quand un ticket entre en Review ? */
+export function resolveAutoReview(app: boolean, project: AutoReview): boolean {
+  return project === '' ? app : project === 'on'
+}
+
 export const ProjectStatus = z.enum(['cloning', 'ready', 'error'])
 export type ProjectStatus = z.infer<typeof ProjectStatus>
 
@@ -57,6 +66,8 @@ export const Project = z.object({
   android: z.boolean(),
   /** Lance l'agent de la colonne quand un ticket y entre. */
   autoRun: z.boolean(),
+  /** Avec `autoRun`, lance aussi l'agent review ; sinon la colonne Review attend un lancement manuel. */
+  autoReview: AutoReview,
   status: ProjectStatus,
   error: z.string().optional(),
   createdAt: z.string(),
@@ -84,6 +95,7 @@ export const CreateProjectBody = z.object({
   git: ProjectGitSettings.default(DEFAULT_PROJECT_GIT),
   android: z.boolean().default(false),
   autoRun: z.boolean().default(false),
+  autoReview: AutoReview.default(''),
 })
 export type CreateProjectBody = z.input<typeof CreateProjectBody>
 
@@ -115,6 +127,7 @@ export const UpdateProjectBody = Project.pick({
   git: true,
   android: true,
   autoRun: true,
+  autoReview: true,
 }).partial()
 export type UpdateProjectBody = z.infer<typeof UpdateProjectBody>
 

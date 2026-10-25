@@ -37,6 +37,10 @@ export const projects = sqliteTable('projects', {
   /** SDK Android et JDK 17 pour les agents. */
   android: integer('android', { mode: 'boolean' }).notNull().default(false),
   autoRun: integer('auto_run', { mode: 'boolean' }).notNull().default(true),
+  /** Lancement automatique de la review ; vide : le réglage de l'application. */
+  autoReview: text('auto_review', { enum: ['', 'on', 'off'] })
+    .notNull()
+    .default(''),
   status: text('status', { enum: ['cloning', 'ready', 'error'] }).notNull(),
   error: text('error'),
   createdAt: createdAt(),

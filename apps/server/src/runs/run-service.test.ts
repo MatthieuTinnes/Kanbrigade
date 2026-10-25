@@ -208,6 +208,94 @@ describe('cycle d’une exécution', () => {
       expect(response.json<{ error: string }>().error).toContain('Codex n’est pas installé')
     }
   })
+
+  it('ne lance la review que si le projet ou, à défaut, l’application le demande', async () => {
+    const reviewRuns = async () =>
+      (await get<AgentRun[]>('/api/runs?projectId=carnet')).filter(
+        (r) => r.ticketId === 4 && r.role === 'review',
+      )
+    const moveTo = (status: string) =>
+      app.inject({
+        method: 'PATCH',
+        url: '/api/projects/carnet/tickets/4',
+        payload: { status },
+      })
+    const setProject = (autoReview: string) =>
+      app.inject({ method: 'PATCH', url: '/api/projects/carnet', payload: { autoReview } })
+
+    await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets',
+      payload: { title: 'Thème sombre' },
+    })
+    await app.inject({ method: 'PATCH', url: '/api/settings', payload: { autoReview: false } })
+    for (const autoReview of ['', 'off']) {
+      await setProject(autoReview)
+      await moveTo('review')
+      await new Promise((r) => setTimeout(r, 200))
+      expect(await reviewRuns()).toEqual([])
+      await moveTo('backlog')
+    }
+
+    // Le projet l'emporte sur l'application.
+    await setProject('on')
+    await moveTo('review')
+    await until(reviewRuns, (r) => r.length === 1)
+    await app.inject({ method: 'PATCH', url: '/api/settings', payload: { autoReview: true } })
+  })
+
+  it('renvoie le ticket à l’agent dev avec les remarques de l’utilisateur', async () => {
+    await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets',
+      payload: { title: 'Import OPML', status: 'review' },
+    })
+    const empty = await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets/5/rework',
+      payload: { comment: '  ' },
+    })
+    expect(empty.statusCode).toBe(400)
+
+    // Le ticket créé en Review a lancé sa review : un seul agent à la fois.
+    const busy = await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets/5/rework',
+      payload: { comment: 'Gérer les flux sans titre' },
+    })
+    expect(busy.statusCode).toBe(409)
+    const active = await get<AgentRun[]>(
+      '/api/runs?projectId=carnet&status=queued,running,waiting_input',
+    )
+    for (const run of active.filter((r) => r.ticketId === 5)) {
+      await app.inject({ method: 'POST', url: `/api/runs/${run.id}/cancel` })
+    }
+    await until(
+      () => get<AgentRun[]>('/api/runs?projectId=carnet&status=queued,running,waiting_input'),
+      (r) => !r.some((x) => x.ticketId === 5),
+    )
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets/5/rework',
+      payload: { comment: 'Gérer les flux sans titre' },
+    })
+    expect(response.statusCode).toBe(201)
+    expect(response.json<AgentRun>()).toMatchObject({ role: 'dev', ticketId: 5 })
+    expect((await get<Ticket>('/api/projects/carnet/tickets/5')).status).toBe('dev')
+
+    const ctx = await until(
+      async () => runner.contexts.find((c) => c.ticket.id === 5 && c.run.role === 'dev'),
+      Boolean,
+    )
+    expect(ctx!.prompt).toContain('Le ticket revient de review')
+    expect(ctx!.prompt).toContain('Gérer les flux sans titre')
+    // Le lancement automatique de la colonne Dev n'a pas lancé un second agent.
+    const devRuns = (await get<AgentRun[]>('/api/runs?projectId=carnet')).filter(
+      (r) => r.ticketId === 5 && r.role === 'dev',
+    )
+    expect(devRuns).toHaveLength(1)
+  })
 })
 
 describe('suppression d’un projet', () => {

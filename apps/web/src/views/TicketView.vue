@@ -56,6 +56,10 @@ const saveStatus = ref<string>()
 const diff = ref<TicketDiff>()
 const diffError = ref<string>()
 const ignored = ref(new Set<string>())
+/** Remarques de l'utilisateur à renvoyer à l'agent dev. */
+const comment = ref('')
+const reworking = ref(false)
+const commentInput = useTemplateRef<HTMLTextAreaElement>('commentInput')
 const startMenu = useTemplateRef<InstanceType<typeof StartRunMenu>>('startMenu')
 const confirmDelete = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirmDelete')
 
@@ -206,11 +210,27 @@ function remarkKey(remark: ReviewRemark) {
   return `${remark.file}:${remark.text}`
 }
 
-function sendBack(remark: ReviewRemark) {
-  startMenu.value?.open({
-    role: 'dev',
-    instructions: `Corrige cette remarque de review${remark.file ? ` (${remark.file})` : ''} : ${remark.text}`,
-  })
+/** Reprend une remarque de l'agent dans celles renvoyées au dev. */
+function addToComment(remark: ReviewRemark) {
+  const line = `- ${remark.file ? `${remark.file} : ` : ''}${remark.text}`
+  comment.value = comment.value.trim() ? `${comment.value.trimEnd()}\n${line}` : line
+  ignored.value.add(remarkKey(remark))
+  commentInput.value?.focus()
+}
+
+async function rework() {
+  if (!comment.value.trim()) return
+  reworking.value = true
+  error.value = undefined
+  try {
+    const run = await runs.rework(props.projectId, props.ticketId, comment.value)
+    comment.value = ''
+    await router.push({ name: 'run', params: { runId: run.id } })
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    reworking.value = false
+  }
 }
 
 const STATUS_DOTS: Record<ColumnId, string> = {
@@ -352,9 +372,7 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
               }}
             </span>
           </div>
-          <p v-if="!latestReview" class="empty card">
-            Pas encore de review. Elle démarre quand le ticket entre en Review.
-          </p>
+          <p v-if="!latestReview" class="empty card">Pas encore de review de l’agent.</p>
           <p v-else class="summary">{{ latestReview.summary }}</p>
           <article v-for="remark in remarks" :key="remarkKey(remark)" class="card remark">
             <div class="remark-head">
@@ -363,8 +381,8 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
             </div>
             <p>{{ remark.text }}</p>
             <div class="remark-actions">
-              <button type="button" class="btn btn-md" @click="sendBack(remark)">
-                Renvoyer à l’agent dev
+              <button type="button" class="btn btn-md" @click="addToComment(remark)">
+                Ajouter à mes remarques
               </button>
               <button
                 type="button"
@@ -375,6 +393,34 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
               </button>
             </div>
           </article>
+          <form class="card rework" @submit.prevent="rework">
+            <label for="rv-comment">Mes remarques pour l’agent dev</label>
+            <textarea
+              id="rv-comment"
+              ref="commentInput"
+              v-model="comment"
+              class="input"
+              rows="4"
+              placeholder="Ce qu’il faut corriger, fichier et ligne si besoin…"
+            ></textarea>
+            <div class="remark-actions">
+              <button
+                type="submit"
+                class="btn btn-primary btn-md"
+                :disabled="!comment.trim() || reworking || Boolean(activeRun)"
+                :aria-busy="reworking"
+              >
+                Renvoyer à l’agent dev
+              </button>
+            </div>
+            <p class="hint">
+              {{
+                activeRun
+                  ? 'Un agent tourne déjà sur ce ticket.'
+                  : 'Le ticket repasse en Dev ; l’agent corrige sur la même branche et met la PR à jour.'
+              }}
+            </p>
+          </form>
         </section>
 
         <section v-if="tab === 'diff'" aria-label="Diff" class="card diff">
@@ -664,6 +710,24 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.rework {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rework label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.rework textarea {
+  resize: vertical;
+}
+.rework .hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--subtle);
 }
 .diff {
   overflow: hidden;

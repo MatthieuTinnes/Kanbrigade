@@ -239,6 +239,13 @@ const NOTIFY_LABELS = {
               </select>
             </div>
           </div>
+          <label class="check">
+            <input v-model="form.autoReview" type="checkbox" />
+            Lancer l’agent review quand un ticket entre en Review
+          </label>
+          <p class="hint">
+            Pour les projets en lancement automatique ; chaque projet peut changer ce réglage.
+          </p>
         </section>
 
         <section id="forges" class="card panel">

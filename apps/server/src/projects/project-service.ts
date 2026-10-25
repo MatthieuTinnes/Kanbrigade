@@ -99,6 +99,7 @@ export class ProjectService {
         git: body.git,
         android: body.android,
         autoRun: body.autoRun,
+        autoReview: body.autoReview,
         status: 'cloning',
       })
       .run()

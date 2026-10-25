@@ -3,6 +3,7 @@ import {
   ApiError,
   CreateTicketBody,
   Review,
+  ReworkBody,
   StartRunBody,
   Ticket,
   TicketDiff,
@@ -96,6 +97,24 @@ export const ticketRoutes: FastifyPluginAsyncZod<{
       reply
         .code(201)
         .send(await runs.start(request.params.projectId, request.params.id, request.body)),
+  )
+
+  app.post(
+    `${base}/:id/rework`,
+    {
+      schema: {
+        tags: ['tickets'],
+        description:
+          'Renvoie le ticket à l’agent dev avec des remarques de review : il repasse en Dev.',
+        params: Params,
+        body: ReworkBody,
+        response: { 201: AgentRun, 409: ApiError },
+      },
+    },
+    async (request, reply) =>
+      reply
+        .code(201)
+        .send(await runs.rework(request.params.projectId, request.params.id, request.body)),
   )
 
   app.get(

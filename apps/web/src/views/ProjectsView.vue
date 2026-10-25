@@ -7,6 +7,7 @@ import {
   DEV_TOOLS,
   ROLE_LABELS,
   type AgentRole,
+  type AutoReview,
   type DefaultAgents,
   type DevToolId,
   type ProjectSummary,
@@ -16,6 +17,7 @@ import {
 } from '@kanbrigade/shared'
 import { computed, nextTick, onMounted, reactive, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import AutoReviewField from '@/components/AutoReviewField.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import ProjectGitFields from '@/components/ProjectGitFields.vue'
 import RepoPicker from '@/components/RepoPicker.vue'
@@ -75,6 +77,7 @@ const form = reactive({
   git: { ...DEFAULT_PROJECT_GIT },
   android: false,
   autoRun: false,
+  autoReview: '' as AutoReview,
 })
 /** Dépôt existant à cloner, ou nouveau dépôt créé sur la forge. */
 const mode = ref<'existing' | 'new'>('existing')
@@ -106,7 +109,7 @@ async function create() {
   saving.value = true
   error.value = undefined
   try {
-    const { ticketStore, defaultAgents, models, mise, android, git, autoRun } = form
+    const { ticketStore, defaultAgents, models, mise, android, git, autoRun, autoReview } = form
     const project =
       mode.value === 'existing'
         ? await projects.create({
@@ -126,6 +129,7 @@ async function create() {
             git,
             android,
             autoRun,
+            autoReview,
           })
     form.repoUrl = ''
     form.defaultBranch = ''
@@ -149,6 +153,7 @@ const edit = reactive({
   git: { ...DEFAULT_PROJECT_GIT },
   android: false,
   autoRun: false,
+  autoReview: '' as AutoReview,
 })
 const saved = ref(false)
 
@@ -169,6 +174,7 @@ watch(
       git: { ...p.git },
       android: p.android,
       autoRun: p.autoRun,
+      autoReview: p.autoReview,
     })
   },
   { immediate: true },
@@ -367,6 +373,11 @@ const STORE_LABELS: Record<TicketStoreKind, string> = {
               <input v-model="edit.autoRun" type="checkbox" />
               Lancer l’agent de la colonne quand un ticket y entre
             </label>
+            <AutoReviewField
+              id="edit-auto-review"
+              v-model="edit.autoReview"
+              :disabled="!edit.autoRun"
+            />
           </section>
 
           <section class="group">
@@ -561,6 +572,11 @@ const STORE_LABELS: Record<TicketStoreKind, string> = {
               <input v-model="form.autoRun" type="checkbox" />
               Lancer l’agent de la colonne quand un ticket y entre
             </label>
+            <AutoReviewField
+              id="new-auto-review"
+              v-model="form.autoReview"
+              :disabled="!form.autoRun"
+            />
           </section>
 
           <section class="group">
