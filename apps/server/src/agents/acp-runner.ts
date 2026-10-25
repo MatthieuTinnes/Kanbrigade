@@ -15,7 +15,6 @@ import {
   type AgentRunResult,
 } from './agent-runner.js'
 import { resumePrompt } from './prompts.js'
-import { agentEnv } from './agent-env.js'
 import { MCP_SERVER_NAME, platformToolName, summarizeToolInput } from './tool-summary.js'
 
 /** Genres d'outils accordés aux agents qui ne modifient pas le dépôt. */
@@ -56,7 +55,7 @@ export class AcpRunner implements AgentRunner {
     const { definition, dir } = installed
     const thread = new Thread(ctx)
     const launch = definition.acp(dir, { model: ctx.model })
-    const env = { ...agentEnv({ mise: ctx.project.mise, git: ctx.git }), ...launch.env }
+    const env = { ...ctx.env, ...launch.env }
     const agent = new AcpProcess({ ...launch, env }, ctx.workdir, {
       update: ({ update }) => thread.update(update),
       permission: async (request) => permission(ctx, request),

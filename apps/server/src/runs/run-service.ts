@@ -1,6 +1,7 @@
 import {
   AGENT_LABELS,
   AnswerQuestionBody,
+  DEV_TOOLS,
   columnRole,
   prNumber,
   resolveGitSettings,
@@ -10,6 +11,7 @@ import {
   type AgentRole,
   type AgentRun,
   type AgentRunStatus,
+  type DevToolId,
   type GitSettings,
   type Project,
   type Review,
@@ -90,7 +92,10 @@ export class RunService {
     private readonly settings: SettingsService,
     private readonly tmux: TmuxSessions,
     private readonly harnesses: Pick<HarnessService, 'installed'>,
-    private readonly devTools: Pick<DevToolService, 'ready' | 'ensure' | 'get' | 'installVersions'>,
+    private readonly devTools: Pick<
+      DevToolService,
+      'ready' | 'ensure' | 'get' | 'installVersions' | 'androidSdk'
+    >,
     private readonly config: Pick<Config, 'internalUrl'>,
     runners: AgentRunner[],
     private readonly log: FastifyBaseLogger,
@@ -323,6 +328,7 @@ export class RunService {
         ticket,
         workdir,
         repoDir: this.workspaces.repoDir(project.id),
+        env: this.#agentEnv(project, git),
         prompt:
           resume ??
           initialPrompt(
@@ -384,9 +390,10 @@ export class RunService {
   }
 
   /**
-   * Avant un agent dev ou review d'un projet qui utilise mise : mise s'il manque, puis les
-   * versions d'outils du dépôt. Un échec n'arrête pas l'agent : il l'apprend dans son premier
-   * message. Renvoie la fin de la sortie de l'échec.
+   * Avant un agent dev ou review : les outils qu'active le projet. mise et le SDK Android
+   * s'installent s'ils manquent, puis mise installe les versions d'outils du dépôt. Un échec
+   * n'arrête pas l'agent : il l'apprend dans son premier message. Renvoie la fin de la sortie
+   * des échecs.
    */
   async #setup(
     run: AgentRun,
@@ -394,24 +401,49 @@ export class RunService {
     workdir: string,
     signal?: AbortSignal,
   ): Promise<string | undefined> {
-    if (run.role === 'spec' || !project.mise) return undefined
-    const label = 'Versions d’outils du projet (mise install)'
-    try {
-      if (!this.devTools.ready('mise')) {
-        this.#emit(run.id, 'status', 'Installation de mise')
-        if (!(await this.devTools.ensure('mise'))) {
-          throw new Error(`Installation de mise impossible : ${this.devTools.get('mise').error}`)
-        }
+    if (run.role === 'spec') return undefined
+    const failures: string[] = []
+    const step = async (label: string, job: () => Promise<void>) => {
+      try {
+        await job()
+      } catch (error) {
+        if (signal?.aborted) throw error
+        const output = tail((error as Error).message)
+        this.#emit(run.id, 'error', `${label} : échec\n${output}`)
+        failures.push(`${label} :\n${output}`)
       }
-      this.#emit(run.id, 'status', label)
-      await this.devTools.installVersions(workdir, signal)
-      return undefined
-    } catch (error) {
-      if (signal?.aborted) throw error
-      const output = tail((error as Error).message)
-      this.#emit(run.id, 'error', `${label} : échec\n${output}`)
-      return output
     }
+    if (project.android) {
+      await step(DEV_TOOLS['android-sdk'].name, () => this.#require(run.id, 'android-sdk'))
+    }
+    if (project.mise) {
+      const label = 'Versions d’outils du projet (mise install)'
+      await step(label, async () => {
+        await this.#require(run.id, 'mise')
+        this.#emit(run.id, 'status', label)
+        await this.devTools.installVersions(workdir, signal)
+      })
+    }
+    return failures.join('\n\n') || undefined
+  }
+
+  /** Installe l'outil s'il manque encore, en le disant dans le fil de l'exécution. */
+  async #require(runId: string, id: DevToolId) {
+    if (this.devTools.ready(id)) return
+    const { name } = DEV_TOOLS[id]
+    this.#emit(runId, 'status', `Installation de ${name}`)
+    if (!(await this.devTools.ensure(id))) {
+      throw new Error(`Installation de ${name} impossible : ${this.devTools.get(id).error}`)
+    }
+  }
+
+  /** Environnement des agents du projet, avec les outils qu'il active. */
+  #agentEnv(project: Project, git: GitSettings): Record<string, string> {
+    return agentEnv({
+      mise: project.mise,
+      android: project.android ? this.devTools.androidSdk() : undefined,
+      git,
+    })
   }
 
   /** Une fois le code écrit, le ticket passe en review (ce qui lance l'agent review). */
@@ -453,7 +485,7 @@ export class RunService {
         name,
         cwd: workdir,
         command: [launch.command, ...launch.args],
-        env: { ...agentEnv({ mise: project.mise, git }), ...launch.env, TERM: 'xterm-256color' },
+        env: { ...this.#agentEnv(project, git), ...launch.env, TERM: 'xterm-256color' },
       })
       this.#update(run.id, { tmuxSession: name })
       this.#emit(run.id, 'status', `Session tmux ${name} ouverte dans ${workdir}`)

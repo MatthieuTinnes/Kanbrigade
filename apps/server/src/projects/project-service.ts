@@ -97,6 +97,7 @@ export class ProjectService {
         models: body.models,
         mise: body.mise,
         git: body.git,
+        android: body.android,
         autoRun: body.autoRun,
         status: 'cloning',
       })
@@ -127,9 +128,10 @@ export class ProjectService {
     return project
   }
 
-  /** Installe mise dès qu'un projet l'active, sans attendre son premier agent. */
+  /** Installe mise et le SDK Android dès qu'un projet les active, sans attendre son premier agent. */
   #requireTools(project: Project) {
     if (project.mise) void this.devTools.ensure('mise')
+    if (project.android) void this.devTools.ensure('android-sdk')
   }
 
   /**

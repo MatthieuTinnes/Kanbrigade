@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  ANDROID_SDK_LICENSE_URL,
   COMMIT_FORMAT_LABELS,
   DEFAULT_GIT_SETTINGS,
   GIT_LANGUAGE_SUGGESTIONS,
@@ -372,8 +373,11 @@ const NOTIFY_LABELS = {
             Pour que les agents installent, testent et lancent les projets. mise installe dans le
             volume de données les versions de Node, Python, Java… que demande chaque dépôt
             (<code>.nvmrc</code>, <code>.python-version</code>, <code>.tool-versions</code>,
-            <code>mise.toml</code>), sans droits administrateur. Il s’active dans chaque projet, et
-            s’installe tout seul au premier projet qui l’active.
+            <code>mise.toml</code>), sans droits administrateur. Le SDK Android (command-line tools,
+            JDK 17) sert à construire les applications Android avec Gradle. Chacun s’active dans les
+            projets qui en ont besoin, et s’installe tout seul au premier qui l’active. Installer le
+            SDK Android, ici ou depuis un projet, vaut acceptation de ses
+            <a :href="ANDROID_SDK_LICENSE_URL" target="_blank" rel="noopener">licences</a>.
           </p>
           <DevToolList />
         </section>

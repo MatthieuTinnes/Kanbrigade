@@ -43,6 +43,13 @@
       "when": 1792922695281,
       "tag": "0005_project_git",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1792923590361,
+      "tag": "0006_project_android",
+      "breakpoints": true
     }
   ]
 }

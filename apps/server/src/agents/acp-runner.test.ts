@@ -52,6 +52,7 @@ function context(
     ticket: {} as Ticket,
     workdir: process.cwd(),
     repoDir: process.cwd(),
+    env: {},
     prompt,
     systemPrompt: 'Tu es un agent de test.',
     mcpUrl: 'http://127.0.0.1:1/mcp/x',

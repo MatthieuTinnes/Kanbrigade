@@ -19,6 +19,7 @@ const project: Project = {
   models: DEFAULT_ROLE_MODELS,
   mise: true,
   git: DEFAULT_PROJECT_GIT,
+  android: false,
   autoRun: false,
   status: 'ready',
   createdAt: '2026-10-20T10:00:00.000Z',
@@ -30,9 +31,19 @@ describe('initialPrompt', () => {
   it('parle de mise aux agents qui exécutent du code, avec l’échec de son installation', () => {
     const prompt = initialPrompt('dev', project, ticket, undefined, 'node@99 introuvable')
     expect(prompt).toContain('viennent de mise')
-    expect(prompt).toContain('`mise install` a échoué avant toi :\nnode@99 introuvable')
+    expect(prompt).toContain(
+      'La préparation des outils du projet a échoué avant toi :\nnode@99 introuvable',
+    )
     expect(initialPrompt('spec', project, ticket)).not.toContain('mise')
     expect(initialPrompt('review', { ...project, mise: false }, ticket)).not.toContain('mise')
+  })
+
+  it('parle du SDK Android aux agents dev et review d’un projet Android', () => {
+    const android = { ...project, mise: false, android: true }
+    expect(initialPrompt('dev', android, ticket)).toContain('$ANDROID_HOME')
+    expect(initialPrompt('review', android, ticket)).toContain('./gradlew testDebugUnitTest')
+    expect(initialPrompt('spec', android, ticket)).not.toContain('ANDROID_HOME')
+    expect(initialPrompt('dev', project, ticket)).not.toContain('ANDROID_HOME')
   })
 })
 
