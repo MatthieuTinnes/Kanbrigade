@@ -17,6 +17,7 @@ import TicketCard from '@/components/TicketCard.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { clock } from '@/lib/format'
 import { isActive } from '@/lib/labels'
+import { useDevApksStore } from '@/stores/devApks'
 import { useForgeStore } from '@/stores/forge'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
@@ -32,6 +33,7 @@ const tickets = useTicketsStore()
 const runs = useRunsStore()
 const questions = useQuestionsStore()
 const forge = useForgeStore()
+const devApks = useDevApksStore()
 
 const project = computed(() => projects.byId(props.projectId))
 const view = ref<'board' | 'list'>('board')
@@ -196,6 +198,7 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
             :question="questions.forTicket(projectId, ticket.id)"
             :reviews="runs.reviewsFor(projectId, ticket.id)"
             :forge="forge.forTicket(projectId, ticket.id)"
+            :dev-apk="devApks.forTicket(projectId, ticket.id)"
             actions
           />
           <label :for="`move-${ticket.id}`" class="visually-hidden"
@@ -267,6 +270,7 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
                 :question="questions.forTicket(projectId, ticket.id)"
                 :reviews="runs.reviewsFor(projectId, ticket.id)"
                 :forge="forge.forTicket(projectId, ticket.id)"
+                :dev-apk="devApks.forTicket(projectId, ticket.id)"
               />
             </VueDraggable>
           </section>

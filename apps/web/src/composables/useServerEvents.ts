@@ -1,6 +1,7 @@
 import { ServerEvent } from '@kanbrigade/shared'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useForgeStore } from '@/stores/forge'
+import { useDevApksStore } from '@/stores/devApks'
 import { useDevToolsStore } from '@/stores/devTools'
 import { useForgeClisStore } from '@/stores/forgeClis'
 import { useHarnessesStore } from '@/stores/harnesses'
@@ -17,6 +18,7 @@ export function useServerEvents() {
   const runs = useRunsStore()
   const questions = useQuestionsStore()
   const forge = useForgeStore()
+  const devApks = useDevApksStore()
   const harnesses = useHarnessesStore()
   const forgeClis = useForgeClisStore()
   const devTools = useDevToolsStore()
@@ -35,6 +37,7 @@ export function useServerEvents() {
         return tickets.upsert(event.projectId, event.ticket)
       case 'ticket.deleted':
         forge.remove(event.projectId, event.ticketId)
+        devApks.remove(event.projectId, event.ticketId)
         return tickets.remove(event.projectId, event.ticketId)
       case 'run.updated':
         return runs.upsert(event.run)
@@ -48,6 +51,8 @@ export function useServerEvents() {
         return runs.addReview(event.review)
       case 'forge.updated':
         return forge.upsert(event.status)
+      case 'devApk.updated':
+        return devApks.upsert(event.apk)
       case 'harness.updated':
         return harnesses.upsert(event.harness)
       case 'forgeCli.updated':
@@ -63,6 +68,7 @@ export function useServerEvents() {
       questions.load(),
       runs.load(),
       forge.load(),
+      devApks.load(),
       harnesses.load(),
       forgeClis.load(),
       devTools.load(),

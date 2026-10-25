@@ -175,6 +175,30 @@ export const ticketForge = sqliteTable(
   ],
 )
 
+/** Dernier APK construit par l'agent dev dans le worktree de chaque ticket (projets Android). */
+export const devApks = sqliteTable(
+  'dev_apks',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    ticketId: integer('ticket_id').notNull(),
+    /** Jeton aléatoire de l'URL de téléchargement (lien du QR code). */
+    token: text('token').notNull(),
+    fileName: text('file_name').notNull(),
+    size: integer('size').notNull(),
+    /** Commit du worktree au moment du build. */
+    sha: text('sha').notNull(),
+    /** Chemin dans le dossier des APK. */
+    file: text('file').notNull(),
+    readyAt: text('ready_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.ticketId] }),
+    uniqueIndex('dev_apks_token_idx').on(t.token),
+  ],
+)
+
 export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),
   value: text('value', { mode: 'json' }).notNull(),

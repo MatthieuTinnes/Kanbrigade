@@ -55,7 +55,9 @@ API docs: http://localhost:3000/api/docs (OpenAPI generated from the zod schemas
 (no DI container), registers routes under `/api`, plus `/ws`, the terminal routes and the platform
 MCP server, and serves the Vue build in production. `AppOptions` lets tests inject fake
 `AgentRunner`s and a fake `ForgeConnector`. Each domain folder (`projects/`, `tickets/`, `runs/`,
-`forges/`, `harnesses/`, `dev-tools/`, `settings/`) has a `*-service.ts` and a `routes.ts`.
+`forges/`, `harnesses/`, `dev-tools/`, `apks/`, `settings/`) has a `*-service.ts` and a
+`routes.ts`. `apks/` holds the APKs the dev agent builds in Android projects, served through the
+same `/api/apks/<token>/<file>` links (and QR codes) as CI APKs.
 
 Services publish changes on `EventBus` (`events/event-bus.ts`), which `/ws` relays to the browser
 and `AppriseNotifier` turns into notifications. When adding state the UI shows, emit an event and

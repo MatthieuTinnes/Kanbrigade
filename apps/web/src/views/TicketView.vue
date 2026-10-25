@@ -18,6 +18,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
 import StartRunMenu from '@/components/StartRunMenu.vue'
 import { useNow } from '@/composables/useNow'
+import { testApk } from '@/lib/apk'
 import { clock, duration, plural, timeAgo } from '@/lib/format'
 import {
   CI_CHECK_MARKS,
@@ -29,6 +30,7 @@ import {
   PR_STATE_LABELS,
   RUN_STATUS_LABELS,
 } from '@/lib/labels'
+import { useDevApksStore } from '@/stores/devApks'
 import { useForgeStore } from '@/stores/forge'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
@@ -45,6 +47,7 @@ const tickets = useTicketsStore()
 const runs = useRunsStore()
 const questions = useQuestionsStore()
 const forge = useForgeStore()
+const devApks = useDevApksStore()
 const settings = useSettingsStore()
 
 const tab = ref<'description' | 'review' | 'diff' | 'frontmatter'>('description')
@@ -71,8 +74,17 @@ const pr = computed(() => forgeStatus.value?.number ?? prNumber(ticket.value?.pr
 const checks = computed(() =>
   (forgeStatus.value?.checks ?? []).filter((c) => c.state !== 'skipped'),
 )
-const apk = computed(() =>
-  forgeStatus.value?.state === 'open' ? forgeStatus.value.apk : undefined,
+const testable = computed(
+  () =>
+    ticket.value &&
+    testApk(ticket.value, forgeStatus.value, devApks.forTicket(props.projectId, props.ticketId)),
+)
+const apk = computed(() => testable.value?.apk)
+/** « build de la PR #12 », ou « build de l'agent dev (commit 1a2b3c4) ». */
+const apkSource = computed(() =>
+  testable.value?.source === 'dev'
+    ? `build de l’agent dev (commit ${testable.value.apk.sha.slice(0, 7)})`
+    : `build de la PR #${pr.value}`,
 )
 const apkUrl = computed(() => apk.value && `${settings.publicOrigin}${apk.value.downloadPath}`)
 const apkQr = ref<string>()
@@ -488,13 +500,13 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
             class="qr"
             width="112"
             height="112"
-            :alt="`QR code vers l’APK de la PR #${pr}`"
+            :alt="`QR code vers l’APK, ${apkSource}`"
           />
           <div class="apk-text">
             <h2>APK de test</h2>
             <p>
-              {{ apk.fileName }} · build de la PR #{{ pr }} · {{ fileSize(apk.size) }}. Scannez
-              depuis le téléphone.
+              {{ apk.fileName }} · {{ apkSource }} · {{ fileSize(apk.size) }}. Scannez depuis le
+              téléphone.
             </p>
             <a :href="apk.downloadPath" download>Télécharger l’APK</a>
             <p v-if="localOnly" class="muted small">

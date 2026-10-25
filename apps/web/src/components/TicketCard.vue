@@ -4,6 +4,7 @@ import {
   prNumber,
   type AgentQuestion,
   type AgentRun,
+  type DevApk,
   type Review,
   type Ticket,
   type TicketForgeStatus,
@@ -12,6 +13,7 @@ import { computed, ref } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { useNow } from '@/composables/useNow'
 import { duration, plural } from '@/lib/format'
+import { testApk } from '@/lib/apk'
 import { ciFixInstructions, failedChecks, isActive } from '@/lib/labels'
 import { useRunsStore } from '@/stores/runs'
 
@@ -22,6 +24,8 @@ const props = defineProps<{
   question?: AgentQuestion
   reviews?: Review[]
   forge?: TicketForgeStatus
+  /** APK construit par l'agent dev (projets Android). */
+  devApk?: DevApk
   /** Carte de la liste mobile : actions en gros boutons (installer l'APK, renvoyer en dev). */
   actions?: boolean
 }>()
@@ -61,6 +65,7 @@ const prState = computed(() => {
 
 /** CI et APK ne concernent que les PR ouvertes. */
 const openPr = computed(() => (props.forge?.state === 'open' ? props.forge : undefined))
+const apk = computed(() => testApk(props.ticket, props.forge, props.devApk)?.apk)
 const failed = computed(() => (openPr.value ? failedChecks(openPr.value) : []))
 const canSendBack = computed(
   () => openPr.value?.ci === 'failure' && !(props.run && isActive(props.run)),
@@ -119,7 +124,7 @@ const showBranch = computed(
         Répondre
       </RouterLink>
     </div>
-    <div v-if="run || pr || openPr" class="chips">
+    <div v-if="run || pr || openPr || apk" class="chips">
       <span v-if="run" class="chip">{{ AGENT_LABELS[run.agent] }}</span>
       <span v-if="run && isActive(run)" class="chip chip-outline">{{
         run.mode === 'async' ? 'async' : 'sync'
@@ -135,20 +140,18 @@ const showBranch = computed(
           CI échouée<template v-if="actions && failed.length === 1"> · {{ failed[0] }}</template>
         </span>
         <span v-else-if="openPr.ci === 'pending'" class="chip chip-outline">CI en cours</span>
-        <span v-if="openPr.apk" class="chip chip-info">
-          <AppIcon name="qr" :size="12" :stroke-width="2" />{{ actions ? 'APK prêt' : 'APK' }}
-        </span>
       </template>
+      <span v-if="apk" class="chip chip-info">
+        <AppIcon name="qr" :size="12" :stroke-width="2" />{{ actions ? 'APK prêt' : 'APK' }}
+      </span>
       <span v-if="failedRun" class="chip chip-danger" :title="failedRun.result">
         {{ failedRun.status === 'failed' ? 'Échec' : 'Interrompue' }} · {{ failedRun.role }}
       </span>
     </div>
     <div v-if="review" class="review">Review de l’agent : {{ review }}</div>
     <div v-if="showBranch" class="mono branch">⎇ {{ ticket.branch }}</div>
-    <div v-if="actions && (openPr?.apk || canSendBack)" class="actions">
-      <a v-if="openPr?.apk" :href="openPr.apk.downloadPath" class="btn btn-lg" download>
-        Installer l’APK
-      </a>
+    <div v-if="actions && (apk || canSendBack)" class="actions">
+      <a v-if="apk" :href="apk.downloadPath" class="btn btn-lg" download> Installer l’APK </a>
       <button
         v-if="canSendBack"
         type="button"

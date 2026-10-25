@@ -42,6 +42,9 @@ describe('initialPrompt', () => {
     const android = { ...project, mise: false, android: true }
     expect(initialPrompt('dev', android, ticket)).toContain('$ANDROID_HOME')
     expect(initialPrompt('review', android, ticket)).toContain('./gradlew testDebugUnitTest')
+    // Seul l'agent dev construit l'APK servi par QR code.
+    expect(initialPrompt('dev', android, ticket)).toContain('par QR code')
+    expect(initialPrompt('review', android, ticket)).not.toContain('par QR code')
     expect(initialPrompt('spec', android, ticket)).not.toContain('ANDROID_HOME')
     expect(initialPrompt('dev', project, ticket)).not.toContain('ANDROID_HOME')
   })

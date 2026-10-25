@@ -101,13 +101,13 @@ export function initialPrompt(
       `Fais la review de ce ticket (diff : git diff origin/${project.defaultBranch}...HEAD).`,
     )
   }
-  if (role !== 'spec') lines.push(...toolLines(project, setupError))
+  if (role !== 'spec') lines.push(...toolLines(role, project, setupError))
   if (instructions?.trim()) lines.push('', `Consigne de l'utilisateur : ${instructions.trim()}`)
   return lines.join('\n')
 }
 
 /** Outils qu'active le projet, pour les agents qui exécutent du code. */
-function toolLines(project: Project, setupError?: string): string[] {
+function toolLines(role: AgentRole, project: Project, setupError?: string): string[] {
   const lines: string[] = []
   if (setupError)
     lines.push(`La préparation des outils du projet a échoué avant toi :\n${setupError}`)
@@ -120,6 +120,11 @@ function toolLines(project: Project, setupError?: string): string[] {
     lines.push(
       "Le SDK Android est dans $ANDROID_HOME (licences acceptées), avec un JDK 17 dans $JAVA_HOME : Gradle y télécharge les plateformes et build-tools du projet. Il n'y a ni émulateur ni appareil : construis (`./gradlew assembleDebug`) et lance les tests unitaires (`./gradlew testDebugUnitTest`), pas les tests instrumentés.",
     )
+    if (role === 'dev') {
+      lines.push(
+        "Avant de terminer, construis l'APK de debug de ton dernier commit (`./gradlew assembleDebug`) : Kanbrigade le met à disposition par QR code sur la fiche du ticket, pour le tester sur un téléphone.",
+      )
+    }
   }
   return lines.length ? ['', ...lines] : []
 }

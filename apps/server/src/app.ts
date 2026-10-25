@@ -15,6 +15,8 @@ import {
 import { HarnessId } from '@kanbrigade/shared'
 import { AcpRunner } from './agents/acp-runner.js'
 import { applyMiseSettings } from './agents/agent-env.js'
+import { DevApkService } from './apks/dev-apk-service.js'
+import { devApkRoutes } from './apks/routes.js'
 import { TmuxSessions } from './agents/tmux.js'
 import type { AgentRunner } from './agents/agent-runner.js'
 import type { Config } from './config.js'
@@ -109,6 +111,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     app.log,
     options.forgeConnector,
   )
+  const devApks = new DevApkService(db, events, config.apksDir, app.log)
   const runs = new RunService(
     db,
     events,
@@ -120,6 +123,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     tmux,
     harnesses,
     devTools,
+    devApks,
     config,
     options.runners ?? HarnessId.options.map((id) => new AcpRunner(id, harnesses)),
     app.log,
@@ -147,7 +151,8 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       await api.register(runRoutes, { runs })
       await api.register(settingsRoutes, { settings })
       await api.register(harnessRoutes, { harnesses, projects })
-      await api.register(forgeRoutes, { forge, clis })
+      await api.register(forgeRoutes, { forge, clis, devApks })
+      await api.register(devApkRoutes, { devApks })
       await api.register(devToolRoutes, { tools: devTools })
     },
     { prefix: '/api' },

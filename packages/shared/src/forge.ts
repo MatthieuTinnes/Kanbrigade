@@ -33,6 +33,13 @@ export const Apk = z.object({
 })
 export type Apk = z.infer<typeof Apk>
 
+/**
+ * APK construit par l'agent dev dans le worktree du ticket (projet Android avec le SDK), servi
+ * par la plateforme comme ceux de la CI. `sha` : le commit du worktree au moment du build.
+ */
+export const DevApk = Apk.extend({ projectId: z.string(), ticketId: TicketId })
+export type DevApk = z.infer<typeof DevApk>
+
 /** Suivi d'une PR/MR par l'API de la forge : état, CI et APK. */
 export const TicketForgeStatus = z.object({
   projectId: z.string(),

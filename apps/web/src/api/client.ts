@@ -3,6 +3,7 @@ import {
   AgentQuestion,
   AgentRun,
   ApiError,
+  DevApk,
   DevTool,
   ForgeCli,
   ForgeRepositories,
@@ -97,6 +98,11 @@ export const api = {
       `/forge${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''}`,
     ),
   forgeRepositories: () => request(ForgeRepositories, '/forge/repositories'),
+  devApks: (projectId?: string) =>
+    request(
+      z.array(DevApk),
+      `/dev-apks${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''}`,
+    ),
   refreshForge: (projectId: string, id: number) =>
     request(TicketForgeStatus, `${ticketPath(projectId, id)}/forge/refresh`, { method: 'POST' }),
 
