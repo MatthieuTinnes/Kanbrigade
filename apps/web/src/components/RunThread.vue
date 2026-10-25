@@ -85,8 +85,8 @@ const avatar = computed(() => HARNESSES[props.agent].avatar)
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  background: var(--rail);
-  color: #fff;
+  background: var(--rail-selected);
+  color: var(--on-rail);
   font-size: 13px;
   font-weight: 600;
   display: flex;

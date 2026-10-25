@@ -155,7 +155,7 @@ function choose(repo: ForgeRepository | undefined) {
   margin: 0;
   padding: 6px;
   list-style: none;
-  box-shadow: 0 8px 24px rgb(22 24 29 / 12%);
+  box-shadow: 0 8px 24px var(--shadow);
 }
 [role='option'] {
   display: flex;

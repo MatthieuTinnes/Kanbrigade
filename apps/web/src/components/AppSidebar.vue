@@ -327,7 +327,7 @@ const groups = computed<NavGroup[]>(() => {
   height: 32px;
   border-radius: 8px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -547,7 +547,7 @@ const groups = computed<NavGroup[]>(() => {
   padding: 0 6px;
   border-radius: 10px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 11px;
   font-weight: 600;
   display: flex;

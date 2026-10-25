@@ -190,9 +190,9 @@ function resultText(run: AgentRun): string {
   font-weight: 500;
 }
 .filters button[aria-pressed='true'] {
-  border-color: var(--rail);
-  background: var(--rail);
-  color: #fff;
+  border-color: var(--rail-selected);
+  background: var(--rail-selected);
+  color: var(--on-rail);
   font-weight: 600;
 }
 .table-wrap {

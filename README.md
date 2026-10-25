@@ -109,6 +109,8 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
 12. **Notifications** : via un serveur [Apprise API](https://github.com/caronc/apprise-api)
     (ntfy, Telegram, Gotify, e-mail…) pour les questions, PR créées ou fusionnées, CI en échec,
     APK prêts et reviews.
+13. **Mode sombre** : Réglages › Apparence, au choix Système (par défaut, suit l’appareil), Clair ou
+    Sombre. Le choix est mémorisé par navigateur (`localStorage`), sans réglage serveur.
 
 ## Prérequis sur le serveur
 

@@ -54,7 +54,7 @@ const open = ref(false)
   padding: 6px;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 8px 24px rgb(22 24 29 / 12%);
+  box-shadow: 0 8px 24px var(--shadow);
 }
 .menu a {
   display: flex;

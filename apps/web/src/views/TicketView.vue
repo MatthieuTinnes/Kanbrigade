@@ -232,9 +232,9 @@ async function rework() {
 }
 
 const STATUS_DOTS: Record<ColumnId, string> = {
-  backlog: '#9aa1ab',
+  backlog: 'var(--status-backlog)',
   spec: 'var(--accent)',
-  ready: '#0f7b6c',
+  ready: 'var(--status-ready)',
   dev: 'var(--ok)',
   review: 'var(--warn)',
   done: 'var(--subtle)',
