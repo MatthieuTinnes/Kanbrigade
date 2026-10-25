@@ -64,8 +64,10 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
      réussit (ou que sa session synchrone se ferme), Kanbrigade prend l'APK construit pendant
      l'exécution dans `build/outputs/apk/` du worktree (debug ou universel d'abord), le copie dans
      `DATA_DIR/apks/` et le sert sous un lien aléatoire, en QR code sur la fiche du ticket, comme
-     ceux de la CI (le plus récent des deux l'emporte). Sans PR ni CI, donc ; il part avec le
-     ticket terminé.
+     ceux de la CI (le plus récent des deux l'emporte). Sans PR ni CI, donc. La fiche garde
+     l'encart du dernier APK, avec sa date de build, quel que soit l'état du ticket (même
+     terminé ou sa PR fusionnée) ; les cartes du tableau ne le signalent que pour un ticket en
+     cours et une PR ouverte.
 7. **Commits et PR** (Réglages › Commits et PR, modifiables par projet) : auteur des commits des
    agents (`GIT_AUTHOR_*` et `GIT_COMMITTER_*` dans leur environnement ; vide : la configuration
    git du serveur), format des messages (Conventional Commits, gitmoji, les deux, ou celui du

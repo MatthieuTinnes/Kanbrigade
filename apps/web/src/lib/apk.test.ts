@@ -1,6 +1,6 @@
 import type { DevApk, TicketForgeStatus } from '@kanbrigade/shared'
 import { describe, expect, it } from 'vitest'
-import { testApk } from './apk'
+import { latestApk, testApk } from './apk'
 
 const apk = (readyAt: string) => ({
   fileName: 'app-debug.apk',
@@ -28,5 +28,15 @@ describe('testApk', () => {
   it('oublie l’APK d’une PR fermée et celui d’un ticket terminé', () => {
     expect(testApk({ status: 'review' }, forge('merged', '2026-10-25T12:00'))).toBeUndefined()
     expect(testApk({ status: 'done' }, undefined, dev('2026-10-25T11:00'))).toBeUndefined()
+  })
+})
+
+describe('latestApk', () => {
+  it('garde l’APK d’une PR fusionnée et celui d’un ticket terminé', () => {
+    expect(latestApk(forge('merged', '2026-10-25T12:00'))?.source).toBe('ci')
+    expect(latestApk(undefined, dev('2026-10-25T11:00'))?.source).toBe('dev')
+    expect(latestApk(forge('closed', '2026-10-25T10:00'), dev('2026-10-25T11:00'))?.source).toBe(
+      'dev',
+    )
   })
 })

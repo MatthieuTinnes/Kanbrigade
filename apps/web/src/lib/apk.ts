@@ -6,17 +6,24 @@ export interface TestApk {
   source: 'ci' | 'dev'
 }
 
+/** Dernier APK d'un ticket, quel que soit son état : le plus récent de la CI et de l'agent dev. */
+export function latestApk(forge?: TicketForgeStatus, dev?: DevApk): TestApk | undefined {
+  const ci = forge?.apk
+  if (ci && (!dev || ci.readyAt >= dev.readyAt)) return { apk: ci, source: 'ci' }
+  return dev && { apk: dev, source: 'dev' }
+}
+
 /**
- * APK à tester d'un ticket : celui de la CI tant que la PR est ouverte, celui de l'agent dev
- * tant que le ticket n'est pas terminé ; le plus récent des deux.
+ * APK encore à tester d'un ticket (cartes du tableau) : celui de la CI tant que la PR est
+ * ouverte, celui de l'agent dev tant que le ticket n'est pas terminé ; le plus récent des deux.
  */
 export function testApk(
   ticket: Pick<Ticket, 'status'>,
   forge?: TicketForgeStatus,
   dev?: DevApk,
 ): TestApk | undefined {
-  const ci = forge?.state === 'open' ? forge.apk : undefined
-  const local = ticket.status !== 'done' ? dev : undefined
-  if (ci && (!local || ci.readyAt >= local.readyAt)) return { apk: ci, source: 'ci' }
-  return local && { apk: local, source: 'dev' }
+  return latestApk(
+    forge?.state === 'open' ? forge : undefined,
+    ticket.status !== 'done' ? dev : undefined,
+  )
 }
