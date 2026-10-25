@@ -210,6 +210,7 @@ code,
 .breadcrumb {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
   font-size: 13px;
   color: var(--subtle);
@@ -217,6 +218,20 @@ code,
 .breadcrumb a {
   color: var(--muted);
   text-decoration: none;
+}
+/* Portée de la page, en tête du fil d’Ariane : comme les groupes du menu. */
+.scope {
+  margin-right: 2px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.scope-project {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
 }
 
 .page-header {
@@ -262,6 +277,49 @@ code,
 }
 .spacer {
   flex: 1 1 20px;
+}
+
+/* Page à sections : sommaire à gauche, cartes à droite (réglages, paramètres du projet). */
+.sections {
+  position: sticky;
+  top: 24px;
+  flex: 0 0 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sections a {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-weight: 500;
+  text-decoration: none;
+}
+.sections a:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+.panels {
+  flex: 1 1 560px;
+  min-width: 0;
+  max-width: 860px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.panel {
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  scroll-margin-top: 24px;
+}
+.panel h2 {
+  margin: 0;
+  font-size: 17px;
 }
 
 /* Liste clé / valeur sur deux colonnes. */
@@ -390,5 +448,8 @@ textarea.input {
   }
   .page-body {
     padding: 16px 16px 32px;
+  }
+  .sections {
+    display: none;
   }
 }

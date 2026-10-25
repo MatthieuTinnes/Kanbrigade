@@ -251,6 +251,7 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
   <div v-if="ticket && project" class="ticket-page">
     <header class="page-header">
       <nav aria-label="Fil d’Ariane" class="breadcrumb">
+        <span class="scope scope-project">Projet</span>
         <RouterLink :to="{ name: 'board', params: { projectId } }">{{ project.name }}</RouterLink>
         <span aria-hidden="true">/</span>
         <RouterLink :to="{ name: 'board', params: { projectId } }">Tableau</RouterLink>

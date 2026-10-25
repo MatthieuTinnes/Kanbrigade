@@ -121,6 +121,9 @@ const NOTIFY_LABELS = {
 <template>
   <div>
     <header class="page-header">
+      <nav aria-label="Fil d’Ariane" class="breadcrumb">
+        <span class="scope">Application</span>
+      </nav>
       <h1>Réglages</h1>
     </header>
 
@@ -498,47 +501,6 @@ const NOTIFY_LABELS = {
 </template>
 
 <style scoped>
-.sections {
-  position: sticky;
-  top: 24px;
-  flex: 0 0 200px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.sections a {
-  display: flex;
-  align-items: center;
-  min-height: 40px;
-  padding: 0 12px;
-  border-radius: 8px;
-  color: var(--muted);
-  font-weight: 500;
-  text-decoration: none;
-}
-.sections a:hover {
-  background: var(--surface);
-  color: var(--text);
-}
-.panels {
-  flex: 1 1 560px;
-  min-width: 0;
-  max-width: 860px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.panel {
-  padding: 20px 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  scroll-margin-top: 24px;
-}
-.panel h2 {
-  margin: 0;
-  font-size: 17px;
-}
 .agent {
   display: flex;
   align-items: center;
@@ -606,10 +568,5 @@ const NOTIFY_LABELS = {
   display: flex;
   align-items: center;
   gap: 16px;
-}
-@media (max-width: 720px) {
-  .sections {
-    display: none;
-  }
 }
 </style>

@@ -20,7 +20,7 @@ export const router = createRouter({
         const projects = useProjectsStore()
         if (!projects.loaded) await projects.fetchAll().catch(() => undefined)
         const id = projects.defaultProjectId
-        return id ? { name: 'board', params: { projectId: id } } : { name: 'projects' }
+        return id ? { name: 'board', params: { projectId: id } } : { name: 'project-new' }
       },
       component: () => import('./views/ProjectsView.vue'),
     },
@@ -28,6 +28,12 @@ export const router = createRouter({
       path: '/p/:projectId',
       name: 'board',
       component: () => import('./views/BoardView.vue'),
+      props: true,
+    },
+    {
+      path: '/p/:projectId/settings',
+      name: 'project-settings',
+      component: () => import('./views/ProjectSettingsView.vue'),
       props: true,
     },
     {
@@ -47,7 +53,21 @@ export const router = createRouter({
       props: true,
     },
     { path: '/questions', name: 'questions', component: () => import('./views/QuestionsView.vue') },
-    { path: '/projects', name: 'projects', component: () => import('./views/ProjectsView.vue') },
+    {
+      path: '/projects',
+      name: 'projects',
+      // Ancien lien de modification (?project=<id>) : la page de paramètres du projet.
+      beforeEnter: (to) =>
+        typeof to.query.project === 'string'
+          ? { name: 'project-settings', params: { projectId: to.query.project } }
+          : undefined,
+      component: () => import('./views/ProjectsView.vue'),
+    },
+    {
+      path: '/projects/new',
+      name: 'project-new',
+      component: () => import('./views/ProjectNewView.vue'),
+    },
     { path: '/settings', name: 'settings', component: () => import('./views/SettingsView.vue') },
     {
       path: '/onboarding',

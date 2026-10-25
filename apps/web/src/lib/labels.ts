@@ -5,6 +5,7 @@ import type {
   Harness,
   HarnessStatus,
   TicketForgeStatus,
+  TicketStoreKind,
 } from '@kanbrigade/shared'
 
 export const RUN_STATUS_LABELS: Record<AgentRunStatus, string> = {
@@ -15,6 +16,11 @@ export const RUN_STATUS_LABELS: Record<AgentRunStatus, string> = {
   failed: 'Échouée',
   cancelled: 'Arrêtée',
   interrupted: 'Interrompue',
+}
+
+export const TICKET_STORE_LABELS: Record<TicketStoreKind, string> = {
+  kanbrigade: 'Dans Kanbrigade',
+  repo: 'Dans le dépôt (.kanban/)',
 }
 
 export const MODE_LABELS = { async: 'asynchrone', sync: 'synchrone' } as const

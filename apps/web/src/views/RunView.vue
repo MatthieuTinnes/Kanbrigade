@@ -111,6 +111,7 @@ const readOnlyRole = computed(() => run.value?.role === 'spec')
   <div v-if="run" class="run-page">
     <header class="page-header">
       <nav aria-label="Fil d’Ariane" class="breadcrumb">
+        <span class="scope scope-project">Projet</span>
         <RouterLink :to="{ name: 'board', params: { projectId: run.projectId } }">
           {{ project?.name ?? run.projectId }}
         </RouterLink>
