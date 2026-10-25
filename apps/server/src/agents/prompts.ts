@@ -62,6 +62,8 @@ export function initialPrompt(
   project: Project,
   ticket: Ticket,
   instructions?: string,
+  /** Fin de la sortie de `mise install`, s'il a échoué avant l'agent. */
+  setupError?: string,
 ): string {
   const lines = [
     `Ticket #${ticket.id} « ${ticket.title} » du projet ${project.name}.`,
@@ -74,8 +76,17 @@ export function initialPrompt(
       `Fais la review de ce ticket (diff : git diff origin/${project.defaultBranch}...HEAD).`,
     )
   }
+  if (role !== 'spec' && project.mise) lines.push('', ...miseLines(setupError))
   if (instructions?.trim()) lines.push('', `Consigne de l'utilisateur : ${instructions.trim()}`)
   return lines.join('\n')
+}
+
+/** Les versions d'outils du projet viennent de mise. */
+function miseLines(setupError?: string): string[] {
+  return [
+    ...(setupError ? [`\`mise install\` a échoué avant toi :\n${setupError}`] : []),
+    "Les versions de Node, Python, Java… viennent de mise, selon les fichiers du dépôt (.nvmrc, .python-version, .tool-versions, mise.toml). Pour un outil absent : `mise use <outil>@<version>` s'il fait partie du projet (commite le mise.toml), sinon `mise exec <outil>@<version> -- <commande>`.",
+  ]
 }
 
 export function resumePrompt(question: string, answer: string): string {

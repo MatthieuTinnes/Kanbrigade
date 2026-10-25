@@ -18,6 +18,7 @@ export function exec(
     cwd?: string
     env?: NodeJS.ProcessEnv
     timeoutMs?: number
+    signal?: AbortSignal
     /** Codes de sortie acceptés en plus de 0 (`git diff --no-index` sort en 1). */
     okCodes?: number[]
   } = {},
@@ -30,6 +31,7 @@ export function exec(
         cwd: options.cwd,
         env: options.env ?? process.env,
         timeout: options.timeoutMs ?? 120_000,
+        signal: options.signal,
         maxBuffer: 32 * 1024 * 1024,
       },
       (error, stdout, stderr) => {

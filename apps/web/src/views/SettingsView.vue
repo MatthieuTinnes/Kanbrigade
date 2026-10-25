@@ -8,6 +8,7 @@ import {
 import { storeToRefs } from 'pinia'
 import { onMounted, ref, toRaw, useTemplateRef, watch } from 'vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import DevToolList from '@/components/DevToolList.vue'
 import ForgeCliList from '@/components/ForgeCliList.vue'
 import HarnessLoginDialog from '@/components/HarnessLoginDialog.vue'
 import {
@@ -123,6 +124,7 @@ const NOTIFY_LABELS = {
       <nav aria-label="Sections des réglages" class="sections">
         <a href="#harnesses">Harnais</a>
         <a href="#forges">Forges et CI</a>
+        <a href="#tools">Outils de développement</a>
         <a href="#mobile">Appareils mobiles</a>
         <a href="#notif">Notifications</a>
         <a href="#access">Accès</a>
@@ -297,6 +299,18 @@ const NOTIFY_LABELS = {
             ticket en Fait quand la PR est fusionnée. Les agents ouvrent les PR avec
             <code>gh</code> ou <code>glab</code>.
           </p>
+        </section>
+
+        <section id="tools" class="card panel">
+          <h2>Outils de développement</h2>
+          <p class="hint">
+            Pour que les agents installent, testent et lancent les projets. mise installe dans le
+            volume de données les versions de Node, Python, Java… que demande chaque dépôt
+            (<code>.nvmrc</code>, <code>.python-version</code>, <code>.tool-versions</code>,
+            <code>mise.toml</code>), sans droits administrateur. Il s’active dans chaque projet, et
+            s’installe tout seul au premier projet qui l’active.
+          </p>
+          <DevToolList />
         </section>
 
         <section id="mobile" class="card panel">

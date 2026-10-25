@@ -43,7 +43,14 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    versions figées (`apps/server/src/forges/forge-clis.ts`), installés dans
    `DATA_DIR/tools/bin/` et ajoutés au PATH du serveur et des agents. Un `gh` ou `glab` déjà
    présent sur le serveur est utilisé tel quel.
-6. **Deux modes** :
+6. **Outils des projets** : un projet peut activer [mise](https://mise.jdx.dev). Avant un agent
+   dev ou review, Kanbrigade installe alors dans `DATA_DIR/tools/mise/` les versions de Node,
+   Python, Java… que demande le dépôt (`.nvmrc`, `.python-version`, `.tool-versions`,
+   `mise.toml`), et les shims de mise passent devant le PATH des agents de ce projet ; les harnais
+   écrits en JavaScript gardent le node du serveur. mise lui-même (binaire figé dans
+   `apps/server/src/dev-tools/dev-tool-service.ts`) s'installe dans `DATA_DIR/tools/bin/` au
+   premier projet qui l'active, et se met à jour dans Réglages › Outils de développement.
+7. **Deux modes** :
    - _asynchrone_ : le harnais piloté par l’[Agent Client Protocol](https://agentclientprotocol.com)
      (un processus ACP par exécution). Les permissions sont accordées selon le rôle (spec et
      review ne modifient pas le dépôt), les questions arrivent par `elicitation/create` (outil
@@ -51,24 +58,24 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    - _synchrone_ : le CLI du harnais dans une session tmux, diffusée vers xterm.js
      (on peut fermer l’onglet et se rattacher ; sur téléphone, journal en lecture seule).
      L’agent pose ses questions dans la conversation et l’utilisateur y répond dans le CLI.
-7. **Serveur MCP de la plateforme** (`/mcp/<jeton par exécution>`) : `get_ticket`,
+8. **Serveur MCP de la plateforme** (`/mcp/<jeton par exécution>`) : `get_ticket`,
    `update_ticket`, `ask_user` (asynchrone seulement), `set_pull_request`, `submit_review`. Tous
    les harnais et les deux modes passent par lui : le ticket reste la seule source de vérité.
-8. **File d’attente** : les exécutions `queued` dans SQLite, avec une limite d’agents en parallèle.
+9. **File d’attente** : les exécutions `queued` dans SQLite, avec une limite d’agents en parallèle.
    Au redémarrage, une exécution en pause reprend sa session quand on répond à sa question.
-9. **Suivi des forges** (Octokit, `@gitbeaker/rest`) : par interrogation régulière, pas de
-   webhooks. Pour chaque ticket en Dev ou en Review, le serveur lit la PR/MR (retrouvée par sa
-   branche si l’agent ne l’a pas transmise), l’état des jobs de CI et les artefacts. Le premier
-   APK trouvé dans un artefact est extrait et servi par Kanbrigade sous un lien aléatoire
-   (`/api/apks/<jeton>/<fichier>.apk`), affiché en QR code sur la fiche du ticket. Une PR
-   fusionnée fait passer le ticket en Fait.
-   - Jetons : réglages, sinon `GITHUB_TOKEN`/`GH_TOKEN` ou `gh auth token` ; `GITLAB_TOKEN` ou
-     la configuration de `glab`. Il faut la lecture des PR, des checks et des artefacts.
-   - GitLab auto-hébergé : renseigner l’instance dans les réglages si son nom ne contient pas
-     « gitlab ».
-   - QR code : renseigner l’adresse du serveur vue depuis le téléphone (Réglages › Appareils
-     mobiles), sinon il pointe vers l’adresse du navigateur.
-10. **Notifications** : via un serveur [Apprise API](https://github.com/caronc/apprise-api)
+10. **Suivi des forges** (Octokit, `@gitbeaker/rest`) : par interrogation régulière, pas de
+    webhooks. Pour chaque ticket en Dev ou en Review, le serveur lit la PR/MR (retrouvée par sa
+    branche si l’agent ne l’a pas transmise), l’état des jobs de CI et les artefacts. Le premier
+    APK trouvé dans un artefact est extrait et servi par Kanbrigade sous un lien aléatoire
+    (`/api/apks/<jeton>/<fichier>.apk`), affiché en QR code sur la fiche du ticket. Une PR
+    fusionnée fait passer le ticket en Fait.
+    - Jetons : réglages, sinon `GITHUB_TOKEN`/`GH_TOKEN` ou `gh auth token` ; `GITLAB_TOKEN` ou
+      la configuration de `glab`. Il faut la lecture des PR, des checks et des artefacts.
+    - GitLab auto-hébergé : renseigner l’instance dans les réglages si son nom ne contient pas
+      « gitlab ».
+    - QR code : renseigner l’adresse du serveur vue depuis le téléphone (Réglages › Appareils
+      mobiles), sinon il pointe vers l’adresse du navigateur.
+11. **Notifications** : via un serveur [Apprise API](https://github.com/caronc/apprise-api)
     (ntfy, Telegram, Gotify, e-mail…) pour les questions, PR créées ou fusionnées, CI en échec,
     APK prêts et reviews.
 
@@ -103,7 +110,8 @@ En Docker, `HOME` pointe vers `/data/home` : tout cela vit dans le volume, avec 
 
 Tout vit dans `DATA_DIR` (`./data` en dev, volume `/data` en Docker) : `kanbrigade.db` (SQLite),
 `projects/<projet>/tickets/`, `repos/<projet>/`, `worktrees/<projet>/ticket-<id>-<slug>/`,
-`apks/<projet>/` (dernier APK de chaque ticket), `harnesses/`, `tools/bin/` (`gh`, `glab`).
+`apks/<projet>/` (dernier APK de chaque ticket), `harnesses/`, `tools/bin/` (`gh`, `glab`, `mise`),
+`tools/mise/` (versions d’outils installées par mise et leurs shims).
 
 ## Docker
 

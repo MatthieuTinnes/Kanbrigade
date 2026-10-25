@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { Readable, Writable } from 'node:stream'
 import * as acp from '@agentclientprotocol/sdk'
+import { agentEnv, withServerNode } from '../agents/agent-env.js'
 import type { Launch } from './catalog.js'
 
 export interface AcpHandlers {
@@ -19,10 +20,11 @@ export class AcpProcess {
   readonly exited: Promise<never>
 
   constructor(launch: Launch, cwd: string, handlers: AcpHandlers = {}) {
-    this.#proc = spawn(launch.command, launch.args, {
+    const [command, ...args] = withServerNode([launch.command, ...launch.args])
+    this.#proc = spawn(command, args, {
       cwd,
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env, ...launch.env },
+      env: { ...process.env, ...agentEnv(), ...launch.env },
     })
     // Les dernières lignes d'erreur expliquent un harnais qui s'arrête.
     this.#proc.stderr!.on('data', (chunk: Buffer) => {

@@ -3,6 +3,7 @@ import {
   AgentQuestion,
   AgentRun,
   ApiError,
+  DevTool,
   ForgeCli,
   ForgeRepositories,
   ForgeTokenStatus,
@@ -21,6 +22,7 @@ import {
   type CreateProjectBody,
   type CreateRepositoryBody,
   type CreateTicketBody,
+  type DevToolId,
   type ForgeKind,
   type HarnessId,
   type StartRunBody,
@@ -133,6 +135,12 @@ export const api = {
     request(ForgeCli, `/forge-clis/${forge}`, { method: 'DELETE' }),
   loginForgeCli: (forge: ForgeKind) =>
     request(z.object({ session: z.string() }), `/forge-clis/${forge}/login`, { method: 'POST' }),
+
+  // Outils de développement (mise)
+  listDevTools: () => request(z.array(DevTool), '/dev-tools'),
+  installDevTool: (id: DevToolId) =>
+    request(DevTool, `/dev-tools/${id}/install`, { method: 'POST' }),
+  uninstallDevTool: (id: DevToolId) => request(DevTool, `/dev-tools/${id}`, { method: 'DELETE' }),
 
   // Harnais de code
   listHarnesses: () => request(z.array(Harness), '/harnesses'),

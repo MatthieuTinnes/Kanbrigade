@@ -19,12 +19,14 @@ import {
 } from '@kanbrigade/shared'
 import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
+import { agentEnv } from '../agents/agent-env.js'
 import type { AgentRunContext, AgentRunner, AskInput } from '../agents/agent-runner.js'
 import { initialPrompt, resumePrompt, systemPrompt } from '../agents/prompts.js'
 import { TmuxSessions } from '../agents/tmux.js'
 import type { Config } from '../config.js'
 import type { Db } from '../db/client.js'
 import { agentRuns, questions, reviews, runEvents } from '../db/schema.js'
+import type { DevToolService } from '../dev-tools/dev-tool-service.js'
 import type { EventBus } from '../events/event-bus.js'
 import { secretToken, shortId } from '../lib/ids.js'
 import type { ForgeService } from '../forges/forge-service.js'
@@ -86,6 +88,7 @@ export class RunService {
     private readonly settings: SettingsService,
     private readonly tmux: TmuxSessions,
     private readonly harnesses: Pick<HarnessService, 'installed'>,
+    private readonly devTools: Pick<DevToolService, 'ready' | 'ensure' | 'get' | 'installVersions'>,
     private readonly config: Pick<Config, 'internalUrl'>,
     runners: AgentRunner[],
     private readonly log: FastifyBaseLogger,
@@ -306,6 +309,9 @@ export class RunService {
       controller.signal.throwIfAborted()
       const resume = this.#resumePrompts.get(run.id)
       this.#resumePrompts.delete(run.id)
+      const setupError = resume
+        ? undefined
+        : await this.#setup(run, project, workdir, controller.signal)
       if (!resume) this.#emit(run.id, 'status', `Démarrage de l’agent ${run.role} dans ${workdir}`)
 
       const ctx: AgentRunContext = {
@@ -316,7 +322,13 @@ export class RunService {
         repoDir: this.workspaces.repoDir(project.id),
         prompt:
           resume ??
-          initialPrompt(run.role, project, ticket, this.#row(run.id).instructions ?? undefined),
+          initialPrompt(
+            run.role,
+            project,
+            ticket,
+            this.#row(run.id).instructions ?? undefined,
+            setupError,
+          ),
         systemPrompt: systemPrompt(run.role, 'async'),
         mcpUrl: this.#mcpUrl(run.id),
         model: run.model ?? this.#model(project, run.role, run.agent),
@@ -367,6 +379,37 @@ export class RunService {
     return { project, ticket, workdir: dir }
   }
 
+  /**
+   * Avant un agent dev ou review d'un projet qui utilise mise : mise s'il manque, puis les
+   * versions d'outils du dépôt. Un échec n'arrête pas l'agent : il l'apprend dans son premier
+   * message. Renvoie la fin de la sortie de l'échec.
+   */
+  async #setup(
+    run: AgentRun,
+    project: Project,
+    workdir: string,
+    signal?: AbortSignal,
+  ): Promise<string | undefined> {
+    if (run.role === 'spec' || !project.mise) return undefined
+    const label = 'Versions d’outils du projet (mise install)'
+    try {
+      if (!this.devTools.ready('mise')) {
+        this.#emit(run.id, 'status', 'Installation de mise')
+        if (!(await this.devTools.ensure('mise'))) {
+          throw new Error(`Installation de mise impossible : ${this.devTools.get('mise').error}`)
+        }
+      }
+      this.#emit(run.id, 'status', label)
+      await this.devTools.installVersions(workdir, signal)
+      return undefined
+    } catch (error) {
+      if (signal?.aborted) throw error
+      const output = tail((error as Error).message)
+      this.#emit(run.id, 'error', `${label} : échec\n${output}`)
+      return output
+    }
+  }
+
   /** Une fois le code écrit, le ticket passe en review (ce qui lance l'agent review). */
   async #afterSuccess(run: AgentRun) {
     if (run.role !== 'dev') return
@@ -383,11 +426,13 @@ export class RunService {
       const { project, ticket, workdir } = await this.#prepare(run)
       const name = TmuxSessions.sessionName(project.id, ticket.id)
       await this.tmux.kill(name)
+      const setupError = await this.#setup(run, project, workdir)
       const prompt = initialPrompt(
         run.role,
         project,
         ticket,
         this.#row(run.id).instructions ?? undefined,
+        setupError,
       )
       const installed = this.harnesses.installed(run.agent)
       if (!installed) throw new Error(`Le harnais ${AGENT_LABELS[run.agent]} n’est pas installé`)
@@ -403,7 +448,7 @@ export class RunService {
         name,
         cwd: workdir,
         command: [launch.command, ...launch.args],
-        env: { ...launch.env, TERM: 'xterm-256color' },
+        env: { ...agentEnv({ mise: project.mise }), ...launch.env, TERM: 'xterm-256color' },
       })
       this.#update(run.id, { tmuxSession: name })
       this.#emit(run.id, 'status', `Session tmux ${name} ouverte dans ${workdir}`)
@@ -752,4 +797,9 @@ function toReview(row: typeof reviews.$inferSelect, run: RunRow): Review {
     remarks: row.remarks,
     createdAt: row.createdAt,
   }
+}
+
+/** Fin de la sortie d'une commande en échec : ses dernières lignes expliquent l'erreur. */
+function tail(output: string, lines = 30): string {
+  return output.trim().split('\n').slice(-lines).join('\n').slice(-4000)
 }
