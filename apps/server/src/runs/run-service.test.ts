@@ -298,15 +298,16 @@ describe('cycle d’une exécution', () => {
   })
 
   it('enregistre le modèle choisi au lancement manuel, sinon résout le modèle habituel', async () => {
-    await app.inject({
+    const created = await app.inject({
       method: 'POST',
       url: '/api/projects/carnet/tickets',
       payload: { title: 'Mode hors ligne' },
     })
+    const ticketId = created.json<Ticket>().id
     const start = (model?: string) =>
       app.inject({
         method: 'POST',
-        url: '/api/projects/carnet/tickets/6/runs',
+        url: `/api/projects/carnet/tickets/${ticketId}/runs`,
         payload: { role: 'dev', model },
       })
     const stop = async (run: AgentRun) => {
@@ -327,6 +328,9 @@ describe('cycle d’une exécution', () => {
     )
     expect(ctx!.model).toBe('opus')
     await stop(chosen.json<AgentRun>())
+
+    // Un nom de modèle avec des caractères inattendus est refusé.
+    expect((await start('opus; rm -rf /')).statusCode).toBe(400)
 
     // Sans choix (absent ou vide) : modèle de l'étape du projet.
     for (const model of [undefined, '  ']) {
