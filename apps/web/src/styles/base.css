@@ -121,6 +121,7 @@ code,
 
 .segmented {
   display: flex;
+  width: fit-content;
   gap: 2px;
   padding: 3px;
   background: var(--segmented);
@@ -137,7 +138,7 @@ code,
   font-weight: 500;
 }
 .segmented button[aria-pressed='true'] {
-  background: var(--surface);
+  background: var(--segmented-active);
   color: var(--text);
 }
 

@@ -213,7 +213,7 @@ const ctaLabel = computed(() => {
 
         <!-- Les étapes restent montées : on garde la saisie et la liste des dépôts. -->
         <div v-show="step === 0" class="main-body">
-          <div role="group" aria-label="Type de dépôt" class="segmented mode">
+          <div role="group" aria-label="Type de dépôt" class="segmented">
             <button type="button" :aria-pressed="mode === 'existing'" @click="mode = 'existing'">
               Dépôt existant
             </button>
@@ -551,9 +551,6 @@ const ctaLabel = computed(() => {
   flex-direction: column;
   gap: 18px;
   padding: 20px 24px;
-}
-.mode {
-  align-self: flex-start;
 }
 .grid {
   display: grid;

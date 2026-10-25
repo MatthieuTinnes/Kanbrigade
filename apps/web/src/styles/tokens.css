@@ -7,6 +7,7 @@
   --surface-muted: #fafbfc;
   --column: #ebedf1;
   --segmented: #e7e9ee;
+  --segmented-active: #ffffff;
   --chip: #f1f2f5;
   --border: #dfe2e8;
   --border-soft: #e8eaee;
@@ -62,6 +63,7 @@
   --surface-muted: #1d2028;
   --column: #15181d;
   --segmented: #2a2e36;
+  --segmented-active: #3a4152;
   --chip: #2a2e36;
   --border: #353a45;
   --border-soft: #2a2e36;
