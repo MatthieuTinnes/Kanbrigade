@@ -1,6 +1,7 @@
 import { closeSync, openSync, readSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
+import type { GitSettings } from '@kanbrigade/shared'
 import { gitConfigEnv } from '../forges/git-credentials.js'
 
 /** Outils dont mise lit les fichiers de version habituels (`.nvmrc`, `.python-version`…). */
@@ -30,19 +31,35 @@ export function applyMiseSettings(dataDir: string, trustedDirs: string[]) {
 /**
  * Environnement des agents, en mode asynchrone comme dans tmux : le PATH du serveur (avec
  * `gh`/`glab` installés à la demande) et la configuration de git et de mise. `mise` : le projet
- * utilise mise, dont les shims passent alors devant le PATH.
+ * utilise mise, dont les shims passent alors devant le PATH. `git` : l'auteur des commits,
+ * s'il est réglé (sinon celui de la configuration git du serveur).
  */
-export function agentEnv({ mise = false }: { mise?: boolean } = {}): Record<string, string> {
+export function agentEnv({
+  mise = false,
+  git,
+}: { mise?: boolean; git?: Pick<GitSettings, 'userName' | 'userEmail'> } = {}): Record<
+  string,
+  string
+> {
   const path = process.env.PATH ?? ''
   return {
     PATH: mise ? [miseShimsDir(), path].join(delimiter) : path,
     ...gitConfigEnv(),
+    ...gitIdentityEnv(git),
     ...Object.fromEntries(
       Object.entries(process.env).filter(
         (entry): entry is [string, string] =>
           entry[0].startsWith('MISE_') && entry[1] !== undefined,
       ),
     ),
+  }
+}
+
+/** L'auteur et le committer passent avant `user.name` et `user.email` de toute configuration. */
+function gitIdentityEnv(git?: Pick<GitSettings, 'userName' | 'userEmail'>): Record<string, string> {
+  return {
+    ...(git?.userName && { GIT_AUTHOR_NAME: git.userName, GIT_COMMITTER_NAME: git.userName }),
+    ...(git?.userEmail && { GIT_AUTHOR_EMAIL: git.userEmail, GIT_COMMITTER_EMAIL: git.userEmail }),
   }
 }
 

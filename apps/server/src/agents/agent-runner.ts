@@ -1,6 +1,7 @@
 import type {
   AgentKind,
   AgentRun,
+  GitSettings,
   Project,
   QuestionOption,
   RunEventKind,
@@ -28,6 +29,8 @@ export interface AgentRunContext {
   /** URL du serveur MCP de la plateforme, propre à cette exécution. */
   mcpUrl: string
   model?: string
+  /** Identité et conventions git du projet, complétées par les réglages de l'application. */
+  git: GitSettings
   /** Session ACP de l'agent à reprendre. */
   resumeSessionId?: string
   signal: AbortSignal

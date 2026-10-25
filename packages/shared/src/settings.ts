@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { DEFAULT_GIT_SETTINGS, GitSettings } from './git.js'
 import { HarnessId } from './harness.js'
 
 export const NotifyOn = z.object({
@@ -19,6 +20,8 @@ export const Settings = z.object({
   gitlabUrl: z.string(),
   gitlabToken: z.string(),
   ciPollMinutes: z.number().int().min(1),
+  /** Identité et conventions des commits et des PR des agents, modifiables par projet. */
+  git: GitSettings,
   /** Serveur Apprise API, ex. http://apprise:8000. */
   appriseUrl: z.string(),
   /** URLs Apprise (ntfy://, tgram://…) : si renseignées, envoi sans état. */
@@ -42,6 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gitlabUrl: '',
   gitlabToken: '',
   ciPollMinutes: 2,
+  git: DEFAULT_GIT_SETTINGS,
   appriseUrl: '',
   appriseUrls: '',
   appriseKey: 'kanbrigade',

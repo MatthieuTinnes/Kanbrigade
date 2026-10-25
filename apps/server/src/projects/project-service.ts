@@ -96,6 +96,7 @@ export class ProjectService {
         defaultAgents: body.defaultAgents ?? { spec: harness, dev: harness, review: harness },
         models: body.models,
         mise: body.mise,
+        git: body.git,
         autoRun: body.autoRun,
         status: 'cloning',
       })

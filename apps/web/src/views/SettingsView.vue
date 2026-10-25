@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import {
+  COMMIT_FORMAT_LABELS,
+  DEFAULT_GIT_SETTINGS,
+  GIT_LANGUAGE_SUGGESTIONS,
   HARNESSES,
   type ForgeTokenStatus,
   type HarnessId,
@@ -124,6 +127,7 @@ const NOTIFY_LABELS = {
       <nav aria-label="Sections des réglages" class="sections">
         <a href="#harnesses">Harnais</a>
         <a href="#forges">Forges et CI</a>
+        <a href="#git">Commits et PR</a>
         <a href="#tools">Outils de développement</a>
         <a href="#mobile">Appareils mobiles</a>
         <a href="#notif">Notifications</a>
@@ -298,6 +302,67 @@ const NOTIFY_LABELS = {
             branche si l’agent ne l’a pas transmise), récupère l’APK des artefacts de CI et passe le
             ticket en Fait quand la PR est fusionnée. Les agents ouvrent les PR avec
             <code>gh</code> ou <code>glab</code>.
+          </p>
+        </section>
+
+        <section id="git" class="card panel">
+          <h2>Commits et PR</h2>
+          <div class="grid">
+            <div class="field">
+              <label for="git-name">Nom de l’auteur</label>
+              <input
+                id="git-name"
+                v-model.trim="form.git.userName"
+                class="input"
+                type="text"
+                autocomplete="off"
+                placeholder="configuration git du serveur"
+              />
+            </div>
+            <div class="field">
+              <label for="git-email">E-mail de l’auteur</label>
+              <input
+                id="git-email"
+                v-model.trim="form.git.userEmail"
+                class="input"
+                type="email"
+                autocomplete="off"
+                placeholder="configuration git du serveur"
+              />
+            </div>
+            <div class="field">
+              <label for="git-format">Format des commits</label>
+              <select id="git-format" v-model="form.git.commitFormat" class="input">
+                <option v-for="(label, value) in COMMIT_FORMAT_LABELS" :key="value" :value="value">
+                  {{ label }}
+                </option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="git-language">Langue des commits et des PR</label>
+              <input
+                id="git-language"
+                v-model.trim="form.git.language"
+                class="input"
+                type="text"
+                autocomplete="off"
+                list="git-languages"
+                :placeholder="DEFAULT_GIT_SETTINGS.language"
+              />
+              <datalist id="git-languages">
+                <option
+                  v-for="language in GIT_LANGUAGE_SUGGESTIONS"
+                  :key="language"
+                  :value="language"
+                />
+              </datalist>
+            </div>
+          </div>
+          <p class="hint">
+            Auteur des commits des agents (vide : <code>user.name</code> et
+            <code>user.email</code> de la configuration git du serveur), format de leurs messages et
+            langue des messages, du titre et de la description des pull requests (à choisir dans la
+            liste ou à écrire ; vide : l’anglais). Chaque projet peut les changer.
           </p>
         </section>
 

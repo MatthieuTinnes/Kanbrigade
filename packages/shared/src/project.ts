@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { AgentKind } from './agent-run.js'
+import { DEFAULT_PROJECT_GIT, ProjectGitSettings } from './git.js'
 
 export const ProjectId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/)
 export type ProjectId = z.infer<typeof ProjectId>
@@ -47,6 +48,8 @@ export const Project = z.object({
    * (`.nvmrc`, `.python-version`, `mise.toml`) avant les agents dev et review.
    */
   mise: z.boolean(),
+  /** Identité et conventions git des agents ; un champ vide reprend le réglage de l'application. */
+  git: ProjectGitSettings,
   /** Lance l'agent de la colonne quand un ticket y entre. */
   autoRun: z.boolean(),
   status: ProjectStatus,
@@ -73,6 +76,7 @@ export const CreateProjectBody = z.object({
   defaultAgents: DefaultAgents.optional(),
   models: RoleModels.default(DEFAULT_ROLE_MODELS),
   mise: z.boolean().default(false),
+  git: ProjectGitSettings.default(DEFAULT_PROJECT_GIT),
   autoRun: z.boolean().default(false),
 })
 export type CreateProjectBody = z.input<typeof CreateProjectBody>
@@ -102,6 +106,7 @@ export const UpdateProjectBody = Project.pick({
   defaultAgents: true,
   models: true,
   mise: true,
+  git: true,
   autoRun: true,
 }).partial()
 export type UpdateProjectBody = z.infer<typeof UpdateProjectBody>
