@@ -29,8 +29,8 @@ const summary = computed(() =>
   margin: 16px 24px 0;
   padding: 12px 16px;
   border-radius: 10px;
-  background: var(--rail);
-  color: var(--on-accent);
+  background: var(--rail-selected);
+  color: var(--on-rail);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -57,14 +57,14 @@ const summary = computed(() =>
   padding: 0 14px;
   border: 1px solid var(--rail-border);
   border-radius: 8px;
-  color: var(--on-accent);
+  color: var(--on-rail);
   font-size: 13px;
   font-weight: 500;
   text-decoration: none;
 }
 .answer:hover {
   background: var(--rail-active);
-  color: var(--on-accent);
+  color: var(--on-rail);
 }
 @media (max-width: 720px) {
   .banner {

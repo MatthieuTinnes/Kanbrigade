@@ -16,10 +16,9 @@ let installed = false
 
 function apply() {
   document.documentElement.dataset.theme = effective.value
-  document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
-    meta.removeAttribute('media')
-    meta.setAttribute('content', THEME_COLORS[effective.value])
-  })
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute('content', THEME_COLORS[effective.value])
 }
 
 /** Thème clair / sombre / système, mémorisé dans ce navigateur. Écouteurs installés une seule fois. */

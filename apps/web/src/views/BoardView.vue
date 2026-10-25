@@ -511,9 +511,9 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
   color: var(--subtle);
 }
 .mobile-tabs button[aria-selected='true'] {
-  background: var(--rail);
-  border-color: var(--rail);
-  color: var(--on-accent);
+  background: var(--rail-selected);
+  border-color: var(--rail-selected);
+  color: var(--on-rail);
 }
 .mobile-tabs button[aria-selected='true'] span {
   color: var(--rail-icon);

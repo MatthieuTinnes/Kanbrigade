@@ -17,6 +17,8 @@
 
   --rail: #16181d;
   --rail-active: #2a2e36;
+  --rail-selected: #16181d;
+  --on-rail: #ffffff;
   --rail-icon: #b4bac5;
   --rail-border: #3a3f49;
   --rail-surface: #1f2228;
@@ -70,6 +72,8 @@
 
   --rail: #181b21;
   --rail-active: #2a2e36;
+  --rail-selected: #3a4152;
+  --on-rail: #ffffff;
   --rail-border: #3a3f49;
   --rail-surface: #20242c;
 
