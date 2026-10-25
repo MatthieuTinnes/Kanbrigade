@@ -123,7 +123,8 @@ Tout vit dans `DATA_DIR` (`./data` en dev, volume `/data` en Docker) : `kanbriga
 `projects/<projet>/tickets/`, `repos/<projet>/`, `worktrees/<projet>/ticket-<id>-<slug>/`,
 `apks/<projet>/` (dernier APK de chaque ticket), `harnesses/`, `tools/bin/` (`gh`, `glab`, `mise`),
 `tools/mise/` (versions d’outils installées par mise et leurs shims), `tools/android/` (SDK
-Android et JDK). Le cache de Gradle est dans `HOME` (`~/.gradle`).
+Android et JDK). En déploiement, `tools/` peut être un volume à part (`TOOLS_DIR` dans
+`deploy/.env.example`). Le cache de Gradle est dans `HOME` (`~/.gradle`).
 
 ## Docker
 
