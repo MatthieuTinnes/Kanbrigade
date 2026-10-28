@@ -104,7 +104,9 @@ against a temp git repo with a `FakeRunner`.
 
 ## Conventions
 
-- Code comments, log messages, UI strings and the README are in French.
+- Code, code comments and log messages are in **English**, CI workflows included (comments, step
+  names, error messages). UI strings and the README stay in French for now (the UI will become
+  multilingual). Older code still has French comments: write new ones in English.
 - Prettier: no semicolons, single quotes, width 100, trailing commas.
 
 ### Commits and pull requests
