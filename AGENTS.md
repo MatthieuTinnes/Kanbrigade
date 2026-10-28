@@ -32,7 +32,11 @@ pnpm --filter @kanbrigade/server exec vitest run -t "test name"
 ```
 
 CI (`.github/workflows/deploy.yml`) runs `lint`, `typecheck` and `test`, then builds the Docker image
-and deploys: push to `develop` → preprod, push to `main` → prod.
+and deploys: push to `main` → preprod, version tag `x.y.z` → prod. Releases are cut by the manual
+`Release` workflow (`.github/workflows/release.yml`, run from `main` with a `patch`/`minor`/`major`
+bump, or `dry_run` to preview): it tags the next semver version, publishes a GitHub release whose
+notes git-cliff generates from the Conventional Commits since the last tag (`cliff.toml`), and
+dispatches the prod deploy of that tag.
 
 API docs: http://localhost:3000/api/docs (OpenAPI generated from the zod schemas).
 
@@ -110,6 +114,8 @@ against a temp git repo with a `FakeRunner`.
   period, usually no scope (e.g. `feat: let projects install their tool versions with mise`,
   `fix: rewrite forge SSH URLs to HTTPS`). Types in use: `feat`, `fix`, `ci`, `chore`.
 - Branches are named `<type>/<short-topic>` (e.g. `feat/forge-repo-picker`) and PRs target
-  `develop`; `main` is production.
+  `main` (deployed to preprod); production runs the latest release tag. Commit subjects end up in
+  the release notes: `feat`, `fix`, `perf` and `refactor` get their own section, `build`, `chore`
+  and `ci` are left out.
 - The PR title is the Conventional Commit subject. The description follows the sections
   `## Problem`, `## Changes` (grouped under `###` subheadings when large) and `## Tests`.
