@@ -19,13 +19,22 @@ const app = computed(() => {
 </script>
 
 <template>
-  <div class="field">
+  <div class="field" :class="{ disabled }">
     <label :for="id">Review automatique</label>
     <select :id="id" v-model="value" class="input" :disabled="disabled">
       <option value="">Réglage de l’application{{ app }}</option>
       <option value="on">Activée</option>
       <option value="off">Désactivée</option>
     </select>
-    <span class="hint">Sinon, le ticket attend en Review que vous lanciez l’agent.</span>
+    <span v-if="disabled" class="hint">
+      Sans effet tant que le lancement automatique de l’agent est désactivé.
+    </span>
+    <span v-else class="hint">Sinon, le ticket attend en Review que vous lanciez l’agent.</span>
   </div>
 </template>
+
+<style scoped>
+.field.disabled label {
+  color: var(--subtle);
+}
+</style>
