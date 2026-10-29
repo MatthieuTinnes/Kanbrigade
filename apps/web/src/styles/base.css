@@ -387,6 +387,10 @@ legend {
   font-size: 14px;
   min-width: 0;
 }
+.input:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
 textarea.input {
   height: auto;
   padding: 10px 12px;
