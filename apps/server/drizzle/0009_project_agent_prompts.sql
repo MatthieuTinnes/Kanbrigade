@@ -1,0 +1,1 @@
+ALTER TABLE `projects` ADD `agent_prompts` text DEFAULT '{"spec":"","dev":"","review":""}' NOT NULL;

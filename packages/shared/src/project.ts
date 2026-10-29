@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { AgentPrompts, DEFAULT_AGENT_PROMPTS } from './agent-prompts.js'
 import { AgentKind } from './agent-run.js'
 import { DEFAULT_PROJECT_GIT, ProjectGitSettings } from './git.js'
 
@@ -59,6 +60,8 @@ export const Project = z.object({
   mise: z.boolean(),
   /** Identité et conventions git des agents ; un champ vide reprend le réglage de l'application. */
   git: ProjectGitSettings,
+  /** Role block of each agent's system prompt; empty: the application's setting. */
+  agentPrompts: AgentPrompts,
   /**
    * Installe le SDK Android (command-line tools, JDK 17) si besoin, et le donne aux agents
    * (`ANDROID_HOME`, `JAVA_HOME`) : Gradle y télécharge les plateformes et build-tools du projet.
@@ -93,6 +96,7 @@ export const CreateProjectBody = z.object({
   models: RoleModels.default(DEFAULT_ROLE_MODELS),
   mise: z.boolean().default(false),
   git: ProjectGitSettings.default(DEFAULT_PROJECT_GIT),
+  agentPrompts: AgentPrompts.default(DEFAULT_AGENT_PROMPTS),
   android: z.boolean().default(false),
   autoRun: z.boolean().default(false),
   autoReview: AutoReview.default(''),
@@ -125,6 +129,7 @@ export const UpdateProjectBody = Project.pick({
   models: true,
   mise: true,
   git: true,
+  agentPrompts: true,
   android: true,
   autoRun: true,
   autoReview: true,

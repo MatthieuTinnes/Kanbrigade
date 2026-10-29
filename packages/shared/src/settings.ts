@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { AgentPrompts, DEFAULT_AGENT_PROMPTS } from './agent-prompts.js'
 import { DEFAULT_GIT_SETTINGS, GitSettings } from './git.js'
 import { HarnessId } from './harness.js'
 
@@ -24,6 +25,8 @@ export const Settings = z.object({
   autoReview: z.boolean(),
   /** Identité et conventions des commits et des PR des agents, modifiables par projet. */
   git: GitSettings,
+  /** Role block of each agent's system prompt; empty: the default prompt. Overridable per project. */
+  agentPrompts: AgentPrompts,
   /** Serveur Apprise API, ex. http://apprise:8000. */
   appriseUrl: z.string(),
   /** URLs Apprise (ntfy://, tgram://…) : si renseignées, envoi sans état. */
@@ -49,6 +52,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ciPollMinutes: 2,
   autoReview: true,
   git: DEFAULT_GIT_SETTINGS,
+  agentPrompts: DEFAULT_AGENT_PROMPTS,
   appriseUrl: '',
   appriseUrls: '',
   appriseKey: 'kanbrigade',

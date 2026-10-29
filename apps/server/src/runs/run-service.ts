@@ -6,6 +6,7 @@ import {
   prNumber,
   resolveAutoReview,
   resolveGitSettings,
+  resolveRolePrompt,
   StartRunBody,
   type AgentKind,
   type AgentQuestion,
@@ -362,7 +363,7 @@ export class RunService {
             this.#row(run.id).instructions ?? undefined,
             setupError,
           ),
-        systemPrompt: systemPrompt(run.role, 'async', git),
+        systemPrompt: systemPrompt(run.role, 'async', git, this.#rolePrompt(project, run.role)),
         mcpUrl: this.#mcpUrl(run.id),
         model: run.model ?? this.#model(project, run.role, run.agent),
         git,
@@ -530,7 +531,7 @@ export class RunService {
       const launch = definition.sync(definition.cli(dir), {
         role: run.role,
         mcpUrl: this.#mcpUrl(run.id),
-        systemPrompt: systemPrompt(run.role, 'sync', git),
+        systemPrompt: systemPrompt(run.role, 'sync', git, this.#rolePrompt(project, run.role)),
         prompt,
         model: (run.model ?? this.#model(project, run.role, run.agent)) || undefined,
       })
@@ -779,6 +780,11 @@ export class RunService {
   /** Identité et conventions git du projet, complétées par celles de l'application. */
   #git(project: Project): GitSettings {
     return resolveGitSettings(this.settings.get().git, project.git)
+  }
+
+  /** Role block of the system prompt: the project's, else the application's, else the default. */
+  #rolePrompt(project: Project, role: AgentRole): string {
+    return resolveRolePrompt(role, this.settings.get().agentPrompts, project.agentPrompts)
   }
 
   #mcpUrl(runId: string) {

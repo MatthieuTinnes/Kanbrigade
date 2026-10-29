@@ -97,6 +97,7 @@ export class ProjectService {
         models: body.models,
         mise: body.mise,
         git: body.git,
+        agentPrompts: body.agentPrompts,
         android: body.android,
         autoRun: body.autoRun,
         autoReview: body.autoReview,

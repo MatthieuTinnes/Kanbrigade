@@ -76,7 +76,13 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    git du serveur), format des messages (Conventional Commits, gitmoji, les deux, ou celui du
    dépôt) et langue des commits, du titre et de la description des PR (anglais par défaut).
    L'agent dev reçoit le format et la langue dans son prompt système.
-8. **Deux modes** :
+8. **Prompts des agents** (Réglages › Agents, modifiables par projet) : les consignes propres à
+   chaque agent (spec, dev, review), c'est-à-dire son rôle et ses étapes. Un champ vide reprend le
+   réglage de l'application, puis le prompt par défaut (affiché en grisé) ; « Rétablir le défaut »
+   vide le champ. Kanbrigade ajoute toujours au prompt système les outils MCP du ticket, la manière
+   de poser les questions selon le mode, la langue et, pour l'agent dev, les conventions de commit.
+   Le prompt est lu au lancement : le modifier ne change pas les exécutions en cours.
+9. **Deux modes** :
    - _asynchrone_ : le harnais piloté par l’[Agent Client Protocol](https://agentclientprotocol.com)
      (un processus ACP par exécution). Les permissions sont accordées selon le rôle (spec et
      review ne modifient pas le dépôt), les questions arrivent par `elicitation/create` (outil
@@ -89,12 +95,12 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    modèle (liste du harnais, ou saisie libre s’il n’en fournit pas) et une consigne ; sans choix,
    le modèle est celui de l’étape du projet, puis celui de l’application, puis le défaut du harnais.
 
-9. **Serveur MCP de la plateforme** (`/mcp/<jeton par exécution>`) : `get_ticket`,
-   `update_ticket`, `ask_user` (asynchrone seulement), `set_pull_request`, `submit_review`. Tous
-   les harnais et les deux modes passent par lui : le ticket reste la seule source de vérité.
-10. **File d’attente** : les exécutions `queued` dans SQLite, avec une limite d’agents en parallèle.
+10. **Serveur MCP de la plateforme** (`/mcp/<jeton par exécution>`) : `get_ticket`,
+    `update_ticket`, `ask_user` (asynchrone seulement), `set_pull_request`, `submit_review`. Tous
+    les harnais et les deux modes passent par lui : le ticket reste la seule source de vérité.
+11. **File d’attente** : les exécutions `queued` dans SQLite, avec une limite d’agents en parallèle.
     Au redémarrage, une exécution en pause reprend sa session quand on répond à sa question.
-11. **Suivi des forges** (Octokit, `@gitbeaker/rest`) : par interrogation régulière, pas de
+12. **Suivi des forges** (Octokit, `@gitbeaker/rest`) : par interrogation régulière, pas de
     webhooks. Pour chaque ticket en Dev ou en Review, le serveur lit la PR/MR (retrouvée par sa
     branche si l’agent ne l’a pas transmise), l’état des jobs de CI et les artefacts. Le premier
     APK trouvé dans un artefact est extrait et servi par Kanbrigade sous un lien aléatoire
@@ -106,10 +112,10 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
       « gitlab ».
     - QR code : renseigner l’adresse du serveur vue depuis le téléphone (Réglages › Appareils
       mobiles), sinon il pointe vers l’adresse du navigateur.
-12. **Notifications** : via un serveur [Apprise API](https://github.com/caronc/apprise-api)
+13. **Notifications** : via un serveur [Apprise API](https://github.com/caronc/apprise-api)
     (ntfy, Telegram, Gotify, e-mail…) pour les questions, PR créées ou fusionnées, CI en échec,
     APK prêts et reviews.
-13. **Mode sombre** : Réglages › Apparence, au choix Système (par défaut, suit l’appareil), Clair ou
+14. **Mode sombre** : Réglages › Apparence, au choix Système (par défaut, suit l’appareil), Clair ou
     Sombre. Le choix est mémorisé par navigateur (`localStorage`), sans réglage serveur.
 
 ## Prérequis sur le serveur

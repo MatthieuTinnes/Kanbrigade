@@ -34,6 +34,10 @@ export class SettingsService {
     const merged = { ...DEFAULT_SETTINGS, ...stored }
     merged.notifyOn = { ...DEFAULT_SETTINGS.notifyOn, ...(stored.notifyOn as object | undefined) }
     merged.git = { ...DEFAULT_SETTINGS.git, ...(stored.git as object | undefined) }
+    merged.agentPrompts = {
+      ...DEFAULT_SETTINGS.agentPrompts,
+      ...(stored.agentPrompts as object | undefined),
+    }
     if (!('harnessModels' in stored)) {
       merged.harnessModels = Object.fromEntries(
         Object.entries(LEGACY_MODEL_KEYS)
