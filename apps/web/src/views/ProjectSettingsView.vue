@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import {
+  AgentRole,
+  DEFAULT_AGENT_PROMPTS,
   DEFAULT_PROJECT_GIT,
   DEFAULT_ROLE_MODELS,
+  DEFAULT_ROLE_PROMPTS,
+  type AgentPrompts,
   type AutoReview,
   type DefaultAgents,
   type ProjectSummary,
 } from '@kanbrigade/shared'
-import { computed, reactive, ref, useTemplateRef, watch } from 'vue'
+import { computed, onMounted, reactive, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import AgentPromptsFields from '@/components/AgentPromptsFields.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import AutoReviewField from '@/components/AutoReviewField.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -16,6 +21,7 @@ import ProjectToolsFields from '@/components/ProjectToolsFields.vue'
 import StepAgentsFields from '@/components/StepAgentsFields.vue'
 import { TICKET_STORE_LABELS } from '@/lib/labels'
 import { useProjectsStore } from '@/stores/projects'
+import { useSettingsStore } from '@/stores/settings'
 
 const props = defineProps<{ projectId: string }>()
 
@@ -23,7 +29,22 @@ const router = useRouter()
 const projects = useProjectsStore()
 const confirmDelete = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirmDelete')
 
+const settings = useSettingsStore()
+
+onMounted(() => void settings.ensure())
+
 const project = computed(() => projects.byId(props.projectId))
+
+/** Shown in the empty prompt fields: the application's prompt, else the default one. */
+const promptPlaceholders = computed(
+  () =>
+    Object.fromEntries(
+      AgentRole.options.map((role) => [
+        role,
+        settings.settings?.agentPrompts[role].trim() || DEFAULT_ROLE_PROMPTS[role],
+      ]),
+    ) as AgentPrompts,
+)
 
 // Projet supprimé (ici ou ailleurs) : retour à la liste.
 watch(
@@ -43,6 +64,7 @@ const edit = reactive({
   models: { ...DEFAULT_ROLE_MODELS },
   mise: false,
   git: { ...DEFAULT_PROJECT_GIT },
+  agentPrompts: { ...DEFAULT_AGENT_PROMPTS },
   android: false,
   autoRun: false,
   autoReview: '' as AutoReview,
@@ -61,6 +83,7 @@ function reset(p: ProjectSummary) {
     models: { ...p.models },
     mise: p.mise,
     git: { ...p.git },
+    agentPrompts: { ...p.agentPrompts },
     android: p.android,
     autoRun: p.autoRun,
     autoReview: p.autoReview,
@@ -235,6 +258,20 @@ const SECTIONS = [
             id="edit-auto-review"
             v-model="edit.autoReview"
             :disabled="!edit.autoRun"
+          />
+          <div class="panel-head">
+            <h3>Prompts des agents</h3>
+            <p class="hint">
+              Consignes propres à chaque agent. Vide : le prompt de
+              <RouterLink :to="{ name: 'settings', hash: '#agents' }">Réglages › Agents</RouterLink
+              >, sinon le prompt par défaut, affiché en grisé. Les outils du ticket, la langue et
+              les conventions de commit sont toujours ajoutés.
+            </p>
+          </div>
+          <AgentPromptsFields
+            v-model="edit.agentPrompts"
+            id-prefix="edit"
+            :placeholders="promptPlaceholders"
           />
         </section>
 

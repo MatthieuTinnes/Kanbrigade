@@ -1,4 +1,4 @@
-import type { DefaultAgents, HarnessId, ProjectGitSettings } from '@kanbrigade/shared'
+import type { AgentPrompts, DefaultAgents, HarnessId, ProjectGitSettings } from '@kanbrigade/shared'
 import { sql } from 'drizzle-orm'
 import {
   index,
@@ -34,6 +34,11 @@ export const projects = sqliteTable('projects', {
     .$type<ProjectGitSettings>()
     .notNull()
     .default({ userName: '', userEmail: '', commitFormat: '', language: '' }),
+  /** Role block of each agent's system prompt; empty: the application's setting. */
+  agentPrompts: text('agent_prompts', { mode: 'json' })
+    .$type<AgentPrompts>()
+    .notNull()
+    .default({ spec: '', dev: '', review: '' }),
   /** SDK Android et JDK 17 pour les agents. */
   android: integer('android', { mode: 'boolean' }).notNull().default(false),
   autoRun: integer('auto_run', { mode: 'boolean' }).notNull().default(true),

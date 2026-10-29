@@ -1,7 +1,9 @@
 import {
+  DEFAULT_AGENT_PROMPTS,
   DEFAULT_GIT_SETTINGS,
   DEFAULT_PROJECT_GIT,
   DEFAULT_ROLE_MODELS,
+  DEFAULT_ROLE_PROMPTS,
   type Project,
   type Ticket,
 } from '@kanbrigade/shared'
@@ -19,6 +21,7 @@ const project: Project = {
   models: DEFAULT_ROLE_MODELS,
   mise: true,
   git: DEFAULT_PROJECT_GIT,
+  agentPrompts: DEFAULT_AGENT_PROMPTS,
   android: false,
   autoRun: false,
   autoReview: '',
@@ -68,5 +71,22 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('format des messages de commit : gitmoji')
     expect(prompt).toContain('description de la pull request dans cette langue : anglais')
     expect(systemPrompt('review', 'async', DEFAULT_GIT_SETTINGS)).not.toContain('Conventions git')
+  })
+})
+
+describe('systemPrompt with a custom role prompt', () => {
+  it('replaces the role block but keeps the common block and the git conventions', () => {
+    const custom = 'You are the dev agent of this team. Always write tests first.'
+    for (const mode of ['async', 'sync'] as const) {
+      const prompt = systemPrompt('dev', mode, DEFAULT_GIT_SETTINGS, custom)
+      expect(prompt).toContain(custom)
+      expect(prompt).not.toContain(DEFAULT_ROLE_PROMPTS.dev)
+      expect(prompt).toContain('Le serveur MCP « kanbrigade »')
+      expect(prompt).toContain('Réponds et rédige en français.')
+      expect(prompt).toContain('Conventions git')
+    }
+    expect(systemPrompt('review', 'async', DEFAULT_GIT_SETTINGS)).toContain(
+      DEFAULT_ROLE_PROMPTS.review,
+    )
   })
 })

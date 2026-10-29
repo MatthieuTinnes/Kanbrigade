@@ -3,6 +3,7 @@ import {
   ANDROID_SDK_LICENSE_URL,
   COMMIT_FORMAT_LABELS,
   DEFAULT_GIT_SETTINGS,
+  DEFAULT_ROLE_PROMPTS,
   GIT_LANGUAGE_SUGGESTIONS,
   HARNESSES,
   type ForgeTokenStatus,
@@ -11,6 +12,7 @@ import {
 } from '@kanbrigade/shared'
 import { storeToRefs } from 'pinia'
 import { onMounted, ref, toRaw, useTemplateRef, watch } from 'vue'
+import AgentPromptsFields from '@/components/AgentPromptsFields.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import DevToolList from '@/components/DevToolList.vue'
 import ForgeCliList from '@/components/ForgeCliList.vue'
@@ -134,6 +136,7 @@ const NOTIFY_LABELS = {
       <nav aria-label="Sections des réglages" class="sections">
         <a href="#appearance">Apparence</a>
         <a href="#harnesses">Harnais</a>
+        <a href="#agents">Agents</a>
         <a href="#forges">Forges et CI</a>
         <a href="#git">Commits et PR</a>
         <a href="#tools">Outils de développement</a>
@@ -271,6 +274,21 @@ const NOTIFY_LABELS = {
           <p class="hint">
             Pour les projets en lancement automatique ; chaque projet peut changer ce réglage.
           </p>
+        </section>
+
+        <section id="agents" class="card panel">
+          <h2>Agents</h2>
+          <p class="hint">
+            Consignes propres à chaque agent : son rôle et ses étapes. Vide : le prompt par défaut,
+            affiché en grisé. Kanbrigade ajoute toujours les outils du ticket, la manière de poser
+            les questions, la langue et, pour l’agent dev, les conventions de commit. Chaque projet
+            peut les changer.
+          </p>
+          <AgentPromptsFields
+            v-model="form.agentPrompts"
+            id-prefix="settings"
+            :placeholders="DEFAULT_ROLE_PROMPTS"
+          />
         </section>
 
         <section id="forges" class="card panel">

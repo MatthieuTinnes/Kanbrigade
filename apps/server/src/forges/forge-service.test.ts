@@ -74,6 +74,7 @@ const project: Project = {
   models: { spec: '', dev: '', review: '' },
   mise: false,
   git: { userName: '', userEmail: '', commitFormat: '', language: '' },
+  agentPrompts: { spec: '', dev: '', review: '' },
   android: false,
   autoRun: false,
   autoReview: '',

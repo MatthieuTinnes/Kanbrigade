@@ -77,6 +77,7 @@ beforeAll(async () => {
       defaultAgents: { spec: 'claude', dev: 'claude', review: 'claude' },
       models: { spec: '', dev: 'sonnet', review: '' },
       git: { userName: '', userEmail: 'dev@carnet.fr', commitFormat: '', language: 'français' },
+      agentPrompts: { spec: '', dev: 'Custom dev prompt of the project.', review: '' },
       autoRun: true,
     },
   })
@@ -132,6 +133,9 @@ describe('cycle d’une exécution', () => {
       language: 'français',
     })
     expect(ctx.systemPrompt).toContain('pull request dans cette langue : français')
+    // Role block set by the project, in place of the default one.
+    expect(ctx.systemPrompt).toContain('Custom dev prompt of the project.')
+    expect(ctx.systemPrompt).not.toContain("Tu es l'agent dev.")
     const ticket = await get<Ticket>('/api/projects/carnet/tickets/1')
     expect(ticket.branch).toBe('ticket/1-partage-par-lien')
 

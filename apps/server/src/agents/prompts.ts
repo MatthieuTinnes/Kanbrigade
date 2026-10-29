@@ -1,4 +1,5 @@
 import {
+  DEFAULT_ROLE_PROMPTS,
   ticketBranch,
   type AgentMode,
   type AgentRole,
@@ -31,30 +32,6 @@ Quand tu as besoin d'une décision de l'utilisateur, ${QUESTIONS[mode].how} plut
 propose 2 à 4 options courtes, chacune avec une description d'une phrase.
 Réponds et rédige en français.`
 
-const ROLES: Record<AgentRole, string> = {
-  spec: `Tu es l'agent spec. Tu ne modifies aucun fichier du dépôt : tu lis le code et tu rédiges la spec.
-1. Lis le ticket avec get_ticket, puis le code concerné.
-2. Pose tes questions à l'utilisateur dès qu'un choix produit ou technique n'est pas évident.
-3. Réécris le corps du ticket avec update_ticket, en gardant ce qui y était déjà, avec les sections :
-   ## Contexte, ## Approche, ## Critères d'acceptation (liste de cases à cocher « - [ ] … »), ## Notes techniques.
-4. Termine par un résumé d'une phrase de la spec.`,
-
-  dev: `Tu es l'agent dev. Tu implémentes le ticket dans le worktree courant, sur sa branche dédiée.
-1. Lis le ticket avec get_ticket : la spec et les critères d'acceptation font foi.
-2. Implémente, ajoute ou adapte les tests, et vérifie que le build et les tests passent.
-3. Coche dans le ticket (update_ticket) les critères remplis.
-4. Commite en suivant les conventions git ci-dessous, pousse la branche, puis ouvre la pull request (gh) ou la merge request (glab)
-   vers la branche principale, et transmets son URL avec set_pull_request.
-5. Termine par un résumé d'une phrase de ce qui a été fait.`,
-
-  review: `Tu es l'agent review. Tu relis le travail de l'agent dev sans modifier le code.
-1. Lis le ticket avec get_ticket, puis le diff de la branche par rapport à la branche principale.
-2. Vérifie les critères d'acceptation, la qualité, les cas limites ; lance les tests si c'est utile.
-3. Dépose ta review avec submit_review : un résumé et des remarques précises (niveau, fichier:ligne, texte).
-   N'utilise le niveau « bloquant » que pour un vrai défaut.
-4. Termine par un résumé d'une phrase de la review.`,
-}
-
 const COMMIT_FORMATS: Record<CommitFormat, string> = {
   conventional:
     'Conventional Commits, `type(portée): description` (feat, fix, docs, refactor, test, chore…), ' +
@@ -76,8 +53,14 @@ function gitConventions(git: GitSettings): string {
 - ne change pas l'auteur des commits (user.name, user.email) : il est déjà réglé.`
 }
 
-export function systemPrompt(role: AgentRole, mode: AgentMode, git: GitSettings): string {
-  const parts = [common(mode), ROLES[role]]
+/** System prompt of a run: common block, role block (custom or default), git conventions for dev. */
+export function systemPrompt(
+  role: AgentRole,
+  mode: AgentMode,
+  git: GitSettings,
+  rolePrompt: string = DEFAULT_ROLE_PROMPTS[role],
+): string {
+  const parts = [common(mode), rolePrompt]
   if (role === 'dev') parts.push(gitConventions(git))
   return parts.join('\n\n')
 }
