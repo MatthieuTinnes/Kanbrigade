@@ -2,6 +2,7 @@ import type { ColumnId, CreateTicketBody, Ticket, UpdateTicketBody } from '@kanb
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api } from '@/api/client'
+import { attachmentError } from '@/lib/attachments'
 
 export const useTicketsStore = defineStore('tickets', () => {
   /** Tickets par projet. */
@@ -63,6 +64,20 @@ export const useTicketsStore = defineStore('tickets', () => {
     }
   }
 
+  /** Checks the files before sending them; returns the attachments under their final names. */
+  async function addAttachments(projectId: string, id: number, files: File[]) {
+    const refused = files.map(attachmentError).find(Boolean)
+    if (refused) throw new Error(refused)
+    const added = await api.uploadAttachments(projectId, id, files)
+    await loadOne(projectId, id)
+    return added
+  }
+
+  async function deleteAttachment(projectId: string, id: number, name: string) {
+    await api.deleteAttachment(projectId, id, name)
+    await loadOne(projectId, id)
+  }
+
   function upsert(projectId: string, ticket: Ticket) {
     const tickets = (byProject.value[projectId] ??= [])
     const index = tickets.findIndex((t) => t.id === ticket.id)
@@ -89,6 +104,8 @@ export const useTicketsStore = defineStore('tickets', () => {
     create,
     update,
     move,
+    addAttachments,
+    deleteAttachment,
     upsert,
     remove,
     forget,

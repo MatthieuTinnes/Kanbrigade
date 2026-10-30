@@ -107,6 +107,7 @@ beforeEach(() => {
     position: 1,
     branch: 'ticket/41-recherche',
     body: '',
+    attachments: [],
     createdAt: project.createdAt,
     updatedAt: project.createdAt,
   }

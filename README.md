@@ -34,6 +34,17 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    icônes avec la touche `[`.
 2. **Tickets** : un fichier markdown par ticket (`<id>-<slug>.md`, métadonnées en frontmatter),
    dans le volume de données ou dans le dossier `.kanban/` du dépôt (interface `TicketStore`).
+   - _Pièces jointes_ : la section « Pièces jointes » de la fiche du ticket ajoute des fichiers
+     (bouton ou glisser-déposer), les affiche (vignette pour les images) et les supprime. Coller ou
+     déposer une image dans l’éditeur de la description l’ajoute aussi et insère son lien au
+     curseur (une image collée sans nom devient `collage-<horodatage>.png`). Sont acceptés les
+     images png, jpg, gif et webp (pas de SVG) et les fichiers texte (txt, md, json, yaml, log, csv,
+     xml, html, css, sql, sources de code courantes…), 10 Mo maximum par fichier ; le type se lit à
+     l’extension. Les fichiers vivent à côté des tickets, dans `attachments/<id>/` (indexé par
+     l’id : renommer le ticket ne déplace rien, le supprimer les efface), avec des noms assainis
+     et un suffixe en cas de doublon (`capture-1.png`). Ils ne figurent pas dans le frontmatter.
+     Les agents en voient la liste et le chemin absolu dans `get_ticket`, et en lisent le contenu
+     avec `get_attachment` (image ou texte).
 3. **Lancement automatique** : un ticket qui entre en Spec, Dev ou Review lance l’agent de la
    colonne, avec l’agent par défaut du projet. Un agent dev qui réussit fait passer le ticket en
    Review, ce qui lance la review. Le lancement automatique de la review se désactive dans les
@@ -96,7 +107,8 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    le modèle est celui de l’étape du projet, puis celui de l’application, puis le défaut du harnais.
 
 10. **Serveur MCP de la plateforme** (`/mcp/<jeton par exécution>`) : `get_ticket`,
-    `update_ticket`, `ask_user` (asynchrone seulement), `set_pull_request`, `submit_review`. Tous
+    `get_attachment`, `update_ticket`, `ask_user` (asynchrone seulement), `set_pull_request`,
+    `submit_review`. Tous
     les harnais et les deux modes passent par lui : le ticket reste la seule source de vérité.
 11. **File d’attente** : les exécutions `queued` dans SQLite, avec une limite d’agents en parallèle.
     Au redémarrage, une exécution en pause reprend sa session quand on répond à sa question.
@@ -148,7 +160,7 @@ reste : `docker compose exec kanbrigade …`.
 ## Données
 
 Tout vit dans `DATA_DIR` (`./data` en dev, volume `/data` en Docker) : `kanbrigade.db` (SQLite),
-`projects/<projet>/tickets/`, `repos/<projet>/`, `worktrees/<projet>/ticket-<id>-<slug>/`,
+`projects/<projet>/tickets/` (et leurs pièces jointes dans `attachments/<id>/`), `repos/<projet>/`, `worktrees/<projet>/ticket-<id>-<slug>/`,
 `apks/<projet>/` (dernier APK de chaque ticket), `harnesses/`, `tools/bin/` (`gh`, `glab`, `mise`),
 `tools/mise/` (versions d’outils installées par mise et leurs shims), `tools/android/` (SDK
 Android et JDK). En déploiement, `tools/` peut être un volume à part (`TOOLS_DIR` dans

@@ -25,7 +25,8 @@ const common = (
   mode: AgentMode,
 ) => `Tu travailles pour Kanbrigade, un kanban qui confie chaque ticket à des agents de code.
 Le serveur MCP « kanbrigade » te donne accès au ticket :
-- get_ticket : lire le ticket (titre, statut, branche, corps markdown) ;
+- get_ticket : lire le ticket (titre, statut, branche, corps markdown, liste des pièces jointes) ;
+- get_attachment : lire le contenu d'une pièce jointe du ticket (image ou fichier texte) ;
 - update_ticket : réécrire le corps markdown du ticket (ou son titre)${QUESTIONS[mode].tool}.
 Le ticket est la seule source de vérité : c'est là que tu consignes la spec, l'avancement et les décisions.
 Quand tu as besoin d'une décision de l'utilisateur, ${QUESTIONS[mode].how} plutôt que de deviner :

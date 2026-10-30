@@ -1,9 +1,14 @@
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { randomBytes } from 'node:crypto'
+import { link, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { extname, join, resolve } from 'node:path'
 import {
+  attachmentKind,
+  attachmentMimeType,
   CreateTicketBody,
+  sanitizeAttachmentName,
   slugify,
   Ticket,
+  type TicketAttachment,
   TicketMeta,
   type TicketId,
   type UpdateTicketBody,
@@ -13,7 +18,10 @@ import type { TicketStore } from './ticket-store.js'
 
 const FILE_RE = /^(\d+)-.*\.md$/
 
-/** Un fichier `<id>-<slug>.md` par ticket, métadonnées en frontmatter YAML. */
+/**
+ * Un fichier `<id>-<slug>.md` par ticket, métadonnées en frontmatter YAML.
+ * Attachments live in `attachments/<id>/`, keyed by id so that renaming a ticket moves nothing.
+ */
 export class FsTicketStore implements TicketStore {
   constructor(private readonly dir: string) {}
 
@@ -42,6 +50,7 @@ export class FsTicketStore implements TicketStore {
       createdAt: now,
       updatedAt: now,
       body,
+      attachments: [],
     }
     await this.#write(ticket)
     return ticket
@@ -62,7 +71,80 @@ export class FsTicketStore implements TicketStore {
     const file = await this.#fileOf(id)
     if (!file) return false
     await rm(join(this.dir, file))
+    await rm(this.#attachmentsDir(id), { recursive: true, force: true })
     return true
+  }
+
+  async listAttachments(id: TicketId): Promise<TicketAttachment[]> {
+    const dir = this.#attachmentsDir(id)
+    let names: string[]
+    try {
+      names = await readdir(dir)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+      throw error
+    }
+    const attachments = await Promise.all(
+      names
+        .filter((name) => isAttachmentName(name))
+        .map((name) => this.#attachment(join(dir, name), name)),
+    )
+    return attachments.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  }
+
+  async attachmentPath(id: TicketId, name: string): Promise<string | undefined> {
+    if (!isAttachmentName(name)) return undefined
+    const names = await readdir(this.#attachmentsDir(id)).catch(() => [] as string[])
+    return names.includes(name) ? join(this.#attachmentsDir(id), name) : undefined
+  }
+
+  async addAttachment(id: TicketId, name: string, data: Buffer): Promise<TicketAttachment> {
+    const safe = sanitizeAttachmentName(name)
+    if (!isAttachmentName(safe)) throw new Error(`Unsupported attachment name: ${name}`)
+    const dir = this.#attachmentsDir(id)
+    await mkdir(dir, { recursive: true })
+    // Atomic write: temporary file, then a hard link that fails instead of overwriting.
+    const tmp = join(dir, `.${randomBytes(6).toString('hex')}.tmp`)
+    await writeFile(tmp, data)
+    try {
+      const ext = extname(safe)
+      const stem = safe.slice(0, safe.length - ext.length)
+      for (let n = 0; ; n++) {
+        const candidate = n === 0 ? safe : `${stem}-${n}${ext}`
+        try {
+          await link(tmp, join(dir, candidate))
+          return await this.#attachment(join(dir, candidate), candidate)
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+        }
+      }
+    } finally {
+      await rm(tmp, { force: true })
+    }
+  }
+
+  async deleteAttachment(id: TicketId, name: string): Promise<boolean> {
+    const path = await this.attachmentPath(id, name)
+    if (!path) return false
+    await rm(path)
+    return true
+  }
+
+  #attachmentsDir(id: TicketId): string {
+    // Absolute: agents get these paths through `get_ticket`.
+    return resolve(this.dir, 'attachments', String(id))
+  }
+
+  async #attachment(path: string, name: string): Promise<TicketAttachment> {
+    const info = await stat(path)
+    const created = info.birthtimeMs > 0 ? info.birthtime : info.mtime
+    return {
+      name,
+      size: info.size,
+      mimeType: attachmentMimeType(name)!,
+      kind: attachmentKind(name)!,
+      createdAt: created.toISOString(),
+    }
   }
 
   async #files(): Promise<string[]> {
@@ -82,7 +164,12 @@ export class FsTicketStore implements TicketStore {
     const { data, content } = matter(await readFile(join(this.dir, file), 'utf8'))
     const meta = TicketMeta.parse(data)
     const slug = file.replace(/^\d+-/, '').replace(/\.md$/, '')
-    return Ticket.parse({ ...meta, slug, body: content.replace(/^\n/, '').replace(/\n$/, '') })
+    return Ticket.parse({
+      ...meta,
+      slug,
+      body: content.replace(/^\n/, '').replace(/\n$/, ''),
+      attachments: await this.listAttachments(meta.id),
+    })
   }
 
   async #write(ticket: Ticket): Promise<void> {
@@ -91,4 +178,9 @@ export class FsTicketStore implements TicketStore {
     await writeFile(`${path}.tmp`, matter.stringify(`\n${ticket.body}`, TicketMeta.parse(ticket)))
     await rename(`${path}.tmp`, path)
   }
+}
+
+/** A sanitized name of an allowed type: rules out path traversal and temporary files. */
+function isAttachmentName(name: string): boolean {
+  return name !== '' && sanitizeAttachmentName(name) === name && attachmentKind(name) !== undefined
 }

@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import fastifyMultipart from '@fastify/multipart'
 import fastifyStatic from '@fastify/static'
 import fastifySwagger from '@fastify/swagger'
 import fastifySwaggerUi from '@fastify/swagger-ui'
@@ -12,7 +13,7 @@ import {
   validatorCompiler,
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod'
-import { HarnessId } from '@kanbrigade/shared'
+import { HarnessId, MAX_ATTACHMENT_SIZE } from '@kanbrigade/shared'
 import { AcpRunner } from './agents/acp-runner.js'
 import { applyMiseSettings } from './agents/agent-env.js'
 import { DevApkService } from './apks/dev-apk-service.js'
@@ -142,6 +143,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
   })
   await app.register(fastifySwaggerUi, { routePrefix: '/api/docs' })
   await app.register(fastifyWebsocket)
+  await app.register(fastifyMultipart, { limits: { fileSize: MAX_ATTACHMENT_SIZE } })
 
   await app.register(
     async (api) => {
