@@ -72,6 +72,12 @@ describe('systemPrompt', () => {
     expect(prompt).toContain('description de la pull request dans cette langue : anglais')
     expect(systemPrompt('review', 'async', DEFAULT_GIT_SETTINGS)).not.toContain('Conventions git')
   })
+
+  it('lists the attachment tool in both modes', () => {
+    for (const mode of ['async', 'sync'] as const) {
+      expect(systemPrompt('spec', mode, DEFAULT_GIT_SETTINGS)).toContain('- get_attachment :')
+    }
+  })
 })
 
 describe('systemPrompt with a custom role prompt', () => {

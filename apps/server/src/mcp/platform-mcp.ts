@@ -33,6 +33,9 @@ export const platformMcpRoutes: FastifyPluginAsync<{ runs: RunService }> = async
 }
 
 const text = (value: string) => ({ content: [{ type: 'text' as const, text: value }] })
+const image = (data: string, mimeType: string) => ({
+  content: [{ type: 'image' as const, data, mimeType }],
+})
 
 function buildServer(runs: RunService, { id: runId, mode }: AgentRun): McpServer {
   const server = new McpServer({ name: 'kanbrigade', version: '0.0.0' })
@@ -41,12 +44,29 @@ function buildServer(runs: RunService, { id: runId, mode }: AgentRun): McpServer
     'get_ticket',
     {
       description:
-        'Lit le ticket de cette exécution (ou un autre ticket du projet) : métadonnées et corps markdown.',
+        'Lit le ticket de cette exécution (ou un autre ticket du projet) : métadonnées, corps ' +
+        'markdown et liste des pièces jointes.',
       inputSchema: {
         id: z.number().int().positive().optional().describe('Autre ticket du projet'),
       },
     },
     async ({ id }) => text(await runs.mcpGetTicket(runId, id)),
+  )
+
+  server.registerTool(
+    'get_attachment',
+    {
+      description:
+        'Renvoie le contenu d’une pièce jointe du ticket : une image, ou le texte d’un fichier.',
+      inputSchema: {
+        name: z.string().min(1).describe('Nom de la pièce jointe, tel que listé par get_ticket'),
+        id: z.number().int().positive().optional().describe('Autre ticket du projet'),
+      },
+    },
+    async ({ name, id }) => {
+      const file = await runs.mcpGetAttachment(runId, name, id)
+      return file.kind === 'image' ? image(file.data, file.mimeType) : text(file.text)
+    },
   )
 
   server.registerTool(

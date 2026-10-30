@@ -17,8 +17,10 @@ import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
 import StartRunMenu from '@/components/StartRunMenu.vue'
+import TicketAttachments from '@/components/TicketAttachments.vue'
 import { useNow } from '@/composables/useNow'
 import { latestApk } from '@/lib/apk'
+import { attachmentMarkdown, pastedImageName } from '@/lib/attachments'
 import { clock, dateTime, duration, plural, timeAgo } from '@/lib/format'
 import {
   CI_CHECK_MARKS,
@@ -62,6 +64,7 @@ const reworking = ref(false)
 const commentInput = useTemplateRef<HTMLTextAreaElement>('commentInput')
 const startMenu = useTemplateRef<InstanceType<typeof StartRunMenu>>('startMenu')
 const confirmDelete = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirmDelete')
+const editor = useTemplateRef<InstanceType<typeof MarkdownEditor>>('editor')
 
 const project = computed(() => projects.byId(props.projectId))
 const ticket = computed(() => tickets.find(props.projectId, props.ticketId))
@@ -172,6 +175,31 @@ async function saveBody(body: string) {
     saveStatus.value = undefined
   } catch (e) {
     saveStatus.value = 'non enregistré'
+    error.value = (e as Error).message
+  }
+}
+
+/** Image pasted or file dropped in the editor: attach it, then link it at the cursor. */
+async function attachFromEditor(files: File[]) {
+  error.value = undefined
+  saveStatus.value = 'envoi du fichier…'
+  try {
+    const named = files.map((file) =>
+      file.type.startsWith('image/')
+        ? new File([file], pastedImageName(file), { type: file.type })
+        : file,
+    )
+    const added = await tickets.addAttachments(props.projectId, props.ticketId, named)
+    editor.value?.insertAtCursor(
+      added
+        .map((a) =>
+          attachmentMarkdown(a.name, api.attachmentUrl(props.projectId, props.ticketId, a.name)),
+        )
+        .join('\n'),
+    )
+    saveStatus.value = undefined
+  } catch (e) {
+    saveStatus.value = 'fichier non joint'
     error.value = (e as Error).message
   }
 }
@@ -349,9 +377,17 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
 
         <MarkdownEditor
           v-if="tab === 'description'"
+          ref="editor"
           :model-value="ticket.body"
           :status="saveStatus"
           @save="saveBody"
+          @attach="attachFromEditor"
+        />
+        <TicketAttachments
+          v-if="tab === 'description'"
+          :project-id="projectId"
+          :ticket-id="ticket.id"
+          :attachments="ticket.attachments"
         />
 
         <section

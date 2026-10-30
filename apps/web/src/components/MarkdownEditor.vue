@@ -3,11 +3,18 @@ import { ref, useTemplateRef, watch } from 'vue'
 import MarkdownView from './MarkdownView.vue'
 
 const props = defineProps<{ modelValue: string; status?: string }>()
-const emit = defineEmits<{ 'update:modelValue': [value: string]; save: [value: string] }>()
+const emit = defineEmits<{
+  'update:modelValue': [value: string]
+  save: [value: string]
+  /** Files pasted or dropped in the source; the parent uploads them, then calls `insertAtCursor`. */
+  attach: [files: File[]]
+}>()
 
 const editing = ref(false)
 const draft = ref(props.modelValue)
 const textarea = useTemplateRef<HTMLTextAreaElement>('textarea')
+/** Cursor position when files were pasted or dropped, where their links go. */
+let attachAt: number | undefined
 
 watch(
   () => props.modelValue,
@@ -31,6 +38,40 @@ function cancel() {
   editing.value = false
   draft.value = props.modelValue
 }
+
+function onPaste(event: ClipboardEvent) {
+  const files = [...(event.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'))
+  if (!files.length) return
+  event.preventDefault()
+  attach(files)
+}
+
+function onDrop(event: DragEvent) {
+  const files = [...(event.dataTransfer?.files ?? [])]
+  if (!files.length) return
+  event.preventDefault()
+  attach(files)
+}
+
+function attach(files: File[]) {
+  attachAt = textarea.value?.selectionEnd
+  emit('attach', files)
+}
+
+/** Inserts text where the files were pasted, or at the end once editing is over. */
+function insertAtCursor(text: string) {
+  if (!editing.value) {
+    const body = props.modelValue.trimEnd()
+    emit('save', body ? `${body}\n\n${text}` : text)
+    return
+  }
+  const at = Math.min(attachAt ?? draft.value.length, draft.value.length)
+  draft.value = draft.value.slice(0, at) + text + draft.value.slice(at)
+  attachAt = at + text.length
+  requestAnimationFrame(() => textarea.value?.setSelectionRange(attachAt!, attachAt!))
+}
+
+defineExpose({ insertAtCursor })
 
 /** Coche ou décoche la n-ième case `- [ ]` du markdown. */
 function toggleTask(index: number) {
@@ -124,6 +165,9 @@ function format(kind: 'heading' | 'bold' | 'italic' | 'task' | 'code') {
       @keydown.ctrl.enter="save"
       @keydown.meta.enter="save"
       @keydown.esc="cancel"
+      @paste="onPaste"
+      @dragover.prevent
+      @drop="onDrop"
     ></textarea>
     <div v-else class="preview" @dblclick="startEditing">
       <MarkdownView

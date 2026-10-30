@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import {
   AGENT_LABELS,
   AnswerQuestionBody,
@@ -689,9 +690,44 @@ export class RunService {
       this.forge.summary(run.projectId, ticket.id),
       '',
       ticket.body || '(corps vide)',
+      ...(await this.#attachmentLines(run.projectId, ticket)),
     ]
       .filter((line) => line !== undefined)
       .join('\n')
+  }
+
+  /** "Pièces jointes" section of `get_ticket`: name, type, size and absolute path. */
+  async #attachmentLines(projectId: string, ticket: Ticket): Promise<string[]> {
+    if (!ticket.attachments.length) return []
+    const lines = await Promise.all(
+      ticket.attachments.map(async (a) => {
+        const path = await this.tickets.attachmentPath(projectId, ticket.id, a.name)
+        return `- ${a.name} (${a.kind === 'image' ? 'image' : 'texte'}, ${a.mimeType}, ${formatSize(a.size)}) : ${path ?? '?'}`
+      }),
+    )
+    return [
+      '',
+      '## Pièces jointes',
+      ...lines,
+      "L'outil get_attachment (name, et id pour un autre ticket) renvoie le contenu d'une pièce jointe.",
+    ]
+  }
+
+  async mcpGetAttachment(
+    runId: string,
+    name: string,
+    otherId?: number,
+  ): Promise<{ kind: 'image'; data: string; mimeType: string } | { kind: 'text'; text: string }> {
+    const run = this.get(runId)
+    const { path, attachment } = await this.tickets.attachmentFile(
+      run.projectId,
+      otherId ?? run.ticketId,
+      name,
+    )
+    const data = await readFile(path)
+    return attachment.kind === 'image'
+      ? { kind: 'image', data: data.toString('base64'), mimeType: attachment.mimeType }
+      : { kind: 'text', text: data.toString('utf8') }
   }
 
   async mcpUpdateTicket(runId: string, input: { body?: string; title?: string }): Promise<string> {
@@ -904,4 +940,10 @@ function toReview(row: typeof reviews.$inferSelect, run: RunRow): Review {
 /** Fin de la sortie d'une commande en échec : ses dernières lignes expliquent l'erreur. */
 function tail(output: string, lines = 30): string {
   return output.trim().split('\n').slice(-lines).join('\n').slice(-4000)
+}
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} o`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ko`
+  return `${(bytes / 1024 / 1024).toFixed(1)} Mo`
 }

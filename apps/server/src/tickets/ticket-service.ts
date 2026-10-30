@@ -1,4 +1,13 @@
-import type { CreateTicketBody, Ticket, TicketId, UpdateTicketBody } from '@kanbrigade/shared'
+import {
+  attachmentKind,
+  MAX_ATTACHMENT_SIZE,
+  sanitizeAttachmentName,
+  type CreateTicketBody,
+  type Ticket,
+  type TicketAttachment,
+  type TicketId,
+  type UpdateTicketBody,
+} from '@kanbrigade/shared'
 import type { EventBus } from '../events/event-bus.js'
 import { HttpError, notFound } from '../lib/http-error.js'
 import type { ProjectService } from '../projects/project-service.js'
@@ -54,6 +63,52 @@ export class TicketService {
     void this.projects.publish(projectId)
   }
 
+  /** Checks every file first, so that a refused file does not leave the others half added. */
+  async addAttachments(
+    projectId: string,
+    id: TicketId,
+    files: { name: string; data: Buffer }[],
+  ): Promise<TicketAttachment[]> {
+    const store = this.#store(projectId)
+    if (!(await store.get(id))) throw notFound('Ticket')
+    if (!files.length) throw new HttpError(400, 'Aucun fichier reçu')
+    for (const file of files) checkAttachment(file.name, file.data.length)
+    const added: TicketAttachment[] = []
+    for (const file of files) added.push(await store.addAttachment(id, file.name, file.data))
+    await this.#publishUpdated(projectId, id)
+    return added
+  }
+
+  async deleteAttachment(projectId: string, id: TicketId, name: string): Promise<void> {
+    if (!(await this.#store(projectId).deleteAttachment(id, name))) {
+      throw notFound('Pièce jointe')
+    }
+    await this.#publishUpdated(projectId, id)
+  }
+
+  /** Path and metadata of an attachment, to serve it or hand it to an agent. */
+  async attachmentFile(
+    projectId: string,
+    id: TicketId,
+    name: string,
+  ): Promise<{ path: string; attachment: TicketAttachment }> {
+    const ticket = await this.get(projectId, id)
+    const attachment = ticket.attachments.find((a) => a.name === name)
+    const path = attachment && (await this.attachmentPath(projectId, id, name))
+    if (!attachment || !path) throw notFound(`Pièce jointe « ${name} »`)
+    return { path, attachment }
+  }
+
+  /** Absolute path of an attachment, `undefined` when it does not exist. */
+  attachmentPath(projectId: string, id: TicketId, name: string): Promise<string | undefined> {
+    return this.#store(projectId).attachmentPath(id, name)
+  }
+
+  async #publishUpdated(projectId: string, id: TicketId) {
+    const ticket = await this.get(projectId, id)
+    this.events.publish({ type: 'ticket.updated', projectId, ticket })
+  }
+
   #store(projectId: string) {
     if (this.projects.get(projectId).status !== 'ready') {
       throw new HttpError(409, 'Le dépôt du projet n’est pas encore cloné')
@@ -65,3 +120,17 @@ export class TicketService {
     for (const listener of this.#statusListeners) listener(projectId, ticket, previous)
   }
 }
+
+/** Type from the extension (shared allow list) and size, whatever the browser claims. */
+function checkAttachment(name: string, size: number) {
+  if (!sanitizeAttachmentName(name) || !attachmentKind(sanitizeAttachmentName(name))) {
+    throw new HttpError(
+      400,
+      `Type de fichier non pris en charge : ${name} (images png, jpg, gif, webp ou fichiers texte)`,
+    )
+  }
+  if (size > MAX_ATTACHMENT_SIZE) throw tooLarge(name)
+}
+
+export const tooLarge = (name: string) =>
+  new HttpError(413, `Fichier trop volumineux : ${name} (10 Mo maximum)`)

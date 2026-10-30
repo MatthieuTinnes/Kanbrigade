@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { prNumber, slugify, ticketBranch, ticketCheckboxes } from './ticket.js'
+import {
+  attachmentKind,
+  attachmentMimeType,
+  prNumber,
+  sanitizeAttachmentName,
+  slugify,
+  ticketBranch,
+  ticketCheckboxes,
+} from './ticket.js'
 
 describe('slugify', () => {
   it('retire les accents et la ponctuation', () => {
@@ -30,5 +38,29 @@ describe('prNumber', () => {
     expect(prNumber('https://github.com/a/b/pull/87')).toBe(87)
     expect(prNumber('https://gitlab.com/a/b/-/merge_requests/12')).toBe(12)
     expect(prNumber(undefined)).toBeUndefined()
+  })
+})
+
+describe('attachments', () => {
+  it('types attachments by their extension, without SVG', () => {
+    expect(attachmentKind('capture.PNG')).toBe('image')
+    expect(attachmentKind('photo.jpeg')).toBe('image')
+    expect(attachmentKind('server.log')).toBe('text')
+    expect(attachmentKind('main.ts')).toBe('text')
+    expect(attachmentKind('logo.svg')).toBeUndefined()
+    expect(attachmentKind('app.exe')).toBeUndefined()
+    expect(attachmentKind('png')).toBeUndefined()
+    expect(attachmentMimeType('photo.jpg')).toBe('image/jpeg')
+    expect(attachmentMimeType('toString')).toBeUndefined()
+  })
+
+  it('sanitizes file names', () => {
+    expect(sanitizeAttachmentName('../../etc/passwd')).toBe('passwd')
+    expect(sanitizeAttachmentName('C:\\Users\\moi\\Capture d’écran.png')).toBe(
+      'Capture-d-ecran.png',
+    )
+    expect(sanitizeAttachmentName('.env')).toBe('env')
+    expect(sanitizeAttachmentName('a..b.txt')).toBe('a.b.txt')
+    expect(sanitizeAttachmentName('..')).toBe('')
   })
 })

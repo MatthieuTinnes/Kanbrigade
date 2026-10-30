@@ -16,6 +16,7 @@ import {
   Review,
   RunEvent,
   Ticket,
+  TicketAttachment,
   TicketDiff,
   TicketForgeStatus,
   type AnswerQuestionBody,
@@ -46,7 +47,8 @@ export class RequestError extends Error {
 async function request<T>(schema: ZodType<T>, path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, {
     ...init,
-    headers: init?.body ? { 'content-type': 'application/json' } : undefined,
+    // FormData sets its own multipart content type, with the boundary.
+    headers: typeof init?.body === 'string' ? { 'content-type': 'application/json' } : undefined,
   })
   if (!response.ok) {
     const body = ApiError.safeParse(await response.json().catch(() => undefined))
@@ -62,6 +64,9 @@ const json = (method: string, body: unknown): RequestInit => ({
 
 const ticketPath = (projectId: string, id?: number) =>
   `/projects/${encodeURIComponent(projectId)}/tickets${id === undefined ? '' : `/${id}`}`
+
+const attachmentPath = (projectId: string, id: number, name: string) =>
+  `${ticketPath(projectId, id)}/attachments/${encodeURIComponent(name)}`
 
 export const api = {
   // Projets
@@ -93,6 +98,19 @@ export const api = {
     request(AgentRun, `${ticketPath(projectId, id)}/runs`, json('POST', body)),
   reworkTicket: (projectId: string, id: number, body: ReworkBody) =>
     request(AgentRun, `${ticketPath(projectId, id)}/rework`, json('POST', body)),
+  uploadAttachments: (projectId: string, id: number, files: File[]) => {
+    const body = new FormData()
+    for (const file of files) body.append('files', file, file.name)
+    return request(z.array(TicketAttachment), `${ticketPath(projectId, id)}/attachments`, {
+      method: 'POST',
+      body,
+    })
+  },
+  deleteAttachment: (projectId: string, id: number, name: string) =>
+    request(z.null(), attachmentPath(projectId, id, name), { method: 'DELETE' }),
+  /** URL of an attachment, for `<img src>`, links and the markdown body. */
+  attachmentUrl: (projectId: string, id: number, name: string) =>
+    `/api${attachmentPath(projectId, id, name)}`,
 
   // Forges : PR, CI et APK
   forgeStatuses: (projectId?: string) =>
