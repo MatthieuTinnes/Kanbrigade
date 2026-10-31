@@ -267,7 +267,7 @@ export class HarnessService {
 }
 
 /** Modèles annoncés dans les options de session (catégorie `model`), sans le défaut. */
-export function sessionModels(options: unknown): AgentModel[] {
+function sessionModels(options: unknown): AgentModel[] {
   const list = (options ?? []) as {
     category?: string
     type?: string

@@ -134,10 +134,3 @@ export function aggregateCi(checks: readonly CiCheck[]): CiState {
   if (states.includes('pending')) return 'pending'
   return states.length ? 'success' : 'none'
 }
-
-export const CI_LABELS: Record<CiState, string> = {
-  none: 'pas de CI',
-  pending: 'CI en cours',
-  success: 'CI ✓',
-  failure: 'CI échouée',
-}
