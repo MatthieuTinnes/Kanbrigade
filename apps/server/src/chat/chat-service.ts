@@ -23,7 +23,7 @@ import { and, asc, desc, eq, inArray } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
 import { agentEnv } from '../agents/agent-env.js'
 import { firstLine, type AskInput } from '../agents/agent-runner.js'
-import { chatPrompt, chatSystemPrompt, type ChatCode } from '../agents/prompts.js'
+import { chatPrompt, chatSystemPrompt, firstMessage, type ChatCode } from '../agents/prompts.js'
 import type { Config } from '../config.js'
 import type { Db } from '../db/client.js'
 import { conversationEvents, conversations } from '../db/schema.js'
@@ -357,7 +357,7 @@ export class ChatService {
       let prompt = message
       if (!live) {
         const opened = await this.#open(id, controller.signal)
-        if (opened.fresh) prompt = `${opened.systemPrompt}\n\n---\n\n${message}`
+        if (opened.fresh) prompt = firstMessage(opened.systemPrompt, message)
         live = { projectId: this.#row(id).projectId, session: opened.session }
         this.#agents.set(id, live)
       }

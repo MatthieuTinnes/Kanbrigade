@@ -1,13 +1,14 @@
-import type {
-  AgentRun,
-  AgentRunStatus,
-  CiCheckState,
-  Harness,
-  HarnessStatus,
-  PreviewStatus,
-  PreviewType,
-  TicketForgeStatus,
-  TicketStoreKind,
+import {
+  ACTIVE_RUN_STATUSES,
+  type AgentRun,
+  type AgentRunStatus,
+  type CiCheckState,
+  type Harness,
+  type HarnessStatus,
+  type PreviewStatus,
+  type PreviewType,
+  type TicketForgeStatus,
+  type TicketStoreKind,
 } from '@kanbrigade/shared'
 
 export const RUN_STATUS_LABELS: Record<AgentRunStatus, string> = {
@@ -28,7 +29,7 @@ export const TICKET_STORE_LABELS: Record<TicketStoreKind, string> = {
 export const MODE_LABELS = { async: 'asynchrone', sync: 'synchrone' } as const
 
 export function isActive(run: Pick<AgentRun, 'status'>): boolean {
-  return run.status === 'queued' || run.status === 'running' || run.status === 'waiting_input'
+  return ACTIVE_RUN_STATUSES.includes(run.status)
 }
 
 /** Classe de pastille associée au statut d'une exécution. */

@@ -24,7 +24,7 @@ import { secretToken } from '../lib/ids.js'
 import type { ProjectService } from '../projects/project-service.js'
 import type { SettingsService } from '../settings/settings-service.js'
 import type { TicketService } from '../tickets/ticket-service.js'
-import { apkCandidates, extractApk } from './apk.js'
+import { apkCandidates, apkDownloadPath, extractApk } from './apk.js'
 import {
   cliInstalled,
   forgeCliToken,
@@ -60,7 +60,7 @@ const MAX_DOWNLOADS_PER_CHECK = 3
 /** Premier passage peu après le démarrage. */
 const FIRST_POLL_MS = 15_000
 
-export const connectForge: ForgeConnector = async (target, settings) => {
+const connectForge: ForgeConnector = async (target, settings) => {
   if (target.forge === 'github') {
     const credentials = await githubCredentials(settings)
     if (!credentials) {
@@ -547,7 +547,7 @@ function toStatus(row: Row): TicketForgeStatus {
             fileName: row.apk.fileName,
             size: row.apk.size,
             sha: row.apk.sha,
-            downloadPath: `/api/apks/${row.apkToken}/${encodeURIComponent(row.apk.fileName)}`,
+            downloadPath: apkDownloadPath(row.apkToken, row.apk.fileName),
             readyAt: row.apk.readyAt,
           }
         : undefined,

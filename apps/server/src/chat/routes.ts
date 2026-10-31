@@ -9,9 +9,9 @@ import {
 } from '@kanbrigade/shared'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
+import { ProjectParams } from '../lib/route-params.js'
 import type { ChatService } from './chat-service.js'
 
-const ProjectParams = z.object({ projectId: z.string() })
 const Params = z.object({ id: z.string() })
 const EventParams = Params.extend({ eventId: z.coerce.number().int().positive() })
 

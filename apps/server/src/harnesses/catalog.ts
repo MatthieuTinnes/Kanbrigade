@@ -1,11 +1,12 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentModel, AgentRole, HarnessId } from '@kanbrigade/shared'
+import { firstMessage } from '../agents/prompts.js'
 import { MCP_SERVER_NAME } from '../agents/tool-summary.js'
 import { tryExec } from '../lib/exec.js'
 
 /** Ce qu'il faut pour ouvrir le CLI interactif d'une exécution synchrone. */
-export interface SyncContext {
+interface SyncContext {
   role: AgentRole
   mcpUrl: string
   systemPrompt: string
@@ -41,9 +42,6 @@ export interface HarnessDefinition {
 }
 
 const bin = (dir: string, name: string) => join(dir, 'node_modules', '.bin', name)
-
-/** Rôle et ticket d'abord, comme l'agent asynchrone qui les reçoit dans son premier message. */
-const firstMessage = (ctx: SyncContext) => `${ctx.systemPrompt}\n\n---\n\n${ctx.prompt}`
 
 /** Le SDK Claude embarque le CLI natif dans un paquet propre à la plateforme. */
 function claudeCli(dir: string): string {
@@ -96,7 +94,7 @@ const codex: HarnessDefinition = {
       `mcp_servers.${MCP_SERVER_NAME}.url="${ctx.mcpUrl}"`,
       ...(ctx.role === 'spec' ? ['--sandbox', 'read-only'] : []),
       ...(ctx.model ? ['--model', ctx.model] : []),
-      firstMessage(ctx),
+      firstMessage(ctx.systemPrompt, ctx.prompt),
     ],
   }),
 }
@@ -121,7 +119,7 @@ const opencode: HarnessDefinition = {
     command: cli,
     args: [
       '--prompt',
-      firstMessage(ctx),
+      firstMessage(ctx.systemPrompt, ctx.prompt),
       ...(ctx.role === 'spec' ? ['--agent', 'plan'] : []),
       ...(ctx.model ? ['--model', ctx.model] : []),
     ],
@@ -154,7 +152,7 @@ const copilot: HarnessDefinition = {
       ...(ctx.role === 'spec' ? ['--deny-tool', 'write'] : []),
       ...(ctx.model ? ['--model', ctx.model] : []),
       '--interactive',
-      firstMessage(ctx),
+      firstMessage(ctx.systemPrompt, ctx.prompt),
     ],
   }),
   cliModels: copilotModels,

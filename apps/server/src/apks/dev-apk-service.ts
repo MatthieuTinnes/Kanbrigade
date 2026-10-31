@@ -7,6 +7,7 @@ import type { Db } from '../db/client.js'
 import { devApks } from '../db/schema.js'
 import type { EventBus } from '../events/event-bus.js'
 import { git } from '../lib/git.js'
+import { apkDownloadPath } from '../forges/apk.js'
 import { secretToken } from '../lib/ids.js'
 
 type Row = typeof devApks.$inferSelect
@@ -158,7 +159,7 @@ function toDevApk(row: Row): DevApk {
     fileName: row.fileName,
     size: row.size,
     sha: row.sha,
-    downloadPath: `/api/apks/${row.token}/${encodeURIComponent(row.fileName)}`,
+    downloadPath: apkDownloadPath(row.token, row.fileName),
     readyAt: row.readyAt,
   }
 }

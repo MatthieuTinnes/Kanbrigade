@@ -1,4 +1,5 @@
 import {
+  ACTIVE_RUN_STATUSES,
   AGENT_LABELS,
   AnswerQuestionBody,
   DEV_TOOLS,
@@ -49,7 +50,6 @@ import type { TicketService } from '../tickets/ticket-service.js'
 type RunRow = typeof agentRuns.$inferSelect
 type QuestionRow = typeof questions.$inferSelect
 
-const ACTIVE: AgentRunStatus[] = ['queued', 'running', 'waiting_input']
 const SYNC_POLL_MS = 5_000
 
 interface PendingAnswer {
@@ -67,7 +67,7 @@ interface DeferredQuestion {
 export interface RunFilter {
   projectId?: string
   ticketId?: number
-  status?: AgentRunStatus[]
+  status?: readonly AgentRunStatus[]
   limit?: number
 }
 
@@ -110,7 +110,7 @@ export class RunService {
     projects.setStats({
       runningCount: (projectId) => this.#count(projectId, ['queued', 'running']),
       questionCount: (projectId) => this.pendingQuestions(projectId).length,
-      activeCount: (projectId) => this.#count(projectId, ACTIVE),
+      activeCount: (projectId) => this.#count(projectId, ACTIVE_RUN_STATUSES),
     })
     tickets.onStatusChange((projectId, ticket) => void this.#autoStart(projectId, ticket))
   }
@@ -180,7 +180,7 @@ export class RunService {
     const body = StartRunBody.parse(input)
     const project = this.projects.get(projectId)
     const ticket = await this.tickets.get(projectId, ticketId)
-    const active = this.list({ projectId, ticketId, status: ACTIVE })
+    const active = this.list({ projectId, ticketId, status: ACTIVE_RUN_STATUSES })
     if (active.length) {
       throw conflict(`Une exécution est déjà en cours sur le ticket #${ticketId}`)
     }
@@ -283,7 +283,8 @@ export class RunService {
 
   async cancel(id: string): Promise<AgentRun> {
     const run = this.get(id)
-    if (!ACTIVE.includes(run.status)) throw conflict('Cette exécution est déjà terminée')
+    if (!ACTIVE_RUN_STATUSES.includes(run.status))
+      throw conflict('Cette exécution est déjà terminée')
     this.#rejectPending(id, new Error('Exécution arrêtée'))
     const controller = this.#controllers.get(id)
     if (controller) {
@@ -562,7 +563,7 @@ export class RunService {
         if (alive) return
         clearInterval(timer)
         this.#syncMonitors.delete(run.id)
-        if (ACTIVE.includes(this.get(run.id).status)) {
+        if (ACTIVE_RUN_STATUSES.includes(this.get(run.id).status)) {
           this.#rejectPending(run.id, new Error('Session terminée'))
           void this.#publishApk(this.get(run.id))
           this.#finish(run.id, 'succeeded', 'Session terminée')
@@ -818,7 +819,7 @@ export class RunService {
     this.events.publish({ type: 'run.event', event: { ...row, tool: row.tool ?? undefined } })
   }
 
-  #count(projectId: string, statuses: AgentRunStatus[]) {
+  #count(projectId: string, statuses: readonly AgentRunStatus[]) {
     return this.db
       .select({ n: sql<number>`count(*)` })
       .from(agentRuns)

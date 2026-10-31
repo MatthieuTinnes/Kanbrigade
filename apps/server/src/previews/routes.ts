@@ -7,10 +7,9 @@ import {
 } from '@kanbrigade/shared'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
+import { TicketParams as Params } from '../lib/route-params.js'
 import type { TabViewer } from '../browser/browser-tab.js'
 import type { PreviewService } from './preview-service.js'
-
-const Params = z.object({ projectId: z.string(), id: TicketId })
 
 export const previewRoutes: FastifyPluginAsyncZod<{ previews: PreviewService }> = async (
   app,
