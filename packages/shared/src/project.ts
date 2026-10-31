@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { AgentPrompts, DEFAULT_AGENT_PROMPTS } from './agent-prompts.js'
 import { AgentKind } from './agent-run.js'
 import { DEFAULT_PROJECT_GIT, ProjectGitSettings } from './git.js'
+import { DEFAULT_PROJECT_PREVIEW, ProjectPreview } from './preview.js'
 
 export const ProjectId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/)
 export type ProjectId = z.infer<typeof ProjectId>
@@ -67,6 +68,8 @@ export const Project = z.object({
    * (`ANDROID_HOME`, `JAVA_HOME`) : Gradle y télécharge les plateformes et build-tools du projet.
    */
   android: z.boolean(),
+  /** How the tickets' app runs for a preview in the server's browser. */
+  preview: ProjectPreview,
   /** Lance l'agent de la colonne quand un ticket y entre. */
   autoRun: z.boolean(),
   /** Avec `autoRun`, lance aussi l'agent review ; sinon la colonne Review attend un lancement manuel. */
@@ -98,6 +101,7 @@ export const CreateProjectBody = z.object({
   git: ProjectGitSettings.default(DEFAULT_PROJECT_GIT),
   agentPrompts: AgentPrompts.default(DEFAULT_AGENT_PROMPTS),
   android: z.boolean().default(false),
+  preview: ProjectPreview.default(DEFAULT_PROJECT_PREVIEW),
   autoRun: z.boolean().default(false),
   autoReview: AutoReview.default(''),
 })
@@ -131,6 +135,7 @@ export const UpdateProjectBody = Project.pick({
   git: true,
   agentPrompts: true,
   android: true,
+  preview: true,
   autoRun: true,
   autoReview: true,
 }).partial()

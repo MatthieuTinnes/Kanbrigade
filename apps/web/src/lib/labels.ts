@@ -4,6 +4,8 @@ import type {
   CiCheckState,
   Harness,
   HarnessStatus,
+  PreviewStatus,
+  PreviewType,
   TicketForgeStatus,
   TicketStoreKind,
 } from '@kanbrigade/shared'
@@ -80,6 +82,31 @@ export function fileSize(bytes: number): string {
   return mb >= 1
     ? `${mb.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`
     : `${Math.ceil(bytes / 1024)} Ko`
+}
+
+export const PREVIEW_STATUS_LABELS: Record<PreviewStatus, string> = {
+  installing: 'Installation',
+  starting: 'Démarrage',
+  running: 'En ligne',
+  stopped: 'Arrêtée',
+  error: 'En échec',
+}
+
+export const PREVIEW_STATUS_CHIPS: Record<PreviewStatus, string> = {
+  installing: 'chip-info',
+  starting: 'chip-info',
+  running: 'chip-ok',
+  stopped: 'chip-outline',
+  error: 'chip-danger',
+}
+
+export const PREVIEW_TYPE_LABELS: Record<PreviewType, string> = {
+  auto: 'Détection automatique',
+  static: 'Site statique (HTML, CSS, JS)',
+  node: 'Node.js (npm, pnpm, yarn, bun)',
+  python: 'Python (Django, Flask, FastAPI)',
+  php: 'PHP',
+  command: 'Autre (commande à préciser)',
 }
 
 export const HARNESS_STATUS_LABELS: Record<HarnessStatus, string> = {

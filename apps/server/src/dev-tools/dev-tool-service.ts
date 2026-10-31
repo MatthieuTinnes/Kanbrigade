@@ -8,13 +8,15 @@ import type { EventBus } from '../events/event-bus.js'
 import { exec } from '../lib/exec.js'
 import { conflict } from '../lib/http-error.js'
 import { androidPaths, androidSdkInstaller, systemAndroidSdk } from './android-sdk.js'
+import { chromiumBinary, chromiumInstaller, systemChromium } from './chromium.js'
 import type { DevToolInstaller } from './installer.js'
 import { miseInstaller } from './mise.js'
 
 /**
  * Outils de développement installés à la demande dans `DATA_DIR/tools` : mise dans `tools/bin`,
- * déjà dans le PATH du serveur et des agents, et le SDK Android dans `tools/android`. Un outil
- * déjà présent sur le serveur est utilisé tel quel.
+ * déjà dans le PATH du serveur et des agents, le SDK Android dans `tools/android` et le Chromium
+ * des prévisualisations dans `tools/chromium`. Un outil déjà présent sur le serveur est utilisé
+ * tel quel.
  */
 export class DevToolService {
   readonly #installers: Record<DevToolId, DevToolInstaller>
@@ -28,7 +30,11 @@ export class DevToolService {
     private readonly events: EventBus,
     private readonly log: FastifyBaseLogger,
   ) {
-    this.#installers = { mise: miseInstaller(root), 'android-sdk': androidSdkInstaller(root) }
+    this.#installers = {
+      mise: miseInstaller(root),
+      'android-sdk': androidSdkInstaller(root),
+      chromium: chromiumInstaller(root),
+    }
   }
 
   #versionFile(id: DevToolId) {
@@ -129,6 +135,12 @@ export class DevToolService {
   androidSdk(): AndroidSdk | undefined {
     if (this.#installed.has('android-sdk')) return androidPaths(this.root)
     return this.#system.has('android-sdk') ? systemAndroidSdk() : undefined
+  }
+
+  /** Browser of the previews, once installed. */
+  async chromiumPath(): Promise<string | undefined> {
+    if (this.#installed.has('chromium')) return chromiumBinary(this.root)
+    return this.#system.has('chromium') ? (await systemChromium())?.path : undefined
   }
 
   /** Installe les versions d'outils que demande le dossier (`.nvmrc`, `mise.toml`…). */

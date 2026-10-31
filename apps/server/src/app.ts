@@ -15,6 +15,7 @@ import {
 } from 'fastify-type-provider-zod'
 import { HarnessId, MAX_ATTACHMENT_SIZE } from '@kanbrigade/shared'
 import { AcpRunner } from './agents/acp-runner.js'
+import { BrowserService } from './browser/browser-service.js'
 import { applyMiseSettings } from './agents/agent-env.js'
 import { DevApkService } from './apks/dev-apk-service.js'
 import { devApkRoutes } from './apks/routes.js'
@@ -38,6 +39,8 @@ import { HttpError } from './lib/http-error.js'
 import { chatMcpRoutes } from './mcp/chat-mcp.js'
 import { platformMcpRoutes } from './mcp/platform-mcp.js'
 import { AppriseNotifier } from './notifications/apprise.js'
+import { PreviewService } from './previews/preview-service.js'
+import { previewRoutes, previewSocketRoutes } from './previews/routes.js'
 import { ProjectService } from './projects/project-service.js'
 import { projectRoutes } from './projects/routes.js'
 import { Workspaces } from './projects/workspaces.js'
@@ -147,8 +150,31 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     config,
     app.log,
   )
+  const browser = new BrowserService(
+    async () => {
+      if (!(await devTools.ensure('chromium'))) {
+        throw new Error(`installation impossible : ${devTools.get('chromium').error}`)
+      }
+      return (await devTools.chromiumPath())!
+    },
+    config.port,
+    app.log,
+  )
+  const previews = new PreviewService(
+    projects,
+    tickets,
+    workspaces,
+    devTools,
+    browser,
+    events,
+    config.previewsDir,
+    config.port,
+    app.log,
+  )
   new AppriseNotifier(events, settings, app.log)
   app.addHook('onClose', async () => {
+    await previews.shutdown()
+    await browser.shutdown()
     await forge.stop()
     await runs.shutdown()
     await chat.shutdown()
@@ -176,11 +202,13 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       await api.register(forgeRoutes, { forge, clis, devApks })
       await api.register(devApkRoutes, { devApks })
       await api.register(devToolRoutes, { tools: devTools })
+      await api.register(previewRoutes, { previews })
     },
     { prefix: '/api' },
   )
   await app.register(wsRoutes, { events })
   await app.register(terminalRoutes, { runs, harnesses, clis })
+  await app.register(previewSocketRoutes, { previews })
   await app.register(platformMcpRoutes, { runs })
   await app.register(chatMcpRoutes, { chat })
 

@@ -3,6 +3,7 @@ import {
   AgentRole,
   DEFAULT_AGENT_PROMPTS,
   DEFAULT_PROJECT_GIT,
+  DEFAULT_PROJECT_PREVIEW,
   DEFAULT_ROLE_MODELS,
   DEFAULT_ROLE_PROMPTS,
   type AgentPrompts,
@@ -17,6 +18,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import AutoReviewField from '@/components/AutoReviewField.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import ProjectGitFields from '@/components/ProjectGitFields.vue'
+import ProjectPreviewFields from '@/components/ProjectPreviewFields.vue'
 import ProjectToolsFields from '@/components/ProjectToolsFields.vue'
 import StepAgentsFields from '@/components/StepAgentsFields.vue'
 import { TICKET_STORE_LABELS } from '@/lib/labels'
@@ -66,6 +68,7 @@ const edit = reactive({
   git: { ...DEFAULT_PROJECT_GIT },
   agentPrompts: { ...DEFAULT_AGENT_PROMPTS },
   android: false,
+  preview: { ...DEFAULT_PROJECT_PREVIEW },
   autoRun: false,
   autoReview: '' as AutoReview,
 })
@@ -85,6 +88,7 @@ function reset(p: ProjectSummary) {
     git: { ...p.git },
     agentPrompts: { ...p.agentPrompts },
     android: p.android,
+    preview: { ...p.preview },
     autoRun: p.autoRun,
     autoReview: p.autoReview,
   })
@@ -156,6 +160,7 @@ const SECTIONS = [
   { id: 'general', label: 'Général' },
   { id: 'agents', label: 'Agents' },
   { id: 'tools', label: 'Outils' },
+  { id: 'preview', label: 'Prévisualisation' },
   { id: 'git', label: 'Commits et PR' },
   { id: 'danger', label: 'Zone sensible' },
 ]
@@ -281,6 +286,18 @@ const SECTIONS = [
             <p class="hint">Installés sur le serveur au premier projet qui les active.</p>
           </div>
           <ProjectToolsFields v-model:mise="edit.mise" v-model:android="edit.android" />
+        </section>
+
+        <section id="preview" class="card panel" aria-labelledby="preview-title">
+          <div class="panel-head">
+            <h2 id="preview-title">Prévisualisation</h2>
+            <p class="hint">
+              Comment lancer l’application d’un ticket sur le serveur, depuis son worktree, pour la
+              tester dans le navigateur du serveur. Avec mise activé, les versions d’outils du dépôt
+              sont installées avant. Vide : la valeur par défaut du type, affichée en grisé.
+            </p>
+          </div>
+          <ProjectPreviewFields v-model="edit.preview" id-prefix="edit" />
         </section>
 
         <section id="git" class="card panel" aria-labelledby="git-title">

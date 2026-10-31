@@ -11,6 +11,7 @@ import {
   ForgeRepositories,
   ForgeTokenStatus,
   Harness,
+  Preview,
   HarnessCheck,
   ProjectSummary,
   Project,
@@ -132,6 +133,13 @@ export const api = {
     ),
   refreshForge: (projectId: string, id: number) =>
     request(TicketForgeStatus, `${ticketPath(projectId, id)}/forge/refresh`, { method: 'POST' }),
+
+  // Prévisualisations
+  listPreviews: () => request(z.array(Preview), '/previews'),
+  startPreview: (projectId: string, id: number) =>
+    request(Preview, `${ticketPath(projectId, id)}/preview`, { method: 'POST' }),
+  stopPreview: (projectId: string, id: number) =>
+    request(Preview, `${ticketPath(projectId, id)}/preview`, { method: 'DELETE' }),
 
   // Exécutions
   listRuns: (filter: { projectId?: string; status?: AgentRunStatus[] } = {}) => {

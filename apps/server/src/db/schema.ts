@@ -5,6 +5,7 @@ import type {
   DefaultAgents,
   HarnessId,
   ProjectGitSettings,
+  ProjectPreview,
 } from '@kanbrigade/shared'
 import { sql } from 'drizzle-orm'
 import {
@@ -48,6 +49,11 @@ export const projects = sqliteTable('projects', {
     .default({ spec: '', dev: '', review: '' }),
   /** SDK Android et JDK 17 pour les agents. */
   android: integer('android', { mode: 'boolean' }).notNull().default(false),
+  /** How the tickets' app runs for a preview in the server's browser. */
+  preview: text('preview', { mode: 'json' })
+    .$type<ProjectPreview>()
+    .notNull()
+    .default({ type: 'auto', root: '', install: '', command: '', port: 0 }),
   autoRun: integer('auto_run', { mode: 'boolean' }).notNull().default(true),
   /** Lancement automatique de la review ; vide : le réglage de l'application. */
   autoReview: text('auto_review', { enum: ['', 'on', 'off'] })

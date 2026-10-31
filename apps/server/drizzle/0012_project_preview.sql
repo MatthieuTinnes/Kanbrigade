@@ -1,0 +1,1 @@
+ALTER TABLE `projects` ADD `preview` text DEFAULT '{"type":"auto","root":"","install":"","command":"","port":0}' NOT NULL;
