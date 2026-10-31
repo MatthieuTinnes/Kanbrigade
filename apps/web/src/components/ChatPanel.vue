@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { AGENT_LABELS, type HarnessId } from '@kanbrigade/shared'
+import { AGENT_LABELS, parseMentions, type HarnessId } from '@kanbrigade/shared'
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppIcon from './AppIcon.vue'
 import ChatThread from './ChatThread.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
+import MentionTextarea from './MentionTextarea.vue'
 import { usd } from '@/lib/format'
 import { useChatStore } from '@/stores/chat'
 import { useHarnessesStore } from '@/stores/harnesses'
 import { useProjectsStore } from '@/stores/projects'
+import { useSettingsStore } from '@/stores/settings'
 import { useTicketsStore } from '@/stores/tickets'
 
 const props = withDefaults(
@@ -29,7 +31,7 @@ const projects = useProjectsStore()
 const tickets = useTicketsStore()
 
 const scroller = useTemplateRef<HTMLElement>('scroller')
-const input = useTemplateRef<HTMLTextAreaElement>('input')
+const input = useTemplateRef<InstanceType<typeof MentionTextarea>>('input')
 const confirmDelete = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirmDelete')
 
 const project = computed(() => projects.byId(props.projectId))
@@ -46,6 +48,43 @@ const agent = ref<HarnessId>()
 const defaultAgent = computed(() => project.value?.defaultAgents.spec ?? harnesses.ready[0])
 const agentChoices = computed(() => harnesses.ready)
 
+const settings = useSettingsStore()
+/** Model of the conversation being drafted; empty: the default the server resolves. */
+const draftModel = ref('')
+const currentAgent = computed(() => conversation.value?.agent ?? agent.value ?? defaultAgent.value)
+const modelValue = computed(() =>
+  conversation.value ? (conversation.value.model ?? '') : draftModel.value,
+)
+/** Same rule as the server: the project's spec model for this harness, then the application's. */
+const defaultModelLabel = computed(() => {
+  const harness = currentAgent.value
+  if (conversation.value || !harness) return 'Défaut du harnais'
+  const forSpec = project.value?.defaultAgents.spec === harness ? project.value.models.spec : ''
+  const resolved = forSpec || settings.globalModel(harness)
+  return `Défaut · ${resolved ? settings.modelLabel(harness, resolved) : 'harnais'}`
+})
+/** Free entry when the harness could not list its models. */
+const freeModel = computed(
+  () => !!currentAgent.value && !!settings.models && !settings.hasModels(currentAgent.value),
+)
+
+/** Before the first message, kept for the creation; afterwards, applied to the next messages. */
+async function chooseModel(value: string) {
+  const model = value.trim()
+  const target = conversation.value
+  if (!target) {
+    draftModel.value = model
+    return
+  }
+  if (model === (target.model ?? '')) return
+  error.value = undefined
+  try {
+    await chat.setModel(target.id, model)
+  } catch (e) {
+    error.value = (e as Error).message
+  }
+}
+
 const busy = computed(() => conversation.value?.status === 'running')
 const waiting = computed(() => conversation.value?.status === 'waiting_input')
 
@@ -57,7 +96,12 @@ watch(
     drafting.value = false
     error.value = undefined
     try {
-      await Promise.all([chat.ensure(projectId), harnesses.ensure()])
+      await Promise.all([
+        chat.ensure(projectId),
+        harnesses.ensure(),
+        settings.ensure(),
+        settings.loadModels(),
+      ])
       if (!tickets.byProject[projectId]) await tickets.load(projectId)
     } catch (e) {
       error.value = (e as Error).message
@@ -169,16 +213,15 @@ const starters = computed(() => [
 
 function useStarter(starter: string) {
   text.value = starter
-  void nextTick(() => {
-    const el = input.value
-    if (!el) return
-    el.focus()
-    // Cursor after the first line's colon, where the idea goes.
-    const at = starter.indexOf(': \n')
-    const position = at === -1 ? starter.length : at + 2
-    el.setSelectionRange(position, position)
-  })
+  // Cursor after the first line's colon, where the idea goes.
+  const at = starter.indexOf(': \n')
+  void nextTick(() => input.value?.focus(at === -1 ? undefined : at + 2))
 }
+
+/** Other projects cited in the conversation, by name. */
+const linkedNames = computed(() =>
+  (conversation.value?.linkedProjectIds ?? []).map((id) => projects.byId(id)?.name ?? id),
+)
 
 async function send() {
   const message = text.value.trim()
@@ -188,11 +231,27 @@ async function send() {
   try {
     let target = conversation.value
     if (!target) {
-      target = await chat.create(props.projectId, agent.value ?? defaultAgent.value)
+      target = await chat.create(
+        props.projectId,
+        agent.value ?? defaultAgent.value,
+        draftModel.value,
+      )
+      draftModel.value = ''
       drafting.value = false
     }
-    const ticketIds = contextTicket.value ? [contextTicket.value.id] : []
-    await chat.send(target.id, message, ticketIds)
+    // `#12` and `@projet` typed in the message, when they exist.
+    const mentions = parseMentions(message)
+    const known = new Set(tickets.list(props.projectId).map((t) => t.id))
+    const ticketIds = [
+      ...new Set([
+        ...(contextTicket.value ? [contextTicket.value.id] : []),
+        ...mentions.ticketIds.filter((id) => known.has(id)),
+      ]),
+    ]
+    const projectIds = mentions.projectIds.filter(
+      (id) => id !== props.projectId && projects.byId(id),
+    )
+    await chat.send(target.id, message, ticketIds, projectIds)
     text.value = ''
     // The agent knows the ticket now: not attached to every message.
     contextTicketId.value = undefined
@@ -210,13 +269,6 @@ function onEscape(event: KeyboardEvent) {
   if (props.variant === 'panel' && !(event.target as HTMLElement).closest('dialog')) emit('close')
 }
 
-function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-    event.preventDefault()
-    void send()
-  }
-}
-
 async function stop() {
   if (!conversation.value) return
   try {
@@ -228,6 +280,7 @@ async function stop() {
 
 function newConversation() {
   drafting.value = true
+  draftModel.value = ''
   error.value = undefined
   void nextTick(() => input.value?.focus())
 }
@@ -257,7 +310,7 @@ function openPage() {
 const placeholder = computed(() => {
   if (waiting.value) return 'Répondez à la question de l’agent ci-dessus'
   if (busy.value) return 'L’agent répond…'
-  return 'Une idée, une fonctionnalité, un ticket à préciser…'
+  return 'Une idée, une fonctionnalité… # cite un ticket, @ un autre projet'
 })
 </script>
 
@@ -283,7 +336,8 @@ const placeholder = computed(() => {
         </select>
         <span v-else class="conversation-title">Nouvelle discussion</span>
         <span class="mono meta">
-          {{ project?.name ?? projectId }}
+          {{ project?.name ?? projectId
+          }}<template v-for="name in linkedNames" :key="name"> + {{ name }}</template>
           <template v-if="conversation">
             · {{ AGENT_LABELS[conversation.agent] }}
             <template v-if="conversation.costUsd !== undefined">
@@ -364,7 +418,10 @@ const placeholder = computed(() => {
               :id="`chat-agent-${variant}`"
               class="btn btn-sm"
               :value="agent ?? defaultAgent"
-              @change="agent = ($event.target as HTMLSelectElement).value as HarnessId"
+              @change="
+                ((agent = ($event.target as HTMLSelectElement).value as HarnessId),
+                (draftModel = ''))
+              "
             >
               <option v-for="id in agentChoices" :key="id" :value="id">
                 {{ AGENT_LABELS[id] }}
@@ -394,16 +451,15 @@ const placeholder = computed(() => {
       </div>
       <div class="field">
         <label :for="`chat-input-${variant}`" class="visually-hidden">Message à l’agent</label>
-        <textarea
+        <MentionTextarea
           :id="`chat-input-${variant}`"
           ref="input"
           v-model="text"
-          class="input"
-          rows="3"
+          :project-id="projectId"
           :placeholder="placeholder"
           :disabled="waiting"
-          @keydown="onKeydown"
-        ></textarea>
+          @submit="send"
+        />
         <button
           v-if="busy"
           type="button"
@@ -425,7 +481,42 @@ const placeholder = computed(() => {
           <AppIcon name="send" :size="16" :stroke-width="2" />
         </button>
       </div>
-      <p class="hint">Entrée pour envoyer, Maj + Entrée pour aller à la ligne.</p>
+      <div class="composer-footer">
+        <template v-if="currentAgent">
+          <label :for="`chat-model-${variant}`" class="model-label">Modèle</label>
+          <!-- Enter in this field must not send the message: it validates the model. -->
+          <input
+            v-if="freeModel"
+            :id="`chat-model-${variant}`"
+            class="model-input mono"
+            :value="modelValue"
+            :placeholder="defaultModelLabel"
+            :disabled="busy || waiting"
+            @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+            @change="chooseModel(($event.target as HTMLInputElement).value)"
+          />
+          <select
+            v-else
+            :id="`chat-model-${variant}`"
+            class="model-select"
+            :value="modelValue"
+            :disabled="busy || waiting"
+            :title="busy || waiting ? 'Changez de modèle une fois la réponse terminée' : undefined"
+            @change="chooseModel(($event.target as HTMLSelectElement).value)"
+          >
+            <option value="">{{ defaultModelLabel }}</option>
+            <option
+              v-for="option in settings.modelOptions(currentAgent, modelValue)"
+              :key="option.value"
+              :value="option.value"
+              :title="option.description"
+            >
+              {{ option.label }}
+            </option>
+          </select>
+        </template>
+        <p class="hint">Entrée pour envoyer, Maj + Entrée pour aller à la ligne.</p>
+      </div>
     </form>
 
     <ConfirmDialog
@@ -600,13 +691,6 @@ const placeholder = computed(() => {
 .field {
   position: relative;
 }
-.field textarea {
-  width: 100%;
-  min-height: 72px;
-  max-height: 240px;
-  padding-right: 56px;
-  resize: vertical;
-}
 .send {
   position: absolute;
   right: 8px;
@@ -614,8 +698,34 @@ const placeholder = computed(() => {
   width: 40px;
   padding: 0;
 }
+.composer-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.model-label {
+  font-size: 12px;
+  color: var(--subtle);
+}
+.model-select,
+.model-input {
+  min-width: 0;
+  max-width: 220px;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+}
+.model-select:disabled,
+.model-input:disabled {
+  opacity: 0.6;
+}
 .hint {
-  margin: 0;
+  margin: 0 0 0 auto;
   font-size: 11px;
   color: var(--subtle);
 }

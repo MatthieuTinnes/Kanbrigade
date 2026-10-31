@@ -60,6 +60,14 @@ class FakeChatRunner implements ChatRunner {
           const ticketId = Number(/#(\d+)/.exec(text)?.[1])
           const result = await callTool(ctx, 'update_ticket', { id: ticketId, status: 'backlog' })
           ctx.emit(result.error ? 'error' : 'text', result.text)
+        } else if (text.includes('CROSS')) {
+          const projects = await callTool(ctx, 'list_projects', {})
+          const created = await callTool(ctx, 'create_ticket', {
+            title: 'Exposer l’API de partage',
+            project: 'atelier',
+          })
+          const unknown = await callTool(ctx, 'list_tickets', { project: 'inconnu' })
+          ctx.emit('text', [projects.text, created.text, unknown.text].join('\n'))
         } else if (text.includes('ASK')) {
           const answer = await ctx.ask({
             question: 'Le lien doit-il expirer ?',
@@ -97,8 +105,12 @@ const get = async <T>(url: string) => (await app.inject({ method: 'GET', url }))
 const post = (url: string, payload?: object) => app.inject({ method: 'POST', url, payload })
 
 /** Sends a message and waits for the agent to be done with it. */
-async function say(id: string, text: string, ticketIds: number[] = []) {
-  const response = await post(`/api/conversations/${id}/messages`, { text, ticketIds })
+async function say(id: string, text: string, ticketIds: number[] = [], projectIds: string[] = []) {
+  const response = await post(`/api/conversations/${id}/messages`, {
+    text,
+    ticketIds,
+    projectIds,
+  })
   expect(response.statusCode).toBe(202)
   return until(
     () => get<Conversation>(`/api/conversations/${id}`),
@@ -305,11 +317,83 @@ describe('agent de discussion', () => {
     expect(runner.closed).toBe(0)
   })
 
+  it('change de modèle : l’agent repart sur sa session avec le nouveau modèle', async () => {
+    const patch = (model: string) =>
+      app.inject({ method: 'PATCH', url: `/api/conversations/${id}`, payload: { model } })
+    expect((await patch('bad model!')).statusCode).toBe(400)
+    const response = await patch('sonnet')
+    expect(response.json<Conversation>().model).toBe('sonnet')
+    expect(runner.closed).toBe(1)
+    expect((await thread(id)).at(-1)).toMatchObject({ kind: 'status', text: 'Modèle : sonnet' })
+
+    await say(id, 'Bonjour')
+    expect(runner.opened).toHaveLength(2)
+    expect(runner.opened[1]).toMatchObject({ model: 'sonnet', resumeSessionId: 'session-1' })
+    // A resumed session already has the system prompt.
+    expect(runner.prompts.at(-1)).not.toContain('agent de discussion')
+  })
+
+  it('crée une discussion avec le modèle choisi', async () => {
+    const response = await post('/api/projects/carnet/conversations', { model: 'haiku' })
+    const conversation = response.json<Conversation>()
+    expect(conversation.model).toBe('haiku')
+    await app.inject({ method: 'DELETE', url: `/api/conversations/${conversation.id}` })
+  })
+
+  it('lit et écrit dans un autre projet cité avec @', async () => {
+    const other = join(dir, 'atelier')
+    execFileSync('git', ['init', '-q', '-b', 'main', other])
+    writeFileSync(join(other, 'api.js'), 'export {}\n')
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: other })
+    git('add', 'api.js')
+    git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '-m', 'api')
+    await post('/api/projects', { repoUrl: other, name: 'atelier', autoRun: false })
+    await until(
+      () => get<{ status: string }>('/api/projects/atelier'),
+      (p) => p.status === 'ready',
+    )
+
+    const otherCode = join(dir, 'data', 'worktrees', 'atelier', '.chat')
+    const conversation = await say(id, 'CROSS voir @atelier', [], ['atelier', 'inconnu', 'carnet'])
+    expect(conversation.linkedProjectIds).toEqual(['atelier'])
+    expect(runner.prompts.at(-1)).toContain('Projets cités dans ce message')
+    expect(runner.prompts.at(-1)).toContain(`atelier (project: "atelier") : code dans ${otherCode}`)
+    expect(existsSync(join(otherCode, 'api.js'))).toBe(true)
+
+    const events = await thread(id)
+    const texts = events.map((e) => e.text)
+    expect(texts).toContain('Projet cité : atelier. L’agent lit aussi son code et ses tickets.')
+    expect(texts.some((t) => /^Code lu \(atelier\) : origin\/main/.test(t))).toBe(true)
+    const reply = events.at(-1)!.text
+    expect(reply).toContain('- atelier (project: "atelier")')
+    expect(reply).toContain('Ticket #1 créé en Backlog dans atelier.')
+    expect(reply).toContain('Projet « inconnu » introuvable : list_projects donne les identifiants')
+
+    const created = events.find((e) => e.ticket?.projectId === 'atelier')!
+    expect(created.ticket).toMatchObject({ type: 'created', ticketId: 1 })
+    expect((await get<Ticket>('/api/projects/atelier/tickets/1')).status).toBe('backlog')
+    await post(`/api/conversations/${id}/events/${created.id}/undo`)
+    expect(
+      (await app.inject({ method: 'GET', url: '/api/projects/atelier/tickets/1' })).statusCode,
+    ).toBe(404)
+
+    // Cited once: the next messages no longer repeat it, but its copy stays readable.
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/conversations/${id}`,
+      payload: { model: 'opus' },
+    })
+    await say(id, 'Et ensuite ?')
+    expect(runner.prompts.at(-1)).not.toContain('Projets cités')
+    expect(runner.prompts.at(-1)).toContain('du projet atelier (supprimé)')
+    expect(runner.opened.at(-1)!.additionalDirectories).toEqual([otherCode])
+  })
+
   it('supprime la discussion et arrête son agent', async () => {
     expect(await get<Conversation[]>('/api/projects/carnet/conversations')).toHaveLength(1)
     const response = await app.inject({ method: 'DELETE', url: `/api/conversations/${id}` })
     expect(response.statusCode).toBe(204)
-    expect(runner.closed).toBe(1)
+    expect(runner.closed).toBe(3)
     expect((await app.inject({ method: 'GET', url: `/api/conversations/${id}` })).statusCode).toBe(
       404,
     )

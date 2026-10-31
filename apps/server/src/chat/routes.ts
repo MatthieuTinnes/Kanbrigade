@@ -5,6 +5,7 @@ import {
   Conversation,
   CreateConversationBody,
   SendChatMessageBody,
+  UpdateConversationBody,
 } from '@kanbrigade/shared'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
@@ -45,6 +46,20 @@ export const chatRoutes: FastifyPluginAsyncZod<{ chat: ChatService }> = async (a
     '/conversations/:id',
     { schema: { tags: ['chat'], params: Params, response: { 200: Conversation, 404: ApiError } } },
     (request) => chat.get(request.params.id),
+  )
+
+  app.patch(
+    '/conversations/:id',
+    {
+      schema: {
+        tags: ['chat'],
+        description: 'Change le modèle des prochains messages de la discussion.',
+        params: Params,
+        body: UpdateConversationBody,
+        response: { 200: Conversation, 409: ApiError },
+      },
+    },
+    (request) => chat.update(request.params.id, request.body),
   )
 
   app.delete(

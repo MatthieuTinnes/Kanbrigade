@@ -75,16 +75,29 @@ export const useChatStore = defineStore('chat', () => {
     events.value[id] = await api.conversationEvents(id)
   }
 
-  async function create(projectId: string, agent?: HarnessId) {
-    const conversation = await api.createConversation(projectId, agent ? { agent } : {})
+  async function create(projectId: string, agent?: HarnessId, model?: string) {
+    const conversation = await api.createConversation(projectId, {
+      ...(agent && { agent }),
+      ...(model && { model }),
+    })
     upsert(conversation)
     events.value[conversation.id] = []
     select(projectId, conversation.id)
     return conversation
   }
 
-  async function send(id: string, text: string, ticketIds: number[] = []) {
-    upsert(await api.sendChatMessage(id, { text, ticketIds }))
+  /** Model of the next messages; empty: the harness default. */
+  async function setModel(id: string, model: string) {
+    upsert(await api.updateConversation(id, { model }))
+  }
+
+  async function send(
+    id: string,
+    text: string,
+    ticketIds: number[] = [],
+    projectIds: string[] = [],
+  ) {
+    upsert(await api.sendChatMessage(id, { text, ticketIds, projectIds }))
   }
 
   async function cancel(id: string) {
@@ -125,7 +138,8 @@ export const useChatStore = defineStore('chat', () => {
       if (index === -1) thread.push(event)
       else thread[index] = event
     }
-    const projectId = conversations.value[event.conversationId]?.projectId
+    const projectId =
+      event.ticket?.projectId ?? conversations.value[event.conversationId]?.projectId
     if (event.ticket && !event.ticket.undone && projectId) {
       const key = ticketKey(projectId, event.ticket.ticketId)
       const at = Date.now()
@@ -154,6 +168,7 @@ export const useChatStore = defineStore('chat', () => {
     ensure,
     loadEvents,
     create,
+    setModel,
     send,
     cancel,
     answer,

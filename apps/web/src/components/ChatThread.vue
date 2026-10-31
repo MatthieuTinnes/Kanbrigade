@@ -1,15 +1,38 @@
 <script setup lang="ts">
-import { HARNESSES, type ChatEvent, type Conversation } from '@kanbrigade/shared'
+import {
+  HARNESSES,
+  mentionSegments,
+  type ChatEvent,
+  type Conversation,
+  type MentionSegment,
+} from '@kanbrigade/shared'
+import type { RouteLocationRaw } from 'vue-router'
 import { computed } from 'vue'
 import ChatTicketCard from './ChatTicketCard.vue'
 import MarkdownView from './MarkdownView.vue'
 import QuestionForm from './QuestionForm.vue'
 import { clock } from '@/lib/format'
 import { useChatStore } from '@/stores/chat'
+import { useProjectsStore } from '@/stores/projects'
 
 const props = defineProps<{ conversation: Conversation; events: ChatEvent[] }>()
 
 const chat = useChatStore()
+const projects = useProjectsStore()
+
+/** Link of a `#12` or `@projet` in a message of the user; none for an unknown project. */
+function mentionLink(segment: MentionSegment): RouteLocationRaw | undefined {
+  if ('ticketId' in segment) {
+    return {
+      name: 'ticket',
+      params: { projectId: props.conversation.projectId, ticketId: segment.ticketId },
+    }
+  }
+  if ('projectId' in segment && projects.byId(segment.projectId)) {
+    return { name: 'board', params: { projectId: segment.projectId } }
+  }
+  return undefined
+}
 
 type Block =
   | { kind: 'tools'; id: number; events: ChatEvent[] }
@@ -70,7 +93,14 @@ const asked = (event: ChatEvent) => ({
       </div>
       <div v-else-if="block.event.kind === 'user'" class="user">
         <span class="user-label">Vous · {{ clock(block.event.at) }}</span>
-        <p>{{ block.event.text }}</p>
+        <p>
+          <template v-for="(segment, index) in mentionSegments(block.event.text)" :key="index">
+            <RouterLink v-if="mentionLink(segment)" :to="mentionLink(segment)!" class="mention">{{
+              segment.text
+            }}</RouterLink>
+            <template v-else>{{ segment.text }}</template>
+          </template>
+        </p>
       </div>
       <ChatTicketCard
         v-else-if="block.event.kind === 'ticket' && block.event.ticket"
@@ -193,6 +223,10 @@ const asked = (event: ChatEvent) => ({
 }
 .user-label {
   font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-strong);
+}
+.mention {
   font-weight: 600;
   color: var(--accent-strong);
 }

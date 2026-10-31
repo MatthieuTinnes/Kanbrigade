@@ -51,6 +51,13 @@ export const AgentRun = z.object({
 })
 export type AgentRun = z.infer<typeof AgentRun>
 
+/** Model name as a harness takes it; empty: the default. */
+export const ModelName = z
+  .string()
+  .trim()
+  .max(100)
+  .regex(/^[\w.:/@[\]-]*$/, 'Nom de modèle invalide')
+
 export const StartRunBody = z.object({
   role: AgentRole,
   agent: AgentKind.optional(),
@@ -58,12 +65,7 @@ export const StartRunBody = z.object({
   /** Consigne supplémentaire ajoutée au prompt de l'agent. */
   instructions: z.string().optional(),
   /** Modèle à utiliser ; absent ou vide : modèle de l'étape du projet, puis celui de l'application. */
-  model: z
-    .string()
-    .trim()
-    .max(100)
-    .regex(/^[\w.:/@[\]-]*$/, 'Nom de modèle invalide')
-    .optional(),
+  model: ModelName.optional(),
 })
 export type StartRunBody = z.input<typeof StartRunBody>
 

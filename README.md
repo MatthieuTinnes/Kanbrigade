@@ -153,11 +153,22 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
       récents). L’agent apprend les annulations avec votre message suivant.
     - _Conversations_ : une par sujet, gardées dans SQLite et listées dans l’en-tête du panneau
       (le titre est votre premier message). Une nouvelle discussion prend l’agent et le modèle de
-      l’étape Spec du projet (ou un autre harnais installé, au choix). Le processus de l’agent
+      l’étape Spec du projet (ou un autre harnais installé, au choix). Le modèle se choisit sous
+      la zone de saisie (liste du harnais, ou saisie libre s’il n’en fournit pas) et se change en
+      cours de discussion : l’agent redémarre et reprend sa session avec le nouveau modèle. Le processus de l’agent
       reste ouvert entre deux messages et s’arrête après 15 minutes sans message ; le message
       suivant reprend sa session. Ses questions s’affichent dans le fil, avec leurs options.
-    - _Serveur MCP_ : `/mcp/chat/<jeton par conversation>`, avec `list_tickets`, `get_ticket`,
-      `get_attachment`, `create_ticket` et `update_ticket`.
+    - _Citer un ticket ou un projet_ : dans la saisie, `#` propose les tickets du projet et `@`
+      les autres projets (flèches et Entrée ou Tab pour choisir, Échap pour fermer). Les tickets
+      cités sont joints au message. Un projet cité le reste pour toute la discussion : l’agent lit
+      aussi son code (sa propre copie, `worktrees/<projet>/.chat`, mise à jour à chaque tour) et
+      ses tickets, et peut y créer ou modifier des tickets (toujours en Backlog ou en Prêt, avec
+      Annuler). L’en-tête du panneau liste les projets de la discussion, et les cartes de ticket
+      indiquent leur projet quand ce n’est pas celui de la discussion. L’agent peut aussi lire un
+      projet que vous n’avez pas cité (`project_code`) : il rejoint alors la discussion.
+    - _Serveur MCP_ : `/mcp/chat/<jeton par conversation>`, avec `list_projects`, `project_code`,
+      `list_tickets`, `get_ticket`, `get_attachment`, `create_ticket` et `update_ticket` (les
+      outils de tickets prennent un paramètre `project` pour viser un autre projet).
 14. **Notifications** : via un serveur [Apprise API](https://github.com/caronc/apprise-api)
     (ntfy, Telegram, Gotify, e-mail…) pour les questions, PR créées ou fusionnées, CI en échec,
     APK prêts et reviews.

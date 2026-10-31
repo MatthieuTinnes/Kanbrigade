@@ -230,6 +230,11 @@ export const conversations = sqliteTable(
     status: text('status', { enum: ['idle', 'running', 'waiting_input'] })
       .notNull()
       .default('idle'),
+    /** Other projects cited in the conversation: the agent reads their code and tickets. */
+    linkedProjects: text('linked_projects', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .default([]),
     /** Session of the agent, resumed after its process stopped (idle, restart). */
     sessionId: text('session_id'),
     /** Token that authenticates the agent with the platform MCP server. */

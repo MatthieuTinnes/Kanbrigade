@@ -4,8 +4,10 @@ import type { HarnessService } from '../harnesses/harness-service.js'
 
 export interface ChatAgentContext extends AcpSessionContext {
   agent: HarnessId
-  /** Clone of the project's repository. */
+  /** Up-to-date copy of the project's code. */
   cwd: string
+  /** Copies of the code of the other projects cited. */
+  additionalDirectories: string[]
   env: Record<string, string>
   /** URL of the platform MCP server, specific to the conversation. */
   mcpUrl: string
@@ -41,6 +43,7 @@ export class AcpChatRunner implements ChatRunner {
       {
         harness: installed,
         cwd: ctx.cwd,
+        additionalDirectories: ctx.additionalDirectories,
         env: ctx.env,
         mcpUrl: ctx.mcpUrl,
         model: ctx.model,

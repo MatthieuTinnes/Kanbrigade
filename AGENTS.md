@@ -109,7 +109,9 @@ ticket, no queue). The agent reads, read only, its own detached worktree of `ori
 (`Workspaces.syncChatCheckout`, fetched before every turn; the clone's checked-out branch is never
 updated and holds the `.kanban/` tickets of the repo store), and reaches the
 tickets through its own MCP server (`mcp/chat-mcp.ts`, `/mcp/chat/<per-conversation token>`). It
-only puts tickets in Backlog and Prêt, where no agent auto-starts. Each change is stored as a
+only puts tickets in Backlog and Prêt, where no agent auto-starts. Projects cited with `@projet`
+(or read through the `project_code` tool) join the conversation (`linkedProjects`): their copy is
+synced at every turn too, and the ticket tools take a `project` parameter. Each change is stored as a
 `ticket` entry of the thread with the ticket's previous state, which `undo` puts back. One ACP
 process per conversation stays open between messages (`chat/chat-runner.ts`, built on
 `agents/acp-session.ts`, which `AcpRunner` shares) and stops after 15 minutes idle; the next message

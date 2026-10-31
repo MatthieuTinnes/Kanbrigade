@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { AgentKind, AnswerQuestionBody, QuestionOption } from './agent-run.js'
+import { AgentKind, AnswerQuestionBody, ModelName, QuestionOption } from './agent-run.js'
 import { ColumnId } from './column.js'
 import { TicketId } from './ticket.js'
 
@@ -18,6 +18,8 @@ export const Conversation = z.object({
   /** Model asked for; empty: the harness default. */
   model: z.string().optional(),
   status: ConversationStatus,
+  /** Other projects cited in the conversation: the agent reads their code and tickets. */
+  linkedProjectIds: z.array(z.string()),
   costUsd: z.number().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -40,6 +42,8 @@ export type TicketSnapshot = z.infer<typeof TicketSnapshot>
 /** Ticket created or edited by the chat agent, shown as a card with « Annuler ». */
 export const ChatTicketAction = z.object({
   type: z.enum(['created', 'updated']),
+  /** Project of the ticket; absent (older entries): the conversation's project. */
+  projectId: z.string().optional(),
   ticketId: TicketId,
   /** Absent for a creation. */
   before: TicketSnapshot.optional(),
@@ -87,15 +91,77 @@ export type ChatEvent = z.infer<typeof ChatEvent>
 export const CreateConversationBody = z.object({
   /** Harness; absent: the project's spec agent. */
   agent: AgentKind.optional(),
+  /** Model; absent or empty: the project's spec model for this harness, then the application's. */
+  model: ModelName.optional(),
 })
 export type CreateConversationBody = z.input<typeof CreateConversationBody>
 
+export const UpdateConversationBody = z.object({
+  /** Model of the next messages; empty: the harness default. */
+  model: ModelName,
+})
+export type UpdateConversationBody = z.input<typeof UpdateConversationBody>
+
 export const SendChatMessageBody = z.object({
   text: z.string().trim().min(1),
-  /** Tickets attached to the message (the open ticket…), read by the agent with get_ticket. */
+  /** Tickets attached to the message (the open ticket, `#12`…), read by the agent with get_ticket. */
   ticketIds: z.array(TicketId).max(20).default([]),
+  /** Other projects cited (`@projet`): the agent reads their code and tickets from then on. */
+  projectIds: z.array(z.string()).max(10).default([]),
 })
 export type SendChatMessageBody = z.input<typeof SendChatMessageBody>
 
 export const AnswerChatQuestionBody = AnswerQuestionBody
 export type AnswerChatQuestionBody = AnswerQuestionBody
+
+/** A `#12` or `@projet` being typed, just before the caret. */
+export interface MentionQuery {
+  kind: '#' | '@'
+  query: string
+  /** Index of the `#` or `@` in the text. */
+  start: number
+}
+
+/** The mention being typed at `caret`, if any: after a space or at the start of a line. */
+export function mentionAt(text: string, caret: number): MentionQuery | undefined {
+  const match = /(^|\s)([#@])([\p{L}\p{N}_-]*)$/u.exec(text.slice(0, caret))
+  if (!match) return undefined
+  return { kind: match[2] as '#' | '@', query: match[3]!, start: caret - match[3]!.length - 1 }
+}
+
+/** Piece of a message: plain text, or a mention of a ticket or a project. */
+export type MentionSegment =
+  { text: string } | { text: string; ticketId: number } | { text: string; projectId: string }
+
+/** Splits a message on its `#12` and `@projet` mentions (not on e-mails or `page#ancre`). */
+export function mentionSegments(text: string): MentionSegment[] {
+  const segments: MentionSegment[] = []
+  let last = 0
+  for (const match of text.matchAll(/(^|[^\p{L}\p{N}_&/#@.])([#@])([a-z0-9][a-z0-9-]*)/giu)) {
+    const [, prefix, sign, raw] = match
+    const value = raw!.replace(/-+$/, '')
+    if (sign === '#' && !/^\d+$/.test(value)) continue
+    const start = match.index + prefix!.length
+    if (start > last) segments.push({ text: text.slice(last, start) })
+    const mention = `${sign}${value}`
+    segments.push(
+      sign === '#'
+        ? { text: mention, ticketId: Number(value) }
+        : { text: mention, projectId: value.toLowerCase() },
+    )
+    last = start + mention.length
+  }
+  if (last < text.length) segments.push({ text: text.slice(last) })
+  return segments
+}
+
+/** Ticket numbers (`#12`) and project ids (`@projet`) cited in a message, each once. */
+export function parseMentions(text: string): { ticketIds: number[]; projectIds: string[] } {
+  const ticketIds = new Set<number>()
+  const projectIds = new Set<string>()
+  for (const segment of mentionSegments(text)) {
+    if ('ticketId' in segment) ticketIds.add(segment.ticketId)
+    if ('projectId' in segment) projectIds.add(segment.projectId)
+  }
+  return { ticketIds: [...ticketIds], projectIds: [...projectIds] }
+}

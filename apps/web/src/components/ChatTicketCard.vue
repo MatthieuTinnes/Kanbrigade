@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import MarkdownView from './MarkdownView.vue'
 import { lineDiff } from '@/lib/line-diff'
 import { useChatStore } from '@/stores/chat'
+import { useProjectsStore } from '@/stores/projects'
 
 const props = defineProps<{ event: ChatEvent; projectId: string }>()
 
@@ -13,6 +14,14 @@ const undoing = ref(false)
 const error = ref<string>()
 
 const action = computed(() => props.event.ticket!)
+const projects = useProjectsStore()
+/** Project of the ticket: another project cited in the conversation, or its own. */
+const ticketProjectId = computed(() => action.value.projectId ?? props.projectId)
+const otherProject = computed(() =>
+  ticketProjectId.value === props.projectId
+    ? undefined
+    : (projects.byId(ticketProjectId.value)?.name ?? ticketProjectId.value),
+)
 const PREFIX = { added: '+ ', removed: '− ', same: '  ' } as const
 const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.title ?? id
 
@@ -52,10 +61,11 @@ async function undo() {
       <span class="chip" :class="action.type === 'created' ? 'chip-ok' : 'chip-info'">
         {{ action.type === 'created' ? 'Ticket créé' : 'Ticket modifié' }}
       </span>
+      <span v-if="otherProject" class="chip chip-outline">{{ otherProject }}</span>
       <span class="mono number">#{{ action.ticketId }}</span>
       <RouterLink
         v-if="linkable"
-        :to="{ name: 'ticket', params: { projectId, ticketId: action.ticketId } }"
+        :to="{ name: 'ticket', params: { projectId: ticketProjectId, ticketId: action.ticketId } }"
         class="title"
       >
         {{ action.after.title }}

@@ -33,6 +33,7 @@ import {
   type HarnessId,
   type ReworkBody,
   type SendChatMessageBody,
+  type UpdateConversationBody,
   type StartRunBody,
   type UpdateProjectBody,
   type UpdateSettingsBody,
@@ -156,6 +157,8 @@ export const api = {
       `/projects/${encodeURIComponent(projectId)}/conversations`,
       json('POST', body),
     ),
+  updateConversation: (id: string, body: UpdateConversationBody) =>
+    request(Conversation, `/conversations/${id}`, json('PATCH', body)),
   deleteConversation: (id: string) =>
     request(z.null(), `/conversations/${id}`, { method: 'DELETE' }),
   conversationEvents: (id: string) => request(z.array(ChatEvent), `/conversations/${id}/events`),
