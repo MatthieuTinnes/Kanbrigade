@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { DEFAULT_COLUMNS, type ColumnId } from '@kanbrigade/shared'
+import { columnTitle } from '@/lib/labels'
 import AppIcon from './AppIcon.vue'
 
 /** Column of a ticket, as a pill with a select. */
@@ -19,13 +20,13 @@ const STATUS_DOTS: Record<ColumnId, string> = {
 <template>
   <label class="status-pill">
     <span class="dot" :style="{ color: STATUS_DOTS[modelValue] }"></span>
-    <span class="visually-hidden">Colonne</span>
+    <span class="visually-hidden">{{ $t('statusPill.column') }}</span>
     <select
       :value="modelValue"
       @change="emit('update:modelValue', ($event.target as HTMLSelectElement).value as ColumnId)"
     >
       <option v-for="column in DEFAULT_COLUMNS" :key="column.id" :value="column.id">
-        {{ column.title }}
+        {{ columnTitle(column.id) }}
       </option>
     </select>
     <AppIcon name="chevron-down" :size="14" :stroke-width="2" />

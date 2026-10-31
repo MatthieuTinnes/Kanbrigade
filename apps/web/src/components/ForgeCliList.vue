@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { FORGE_CLIS, type ForgeCli, type ForgeKind } from '@kanbrigade/shared'
 import { onMounted, ref, useTemplateRef } from 'vue'
-import { HARNESS_STATUS_CHIPS, HARNESS_STATUS_LABELS } from '@/lib/labels'
+import { t } from '@/i18n'
+import { HARNESS_STATUS_CHIPS, harnessStatusLabel } from '@/lib/labels'
 import { useForgeClisStore } from '@/stores/forgeClis'
 import ForgeLoginDialog from './ForgeLoginDialog.vue'
 
 /**
- * `gh` et `glab` : installation à la demande et connexion à la forge.
- * `manage` : mise à jour et désinstallation (réglages).
+ * `gh` and `glab`: install on demand and login to the forge.
+ * `manage`: update and uninstall (settings).
  */
 defineProps<{ manage?: boolean }>()
 
@@ -35,21 +36,19 @@ function connected(cli: ForgeCli): boolean {
 
 function chip(cli: ForgeCli): { label: string; class: string } {
   if (cli.status !== 'ready') {
-    return { label: HARNESS_STATUS_LABELS[cli.status], class: HARNESS_STATUS_CHIPS[cli.status] }
+    return { label: harnessStatusLabel(cli.status), class: HARNESS_STATUS_CHIPS[cli.status] }
   }
   return connected(cli)
-    ? { label: 'Connecté', class: 'chip-ok' }
-    : { label: 'Non connecté', class: 'chip-warn' }
+    ? { label: t('login.connected'), class: 'chip-ok' }
+    : { label: t('login.notConnected'), class: 'chip-warn' }
 }
 
 function details(cli: ForgeCli): string {
   const { command } = FORGE_CLIS[cli.forge]
   const host = store.tokens[cli.forge]?.cliHost
   if (cli.status !== 'ready') return `${command} v${cli.targetVersion}`
-  const origin = cli.system ? ' (déjà présent sur le serveur)' : ''
-  const state = connected(cli)
-    ? 'les agents ouvrent les PR avec ce compte'
-    : 'à connecter pour que les agents ouvrent les PR'
+  const origin = cli.system ? ` (${t('devTools.system')})` : ''
+  const state = connected(cli) ? t('forgeClis.connectedState') : t('forgeClis.disconnectedState')
   return `${command} v${cli.version ?? '?'}${origin}${host ? ` · ${host}` : ''} · ${state}`
 }
 
@@ -67,7 +66,7 @@ function updatable(cli: ForgeCli): boolean {
         <span class="hint">
           {{ details(cli) }}
           <template v-if="manage && updatable(cli)">
-            · v{{ cli.targetVersion }} disponible</template
+            · {{ $t('devTools.available', { version: cli.targetVersion }) }}</template
           >
         </span>
         <span v-if="cli.status === 'error'" class="bad">{{ cli.error }}</span>
@@ -81,7 +80,7 @@ function updatable(cli: ForgeCli): boolean {
           class="btn btn-sm btn-primary"
           @click="action(cli.forge, () => store.install(cli.forge))"
         >
-          Installer
+          {{ $t('devTools.install') }}
         </button>
         <template v-else-if="cli.status === 'ready'">
           <button
@@ -90,7 +89,7 @@ function updatable(cli: ForgeCli): boolean {
             class="btn btn-sm"
             @click="action(cli.forge, () => store.install(cli.forge))"
           >
-            Mettre à jour
+            {{ $t('devTools.update') }}
           </button>
           <button
             type="button"
@@ -98,7 +97,7 @@ function updatable(cli: ForgeCli): boolean {
             :class="{ 'btn-primary': !connected(cli) }"
             @click="login?.open(cli.forge, store.tokens[cli.forge]?.cliHost ?? '')"
           >
-            {{ connected(cli) ? 'Reconnecter' : 'Se connecter' }}
+            {{ connected(cli) ? $t('forgeClis.reconnect') : $t('forgeClis.connect') }}
           </button>
           <button
             v-if="manage && !cli.system"
@@ -106,7 +105,7 @@ function updatable(cli: ForgeCli): boolean {
             class="btn btn-sm btn-ghost"
             @click="action(cli.forge, () => store.uninstall(cli.forge))"
           >
-            Désinstaller
+            {{ $t('devTools.uninstall') }}
           </button>
         </template>
       </div>

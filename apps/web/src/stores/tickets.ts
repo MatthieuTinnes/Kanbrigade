@@ -2,6 +2,7 @@ import type { ColumnId, CreateTicketBody, Ticket, UpdateTicketBody } from '@kanb
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api } from '@/api/client'
+import { t } from '@/i18n'
 import { attachmentError, replaceAttachmentLinks } from '@/lib/attachments'
 
 /** What was typed in the quick dialog, handed over to the full-page form. */
@@ -61,7 +62,7 @@ export const useTicketsStore = defineStore('tickets', () => {
     return ticket
   }
 
-  /** Déplace un ticket dans une colonne, à l'index donné. */
+  /** Moves a ticket to a column, at the given index. */
   async function move(projectId: string, id: number, status: ColumnId, index: number) {
     const siblings = column(projectId, status).filter((t) => t.id !== id)
     const before = siblings[index - 1]?.position
@@ -118,9 +119,7 @@ export const useTicketsStore = defineStore('tickets', () => {
         pending.map((p) => p.file),
       )
     } catch (e) {
-      return fail(
-        `Ticket créé en Backlog, mais les pièces jointes n’ont pas été envoyées : ${(e as Error).message}`,
-      )
+      return fail(t('ticketsStore.attachmentsFailed', { error: (e as Error).message }))
     }
 
     // The upload answers in the order of the files sent.
@@ -139,18 +138,14 @@ export const useTicketsStore = defineStore('tickets', () => {
     try {
       if (text !== ticket.body) await update(projectId, ticket.id, { body: text })
     } catch (e) {
-      return fail(
-        `Ticket créé en Backlog avec ses pièces jointes, mais les liens de la description n’ont pas été mis à jour : ${(e as Error).message}`,
-      )
+      return fail(t('ticketsStore.linksFailed', { error: (e as Error).message }))
     }
 
     if (status === 'backlog') return ticket
     try {
       await move(projectId, ticket.id, status, column(projectId, status).length)
     } catch (e) {
-      return fail(
-        `Ticket créé avec ses pièces jointes, mais resté en Backlog : ${(e as Error).message}`,
-      )
+      return fail(t('ticketsStore.moveFailed', { error: (e as Error).message }))
     }
     return find(projectId, ticket.id) ?? ticket
   }
@@ -179,7 +174,7 @@ export const useTicketsStore = defineStore('tickets', () => {
     byProject.value[projectId] = list(projectId).filter((t) => t.id !== id)
   }
 
-  /** Oublie les tickets d'un projet supprimé. */
+  /** Forgets the tickets of a deleted project. */
   function forget(projectId: string) {
     delete byProject.value[projectId]
   }

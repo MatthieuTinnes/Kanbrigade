@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { DEV_TOOLS, type DevTool, type DevToolId } from '@kanbrigade/shared'
 import { onMounted, ref } from 'vue'
-import { HARNESS_STATUS_CHIPS, HARNESS_STATUS_LABELS } from '@/lib/labels'
+import { t } from '@/i18n'
+import {
+  devToolDescription,
+  devToolName,
+  HARNESS_STATUS_CHIPS,
+  harnessStatusLabel,
+} from '@/lib/labels'
 import { useDevToolsStore } from '@/stores/devTools'
 
-/** Outils de développement (mise) : installation, mise à jour et désinstallation. */
+/** Development tools (mise): install, update and uninstall. */
 const store = useDevToolsStore()
 const errors = ref<Partial<Record<DevToolId, string>>>({})
 
@@ -20,9 +26,10 @@ async function action(id: DevToolId, run: () => Promise<unknown>) {
 }
 
 function details(tool: DevTool): string {
-  const { command, description } = DEV_TOOLS[tool.id]
+  const { command } = DEV_TOOLS[tool.id]
+  const description = devToolDescription(tool.id)
   if (tool.status !== 'ready') return `${command} v${tool.targetVersion} · ${description}`
-  const origin = tool.system ? ' (déjà présent sur le serveur)' : ''
+  const origin = tool.system ? ` (${t('devTools.system')})` : ''
   return `${command} v${tool.version ?? '?'}${origin} · ${description}`
 }
 
@@ -36,16 +43,18 @@ function updatable(tool: DevTool): boolean {
     <div v-for="tool in store.list" :key="tool.id" class="tool">
       <span class="avatar" aria-hidden="true">{{ DEV_TOOLS[tool.id].command.slice(0, 2) }}</span>
       <div class="tool-text">
-        <span class="tool-name">{{ DEV_TOOLS[tool.id].name }}</span>
+        <span class="tool-name">{{ devToolName(tool.id) }}</span>
         <span class="hint">
           {{ details(tool) }}
-          <template v-if="updatable(tool)"> · v{{ tool.targetVersion }} disponible</template>
+          <template v-if="updatable(tool)">
+            · {{ $t('devTools.available', { version: tool.targetVersion }) }}</template
+          >
         </span>
         <span v-if="tool.status === 'error'" class="bad">{{ tool.error }}</span>
         <span v-if="errors[tool.id]" class="bad" role="alert">{{ errors[tool.id] }}</span>
       </div>
       <span class="chip" :class="HARNESS_STATUS_CHIPS[tool.status]">
-        {{ HARNESS_STATUS_LABELS[tool.status] }}
+        {{ harnessStatusLabel(tool.status) }}
       </span>
       <div class="tool-actions">
         <button
@@ -54,7 +63,7 @@ function updatable(tool: DevTool): boolean {
           class="btn btn-sm btn-primary"
           @click="action(tool.id, () => store.install(tool.id))"
         >
-          Installer
+          {{ $t('devTools.install') }}
         </button>
         <template v-else-if="tool.status === 'ready' && !tool.system">
           <button
@@ -63,14 +72,14 @@ function updatable(tool: DevTool): boolean {
             class="btn btn-sm"
             @click="action(tool.id, () => store.install(tool.id))"
           >
-            Mettre à jour
+            {{ $t('devTools.update') }}
           </button>
           <button
             type="button"
             class="btn btn-sm btn-ghost"
             @click="action(tool.id, () => store.uninstall(tool.id))"
           >
-            Désinstaller
+            {{ $t('devTools.uninstall') }}
           </button>
         </template>
       </div>

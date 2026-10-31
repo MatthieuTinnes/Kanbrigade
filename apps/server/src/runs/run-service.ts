@@ -15,6 +15,7 @@ import {
   type AgentRunStatus,
   type DevToolId,
   type GitSettings,
+  type Locale,
   type Project,
   type Review,
   type ReviewRemark,
@@ -218,7 +219,7 @@ export class RunService {
   async rework(projectId: string, ticketId: TicketId, body: ReworkBody): Promise<AgentRun> {
     const run = await this.start(projectId, ticketId, {
       role: 'dev',
-      instructions: reworkInstructions(body.comment),
+      instructions: reworkInstructions(body.comment, this.#locale()),
     })
     await this.tickets.update(projectId, ticketId, { status: 'dev' })
     return run
@@ -347,6 +348,7 @@ export class RunService {
         : await this.#setup(run, project, workdir, controller.signal)
       if (!resume) this.#emit(run.id, 'status', `Démarrage de l’agent ${run.role} dans ${workdir}`)
       const git = this.#git(project)
+      const locale = this.#locale()
 
       const ctx: AgentRunContext = {
         run,
@@ -361,13 +363,21 @@ export class RunService {
             run.role,
             project,
             ticket,
+            locale,
             this.#row(run.id).instructions ?? undefined,
             setupError,
           ),
-        systemPrompt: systemPrompt(run.role, 'async', git, this.#rolePrompt(project, run.role)),
+        systemPrompt: systemPrompt(
+          run.role,
+          'async',
+          git,
+          locale,
+          this.#rolePrompt(project, run.role, locale),
+        ),
         mcpUrl: this.#mcpUrl(run.id),
         model: run.model ?? this.#model(project, run.role, run.agent),
         git,
+        locale,
         resumeSessionId: resume ? run.sessionId : undefined,
         signal: controller.signal,
         emit: (kind, text, tool) => this.#emit(run.id, kind, text, tool),
@@ -518,10 +528,12 @@ export class RunService {
       const name = TmuxSessions.sessionName(project.id, ticket.id)
       await this.tmux.kill(name)
       const setupError = await this.#setup(run, project, workdir)
+      const locale = this.#locale()
       const prompt = initialPrompt(
         run.role,
         project,
         ticket,
+        locale,
         this.#row(run.id).instructions ?? undefined,
         setupError,
       )
@@ -532,7 +544,13 @@ export class RunService {
       const launch = definition.sync(definition.cli(dir), {
         role: run.role,
         mcpUrl: this.#mcpUrl(run.id),
-        systemPrompt: systemPrompt(run.role, 'sync', git, this.#rolePrompt(project, run.role)),
+        systemPrompt: systemPrompt(
+          run.role,
+          'sync',
+          git,
+          locale,
+          this.#rolePrompt(project, run.role, locale),
+        ),
         prompt,
         model: (run.model ?? this.#model(project, run.role, run.agent)) || undefined,
       })
@@ -656,7 +674,7 @@ export class RunService {
       pending.resolve(answer)
     } else if (run.status === 'waiting_input' && run.mode === 'async' && run.sessionId) {
       // Le processus de l'agent n'existe plus (redémarrage) : on reprend sa session.
-      this.#resumePrompts.set(run.id, resumePrompt(row.question, answer))
+      this.#resumePrompts.set(run.id, resumePrompt(row.question, answer, this.#locale()))
       this.#update(run.id, { status: 'queued' })
       this.#publishRun(run.id)
       this.schedule()
@@ -779,8 +797,13 @@ export class RunService {
   }
 
   /** Role block of the system prompt: the project's, else the application's, else the default. */
-  #rolePrompt(project: Project, role: AgentRole): string {
-    return resolveRolePrompt(role, this.settings.get().agentPrompts, project.agentPrompts)
+  #rolePrompt(project: Project, role: AgentRole, locale: Locale): string {
+    return resolveRolePrompt(role, this.settings.get().agentPrompts, project.agentPrompts, locale)
+  }
+
+  /** Language of the agents, read when a run starts: a running run keeps its own. */
+  #locale(): Locale {
+    return this.settings.get().language
   }
 
   #mcpUrl(runId: string) {

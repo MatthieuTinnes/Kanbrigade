@@ -2,10 +2,11 @@
 import { columnRole, DEFAULT_COLUMNS, type AgentRole, type ColumnId } from '@kanbrigade/shared'
 import { ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
+import { columnTitle, roleName } from '@/lib/labels'
 import { useTicketsStore } from '@/stores/tickets'
 import BaseDialog from './BaseDialog.vue'
 
-/** `autoRoles` : étapes dont l'agent démarre à l'entrée dans leur colonne. */
+/** `autoRoles`: steps whose agent starts when a ticket enters their column. */
 const props = defineProps<{ projectId: string; autoRoles: AgentRole[] }>()
 const emit = defineEmits<{ created: [id: number] }>()
 
@@ -64,30 +65,32 @@ defineExpose({ open })
 </script>
 
 <template>
-  <BaseDialog ref="dialog" title="Nouveau ticket" :error="error" @submit="submit">
+  <BaseDialog ref="dialog" :title="$t('newTicket.title')" :error="error" @submit="submit">
     <div class="field">
-      <label for="nt-title">Titre</label>
+      <label for="nt-title">{{ $t('newTicket.titleLabel') }}</label>
       <input id="nt-title" v-model="title" class="input" required autofocus />
     </div>
     <div class="field">
-      <label for="nt-body">Description (markdown)</label>
+      <label for="nt-body">{{ $t('newTicket.body') }}</label>
       <textarea id="nt-body" v-model="body" class="input" rows="6"></textarea>
     </div>
     <div class="field">
-      <label for="nt-status">Colonne</label>
+      <label for="nt-status">{{ $t('statusPill.column') }}</label>
       <select id="nt-status" v-model="status" class="input">
         <option v-for="column in DEFAULT_COLUMNS" :key="column.id" :value="column.id">
-          {{ column.title }}
+          {{ columnTitle(column.id) }}
         </option>
       </select>
       <span v-if="autoRoles.some((role) => role === columnRole(status))" class="hint">
-        L’agent {{ status }} démarrera dès la création.
+        {{ $t('newTicket.autoStart', { role: roleName(columnRole(status)!) }) }}
       </span>
     </div>
     <template #actions>
-      <button type="button" class="btn" @click="openFullPage">Ouvrir en plein écran</button>
+      <button type="button" class="btn" @click="openFullPage">
+        {{ $t('newTicket.fullPage') }}
+      </button>
       <button type="submit" class="btn btn-primary" :disabled="saving || !title.trim()">
-        Créer le ticket
+        {{ $t('newTicket.create') }}
       </button>
     </template>
   </BaseDialog>

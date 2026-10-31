@@ -12,9 +12,10 @@ import {
 import { computed, ref } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { useNow } from '@/composables/useNow'
-import { duration, plural } from '@/lib/format'
+import { t } from '@/i18n'
+import { duration } from '@/lib/format'
 import { latestApk } from '@/lib/apk'
-import { ciFixInstructions, failedChecks, isActive } from '@/lib/labels'
+import { ciFixInstructions, failedChecks, isActive, roleName } from '@/lib/labels'
 import { useChatStore } from '@/stores/chat'
 import { useRunsStore } from '@/stores/runs'
 
@@ -25,9 +26,9 @@ const props = defineProps<{
   question?: AgentQuestion
   reviews?: Review[]
   forge?: TicketForgeStatus
-  /** APK construit par l'agent dev (projets Android). */
+  /** APK built by the dev agent (Android projects). */
   devApk?: DevApk
-  /** Carte de la liste mobile : actions en gros boutons (installer l'APK, renvoyer en dev). */
+  /** Card of the mobile list: actions as big buttons (install the APK, send back to dev). */
   actions?: boolean
 }>()
 
@@ -40,8 +41,8 @@ const actionError = ref<string>()
 const running = computed(() => {
   const run = props.run
   if (!run || !isActive(run) || run.status === 'waiting_input') return undefined
-  if (run.status === 'queued') return 'en file'
-  if (run.mode === 'sync') return 'terminal ouvert'
+  if (run.status === 'queued') return t('ticketCard.queued')
+  if (run.mode === 'sync') return t('ticketCard.terminalOpen')
   return duration(run.startedAt, undefined, now.value)
 })
 
@@ -52,7 +53,7 @@ const failedRun = computed(() =>
 const note = computed(() => {
   const run = props.run
   if (props.ticket.status === 'ready' && run?.role === 'spec' && run.status === 'succeeded') {
-    return 'Spec validée'
+    return t('ticketCard.specDone')
   }
   return undefined
 })
@@ -60,12 +61,12 @@ const note = computed(() => {
 const pr = computed(() => props.forge?.number ?? prNumber(props.ticket.prUrl))
 
 const prState = computed(() => {
-  if (props.forge?.state === 'merged') return 'Fusionnée'
-  if (props.forge?.state === 'closed') return 'PR fermée'
-  return props.ticket.status === 'done' && pr.value ? 'Terminé' : undefined
+  if (props.forge?.state === 'merged') return t('ticketCard.merged')
+  if (props.forge?.state === 'closed') return t('ticketCard.prClosed')
+  return props.ticket.status === 'done' && pr.value ? t('ticketCard.done') : undefined
 })
 
-/** La CI ne concerne que les PR ouvertes ; l'APK reste, quel que soit l'état du ticket. */
+/** CI only matters for open PRs; the APK stays, whatever the state of the ticket. */
 const openPr = computed(() => (props.forge?.state === 'open' ? props.forge : undefined))
 const apk = computed(() => latestApk(props.forge, props.devApk)?.apk)
 const failed = computed(() => (openPr.value ? failedChecks(openPr.value) : []))
@@ -93,8 +94,8 @@ const review = computed(() => {
   const latest = props.reviews?.[0]
   if (!latest) return undefined
   const blocking = latest.remarks.filter((r) => r.level === 'bloquant').length
-  const remarks = plural(latest.remarks.length, 'remarque')
-  return blocking ? `${remarks} dont ${blocking} bloquante(s)` : remarks
+  const remarks = t('ticketCard.remarks', latest.remarks.length)
+  return blocking ? t('ticketCard.withBlocking', { remarks, n: blocking }, blocking) : remarks
 })
 
 const showBranch = computed(
@@ -121,13 +122,13 @@ const showBranch = computed(
     </RouterLink>
     <div v-if="note" class="note">{{ note }}</div>
     <div v-if="question" class="question">
-      <div class="question-label">Question de l’agent</div>
+      <div class="question-label">{{ $t('questionForm.label') }}</div>
       <div class="question-text">{{ question.question }}</div>
       <RouterLink
         :to="{ name: 'run', params: { runId: question.runId } }"
         class="btn btn-primary btn-sm answer"
       >
-        Répondre
+        {{ $t('ticketCard.answer') }}
       </RouterLink>
     </div>
     <div v-if="run || pr || openPr || apk" class="chips">
@@ -137,27 +138,35 @@ const showBranch = computed(
       }}</span>
       <span v-if="pr" class="chip chip-mono">PR #{{ pr }}</span>
       <template v-if="openPr">
-        <span v-if="openPr.ci === 'success'" class="chip chip-ok">CI ✓</span>
+        <span v-if="openPr.ci === 'success'" class="chip chip-ok">{{ $t('ci.success') }}</span>
         <span
           v-else-if="openPr.ci === 'failure'"
           class="chip chip-danger"
           :title="failed.join(', ')"
         >
-          CI échouée<template v-if="actions && failed.length === 1"> · {{ failed[0] }}</template>
+          {{ $t('ci.failure')
+          }}<template v-if="actions && failed.length === 1"> · {{ failed[0] }}</template>
         </span>
-        <span v-else-if="openPr.ci === 'pending'" class="chip chip-outline">CI en cours</span>
+        <span v-else-if="openPr.ci === 'pending'" class="chip chip-outline">{{
+          $t('ci.pending')
+        }}</span>
       </template>
       <span v-if="apk" class="chip chip-info">
-        <AppIcon name="qr" :size="12" :stroke-width="2" />{{ actions ? 'APK prêt' : 'APK' }}
+        <AppIcon name="qr" :size="12" :stroke-width="2" />{{
+          actions ? $t('ticketCard.apkReady') : 'APK'
+        }}
       </span>
       <span v-if="failedRun" class="chip chip-danger" :title="failedRun.result">
-        {{ failedRun.status === 'failed' ? 'Échec' : 'Interrompue' }} · {{ failedRun.role }}
+        {{ failedRun.status === 'failed' ? $t('ticketCard.failed') : $t('runStatus.interrupted') }}
+        · {{ roleName(failedRun.role) }}
       </span>
     </div>
-    <div v-if="review" class="review">Review de l’agent : {{ review }}</div>
+    <div v-if="review" class="review">{{ $t('ticketCard.review', { review }) }}</div>
     <div v-if="showBranch" class="mono branch">⎇ {{ ticket.branch }}</div>
     <div v-if="actions && (apk || canSendBack)" class="actions">
-      <a v-if="apk" :href="apk.downloadPath" class="btn btn-lg" download> Installer l’APK </a>
+      <a v-if="apk" :href="apk.downloadPath" class="btn btn-lg" download>
+        {{ $t('ticketCard.installApk') }}
+      </a>
       <button
         v-if="canSendBack"
         type="button"
@@ -165,7 +174,7 @@ const showBranch = computed(
         :disabled="sending"
         @click="sendBackToDev"
       >
-        Renvoyer à l’agent dev
+        {{ $t('ticketCard.sendBack') }}
       </button>
     </div>
     <p v-if="actionError" class="error-text small" role="alert">{{ actionError }}</p>

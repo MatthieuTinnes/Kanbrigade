@@ -3,7 +3,7 @@ import {
   AGENT_LABELS,
   DEFAULT_PROJECT_GIT,
   DEFAULT_ROLE_MODELS,
-  ROLE_LABELS,
+  AgentRole,
   type AutoReview,
   type DefaultAgents,
   type RepoVisibility,
@@ -11,6 +11,7 @@ import {
   type TicketStoreKind,
 } from '@kanbrigade/shared'
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import AutoReviewField from '@/components/AutoReviewField.vue'
@@ -18,37 +19,33 @@ import ProjectGitFields from '@/components/ProjectGitFields.vue'
 import ProjectToolsFields from '@/components/ProjectToolsFields.vue'
 import RepoPicker from '@/components/RepoPicker.vue'
 import StepAgentsFields from '@/components/StepAgentsFields.vue'
-import { TICKET_STORE_LABELS } from '@/lib/labels'
+import { devToolName, roleLabel, ticketStoreLabel } from '@/lib/labels'
 import { useHarnessesStore } from '@/stores/harnesses'
 import { useProjectsStore } from '@/stores/projects'
 
 const router = useRouter()
 const projects = useProjectsStore()
 const harnesses = useHarnessesStore()
+const { t } = useI18n()
 
 onMounted(async () => {
   await harnesses.ensure()
-  // Le premier harnais installé pour chaque étape.
+  // The first installed harness for each step.
   const first = harnesses.ready[0]
   if (first) form.defaultAgents = { spec: first, dev: first, review: first }
 })
 
-// ── Étapes : libres d'accès, seules la première est requise ──
+// ── Steps: free to visit, only the first one is required ──
 
-const STEPS = [
-  { title: 'Dépôt', desc: 'Cloner ou créer', heading: 'Quel dépôt ?' },
-  { title: 'Tickets', desc: 'Où les ranger', heading: 'Où ranger les tickets ?' },
-  { title: 'Agents', desc: 'Agent et modèle par étape', heading: 'Quels agents par étape ?' },
-  { title: 'Options', desc: 'Facultatif', heading: 'Outils, commits et PR' },
-]
+const STEPS = ['repo', 'tickets', 'agents', 'options'] as const
 const step = ref(0)
 const isLast = computed(() => step.value === STEPS.length - 1)
 
-// ── Formulaire ──
+// ── Form ──
 
 const form = reactive({
   repoUrl: '',
-  /** Vide : la branche par défaut du dépôt. */
+  /** Empty: the repository's default branch. */
   defaultBranch: '',
   ticketStore: 'kanbrigade' as TicketStoreKind,
   defaultAgents: { spec: 'claude', dev: 'claude', review: 'claude' } as DefaultAgents,
@@ -59,7 +56,7 @@ const form = reactive({
   autoRun: false,
   autoReview: '' as AutoReview,
 })
-/** Dépôt existant à cloner, ou nouveau dépôt créé sur la forge. */
+/** Existing repository to clone, or new repository created on the forge. */
 const mode = ref<'existing' | 'new'>('existing')
 const repo = reactive({
   forge: 'github' as 'github' | 'gitlab',
@@ -71,7 +68,7 @@ const repo = reactive({
 const error = ref<string>()
 const saving = ref(false)
 
-/** Nom accepté par GitHub et GitLab. Vérifié ici : le champ est masqué hors de la première étape. */
+/** Name accepted by GitHub and GitLab. Checked here: the field is hidden outside the first step. */
 const REPO_NAME = /^[\w.-]+$/
 const repoNameInvalid = computed(
   () => Boolean(repo.name.trim()) && !REPO_NAME.test(repo.name.trim()),
@@ -83,17 +80,9 @@ const canCreate = computed(() =>
     : Boolean(repo.name.trim()) && !repoNameInvalid.value,
 )
 
-const VISIBILITIES: { value: RepoVisibility; title: string; desc: string }[] = [
-  { value: 'private', title: 'Privé', desc: 'Visible par vous et les membres invités.' },
-  {
-    value: 'internal',
-    title: 'Interne',
-    desc: 'Tous les membres de l’instance GitLab ou de l’entreprise GitHub.',
-  },
-  { value: 'public', title: 'Public', desc: 'Visible par tout le monde.' },
-]
+const VISIBILITIES: RepoVisibility[] = ['private', 'internal', 'public']
 
-/** Entrée dans un champ passe à l'étape suivante ; seul le bouton de création crée le projet. */
+/** Enter in a field goes to the next step; only the create button creates the project. */
 function onSubmit(event: SubmitEvent) {
   if ((event.submitter as HTMLElement | null)?.dataset.next !== undefined) {
     step.value = Math.min(step.value + 1, STEPS.length - 1)
@@ -140,51 +129,55 @@ async function create() {
   }
 }
 
-// ── Récapitulatif ──
+// ── Summary ──
 
 const FORGE_LABELS = { github: 'GitHub', gitlab: 'GitLab' }
 
 const repoSummary = computed(() => {
   if (mode.value === 'existing') return form.repoUrl.trim().replace(/^https:\/\//, '') || '—'
   const path = [repo.namespace.trim(), repo.name.trim()].filter(Boolean).join('/')
-  return `Nouveau dépôt ${FORGE_LABELS[repo.forge]}${path ? ` : ${path}` : ''}`
+  const forge = FORGE_LABELS[repo.forge]
+  return path ? t('projectNew.newRepoPath', { forge, path }) : t('projectNew.newRepo', { forge })
 })
 
 const toolsSummary = computed(
-  () => [form.mise && 'mise', form.android && 'SDK Android'].filter(Boolean).join(', ') || 'Aucun',
+  () =>
+    [form.mise && devToolName('mise'), form.android && devToolName('android-sdk')]
+      .filter(Boolean)
+      .join(', ') || t('common.none'),
 )
 
 const gitSummary = computed(() =>
-  Object.values(form.git).some(Boolean) ? 'Propres au projet' : 'Réglages de l’application',
+  Object.values(form.git).some(Boolean) ? t('projectNew.gitOwn') : t('projectNew.gitApp'),
 )
 
 const ctaLabel = computed(() => {
-  if (saving.value) return mode.value === 'new' ? 'Création du dépôt…' : 'Ajout du projet…'
-  return mode.value === 'new' ? 'Créer le dépôt et le tableau' : 'Cloner et créer le tableau'
+  if (saving.value) return mode.value === 'new' ? t('projectNew.creating') : t('projectNew.adding')
+  return mode.value === 'new' ? t('projectNew.createRepo') : t('projectNew.clone')
 })
 </script>
 
 <template>
   <div>
     <header class="page-header">
-      <nav aria-label="Fil d’Ariane" class="breadcrumb">
-        <span class="scope">Tous les projets</span>
-        <RouterLink :to="{ name: 'projects' }">Projets</RouterLink>
+      <nav :aria-label="$t('common.breadcrumb')" class="breadcrumb">
+        <span class="scope">{{ $t('sidebar.allProjects') }}</span>
+        <RouterLink :to="{ name: 'projects' }">{{ $t('nav.projects') }}</RouterLink>
         <span aria-hidden="true">/</span>
-        <span>Nouveau projet</span>
+        <span>{{ $t('sidebar.newProject') }}</span>
       </nav>
       <div class="row">
-        <h1>Nouveau projet</h1>
-        <span class="subtitle">Un dépôt git, un tableau</span>
+        <h1>{{ $t('sidebar.newProject') }}</h1>
+        <span class="subtitle">{{ $t('projectNew.subtitle') }}</span>
         <span class="spacer"></span>
-        <RouterLink :to="{ name: 'projects' }" class="btn">Annuler</RouterLink>
+        <RouterLink :to="{ name: 'projects' }" class="btn">{{ $t('common.cancel') }}</RouterLink>
       </div>
     </header>
 
     <form class="page-body" @submit.prevent="onSubmit">
-      <nav aria-label="Étapes de création" class="stepper">
+      <nav :aria-label="$t('projectNew.steps')" class="stepper">
         <ol>
-          <li v-for="(s, i) in STEPS" :key="s.title">
+          <li v-for="(s, i) in STEPS" :key="s">
             <button
               type="button"
               class="step"
@@ -197,8 +190,8 @@ const ctaLabel = computed(() => {
                 <template v-else>{{ i + 1 }}</template>
               </span>
               <span class="step-text">
-                <span class="step-title">{{ s.title }}</span>
-                <span class="step-desc">{{ s.desc }}</span>
+                <span class="step-title">{{ $t(`projectNew.step.${s}.title`) }}</span>
+                <span class="step-desc">{{ $t(`projectNew.step.${s}.desc`) }}</span>
               </span>
             </button>
           </li>
@@ -207,24 +200,26 @@ const ctaLabel = computed(() => {
 
       <section class="card main" aria-labelledby="step-title">
         <div class="main-head">
-          <p class="step-count">Étape {{ step + 1 }} sur {{ STEPS.length }}</p>
-          <h2 id="step-title">{{ STEPS[step]!.heading }}</h2>
+          <p class="step-count">
+            {{ $t('projectNew.stepCount', { n: step + 1, total: STEPS.length }) }}
+          </p>
+          <h2 id="step-title">{{ $t(`projectNew.step.${STEPS[step]!}.heading`) }}</h2>
         </div>
 
-        <!-- Les étapes restent montées : on garde la saisie et la liste des dépôts. -->
+        <!-- The steps stay mounted: the input and the list of repositories are kept. -->
         <div v-show="step === 0" class="main-body">
-          <div role="group" aria-label="Type de dépôt" class="segmented">
+          <div role="group" :aria-label="$t('projectNew.repoType')" class="segmented">
             <button type="button" :aria-pressed="mode === 'existing'" @click="mode = 'existing'">
-              Dépôt existant
+              {{ $t('projectNew.existing') }}
             </button>
             <button type="button" :aria-pressed="mode === 'new'" @click="mode = 'new'">
-              Nouveau dépôt
+              {{ $t('projectNew.new') }}
             </button>
           </div>
           <template v-if="mode === 'new'">
             <div class="grid">
               <div class="field">
-                <label for="forge">Forge</label>
+                <label for="forge">{{ $t('projectNew.forge') }}</label>
                 <select id="forge" v-model="repo.forge" class="input">
                   <option value="github">GitHub</option>
                   <option value="gitlab">GitLab</option>
@@ -232,87 +227,89 @@ const ctaLabel = computed(() => {
               </div>
               <div class="field">
                 <label for="namespace">
-                  {{ repo.forge === 'github' ? 'Organisation' : 'Groupe' }}
-                  <span class="optional">· facultatif</span>
+                  {{
+                    repo.forge === 'github' ? $t('projectNew.organization') : $t('projectNew.group')
+                  }}
+                  <span class="optional">· {{ $t('projectNew.optional') }}</span>
                 </label>
                 <input
                   id="namespace"
                   v-model="repo.namespace"
                   class="input mono"
                   type="text"
-                  :placeholder="repo.forge === 'github' ? 'mon-organisation' : 'groupe/sous-groupe'"
+                  :placeholder="
+                    repo.forge === 'github'
+                      ? $t('projectNew.organizationPlaceholder')
+                      : $t('projectNew.groupPlaceholder')
+                  "
                 />
-                <span class="hint">Vide : votre compte personnel.</span>
+                <span class="hint">{{ $t('projectNew.namespaceHint') }}</span>
               </div>
               <div class="field">
-                <label for="repo-name">Nom du dépôt</label>
+                <label for="repo-name">{{ $t('projectNew.repoName') }}</label>
                 <input
                   id="repo-name"
                   v-model="repo.name"
                   class="input mono"
                   type="text"
-                  placeholder="carnet"
+                  :placeholder="$t('projectNew.repoNamePlaceholder')"
                   :aria-invalid="repoNameInvalid"
                   aria-describedby="repo-name-hint"
                 />
                 <span id="repo-name-hint" class="hint" :class="{ invalid: repoNameInvalid }">
-                  Lettres, chiffres, points, tirets et soulignés.
+                  {{ $t('projectNew.repoNameHint') }}
                 </span>
               </div>
               <div class="field">
                 <label for="repo-desc"
-                  >Description <span class="optional">· facultatif</span></label
+                  >{{ $t('editor.description') }}
+                  <span class="optional">· {{ $t('projectNew.optional') }}</span></label
                 >
                 <input id="repo-desc" v-model="repo.description" class="input" type="text" />
               </div>
             </div>
             <fieldset>
-              <legend>Visibilité</legend>
+              <legend>{{ $t('projectNew.visibility') }}</legend>
               <div class="choices">
-                <label v-for="v in VISIBILITIES" :key="v.value" class="choice">
-                  <input
-                    v-model="repo.visibility"
-                    type="radio"
-                    name="visibility"
-                    :value="v.value"
-                  />
+                <label v-for="v in VISIBILITIES" :key="v" class="choice">
+                  <input v-model="repo.visibility" type="radio" name="visibility" :value="v" />
                   <span class="choice-text">
-                    <span class="choice-title">{{ v.title }}</span>
-                    <span class="choice-desc">{{ v.desc }}</span>
+                    <span class="choice-title">{{ $t(`projectNew.visibilities.${v}.title`) }}</span>
+                    <span class="choice-desc">{{ $t(`projectNew.visibilities.${v}.desc`) }}</span>
                   </span>
                 </label>
               </div>
             </fieldset>
-            <p class="hint">Créé avec le jeton de Réglages › Forges et CI, puis cloné en HTTPS.</p>
+            <p class="hint">{{ $t('projectNew.createdWithToken') }}</p>
           </template>
           <template v-else>
             <RepoPicker @select="form.repoUrl = $event.repoUrl" />
             <div class="field">
-              <label for="repo">URL du dépôt</label>
+              <label for="repo">{{ $t('projectNew.repoUrl') }}</label>
               <input
                 id="repo"
                 v-model="form.repoUrl"
                 class="input mono"
                 type="text"
-                placeholder="https://github.com/vous/projet.git"
+                :placeholder="$t('projectNew.repoUrlPlaceholder')"
               />
               <span class="hint">
-                Remplie par la liste ci-dessus, ou à coller. GitHub ou GitLab, détecté depuis l’URL.
-                Tout passe par HTTPS avec gh ou glab connecté : une URL SSH est convertie en HTTPS.
+                {{ $t('projectNew.repoUrlHint') }}
               </span>
             </div>
             <div class="field">
               <label for="branch"
-                >Branche principale <span class="optional">· facultatif</span></label
+                >{{ $t('projectNew.branch') }}
+                <span class="optional">· {{ $t('projectNew.optional') }}</span></label
               >
               <input
                 id="branch"
                 v-model="form.defaultBranch"
                 class="input mono"
                 type="text"
-                placeholder="Branche par défaut du dépôt"
+                :placeholder="$t('projectNew.branchPlaceholder')"
               />
-              <span class="hint">Vide : la branche par défaut du dépôt, lue au clone.</span>
+              <span class="hint">{{ $t('projectNew.branchHint') }}</span>
             </div>
           </template>
         </div>
@@ -320,24 +317,29 @@ const ctaLabel = computed(() => {
         <div v-show="step === 1" class="main-body">
           <p class="notice">
             <AppIcon name="lock" :size="18" :stroke-width="2" />
-            Ce choix est définitif : il ne pourra plus être modifié après la création du projet.
+            {{ $t('projectNew.storeFinal') }}
           </p>
           <fieldset>
-            <legend class="visually-hidden">Où ranger les tickets</legend>
+            <legend class="visually-hidden">{{ $t('projectNew.storeLegend') }}</legend>
             <label class="choice">
               <input v-model="form.ticketStore" type="radio" name="store" value="kanbrigade" />
               <span class="choice-text">
-                <span class="choice-title">Dans Kanbrigade</span>
-                <span class="choice-desc">Fichiers markdown dans le volume de données.</span>
+                <span class="choice-title">{{ $t('ticketStore.kanbrigade') }}</span>
+                <span class="choice-desc">{{ $t('projectForm.storeKanbrigade') }}</span>
               </span>
             </label>
             <label class="choice">
               <input v-model="form.ticketStore" type="radio" name="store" value="repo" />
               <span class="choice-text">
-                <span class="choice-title">Dans le dépôt</span>
-                <span class="choice-desc">
-                  Dossier <code>.kanban/</code> du clone ; à commiter vous-même pour l’instant.
-                </span>
+                <span class="choice-title">{{ $t('projectForm.storeRepoTitle') }}</span>
+                <i18n-t
+                  keypath="projectForm.storeRepo"
+                  tag="span"
+                  class="choice-desc"
+                  scope="global"
+                >
+                  <template #folder><code>.kanban/</code></template>
+                </i18n-t>
               </span>
             </label>
           </fieldset>
@@ -351,7 +353,7 @@ const ctaLabel = computed(() => {
           />
           <label class="check">
             <input v-model="form.autoRun" type="checkbox" />
-            Lancer l’agent de la colonne quand un ticket y entre
+            {{ $t('projectForm.autoRun') }}
           </label>
           <AutoReviewField
             id="new-auto-review"
@@ -362,24 +364,25 @@ const ctaLabel = computed(() => {
 
         <div v-show="step === 3" class="main-body">
           <p class="hint">
-            Tout est facultatif ici : sans réponse, le projet reprend les réglages de l’application.
+            {{ $t('projectNew.optionsHint') }}
           </p>
-          <h3 class="section-title">Outils</h3>
+          <h3 class="section-title">{{ $t('projectForm.tools') }}</h3>
           <ProjectToolsFields v-model:mise="form.mise" v-model:android="form.android" />
-          <h3 class="section-title">Commits et PR</h3>
+          <h3 class="section-title">{{ $t('projectForm.commits') }}</h3>
           <ProjectGitFields v-model="form.git" id-prefix="new" />
           <p class="hint">
-            Auteur, format et langue des commits et des pull requests des agents. Vide : le réglage
-            de l’application (Réglages › Commits et PR), affiché en grisé.
+            {{ $t('projectForm.gitHint') }}
           </p>
         </div>
 
         <div class="main-foot">
           <button type="button" class="btn btn-lg" :disabled="step === 0" @click="step--">
-            Retour
+            {{ $t('common.back') }}
           </button>
           <span class="spacer"></span>
-          <button v-if="!isLast" type="submit" class="btn btn-lg next" data-next>Continuer</button>
+          <button v-if="!isLast" type="submit" class="btn btn-lg next" data-next>
+            {{ $t('onboarding.continue') }}
+          </button>
           <button
             v-else
             type="submit"
@@ -394,25 +397,25 @@ const ctaLabel = computed(() => {
       </section>
 
       <aside class="card summary" aria-labelledby="summary-title">
-        <h2 id="summary-title" class="section-title">Récapitulatif</h2>
+        <h2 id="summary-title" class="section-title">{{ $t('projectNew.summary') }}</h2>
         <dl class="facts">
-          <dt>Dépôt</dt>
+          <dt>{{ $t('projectNew.repo') }}</dt>
           <dd class="mono small">{{ repoSummary }}</dd>
           <template v-if="mode === 'existing'">
-            <dt>Branche</dt>
-            <dd>{{ form.defaultBranch.trim() || 'Par défaut du dépôt' }}</dd>
+            <dt>{{ $t('run.branch') }}</dt>
+            <dd>{{ form.defaultBranch.trim() || $t('projectNew.defaultBranch') }}</dd>
           </template>
-          <dt>Tickets</dt>
-          <dd>{{ TICKET_STORE_LABELS[form.ticketStore] }}</dd>
-          <template v-for="(label, role) in ROLE_LABELS" :key="role">
-            <dt>{{ label }}</dt>
+          <dt>{{ $t('projectNew.tickets') }}</dt>
+          <dd>{{ ticketStoreLabel(form.ticketStore) }}</dd>
+          <template v-for="role in AgentRole.options" :key="role">
+            <dt>{{ roleLabel(role) }}</dt>
             <dd>{{ AGENT_LABELS[form.defaultAgents[role]] }}</dd>
           </template>
-          <dt>Lancement</dt>
-          <dd>{{ form.autoRun ? 'Automatique' : 'Manuel' }}</dd>
-          <dt>Outils</dt>
+          <dt>{{ $t('projectNew.launch') }}</dt>
+          <dd>{{ form.autoRun ? $t('projectNew.automatic') : $t('projectNew.manual') }}</dd>
+          <dt>{{ $t('projectForm.tools') }}</dt>
           <dd>{{ toolsSummary }}</dd>
-          <dt>Commits</dt>
+          <dt>{{ $t('projectNew.commits') }}</dt>
           <dd>{{ gitSummary }}</dd>
         </dl>
         <button
@@ -425,8 +428,7 @@ const ctaLabel = computed(() => {
           {{ ctaLabel }}
         </button>
         <p class="hint">
-          Agents et options ont des valeurs par défaut : le projet peut être créé dès le dépôt
-          choisi, et tout s’ajuste ensuite dans ses paramètres.
+          {{ $t('projectNew.summaryHint') }}
         </p>
         <p v-if="error" class="error-text" role="alert">{{ error }}</p>
       </aside>

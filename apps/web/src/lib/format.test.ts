@@ -1,42 +1,74 @@
 import { describe, expect, it } from 'vitest'
-import { dateTime, duration, plural, timeAgo, usd } from './format'
+import { clock, dateTime, duration, fileSize, timeAgo, usd } from './format'
 
 const now = Date.parse('2026-10-20T22:00:00Z')
+const nbsp = (s: string) => s.replace(/\s/g, ' ')
 
 describe('timeAgo', () => {
   it('arrondit aux minutes, heures et jours', () => {
-    expect(timeAgo('2026-10-20T21:52:00Z', now)).toBe('il y a 8 min')
-    expect(timeAgo('2026-10-20T19:00:00Z', now)).toBe('il y a 3 h')
-    expect(timeAgo('2026-10-17T22:00:00Z', now)).toBe('il y a 3 j')
+    expect(timeAgo('2026-10-20T21:52:00Z', now, 'fr')).toBe('il y a 8 min')
+    expect(timeAgo('2026-10-20T19:00:00Z', now, 'fr')).toBe('il y a 3 h')
+    expect(timeAgo('2026-10-17T22:00:00Z', now, 'fr')).toBe('il y a 3 j')
+    expect(timeAgo('2026-10-20T21:59:30Z', now, 'fr')).toBe('à l’instant')
+  })
+
+  it('in English', () => {
+    expect(timeAgo('2026-10-20T21:52:00Z', now, 'en')).toBe('8 min ago')
+    expect(timeAgo('2026-10-20T19:00:00Z', now, 'en')).toBe('3 h ago')
+    expect(timeAgo('2026-10-17T22:00:00Z', now, 'en')).toBe('3 d ago')
+    expect(timeAgo('2026-10-20T21:59:30Z', now, 'en')).toBe('just now')
   })
 })
 
 describe('duration', () => {
   it('affiche minutes puis heures', () => {
-    expect(duration('2026-10-20T21:54:00Z', undefined, now)).toBe('6 min')
-    expect(duration('2026-10-20T20:48:00Z', '2026-10-20T22:00:00Z')).toBe('1 h 12')
+    expect(duration('2026-10-20T21:54:00Z', undefined, now, 'fr')).toBe('6 min')
+    expect(duration('2026-10-20T20:48:00Z', '2026-10-20T22:00:00Z', now, 'fr')).toBe('1 h 12')
+    expect(duration('2026-10-20T20:00:00Z', '2026-10-20T22:00:00Z', now, 'en')).toBe('2 h')
+    expect(duration('2026-10-20T21:59:50Z', undefined, now, 'en')).toBe('< 1 min')
     expect(duration(undefined)).toBe('—')
+  })
+})
+
+describe('clock', () => {
+  const today = new Date('2026-10-20T20:00:00')
+
+  it('shows the time today, then yesterday, then the date', () => {
+    expect(clock('2026-10-20T18:10:00', today, 'fr')).toBe('18:10')
+    expect(clock('2026-10-19T18:10:00', today, 'fr')).toBe('hier 18:10')
+    expect(clock('2026-10-19T18:10:00', today, 'en')).toBe('yesterday 18:10')
+    expect(clock('2026-10-12T18:10:00', today, 'fr')).toBe('12 oct. 18:10')
+    expect(clock('2026-10-12T18:10:00', today, 'en')).toBe('Oct 12 18:10')
   })
 })
 
 describe('usd', () => {
   it('arrondit au centime', () => {
-    expect(usd(0.25)).toBe('0,25 $')
-    expect(usd(1234.5).replace(/\s/g, ' ')).toBe('1 234,50 $')
-    expect(usd(0.001)).toBe('< 0,01 $')
+    expect(nbsp(usd(0.25, 'fr'))).toBe('0,25 $')
+    expect(nbsp(usd(1234.5, 'fr'))).toBe('1 234,50 $')
+    expect(nbsp(usd(0.001, 'fr'))).toBe('< 0,01 $')
     expect(usd(undefined)).toBe('—')
+  })
+
+  it('in English', () => {
+    expect(usd(0.25, 'en')).toBe('$0.25')
+    expect(usd(1234.5, 'en')).toBe('$1,234.50')
+    expect(usd(0.001, 'en')).toBe('< $0.01')
   })
 })
 
-describe('plural', () => {
-  it('accorde le nom', () => {
-    expect(plural(1, 'ticket')).toBe('1 ticket')
-    expect(plural(3, 'ticket')).toBe('3 tickets')
+describe('fileSize', () => {
+  it('in both languages', () => {
+    expect(fileSize(2048, 'fr')).toBe('2 Ko')
+    expect(fileSize(13_002_342, 'fr')).toBe('12,4 Mo')
+    expect(fileSize(2048, 'en')).toBe('2 KB')
+    expect(fileSize(13_002_342, 'en')).toBe('12.4 MB')
   })
 })
 
 describe('dateTime', () => {
   it('affiche la date et l’heure', () => {
-    expect(dateTime('2026-10-12T18:10:00')).toBe('12 oct. 2026 à 18:10')
+    expect(dateTime('2026-10-12T18:10:00', 'fr')).toBe('12 oct. 2026 à 18:10')
+    expect(dateTime('2026-10-12T18:10:00', 'en')).toBe('Oct 12, 2026 at 18:10')
   })
 })

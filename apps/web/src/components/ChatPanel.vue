@@ -6,6 +6,7 @@ import AppIcon from './AppIcon.vue'
 import ChatThread from './ChatThread.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import MentionTextarea from './MentionTextarea.vue'
+import { t } from '@/i18n'
 import { usd } from '@/lib/format'
 import { useChatStore } from '@/stores/chat'
 import { useHarnessesStore } from '@/stores/harnesses'
@@ -35,7 +36,7 @@ const input = useTemplateRef<InstanceType<typeof MentionTextarea>>('input')
 const confirmDelete = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirmDelete')
 
 const project = computed(() => projects.byId(props.projectId))
-/** « Nouvelle discussion »: nothing is created until the first message. */
+/** "New conversation": nothing is created until the first message. */
 const drafting = ref(false)
 const conversation = computed(() => (drafting.value ? undefined : chat.current(props.projectId)))
 const events = computed(() => (conversation.value && chat.events[conversation.value.id]) || [])
@@ -58,10 +59,11 @@ const modelValue = computed(() =>
 /** Same rule as the server: the project's spec model for this harness, then the application's. */
 const defaultModelLabel = computed(() => {
   const harness = currentAgent.value
-  if (conversation.value || !harness) return 'Défaut du harnais'
+  if (conversation.value || !harness) return t('chat.harnessDefault')
   const forSpec = project.value?.defaultAgents.spec === harness ? project.value.models.spec : ''
   const resolved = forSpec || settings.globalModel(harness)
-  return `Défaut · ${resolved ? settings.modelLabel(harness, resolved) : 'harnais'}`
+  const label = resolved ? settings.modelLabel(harness, resolved) : t('models.harness')
+  return `${t('common.default')} · ${label}`
 })
 /** Free entry when the harness could not list its models. */
 const freeModel = computed(
@@ -190,32 +192,18 @@ onMounted(() => {
 
 const starters = computed(() => [
   ...(contextTicket.value
-    ? [
-        {
-          label: 'Préciser ce ticket',
-          text: 'Relis ce ticket et aide-moi à le préciser : questions ouvertes, critères d’acceptation, pistes dans le code.',
-        },
-      ]
+    ? [{ label: t('chat.starters.refineLabel'), text: t('chat.starters.refineText') }]
     : []),
-  {
-    label: 'Découper une fonctionnalité',
-    text: 'J’aimerais ajouter : \nAide-moi à découper cette fonctionnalité en tickets.',
-  },
-  {
-    label: 'Relire le backlog',
-    text: 'Relis les tickets du Backlog : lesquels sont flous, en double ou trop gros ? Propose des améliorations.',
-  },
-  {
-    label: 'Explorer une idée dans le code',
-    text: 'J’ai une idée : \nRegarde dans le code comment elle pourrait s’intégrer, et ce qu’elle implique.',
-  },
+  { label: t('chat.starters.splitLabel'), text: t('chat.starters.splitText') },
+  { label: t('chat.starters.backlogLabel'), text: t('chat.starters.backlogText') },
+  { label: t('chat.starters.exploreLabel'), text: t('chat.starters.exploreText') },
 ])
 
 function useStarter(starter: string) {
   text.value = starter
-  // Cursor after the first line's colon, where the idea goes.
-  const at = starter.indexOf(': \n')
-  void nextTick(() => input.value?.focus(at === -1 ? undefined : at + 2))
+  // Cursor at the end of the first line, where the idea goes.
+  const at = starter.indexOf(' \n')
+  void nextTick(() => input.value?.focus(at === -1 ? undefined : at + 1))
 }
 
 /** Other projects cited in the conversation, by name. */
@@ -308,22 +296,19 @@ function openPage() {
 }
 
 const placeholder = computed(() => {
-  if (waiting.value) return 'Répondez à la question de l’agent ci-dessus'
-  if (busy.value) return 'L’agent répond…'
-  return 'Une idée, une fonctionnalité… # cite un ticket, @ un autre projet'
+  if (waiting.value) return t('chat.placeholderWaiting')
+  if (busy.value) return t('chatThread.thinking')
+  return t('chat.placeholder')
 })
 </script>
 
 <template>
-  <section
-    class="chat"
-    :class="variant"
-    aria-label="Discussion avec l’agent"
-    @keydown.esc="onEscape"
-  >
+  <section class="chat" :class="variant" :aria-label="$t('nav.chatTitle')" @keydown.esc="onEscape">
     <header class="chat-header">
       <div class="heading">
-        <label :for="`chat-select-${variant}`" class="visually-hidden">Discussion</label>
+        <label :for="`chat-select-${variant}`" class="visually-hidden">{{
+          $t('sidebar.chat')
+        }}</label>
         <select
           v-if="list.length"
           :id="`chat-select-${variant}`"
@@ -331,10 +316,10 @@ const placeholder = computed(() => {
           :value="conversation?.id ?? ''"
           @change="selectConversation(($event.target as HTMLSelectElement).value)"
         >
-          <option v-if="!conversation" value="" disabled>Nouvelle discussion</option>
+          <option v-if="!conversation" value="" disabled>{{ $t('chat.new') }}</option>
           <option v-for="c in list" :key="c.id" :value="c.id">{{ c.title }}</option>
         </select>
-        <span v-else class="conversation-title">Nouvelle discussion</span>
+        <span v-else class="conversation-title">{{ $t('chat.new') }}</span>
         <span class="mono meta">
           {{ project?.name ?? projectId
           }}<template v-for="name in linkedNames" :key="name"> + {{ name }}</template>
@@ -349,8 +334,8 @@ const placeholder = computed(() => {
       <button
         type="button"
         class="btn btn-ghost icon"
-        title="Nouvelle discussion"
-        aria-label="Nouvelle discussion"
+        :title="$t('chat.new')"
+        :aria-label="$t('chat.new')"
         @click="newConversation"
       >
         <AppIcon name="plus" :size="18" :stroke-width="2" />
@@ -359,8 +344,8 @@ const placeholder = computed(() => {
         v-if="conversation"
         type="button"
         class="btn btn-ghost icon"
-        title="Supprimer la discussion"
-        aria-label="Supprimer la discussion"
+        :title="$t('chat.delete')"
+        :aria-label="$t('chat.delete')"
         @click="confirmDelete?.open()"
       >
         <AppIcon name="trash" :size="18" />
@@ -369,8 +354,8 @@ const placeholder = computed(() => {
         <button
           type="button"
           class="btn btn-ghost icon"
-          title="Ouvrir en pleine page"
-          aria-label="Ouvrir en pleine page"
+          :title="$t('chat.openPage')"
+          :aria-label="$t('chat.openPage')"
           @click="openPage"
         >
           <AppIcon name="external" :size="18" />
@@ -378,8 +363,8 @@ const placeholder = computed(() => {
         <button
           type="button"
           class="btn btn-ghost icon"
-          title="Fermer ( c )"
-          aria-label="Fermer la discussion"
+          :title="`${$t('common.close')} ( c )`"
+          :aria-label="$t('chat.close')"
           @click="emit('close')"
         >
           <AppIcon name="close" :size="18" :stroke-width="2" />
@@ -396,11 +381,8 @@ const placeholder = computed(() => {
         />
         <div v-else class="empty">
           <AppIcon name="chat" :size="32" />
-          <h2>Préparer la suite</h2>
-          <p>
-            L’agent lit le code du projet et le tableau. Il crée et modifie les tickets en Backlog
-            et en Prêt ; chaque changement s’annule depuis la discussion.
-          </p>
+          <h2>{{ $t('chat.emptyTitle') }}</h2>
+          <p>{{ $t('chat.emptyBody') }}</p>
           <div class="starters">
             <button
               v-for="starter in starters"
@@ -413,7 +395,7 @@ const placeholder = computed(() => {
             </button>
           </div>
           <div v-if="!conversation && agentChoices.length > 1" class="agent-choice">
-            <label :for="`chat-agent-${variant}`">Agent</label>
+            <label :for="`chat-agent-${variant}`">{{ $t('models.agent') }}</label>
             <select
               :id="`chat-agent-${variant}`"
               class="btn btn-sm"
@@ -441,16 +423,18 @@ const placeholder = computed(() => {
           <button
             type="button"
             class="chip-remove"
-            :aria-label="`Ne pas joindre le ticket #${contextTicket.id}`"
+            :aria-label="$t('chat.detach', { id: contextTicket.id })"
             @click="contextTicketId = undefined"
           >
             <AppIcon name="close" :size="12" :stroke-width="2.5" />
           </button>
         </span>
-        <span class="attached-hint">joint au message</span>
+        <span class="attached-hint">{{ $t('chat.attached') }}</span>
       </div>
       <div class="field">
-        <label :for="`chat-input-${variant}`" class="visually-hidden">Message à l’agent</label>
+        <label :for="`chat-input-${variant}`" class="visually-hidden">{{
+          $t('chat.message')
+        }}</label>
         <MentionTextarea
           :id="`chat-input-${variant}`"
           ref="input"
@@ -464,8 +448,8 @@ const placeholder = computed(() => {
           v-if="busy"
           type="button"
           class="btn send"
-          title="Arrêter la réponse"
-          aria-label="Arrêter la réponse"
+          :title="$t('chat.stop')"
+          :aria-label="$t('chat.stop')"
           @click="stop"
         >
           <AppIcon name="stop" :size="16" />
@@ -474,8 +458,8 @@ const placeholder = computed(() => {
           v-else
           type="submit"
           class="btn btn-primary send"
-          title="Envoyer (Entrée)"
-          aria-label="Envoyer"
+          :title="$t('chat.sendTitle')"
+          :aria-label="$t('chat.send')"
           :disabled="sending || waiting || !text.trim()"
         >
           <AppIcon name="send" :size="16" :stroke-width="2" />
@@ -483,7 +467,7 @@ const placeholder = computed(() => {
       </div>
       <div class="composer-footer">
         <template v-if="currentAgent">
-          <label :for="`chat-model-${variant}`" class="model-label">Modèle</label>
+          <label :for="`chat-model-${variant}`" class="model-label">{{ $t('models.model') }}</label>
           <!-- Enter in this field must not send the message: it validates the model. -->
           <input
             v-if="freeModel"
@@ -501,7 +485,7 @@ const placeholder = computed(() => {
             class="model-select"
             :value="modelValue"
             :disabled="busy || waiting"
-            :title="busy || waiting ? 'Changez de modèle une fois la réponse terminée' : undefined"
+            :title="busy || waiting ? $t('chat.modelBusy') : undefined"
             @change="chooseModel(($event.target as HTMLSelectElement).value)"
           >
             <option value="">{{ defaultModelLabel }}</option>
@@ -515,20 +499,21 @@ const placeholder = computed(() => {
             </option>
           </select>
         </template>
-        <p class="hint">Entrée pour envoyer, Maj + Entrée pour aller à la ligne.</p>
+        <p class="hint">{{ $t('chat.keysHint') }}</p>
       </div>
     </form>
 
     <ConfirmDialog
       ref="confirmDelete"
-      title="Supprimer la discussion ?"
-      confirm-label="Supprimer la discussion"
+      :title="$t('chat.deleteTitle')"
+      :confirm-label="$t('chat.delete')"
       :action="remove"
     >
-      <p>
-        <strong>{{ conversation?.title }}</strong> sera effacée. Les tickets que l’agent a créés ou
-        modifiés restent sur le tableau.
-      </p>
+      <i18n-t keypath="chat.deleteBody" tag="p" scope="global">
+        <template #title>
+          <strong>{{ conversation?.title }}</strong>
+        </template>
+      </i18n-t>
     </ConfirmDialog>
   </section>
 </template>

@@ -2,11 +2,12 @@
 import { HARNESSES, type HarnessCheck, type HarnessId } from '@kanbrigade/shared'
 import { computed, ref, useTemplateRef } from 'vue'
 import { api } from '@/api/client'
+import { harnessLogin } from '@/lib/labels'
 import { useHarnessesStore } from '@/stores/harnesses'
 import BaseDialog from './BaseDialog.vue'
 import TerminalView from './TerminalView.vue'
 
-/** Connexion d'un harnais à son fournisseur : sa commande de connexion dans un terminal. */
+/** Login of a harness to its provider: its login command in a terminal. */
 const emit = defineEmits<{ connected: [id: HarnessId] }>()
 
 const harnesses = useHarnessesStore()
@@ -48,7 +49,7 @@ async function verify() {
   }
 }
 
-/** Connecté : la fenêtre se ferme, et le terminal avec elle. */
+/** Connected: the dialog closes, and the terminal with it. */
 function close() {
   dialog.value?.close()
   session.value = undefined
@@ -60,28 +61,25 @@ defineExpose({ open })
 <template>
   <BaseDialog
     ref="dialog"
-    :title="`Connexion de ${info.name}`"
+    :title="$t('login.harnessTitle', { name: info.name })"
     :error="error"
     :width="860"
     @submit="verify"
   >
-    <p class="hint">
-      {{ info.login }} Suivez les instructions du terminal (lien à ouvrir, code à saisir), puis
-      vérifiez la connexion. Les identifiants restent sur le serveur, dans le volume de données.
-    </p>
+    <p class="hint">{{ harnessLogin(id) }} {{ $t('login.harnessHint') }}</p>
     <TerminalView v-if="session" :key="session" :path="`/ws/harnesses/${id}/login`" class="term">
-      <template #closed>Connexion terminée : vérifiez qu’elle a réussi.</template>
+      <template #closed>{{ $t('login.ended') }}</template>
     </TerminalView>
     <p v-if="result" class="status" :class="{ bad: !result.authenticated }" role="status">
       {{
         result.authenticated
-          ? `Connecté · ${result.models.length} modèle${result.models.length > 1 ? 's' : ''} disponible${result.models.length > 1 ? 's' : ''}`
-          : (result.error ?? 'Non connecté')
+          ? `${$t('login.connected')} · ${$t('login.models', result.models.length)}`
+          : (result.error ?? $t('login.notConnected'))
       }}
     </p>
     <template #actions>
       <button type="submit" class="btn btn-primary" :disabled="checking">
-        {{ checking ? 'Vérification…' : 'Vérifier la connexion' }}
+        {{ checking ? $t('login.checking') : $t('login.check') }}
       </button>
     </template>
   </BaseDialog>

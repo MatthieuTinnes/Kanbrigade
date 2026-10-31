@@ -1,37 +1,65 @@
 import type {
+  AgentMode,
+  AgentRole,
   AgentRun,
   AgentRunStatus,
   CiCheckState,
+  CiState,
+  ColumnId,
+  CommitFormat,
+  DevToolId,
   Harness,
+  HarnessId,
   HarnessStatus,
   PreviewStatus,
   PreviewType,
   TicketForgeStatus,
   TicketStoreKind,
 } from '@kanbrigade/shared'
+import { t } from '@/i18n'
 
-export const RUN_STATUS_LABELS: Record<AgentRunStatus, string> = {
-  queued: 'En file',
-  running: 'En cours',
-  waiting_input: 'Question',
-  succeeded: 'Terminée',
-  failed: 'Échouée',
-  cancelled: 'Arrêtée',
-  interrupted: 'Interrompue',
+/** "Running", "Succeeded"… */
+export function runStatusLabel(status: AgentRunStatus): string {
+  return t(`runStatus.${status}`)
 }
 
-export const TICKET_STORE_LABELS: Record<TicketStoreKind, string> = {
-  kanbrigade: 'Dans Kanbrigade',
-  repo: 'Dans le dépôt (.kanban/)',
+export function ticketStoreLabel(kind: TicketStoreKind): string {
+  return t(`ticketStore.${kind}`)
 }
 
-export const MODE_LABELS = { async: 'asynchrone', sync: 'synchrone' } as const
+/** "asynchronous" / "synchronous". */
+export function modeLabel(mode: AgentMode): string {
+  return t(`mode.${mode}`)
+}
+
+/** "Spec", "Dev", "Review". */
+export function roleLabel(role: AgentRole): string {
+  return t(`roles.${role}`)
+}
+
+/** The role inside a sentence: "the spec agent". */
+export function roleName(role: AgentRole): string {
+  return t(`rolesLower.${role}`)
+}
+
+/** Title of a column of the board, translated from its id. */
+export function columnTitle(id: ColumnId): string {
+  return t(`columns.${id}`)
+}
+
+export function commitFormatLabel(format: CommitFormat): string {
+  return t(`commitFormat.${format}`)
+}
+
+export function ciLabel(state: CiState): string {
+  return t(`ci.${state}`)
+}
 
 export function isActive(run: Pick<AgentRun, 'status'>): boolean {
   return run.status === 'queued' || run.status === 'running' || run.status === 'waiting_input'
 }
 
-/** Classe de pastille associée au statut d'une exécution. */
+/** Chip class of a run status. */
 export function runStatusChip(status: AgentRunStatus): string {
   switch (status) {
     case 'running':
@@ -48,9 +76,11 @@ export function runStatusChip(status: AgentRunStatus): string {
   }
 }
 
-export const PR_STATE_LABELS = { open: 'ouverte', merged: 'fusionnée', closed: 'fermée' } as const
+export function prStateLabel(state: TicketForgeStatus['state']): string {
+  return t(`prState.${state}`)
+}
 
-/** Classe de pastille d'un job de CI. */
+/** Chip class of a CI job. */
 export function ciCheckChip(state: CiCheckState): string {
   return { success: 'chip-ok', failure: 'chip-danger', pending: 'chip-outline', skipped: '' }[state]
 }
@@ -66,30 +96,17 @@ export function failedChecks(status: Pick<TicketForgeStatus, 'checks'>): string[
   return status.checks.filter((c) => c.state === 'failure').map((c) => c.name)
 }
 
-/** Consigne pour renvoyer à l'agent dev une PR dont la CI échoue. */
+/** Instructions to send back to the dev agent a PR whose CI fails, in the agents' language. */
 export function ciFixInstructions(status: TicketForgeStatus): string {
   const failed = failedChecks(status)
-  return (
-    `La CI échoue sur la PR #${status.number}${failed.length ? ` (${failed.join(', ')})` : ''}. ` +
-    'Lis les journaux des jobs en échec (gh run view --log-failed, ou glab ci view), ' +
-    'corrige, puis pousse sur la même branche.'
-  )
+  return t('ci.fixInstructions', {
+    number: status.number,
+    failed: failed.length ? ` (${failed.join(', ')})` : '',
+  })
 }
 
-/** « 12,4 Mo ». */
-export function fileSize(bytes: number): string {
-  const mb = bytes / 1024 / 1024
-  return mb >= 1
-    ? `${mb.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`
-    : `${Math.ceil(bytes / 1024)} Ko`
-}
-
-export const PREVIEW_STATUS_LABELS: Record<PreviewStatus, string> = {
-  installing: 'Installation',
-  starting: 'Démarrage',
-  running: 'En ligne',
-  stopped: 'Arrêtée',
-  error: 'En échec',
+export function previewStatusLabel(status: PreviewStatus): string {
+  return t(`previewStatus.${status}`)
 }
 
 export const PREVIEW_STATUS_CHIPS: Record<PreviewStatus, string> = {
@@ -100,20 +117,12 @@ export const PREVIEW_STATUS_CHIPS: Record<PreviewStatus, string> = {
   error: 'chip-danger',
 }
 
-export const PREVIEW_TYPE_LABELS: Record<PreviewType, string> = {
-  auto: 'Détection automatique',
-  static: 'Site statique (HTML, CSS, JS)',
-  node: 'Node.js (npm, pnpm, yarn, bun)',
-  python: 'Python (Django, Flask, FastAPI)',
-  php: 'PHP',
-  command: 'Autre (commande à préciser)',
+export function previewTypeLabel(type: PreviewType): string {
+  return t(`previewType.${type}`)
 }
 
-export const HARNESS_STATUS_LABELS: Record<HarnessStatus, string> = {
-  absent: 'Non installé',
-  installing: 'Installation…',
-  ready: 'Installé',
-  error: 'Échec de l’installation',
+export function harnessStatusLabel(status: HarnessStatus): string {
+  return t(`harnessStatus.${status}`)
 }
 
 export const HARNESS_STATUS_CHIPS: Record<HarnessStatus, string> = {
@@ -123,14 +132,34 @@ export const HARNESS_STATUS_CHIPS: Record<HarnessStatus, string> = {
   error: 'chip-danger',
 }
 
-/** « v1.0.102 · 189 Mo », ou la version qu'installera Kanbrigade. */
+/** "v1.0.102 · 189 MB", or the version Kanbrigade will install. */
 export function harnessDetails(harness: Harness): string {
   if (harness.status !== 'ready') return `v${harness.targetVersion}`
-  const size = harness.sizeBytes ? ` · ${Math.round(harness.sizeBytes / 1e6)} Mo` : ''
+  const size = harness.sizeBytes
+    ? ` · ${t('format.megabytes', { n: Math.round(harness.sizeBytes / 1e6) })}`
+    : ''
   return `v${harness.version}${size}`
 }
 
-/** Une version plus récente est pilotable par cette version de Kanbrigade. */
+/** A newer version can be driven by this version of Kanbrigade. */
 export function harnessUpdatable(harness: Harness): boolean {
   return harness.status === 'ready' && harness.version !== harness.targetVersion
+}
+
+/** What a harness is, in the interface's language. */
+export function harnessDescription(id: HarnessId): string {
+  return t(`harnesses.${id}.description`)
+}
+
+/** What a harness logs in with. */
+export function harnessLogin(id: HarnessId): string {
+  return t(`harnesses.${id}.login`)
+}
+
+export function devToolName(id: DevToolId): string {
+  return t(`devToolsCatalog.${id}.name`)
+}
+
+export function devToolDescription(id: DevToolId): string {
+  return t(`devToolsCatalog.${id}.description`)
 }

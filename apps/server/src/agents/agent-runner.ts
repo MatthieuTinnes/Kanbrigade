@@ -2,6 +2,7 @@ import type {
   AgentKind,
   AgentRun,
   GitSettings,
+  Locale,
   Project,
   QuestionOption,
   RunEventKind,
@@ -33,6 +34,8 @@ export interface AgentRunContext {
   model?: string
   /** Identité et conventions git du projet, complétées par les réglages de l'application. */
   git: GitSettings
+  /** Language of the agent's prompts, read from the settings when the run started. */
+  locale: Locale
   /** Session ACP de l'agent à reprendre. */
   resumeSessionId?: string
   signal: AbortSignal

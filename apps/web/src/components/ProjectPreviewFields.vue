@@ -1,37 +1,26 @@
 <script setup lang="ts">
 import { PreviewType, type ProjectPreview } from '@kanbrigade/shared'
 import { computed } from 'vue'
-import { PREVIEW_TYPE_LABELS } from '@/lib/labels'
+import { useI18n } from 'vue-i18n'
+import { previewTypeLabel } from '@/lib/labels'
 
 /** How the tickets' app runs for a preview. Empty fields: the type's defaults, in grey. */
 const model = defineModel<ProjectPreview>({ required: true })
 defineProps<{ idPrefix: string }>()
 
-const DEFAULTS: Record<PreviewType, { install: string; command: string }> = {
-  auto: {
-    install: 'Celle du type détecté',
-    command: 'Celle du type détecté',
-  },
-  static: { install: '', command: '' },
-  node: {
-    install: 'pnpm install, yarn install ou npm install, selon le lockfile',
-    command: 'pnpm run dev (sinon start ou serve)',
-  },
-  python: {
-    install: 'Virtualenv, puis pip install -r requirements.txt',
-    command: 'python manage.py runserver 127.0.0.1:$PORT, flask run ou uvicorn',
-  },
-  php: {
-    install: 'composer install, s’il y a un composer.json',
-    command: 'php -S 127.0.0.1:$PORT',
-  },
-  command: { install: 'Aucune', command: 'Requise, par exemple ./serve.sh --port $PORT' },
-}
+const { t } = useI18n()
 
-const placeholders = computed(() => DEFAULTS[model.value.type])
+const placeholders = computed(() => {
+  const type = model.value.type
+  if (type === 'static') return { install: '', command: '' }
+  return {
+    install: t(`previewFields.defaults.${type}.install`),
+    command: t(`previewFields.defaults.${type}.command`),
+  }
+})
 const isStatic = computed(() => model.value.type === 'static')
 
-/** The port field: empty means 0, « the one Kanbrigade gives or the server prints ». */
+/** The port field: empty means 0, "the one Kanbrigade gives or the server prints". */
 const port = computed({
   get: () => (model.value.port ? String(model.value.port) : ''),
   set: (value: string) => {
@@ -44,30 +33,29 @@ const port = computed({
 <template>
   <div class="grid">
     <div class="field">
-      <label :for="`${idPrefix}-preview-type`">Type d’application</label>
+      <label :for="`${idPrefix}-preview-type`">{{ $t('previewFields.type') }}</label>
       <select :id="`${idPrefix}-preview-type`" v-model="model.type" class="input">
         <option v-for="type in PreviewType.options" :key="type" :value="type">
-          {{ PREVIEW_TYPE_LABELS[type] }}
+          {{ previewTypeLabel(type) }}
         </option>
       </select>
       <span v-if="model.type === 'auto'" class="hint">
-        package.json : Node.js ; manage.py, requirements.txt ou pyproject.toml : Python ;
-        composer.json ou index.php : PHP ; index.html : site statique.
+        {{ $t('previewFields.autoHint') }}
       </span>
     </div>
     <div class="field">
-      <label :for="`${idPrefix}-preview-root`">Dossier de l’application</label>
+      <label :for="`${idPrefix}-preview-root`">{{ $t('previewFields.root') }}</label>
       <input
         :id="`${idPrefix}-preview-root`"
         v-model="model.root"
         class="input mono"
         type="text"
-        placeholder="Racine du dépôt"
+        :placeholder="$t('previewFields.rootPlaceholder')"
       />
     </div>
     <template v-if="!isStatic">
       <div class="field wide">
-        <label :for="`${idPrefix}-preview-install`">Installation</label>
+        <label :for="`${idPrefix}-preview-install`">{{ $t('previewFields.install') }}</label>
         <input
           :id="`${idPrefix}-preview-install`"
           v-model="model.install"
@@ -77,7 +65,7 @@ const port = computed({
         />
       </div>
       <div class="field wide">
-        <label :for="`${idPrefix}-preview-command`">Commande de lancement</label>
+        <label :for="`${idPrefix}-preview-command`">{{ $t('previewFields.command') }}</label>
         <input
           :id="`${idPrefix}-preview-command`"
           v-model="model.command"
@@ -94,11 +82,11 @@ const port = computed({
           class="input mono"
           type="text"
           inputmode="numeric"
-          placeholder="$PORT, ou l’adresse affichée par le serveur"
+          :placeholder="$t('previewFields.portPlaceholder')"
         />
       </div>
     </template>
-    <p v-else class="hint wide">Kanbrigade sert lui-même les fichiers du dossier.</p>
+    <p v-else class="hint wide">{{ $t('previewFields.static') }}</p>
   </div>
 </template>
 

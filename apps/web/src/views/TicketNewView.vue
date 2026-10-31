@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { attachmentKind, columnRole, ColumnId, ROLE_LABELS } from '@kanbrigade/shared'
+import { attachmentKind, columnRole, ColumnId } from '@kanbrigade/shared'
 import { computed, onBeforeUnmount, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 import type { AttachmentItem } from '@/components/AttachmentList.vue'
@@ -8,6 +8,7 @@ import MarkdownEditor from '@/components/MarkdownEditor.vue'
 import StatusPill from '@/components/StatusPill.vue'
 import { useAutoRoles } from '@/composables/useAutoRoles'
 import { attachmentError, attachmentMarkdown, pastedImageName } from '@/lib/attachments'
+import { roleName } from '@/lib/labels'
 import { useProjectsStore } from '@/stores/projects'
 import { useTicketsStore, type PendingAttachment } from '@/stores/tickets'
 
@@ -108,28 +109,30 @@ onBeforeUnmount(() => {
 <template>
   <form v-if="project" class="ticket-new-page" @submit.prevent="submit">
     <header class="page-header">
-      <nav aria-label="Fil d’Ariane" class="breadcrumb">
-        <span class="scope scope-project">Projet</span>
+      <nav :aria-label="$t('common.breadcrumb')" class="breadcrumb">
+        <span class="scope scope-project">{{ $t('sidebar.project') }}</span>
         <RouterLink :to="{ name: 'board', params: { projectId } }">{{ project.name }}</RouterLink>
         <span aria-hidden="true">/</span>
-        <RouterLink :to="{ name: 'board', params: { projectId } }">Tableau</RouterLink>
+        <RouterLink :to="{ name: 'board', params: { projectId } }">{{
+          $t('nav.board')
+        }}</RouterLink>
         <span aria-hidden="true">/</span>
-        <span>Nouveau ticket</span>
+        <span>{{ $t('newTicket.title') }}</span>
       </nav>
       <div class="row">
-        <label for="tn-title" class="visually-hidden">Titre</label>
+        <label for="tn-title" class="visually-hidden">{{ $t('newTicket.titleLabel') }}</label>
         <input
           id="tn-title"
           v-model="title"
           class="input title-input"
-          placeholder="Titre du ticket"
+          :placeholder="$t('ticketNew.titlePlaceholder')"
           required
           autofocus
         />
         <StatusPill v-model="status" />
       </div>
       <span v-if="autoRole" class="hint">
-        L’agent {{ ROLE_LABELS[autoRole].toLowerCase() }} démarrera dès la création.
+        {{ $t('newTicket.autoStart', { role: roleName(autoRole) }) }}
       </span>
       <p v-if="error" class="error-text" role="alert">{{ error }}</p>
     </header>
@@ -139,23 +142,23 @@ onBeforeUnmount(() => {
         <MarkdownEditor
           ref="editor"
           :model-value="body"
-          status="brouillon"
-          placeholder="Pas encore de description. Cliquez sur Modifier, ou laissez l’agent spec la rédiger."
+          :status="$t('ticketNew.draft')"
+          :placeholder="$t('ticketNew.bodyPlaceholder')"
           @save="body = $event"
           @attach="attachFromEditor"
         />
         <AttachmentList :items="items" :error="attachError" @add="add" @remove="remove" />
         <div class="actions">
-          <RouterLink :to="{ name: 'board', params: { projectId } }" class="btn"
-            >Annuler</RouterLink
-          >
+          <RouterLink :to="{ name: 'board', params: { projectId } }" class="btn">{{
+            $t('common.cancel')
+          }}</RouterLink>
           <button
             type="submit"
             class="btn btn-primary"
             :disabled="saving || !title.trim()"
             :aria-busy="saving"
           >
-            Créer le ticket
+            {{ $t('newTicket.create') }}
           </button>
         </div>
       </div>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { AgentRole, ROLE_LABELS, type AgentPrompts } from '@kanbrigade/shared'
+import { AgentRole, type AgentPrompts } from '@kanbrigade/shared'
+import { roleLabel } from '@/lib/labels'
 
 /** Role block of each agent's system prompt; an empty field falls back to `placeholders`. */
 const props = defineProps<{ idPrefix: string; placeholders: AgentPrompts }>()
@@ -16,14 +17,14 @@ const id = (role: AgentRole) => `${props.idPrefix}-prompt-${role}`
   <div class="prompt-fields">
     <div v-for="role in AgentRole.options" :key="role" class="field">
       <div class="prompt-head">
-        <label :for="id(role)">Agent {{ ROLE_LABELS[role] }}</label>
+        <label :for="id(role)">{{ $t('agentPrompts.label', { role: roleLabel(role) }) }}</label>
         <button
           type="button"
           class="btn btn-ghost btn-sm"
           :disabled="!prompts[role]"
           @click="set(role, '')"
         >
-          Rétablir le défaut
+          {{ $t('agentPrompts.reset') }}
         </button>
       </div>
       <textarea

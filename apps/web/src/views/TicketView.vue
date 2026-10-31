@@ -3,13 +3,13 @@ import {
   AGENT_LABELS,
   columnRole,
   prNumber,
-  ROLE_LABELS,
   type ColumnId,
   type ReviewRemark,
   type TicketDiff,
 } from '@kanbrigade/shared'
 import QRCode from 'qrcode'
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
@@ -22,18 +22,19 @@ import { useIsMobile } from '@/composables/useIsMobile'
 import { useNow } from '@/composables/useNow'
 import { latestApk } from '@/lib/apk'
 import { attachmentMarkdown, pastedImageName } from '@/lib/attachments'
-import { clock, dateTime, duration, plural, timeAgo } from '@/lib/format'
+import { clock, dateTime, duration, fileSize, timeAgo } from '@/lib/format'
 import {
   CI_CHECK_MARKS,
   ciCheckChip,
   ciFixInstructions,
-  fileSize,
   isActive,
-  MODE_LABELS,
-  PR_STATE_LABELS,
+  modeLabel,
   PREVIEW_STATUS_CHIPS,
-  PREVIEW_STATUS_LABELS,
-  RUN_STATUS_LABELS,
+  previewStatusLabel,
+  prStateLabel,
+  roleLabel,
+  roleName,
+  runStatusLabel,
 } from '@/lib/labels'
 import { useChatStore } from '@/stores/chat'
 import { useDevApksStore } from '@/stores/devApks'
@@ -49,6 +50,7 @@ const props = defineProps<{ projectId: string; ticketId: number }>()
 
 const router = useRouter()
 const isMobile = useIsMobile()
+const { t } = useI18n()
 const chat = useChatStore()
 
 /** Opens the chat with this ticket attached: side panel, or its page on mobile. */
@@ -80,7 +82,7 @@ const saveStatus = ref<string>()
 const diff = ref<TicketDiff>()
 const diffError = ref<string>()
 const ignored = ref(new Set<string>())
-/** Remarques de l'utilisateur à renvoyer à l'agent dev. */
+/** The user's remarks to send back to the dev agent. */
 const comment = ref('')
 const reworking = ref(false)
 const commentInput = useTemplateRef<HTMLTextAreaElement>('commentInput')
@@ -136,17 +138,17 @@ async function stopPreview() {
     previewError.value = (e as Error).message
   }
 }
-/** « build de la PR #12 », ou « build de l'agent dev (commit 1a2b3c4) ». */
+/** "build of PR #12", or "build of the dev agent (commit 1a2b3c4)". */
 const apkSource = computed(() =>
   testable.value?.source === 'dev'
-    ? `build de l’agent dev (commit ${testable.value.apk.sha.slice(0, 7)})`
-    : `build de la PR #${pr.value}`,
+    ? t('ticket.apk.devBuild', { sha: testable.value.apk.sha.slice(0, 7) })
+    : t('ticket.apk.prBuild', { pr: pr.value }),
 )
 const apkUrl = computed(() => apk.value && `${settings.publicOrigin}${apk.value.downloadPath}`)
 const apkQr = ref<string>()
 const refreshing = ref(false)
 const forgeError = ref<string>()
-/** Le QR pointe vers localhost : le téléphone ne pourra pas le joindre. */
+/** The QR points to localhost: the phone will not reach it. */
 const localOnly = computed(
   () => !settings.settings?.publicUrl && /^(localhost|127\.|\[::1\])/.test(location.hostname),
 )
@@ -176,9 +178,7 @@ async function refreshForge() {
     await forge.refresh(props.projectId, props.ticketId)
   } catch (e) {
     forgeError.value =
-      (e as { status?: number }).status === 404
-        ? 'Aucune PR trouvée pour cette branche.'
-        : (e as Error).message
+      (e as { status?: number }).status === 404 ? t('ticket.noPr') : (e as Error).message
   } finally {
     refreshing.value = false
   }
@@ -220,12 +220,12 @@ watch(tab, async (value) => {
 })
 
 async function saveBody(body: string) {
-  saveStatus.value = 'enregistrement…'
+  saveStatus.value = t('ticket.saving')
   try {
     await tickets.update(props.projectId, props.ticketId, { body })
     saveStatus.value = undefined
   } catch (e) {
-    saveStatus.value = 'non enregistré'
+    saveStatus.value = t('ticket.notSaved')
     error.value = (e as Error).message
   }
 }
@@ -233,7 +233,7 @@ async function saveBody(body: string) {
 /** Image pasted or file dropped in the editor: attach it, then link it at the cursor. */
 async function attachFromEditor(files: File[]) {
   error.value = undefined
-  saveStatus.value = 'envoi du fichier…'
+  saveStatus.value = t('ticket.uploading')
   try {
     const named = files.map((file) =>
       file.type.startsWith('image/')
@@ -250,7 +250,7 @@ async function attachFromEditor(files: File[]) {
     )
     saveStatus.value = undefined
   } catch (e) {
-    saveStatus.value = 'fichier non joint'
+    saveStatus.value = t('ticket.notAttached')
     error.value = (e as Error).message
   }
 }
@@ -287,7 +287,7 @@ function remarkKey(remark: ReviewRemark) {
   return `${remark.file}:${remark.text}`
 }
 
-/** Reprend une remarque de l'agent dans celles renvoyées au dev. */
+/** Copies a remark of the agent into the ones sent back to dev. */
 function addToComment(remark: ReviewRemark) {
   const line = `- ${remark.file ? `${remark.file} : ` : ''}${remark.text}`
   comment.value = comment.value.trim() ? `${comment.value.trimEnd()}\n${line}` : line
@@ -320,11 +320,13 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
 <template>
   <div v-if="ticket && project" class="ticket-page">
     <header class="page-header">
-      <nav aria-label="Fil d’Ariane" class="breadcrumb">
-        <span class="scope scope-project">Projet</span>
+      <nav :aria-label="$t('common.breadcrumb')" class="breadcrumb">
+        <span class="scope scope-project">{{ $t('sidebar.project') }}</span>
         <RouterLink :to="{ name: 'board', params: { projectId } }">{{ project.name }}</RouterLink>
         <span aria-hidden="true">/</span>
-        <RouterLink :to="{ name: 'board', params: { projectId } }">Tableau</RouterLink>
+        <RouterLink :to="{ name: 'board', params: { projectId } }">{{
+          $t('nav.board')
+        }}</RouterLink>
         <span aria-hidden="true">/</span>
         <span>#{{ ticket.id }}</span>
       </nav>
@@ -335,20 +337,25 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
         <span class="spacer"></span>
         <button type="button" class="btn" @click="discuss">
           <AppIcon name="chat" :size="16" :stroke-width="2" />
-          Discuter
+          {{ $t('nav.chat') }}
         </button>
         <a v-if="ticket.prUrl" :href="ticket.prUrl" target="_blank" rel="noopener" class="btn">
-          Ouvrir la PR{{ pr ? ` #${pr}` : '' }}
+          {{ pr ? $t('ticket.openPrNumber', { pr }) : $t('ticket.openPr') }}
         </a>
         <template v-if="activeRun">
           <RouterLink :to="{ name: 'run', params: { runId: activeRun.id } }" class="btn">
-            Voir l’exécution
+            {{ $t('ticket.seeRun') }}
           </RouterLink>
-          <button type="button" class="btn btn-danger" @click="cancelRun">Arrêter</button>
+          <button type="button" class="btn btn-danger" @click="cancelRun">
+            {{ $t('preview.stop') }}
+          </button>
         </template>
         <button v-else type="button" class="btn" @click="startMenu?.open()">
-          {{ ticketRuns.some((r) => r.role === role) ? 'Relancer' : 'Lancer' }} l’agent
-          {{ ROLE_LABELS[role].toLowerCase() }}
+          {{
+            ticketRuns.some((r) => r.role === role)
+              ? $t('ticket.restartAgent', { role: roleName(role) })
+              : $t('ticket.startAgent', { role: roleName(role) })
+          }}
         </button>
         <button
           v-if="ticket.status === 'review'"
@@ -356,7 +363,7 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
           class="btn btn-primary"
           @click="setStatus('done')"
         >
-          Valider
+          {{ $t('ticket.approve') }}
         </button>
         <button
           v-else-if="ticket.status === 'spec' && !activeRun"
@@ -364,27 +371,27 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
           class="btn btn-primary"
           @click="setStatus('ready')"
         >
-          Valider la spec
+          {{ $t('ticket.approveSpec') }}
         </button>
       </div>
       <div class="mono file-meta">
         {{ project.ticketStore === 'repo' ? '.kanban' : 'tickets' }}/{{ ticket.id }}-{{
           ticket.slug
-        }}.md · modifié {{ timeAgo(ticket.updatedAt, now) }}
+        }}.md · {{ $t('ticket.updated', { ago: timeAgo(ticket.updatedAt, now) }) }}
       </div>
       <p v-if="error" class="error-text" role="alert">{{ error }}</p>
     </header>
 
     <div class="page-body">
       <div class="page-main">
-        <div role="tablist" aria-label="Contenu du ticket" class="tabs">
+        <div role="tablist" :aria-label="$t('ticket.tabs')" class="tabs">
           <button
             type="button"
             role="tab"
             :aria-selected="tab === 'description'"
             @click="tab = 'description'"
           >
-            Description
+            {{ $t('editor.description') }}
           </button>
           <button
             type="button"
@@ -392,12 +399,12 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
             :aria-selected="tab === 'review'"
             @click="tab = 'review'"
           >
-            Review de l’agent<template v-if="latestReview">
-              · {{ latestReview.remarks.length }}</template
-            >
+            {{ $t('ticket.agentReview')
+            }}<template v-if="latestReview"> · {{ latestReview.remarks.length }}</template>
           </button>
           <button type="button" role="tab" :aria-selected="tab === 'diff'" @click="tab = 'diff'">
-            Diff<template v-if="diff"> · {{ plural(diff.files.length, 'fichier') }}</template>
+            {{ $t('ticket.diff')
+            }}<template v-if="diff"> · {{ $t('ticket.files', diff.files.length) }}</template>
           </button>
           <button
             type="button"
@@ -430,47 +437,49 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
           class="reviews"
         >
           <div class="reviews-head">
-            <h2 id="rv-title">Review de l’agent</h2>
+            <h2 id="rv-title">{{ $t('ticket.agentReview') }}</h2>
             <span v-if="latestReview" class="reviews-meta">
               {{ AGENT_LABELS[latestReview.agent] }} ·
-              {{ plural(latestReview.remarks.length, 'remarque') }} ·
+              {{ $t('ticketCard.remarks', latestReview.remarks.length) }} ·
               {{
                 latestReview.remarks.some((r) => r.level === 'bloquant')
-                  ? 'dont bloquantes'
-                  : 'aucune bloquante'
+                  ? $t('ticket.someBlocking')
+                  : $t('ticket.noBlocking')
               }}
             </span>
           </div>
-          <p v-if="!latestReview" class="empty card">Pas encore de review de l’agent.</p>
+          <p v-if="!latestReview" class="empty card">{{ $t('ticket.noReview') }}</p>
           <p v-else class="summary">{{ latestReview.summary }}</p>
           <article v-for="remark in remarks" :key="remarkKey(remark)" class="card remark">
             <div class="remark-head">
-              <span class="chip" :class="LEVEL_CHIPS[remark.level]">{{ remark.level }}</span>
+              <span class="chip" :class="LEVEL_CHIPS[remark.level]">{{
+                $t(`ticket.levels.${remark.level}`)
+              }}</span>
               <span v-if="remark.file" class="mono file">{{ remark.file }}</span>
             </div>
             <p>{{ remark.text }}</p>
             <div class="remark-actions">
               <button type="button" class="btn btn-md" @click="addToComment(remark)">
-                Ajouter à mes remarques
+                {{ $t('ticket.addRemark') }}
               </button>
               <button
                 type="button"
                 class="btn btn-md btn-ghost"
                 @click="ignored.add(remarkKey(remark))"
               >
-                Ignorer
+                {{ $t('ticket.ignore') }}
               </button>
             </div>
           </article>
           <form class="card rework" @submit.prevent="rework">
-            <label for="rv-comment">Mes remarques pour l’agent dev</label>
+            <label for="rv-comment">{{ $t('ticket.myRemarks') }}</label>
             <textarea
               id="rv-comment"
               ref="commentInput"
               v-model="comment"
               class="input"
               rows="4"
-              placeholder="Ce qu’il faut corriger, fichier et ligne si besoin…"
+              :placeholder="$t('ticket.remarksPlaceholder')"
             ></textarea>
             <div class="remark-actions">
               <button
@@ -479,22 +488,18 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
                 :disabled="!comment.trim() || reworking || Boolean(activeRun)"
                 :aria-busy="reworking"
               >
-                Renvoyer à l’agent dev
+                {{ $t('ticketCard.sendBack') }}
               </button>
             </div>
             <p class="hint">
-              {{
-                activeRun
-                  ? 'Un agent tourne déjà sur ce ticket.'
-                  : 'Le ticket repasse en Dev ; l’agent corrige sur la même branche et met la PR à jour.'
-              }}
+              {{ activeRun ? $t('ticket.agentRunning') : $t('ticket.reworkHint') }}
             </p>
           </form>
         </section>
 
-        <section v-if="tab === 'diff'" aria-label="Diff" class="card diff">
+        <section v-if="tab === 'diff'" :aria-label="$t('ticket.diff')" class="card diff">
           <p v-if="diffError" class="empty">{{ diffError }}</p>
-          <p v-else-if="!diff" class="empty">Chargement du diff…</p>
+          <p v-else-if="!diff" class="empty">{{ $t('ticket.loadingDiff') }}</p>
           <template v-else>
             <div class="diff-head mono">{{ diff.base }} … {{ diff.branch }}</div>
             <ul class="diff-files">
@@ -504,7 +509,7 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
                 <span class="del">−{{ file.deletions }}</span>
               </li>
             </ul>
-            <pre class="patch mono">{{ diff.patch || 'Aucune modification.' }}</pre>
+            <pre class="patch mono">{{ diff.patch || $t('ticket.noChange') }}</pre>
           </template>
         </section>
 
@@ -528,43 +533,43 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
             <dd>{{ ticket.updatedAt }}</dd>
           </dl>
           <button type="button" class="btn btn-danger btn-md" @click="confirmDelete?.open()">
-            Supprimer le ticket
+            {{ $t('ticket.delete') }}
           </button>
         </section>
       </div>
 
-      <aside aria-label="Détails" class="page-aside">
+      <aside :aria-label="$t('ticket.details')" class="page-aside">
         <RouterLink
           v-if="question"
           :to="{ name: 'run', params: { runId: question.runId } }"
           class="card pending"
         >
           <span class="pending-label"
-            >Question de l’agent · {{ timeAgo(question.createdAt, now) }}</span
+            >{{ $t('questionForm.label') }} · {{ timeAgo(question.createdAt, now) }}</span
           >
           <span class="pending-text">{{ question.question }}</span>
-          <span class="pending-cta">Répondre</span>
+          <span class="pending-cta">{{ $t('ticketCard.answer') }}</span>
         </RouterLink>
 
         <section class="card side">
-          <h2 class="section-title">Développement</h2>
+          <h2 class="section-title">{{ $t('ticket.development') }}</h2>
           <dl class="facts">
-            <dt>Branche</dt>
-            <dd class="mono small">{{ ticket.branch ?? 'créée au lancement de l’agent' }}</dd>
+            <dt>{{ $t('run.branch') }}</dt>
+            <dd class="mono small">{{ ticket.branch ?? $t('ticket.branchLater') }}</dd>
             <dt>PR</dt>
             <dd>
               <a v-if="ticket.prUrl" :href="ticket.prUrl" target="_blank" rel="noopener">
                 {{ pr ? `#${pr}` : ticket.prUrl }}</a
               ><template v-if="forgeStatus">
-                · {{ PR_STATE_LABELS[forgeStatus.state]
-                }}{{ forgeStatus.draft ? ' · brouillon' : '' }}</template
+                · {{ prStateLabel(forgeStatus.state)
+                }}{{ forgeStatus.draft ? ` · ${$t('ticketNew.draft')}` : '' }}</template
               >
-              <span v-if="!ticket.prUrl" class="muted">pas encore ouverte</span>
+              <span v-if="!ticket.prUrl" class="muted">{{ $t('ticket.prNotOpen') }}</span>
             </dd>
             <template v-if="forgeStatus">
               <dt>CI</dt>
               <dd class="ci">
-                <span v-if="!checks.length" class="muted small">aucun job sur ce commit</span>
+                <span v-if="!checks.length" class="muted small">{{ $t('ticket.noJob') }}</span>
                 <component
                   :is="check.url ? 'a' : 'span'"
                   v-for="check in checks"
@@ -579,11 +584,11 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
                 </component>
               </dd>
             </template>
-            <dt>Agents</dt>
+            <dt>{{ $t('projectSettings.agents') }}</dt>
             <dd class="small">
-              Spec {{ AGENT_LABELS[project.defaultAgents.spec] }} · Dev
-              {{ AGENT_LABELS[project.defaultAgents.dev] }} · Review
-              {{ AGENT_LABELS[project.defaultAgents.review] }}
+              {{ roleLabel('spec') }} {{ AGENT_LABELS[project.defaultAgents.spec] }} ·
+              {{ roleLabel('dev') }} {{ AGENT_LABELS[project.defaultAgents.dev] }} ·
+              {{ roleLabel('review') }} {{ AGENT_LABELS[project.defaultAgents.review] }}
             </dd>
           </dl>
           <button
@@ -592,7 +597,7 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
             class="btn btn-md"
             @click="sendCiFailure"
           >
-            Renvoyer à l’agent dev
+            {{ $t('ticketCard.sendBack') }}
           </button>
           <p v-if="forgeStatus?.error" class="error-text small" role="alert">
             {{ forgeStatus.error }}
@@ -600,25 +605,22 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
           <p v-if="forgeError" class="muted small" role="status">{{ forgeError }}</p>
           <div v-if="ticket.prUrl || ticket.branch" class="forge-foot small">
             <span v-if="forgeStatus" class="muted">
-              Forge vérifiée {{ timeAgo(forgeStatus.checkedAt, now) }}
+              {{ $t('ticket.forgeChecked', { ago: timeAgo(forgeStatus.checkedAt, now) }) }}
             </span>
             <button type="button" class="link-btn" :disabled="refreshing" @click="refreshForge">
-              {{ refreshing ? 'Vérification…' : 'Actualiser' }}
+              {{ refreshing ? $t('login.checking') : $t('ticket.refresh') }}
             </button>
           </div>
         </section>
 
         <section class="card side">
           <div class="preview-head">
-            <h2 class="section-title">Prévisualisation</h2>
+            <h2 class="section-title">{{ $t('preview.title') }}</h2>
             <span v-if="preview" class="chip" :class="PREVIEW_STATUS_CHIPS[preview.status]">
-              {{ PREVIEW_STATUS_LABELS[preview.status] }}
+              {{ previewStatusLabel(preview.status) }}
             </span>
           </div>
-          <p class="muted small">
-            L’application lancée sur le serveur depuis le worktree du ticket, affichée par le
-            navigateur du serveur.
-          </p>
+          <p class="muted small">{{ $t('ticket.previewHint') }}</p>
           <p v-if="preview?.status === 'error'" class="error-text small" role="alert">
             {{ preview.error }}
           </p>
@@ -632,10 +634,10 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
               @click="openPreview"
             >
               <AppIcon :name="preview ? 'external' : 'play'" :size="14" />
-              {{ preview ? 'Ouvrir' : 'Prévisualiser' }}
+              {{ preview ? $t('ticket.open') : $t('ticket.preview') }}
             </button>
             <button v-if="preview" type="button" class="btn btn-md btn-ghost" @click="stopPreview">
-              Arrêter
+              {{ $t('preview.stop') }}
             </button>
           </div>
         </section>
@@ -647,27 +649,36 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
             class="qr"
             width="112"
             height="112"
-            :alt="`QR code vers l’APK, ${apkSource}`"
+            :alt="$t('ticket.apk.qrAlt', { source: apkSource })"
           />
           <div class="apk-text">
-            <h2>APK de test</h2>
+            <h2>{{ $t('ticket.apk.title') }}</h2>
             <p>
-              {{ apk.fileName }} · {{ apkSource }} · {{ fileSize(apk.size) }}. Scannez depuis le
-              téléphone.
+              {{ apk.fileName }} · {{ apkSource }} · {{ fileSize(apk.size) }}.
+              {{ $t('ticket.apk.scan') }}
             </p>
-            <p class="small">Construit le {{ dateTime(apk.readyAt) }}</p>
-            <a :href="apk.downloadPath" download>Télécharger l’APK</a>
-            <p v-if="localOnly" class="muted small">
-              Le QR pointe vers {{ settings.publicOrigin }}, injoignable depuis le téléphone :
-              renseignez l’adresse du serveur dans
-              <RouterLink :to="{ name: 'settings', hash: '#mobile' }">Réglages</RouterLink>.
-            </p>
+            <p class="small">{{ $t('ticket.apk.built', { date: dateTime(apk.readyAt) }) }}</p>
+            <a :href="apk.downloadPath" download>{{ $t('ticket.apk.download') }}</a>
+            <i18n-t
+              v-if="localOnly"
+              keypath="ticket.apk.localOnly"
+              tag="p"
+              class="muted small"
+              scope="global"
+            >
+              <template #origin>{{ settings.publicOrigin }}</template>
+              <template #settings>
+                <RouterLink :to="{ name: 'settings', hash: '#mobile' }">{{
+                  $t('nav.settings')
+                }}</RouterLink>
+              </template>
+            </i18n-t>
           </div>
         </section>
 
         <section class="card side">
-          <h2 class="section-title">Historique des exécutions</h2>
-          <p v-if="!ticketRuns.length" class="muted small">Aucune exécution pour l’instant.</p>
+          <h2 class="section-title">{{ $t('ticket.history') }}</h2>
+          <p v-if="!ticketRuns.length" class="muted small">{{ $t('ticket.noRun') }}</p>
           <RouterLink
             v-for="run in ticketRuns"
             :key="run.id"
@@ -679,18 +690,18 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
             </span>
             <span class="history-text">
               <span class="history-title"
-                >{{ ROLE_LABELS[run.role] }} · {{ AGENT_LABELS[run.agent] }}</span
+                >{{ roleLabel(run.role) }} · {{ AGENT_LABELS[run.agent] }}</span
               >
               <span class="history-meta">
                 {{ clock(run.startedAt ?? run.createdAt) }} ·
                 {{
                   isActive(run)
-                    ? RUN_STATUS_LABELS[run.status].toLowerCase()
+                    ? runStatusLabel(run.status).toLowerCase()
                     : duration(run.startedAt, run.finishedAt)
                 }}
               </span>
             </span>
-            <span class="history-mode">{{ MODE_LABELS[run.mode] }}</span>
+            <span class="history-mode">{{ modeLabel(run.mode) }}</span>
           </RouterLink>
         </section>
       </aside>
@@ -699,15 +710,15 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
     <StartRunMenu ref="startMenu" :project="project" :ticket-id="ticket.id" :default-role="role" />
     <ConfirmDialog
       ref="confirmDelete"
-      :title="`Supprimer le ticket #${ticket.id} ?`"
-      confirm-label="Supprimer le ticket"
+      :title="$t('ticket.deleteTitle', { id: ticket.id })"
+      :confirm-label="$t('ticket.delete')"
       :action="deleteTicket"
     >
-      <p>Son fichier markdown sera effacé.</p>
+      <p>{{ $t('ticket.deleteBody') }}</p>
     </ConfirmDialog>
   </div>
   <p v-else-if="error" class="empty error-text">{{ error }}</p>
-  <p v-else class="empty">Chargement…</p>
+  <p v-else class="empty">{{ $t('common.loading') }}</p>
 </template>
 
 <style scoped>

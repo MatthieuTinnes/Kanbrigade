@@ -5,7 +5,7 @@ import { api } from '@/api/client'
 import BaseDialog from './BaseDialog.vue'
 import TerminalView from './TerminalView.vue'
 
-/** Connexion de `gh` ou `glab` à sa forge : `auth login` dans un terminal. */
+/** Login of `gh` or `glab` to its forge: `auth login` in a terminal. */
 const emit = defineEmits<{ checked: [tokens: ForgeTokenStatus[]] }>()
 
 const dialog = useTemplateRef<InstanceType<typeof BaseDialog>>('dialog')
@@ -47,7 +47,7 @@ async function verify() {
   }
 }
 
-/** Connecté : la fenêtre se ferme, et le terminal avec elle. */
+/** Connected: the dialog closes, and the terminal with it. */
 function close() {
   dialog.value?.close()
   session.value = undefined
@@ -59,30 +59,27 @@ defineExpose({ open })
 <template>
   <BaseDialog
     ref="dialog"
-    :title="`Connexion de ${cli.command} à ${host}`"
+    :title="$t('login.forgeTitle', { command: cli.command, host })"
     :error="error"
     :width="860"
     @submit="verify"
   >
     <p class="hint">
-      Choisissez la connexion par navigateur (code à saisir sur la page ouverte) ou collez un jeton
-      d’accès personnel, puis vérifiez la connexion. En HTTPS, acceptez d’authentifier git : les
-      agents pourront pousser leurs branches. Les identifiants restent sur le serveur, dans le
-      volume de données.
+      {{ $t('login.forgeHint') }}
     </p>
     <TerminalView v-if="session" :key="session" :path="`/ws/forges/${forge}/login`" class="term">
-      <template #closed>Connexion terminée : vérifiez qu’elle a réussi.</template>
+      <template #closed>{{ $t('login.ended') }}</template>
     </TerminalView>
     <p v-if="result" class="status" :class="{ bad: result.cli !== 'connected' }" role="status">
       {{
         result.cli === 'connected'
-          ? `${cli.command} est connecté à ${result.cliHost}`
-          : `${cli.command} n’est pas connecté à ${result.cliHost}`
+          ? $t('login.forgeConnected', { command: cli.command, host: result.cliHost })
+          : $t('login.forgeNotConnected', { command: cli.command, host: result.cliHost })
       }}
     </p>
     <template #actions>
       <button type="submit" class="btn btn-primary" :disabled="checking">
-        {{ checking ? 'Vérification…' : 'Vérifier la connexion' }}
+        {{ checking ? $t('login.checking') : $t('login.check') }}
       </button>
     </template>
   </BaseDialog>

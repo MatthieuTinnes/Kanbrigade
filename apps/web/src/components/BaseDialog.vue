@@ -6,7 +6,7 @@ withDefaults(
     title: string
     error?: string
     width?: number
-    /** Confirmation destructive : rôle alertdialog et focus initial sur Annuler. */
+    /** Destructive confirmation: alertdialog role and initial focus on Cancel. */
     alert?: boolean
   }>(),
   { error: undefined, width: 560 },
@@ -36,7 +36,7 @@ defineExpose({
       <p v-if="error" class="error-text" role="alert">{{ error }}</p>
       <div class="actions">
         <button type="button" class="btn" :autofocus="alert" @click="dialog?.close()">
-          Annuler
+          {{ $t('common.cancel') }}
         </button>
         <slot name="actions" />
       </div>

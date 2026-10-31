@@ -58,6 +58,7 @@ function context(
     mcpUrl: 'http://127.0.0.1:1/mcp/x',
     model: options.model,
     git: DEFAULT_GIT_SETTINGS,
+    locale: 'fr',
     signal: options.signal ?? new AbortController().signal,
     emit: (kind, text, tool) => recorded.events.push({ kind, text, tool }),
     setSessionId: (id) => (recorded.sessionId = id),

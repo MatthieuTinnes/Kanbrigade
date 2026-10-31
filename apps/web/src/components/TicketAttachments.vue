@@ -53,11 +53,15 @@ async function remove() {
   <AttachmentList :items="items" :busy="busy" :error="error" @add="add" @remove="askDelete">
     <ConfirmDialog
       ref="confirmDelete"
-      :title="`Supprimer ${toDelete?.name ?? 'la pièce jointe'} ?`"
-      confirm-label="Supprimer"
+      :title="
+        $t('ticketAttachments.deleteTitle', {
+          name: toDelete?.name ?? $t('ticketAttachments.theAttachment'),
+        })
+      "
+      :confirm-label="$t('common.delete')"
       :action="remove"
     >
-      <p>Le fichier sera effacé ; les liens vers lui dans la description ne s’afficheront plus.</p>
+      <p>{{ $t('ticketAttachments.deleteBody') }}</p>
     </ConfirmDialog>
   </AttachmentList>
 </template>

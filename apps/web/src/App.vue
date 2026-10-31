@@ -11,6 +11,7 @@ import { useChatStore } from './stores/chat'
 import { useProjectsStore } from './stores/projects'
 import { useQuestionsStore } from './stores/questions'
 import { useRunsStore } from './stores/runs'
+import { useSettingsStore } from './stores/settings'
 
 const route = useRoute()
 const router = useRouter()
@@ -21,6 +22,7 @@ const projects = useProjectsStore()
 const questions = useQuestionsStore()
 const runs = useRunsStore()
 const chat = useChatStore()
+const settings = useSettingsStore()
 
 /** Project of the chat panel: the page's, else the last one opened. */
 const chatProjectId = computed(() => {
@@ -36,7 +38,7 @@ const showChat = computed(
     !!chatProjectId.value,
 )
 
-/** « c » opens or closes the chat (its page on mobile), except while typing. */
+/** "c" opens or closes the chat (its page on mobile), except while typing. */
 function onKeydown(event: KeyboardEvent) {
   if (event.key !== 'c' || event.ctrlKey || event.metaKey || event.altKey) return
   const target = event.target as HTMLElement | null
@@ -54,6 +56,8 @@ onMounted(() => {
   void projects.fetchAll()
   void questions.load()
   void runs.load()
+  // The language of the settings replaces the fallback one as soon as it is known.
+  void settings.ensure().catch(() => undefined)
   window.addEventListener('keydown', onKeydown)
 })
 onUnmounted(() => window.removeEventListener('keydown', onKeydown))
@@ -64,7 +68,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
     <AppSidebar v-if="!isMobile && !route.meta.bare" />
     <div class="content">
       <p v-if="!connected" class="offline" role="status">
-        Connexion au serveur perdue, reconnexion…
+        {{ $t('app.offline') }}
       </p>
       <RouterView />
     </div>

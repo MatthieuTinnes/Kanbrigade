@@ -219,12 +219,16 @@ export class ChatService {
       ...(conversation.title === DEFAULT_TITLE && { title: firstLine(body.text, 80) }),
     })
     const execution = this.#turn(id, (codes, newCode) =>
-      chatPrompt(body.text, {
-        attached,
-        undone,
-        newCode,
-        cited: cited.map((p) => codes.get(p)).filter((c) => c !== undefined),
-      }),
+      chatPrompt(
+        body.text,
+        {
+          attached,
+          undone,
+          newCode,
+          cited: cited.map((p) => codes.get(p)).filter((c) => c !== undefined),
+        },
+        this.settings.get().language,
+      ),
     )
     this.#executions.add(execution)
     void execution.finally(() => this.#executions.delete(execution))
@@ -451,7 +455,7 @@ export class ChatService {
   async #open(id: string, signal: AbortSignal) {
     const row = this.#row(id)
     const project = this.projects.get(row.projectId)
-    const systemPrompt = chatSystemPrompt(project)
+    const systemPrompt = chatSystemPrompt(project, this.settings.get().language)
     if (row.sessionId) {
       try {
         const session = await this.runner.open(this.#context(row, project, row.sessionId), signal)

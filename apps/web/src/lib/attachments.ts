@@ -1,4 +1,5 @@
 import { attachmentKind, MAX_ATTACHMENT_SIZE } from '@kanbrigade/shared'
+import { t } from '@/i18n'
 
 const IMAGE_EXTENSIONS: Record<string, string> = {
   'image/png': 'png',
@@ -10,10 +11,10 @@ const IMAGE_EXTENSIONS: Record<string, string> = {
 /** Reason a file cannot be attached (same rules as the server), `undefined` when it can. */
 export function attachmentError(file: Pick<File, 'name' | 'size'>): string | undefined {
   if (!attachmentKind(file.name)) {
-    return `Type de fichier non pris en charge : ${file.name} (images png, jpg, gif, webp ou fichiers texte)`
+    return t('attachments.unsupported', { name: file.name })
   }
   if (file.size > MAX_ATTACHMENT_SIZE) {
-    return `Fichier trop volumineux : ${file.name} (10 Mo maximum)`
+    return t('attachments.tooLarge', { name: file.name })
   }
   return undefined
 }

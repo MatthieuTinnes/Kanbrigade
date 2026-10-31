@@ -201,8 +201,19 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
 15. **Notifications** : via un serveur [Apprise API](https://github.com/caronc/apprise-api)
     (ntfy, Telegram, Gotify, e-mail…) pour les questions, PR créées ou fusionnées, CI en échec,
     APK prêts et reviews.
-16. **Mode sombre** : Réglages › Apparence, au choix Système (par défaut, suit l’appareil), Clair ou
-    Sombre. Le choix est mémorisé par navigateur (`localStorage`), sans réglage serveur.
+16. **Mode sombre** : Réglages › Langue et apparence, au choix Système (par défaut, suit
+    l’appareil), Clair ou Sombre. Le choix est mémorisé par navigateur (`localStorage`), sans
+    réglage serveur.
+17. **Langue** (Réglages › Langue et apparence) : français ou anglais (par défaut). Un seul réglage,
+    enregistré sur le serveur (`language` de `/api/settings`), pour l’interface et les agents :
+    il s’applique tout de suite à toute l’interface (libellés, dates, durées, montants, tailles de
+    fichiers) et aux exécutions et tours de discussion suivants (prompts système, prompt initial,
+    consignes de reprise, de rework et de correction de CI), sans changer une exécution en cours.
+    Les agents rédigent la spec, leurs questions et leurs résumés dans cette langue ; la langue
+    des commits et des PR reste celle de Réglages › Commits et PR. Avant le chargement des
+    réglages, l’interface prend la dernière langue connue de ce navigateur, sinon la sienne
+    (`fr*` : français, sinon anglais). Les messages d’erreur du serveur, les notifications et
+    les descriptions des outils MCP restent en français pour l’instant.
 
 ## Prérequis sur le serveur
 

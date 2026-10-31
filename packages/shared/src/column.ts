@@ -8,6 +8,7 @@ export type AgentRole = z.infer<typeof AgentRole>
 
 export const Column = z.object({
   id: ColumnId,
+  /** French title, used in the agents' tool results; the interface translates the id. */
   title: z.string(),
   /** Agent lancé quand un ticket entre dans la colonne. */
   role: AgentRole.optional(),
@@ -25,10 +26,4 @@ export const DEFAULT_COLUMNS: readonly Column[] = [
 
 export function columnRole(id: ColumnId): AgentRole | undefined {
   return DEFAULT_COLUMNS.find((c) => c.id === id)?.role
-}
-
-export const ROLE_LABELS: Record<AgentRole, string> = {
-  spec: 'Spec',
-  dev: 'Dev',
-  review: 'Review',
 }

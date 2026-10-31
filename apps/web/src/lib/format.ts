@@ -1,62 +1,97 @@
-const timeFormat = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' })
-const dateFormat = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' })
-const dateYearFormat = new Intl.DateTimeFormat('fr-FR', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-})
-const usdFormat = new Intl.NumberFormat('fr-FR', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-})
+import type { Locale } from '@kanbrigade/shared'
+import { currentLocale, INTL_LOCALES, t } from '@/i18n'
 
-/** « il y a 8 min », « il y a 2 h », « il y a 3 j ». */
-export function timeAgo(iso: string | undefined, now = Date.now()): string {
+/** `Intl` formats are costly to build: one per locale and options. */
+const formats = new Map<string, Intl.DateTimeFormat | Intl.NumberFormat>()
+
+function dateFormat(locale: Locale, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `date:${locale}:${JSON.stringify(options)}`
+  let format = formats.get(key) as Intl.DateTimeFormat | undefined
+  if (!format) {
+    format = new Intl.DateTimeFormat(INTL_LOCALES[locale], options)
+    formats.set(key, format)
+  }
+  return format
+}
+
+function numberFormat(locale: Locale, options: Intl.NumberFormatOptions): Intl.NumberFormat {
+  const key = `number:${locale}:${JSON.stringify(options)}`
+  let format = formats.get(key) as Intl.NumberFormat | undefined
+  if (!format) {
+    format = new Intl.NumberFormat(INTL_LOCALES[locale], options)
+    formats.set(key, format)
+  }
+  return format
+}
+
+const time = (date: Date, locale: Locale) =>
+  dateFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date)
+
+/** "8 min ago", "2 h ago", "3 d ago" / « il y a 8 min ». */
+export function timeAgo(iso: string | undefined, now = Date.now(), locale = currentLocale()) {
   if (!iso) return ''
   const minutes = Math.floor((now - Date.parse(iso)) / 60_000)
-  if (minutes < 1) return 'à l’instant'
-  if (minutes < 60) return `il y a ${minutes} min`
+  if (minutes < 1) return t('format.justNow', {}, { locale })
+  if (minutes < 60) return t('format.minutesAgo', { n: minutes }, { locale })
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `il y a ${hours} h`
-  return `il y a ${Math.floor(hours / 24)} j`
+  if (hours < 24) return t('format.hoursAgo', { n: hours }, { locale })
+  return t('format.daysAgo', { n: Math.floor(hours / 24) }, { locale })
 }
 
-/** Durée entre deux instants : « 6 min », « 1 h 12 ». */
-export function duration(from: string | undefined, to?: string, now = Date.now()): string {
+/** Time between two instants: "6 min", "1 h 12". */
+export function duration(
+  from: string | undefined,
+  to?: string,
+  now = Date.now(),
+  locale = currentLocale(),
+): string {
   if (!from) return '—'
   const minutes = Math.max(0, Math.round(((to ? Date.parse(to) : now) - Date.parse(from)) / 60_000))
-  if (minutes < 1) return '< 1 min'
-  if (minutes < 60) return `${minutes} min`
+  if (minutes < 1) return t('format.lessThanAMinute', {}, { locale })
+  if (minutes < 60) return t('format.minutes', { n: minutes }, { locale })
   const rest = minutes % 60
-  return `${Math.floor(minutes / 60)} h${rest ? ` ${String(rest).padStart(2, '0')}` : ''}`
+  const hours = Math.floor(minutes / 60)
+  return rest
+    ? t('format.hoursMinutes', { h: hours, m: String(rest).padStart(2, '0') }, { locale })
+    : t('format.hours', { h: hours }, { locale })
 }
 
-/** « 23:12 » aujourd'hui, « hier 18:10 », sinon « 12 oct. 18:10 ». */
-export function clock(iso: string | undefined, now = new Date()): string {
+/** "23:12" today, "yesterday 18:10", else "Oct 12 18:10". */
+export function clock(iso: string | undefined, now = new Date(), locale = currentLocale()): string {
   if (!iso) return '—'
   const date = new Date(iso)
-  const time = timeFormat.format(date)
+  const hour = time(date, locale)
   const day = (d: Date) => d.toDateString()
-  if (day(date) === day(now)) return time
+  if (day(date) === day(now)) return hour
   const yesterday = new Date(now)
   yesterday.setDate(now.getDate() - 1)
-  if (day(date) === day(yesterday)) return `hier ${time}`
-  return `${dateFormat.format(date)} ${time}`
+  if (day(date) === day(yesterday)) return t('format.yesterday', { time: hour }, { locale })
+  return `${dateFormat(locale, { day: 'numeric', month: 'short' }).format(date)} ${hour}`
 }
 
-/** « 12 oct. 2026 à 18:10 » : date et heure complètes. */
-export function dateTime(iso: string): string {
+/** "Oct 12, 2026 at 18:10": full date and time. */
+export function dateTime(iso: string, locale = currentLocale()): string {
   const date = new Date(iso)
-  return `${dateYearFormat.format(date)} à ${timeFormat.format(date)}`
+  const day = dateFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' }).format(date)
+  return t('format.dateAtTime', { date: day, time: time(date, locale) }, { locale })
 }
 
-/** « 0,25 $ », « < 0,01 $ » ; « — » quand le harnais ne donne pas de coût. */
-export function usd(amount: number | undefined): string {
+/** "$0.25", "< $0.01" / « 0,25 $ » ; "—" when the harness gives no cost. */
+export function usd(amount: number | undefined, locale = currentLocale()): string {
   if (amount === undefined) return '—'
-  if (amount > 0 && amount < 0.005) return '< 0,01 $'
-  return `${usdFormat.format(amount)} $`
+  const format = numberFormat(locale, {
+    style: 'currency',
+    currency: 'USD',
+    currencyDisplay: 'narrowSymbol',
+  })
+  if (amount > 0 && amount < 0.005) return `< ${format.format(0.01)}`
+  return format.format(amount)
 }
 
-export function plural(n: number, singular: string, pluralForm = `${singular}s`): string {
-  return `${n} ${n > 1 ? pluralForm : singular}`
+/** "12.4 MB" / « 12,4 Mo ». */
+export function fileSize(bytes: number, locale = currentLocale()): string {
+  const mb = bytes / 1024 / 1024
+  if (mb < 1) return t('format.kilobytes', { n: Math.ceil(bytes / 1024) }, { locale })
+  const n = numberFormat(locale, { maximumFractionDigits: 1 }).format(mb)
+  return t('format.megabytes', { n }, { locale })
 }
