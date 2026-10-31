@@ -20,6 +20,9 @@ import { DevApkService } from './apks/dev-apk-service.js'
 import { devApkRoutes } from './apks/routes.js'
 import { TmuxSessions } from './agents/tmux.js'
 import type { AgentRunner } from './agents/agent-runner.js'
+import { AcpChatRunner, type ChatRunner } from './chat/chat-runner.js'
+import { ChatService } from './chat/chat-service.js'
+import { chatRoutes } from './chat/routes.js'
 import type { Config } from './config.js'
 import { openDatabase } from './db/client.js'
 import { DevToolService } from './dev-tools/dev-tool-service.js'
@@ -32,6 +35,7 @@ import { forgeRoutes } from './forges/routes.js'
 import { HarnessService } from './harnesses/harness-service.js'
 import { harnessRoutes } from './harnesses/routes.js'
 import { HttpError } from './lib/http-error.js'
+import { chatMcpRoutes } from './mcp/chat-mcp.js'
 import { platformMcpRoutes } from './mcp/platform-mcp.js'
 import { AppriseNotifier } from './notifications/apprise.js'
 import { ProjectService } from './projects/project-service.js'
@@ -52,6 +56,8 @@ export interface AppOptions {
   runners?: AgentRunner[]
   /** Accès aux forges ; remplacé par un faux dans les tests. */
   forgeConnector?: ForgeConnector
+  /** Chat agents; replaced by a fake in the tests. */
+  chatRunner?: ChatRunner
 }
 
 export async function buildApp(config: Config, options: AppOptions = {}) {
@@ -129,10 +135,23 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     options.runners ?? HarnessId.options.map((id) => new AcpRunner(id, harnesses)),
     app.log,
   )
+  const chat = new ChatService(
+    db,
+    events,
+    projects,
+    tickets,
+    forge,
+    workspaces,
+    settings,
+    options.chatRunner ?? new AcpChatRunner(harnesses),
+    config,
+    app.log,
+  )
   new AppriseNotifier(events, settings, app.log)
   app.addHook('onClose', async () => {
     await forge.stop()
     await runs.shutdown()
+    await chat.shutdown()
     db.$client.close()
   })
 
@@ -151,6 +170,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       await api.register(projectRoutes, { projects })
       await api.register(ticketRoutes, { projects, tickets, runs, workspaces })
       await api.register(runRoutes, { runs })
+      await api.register(chatRoutes, { chat })
       await api.register(settingsRoutes, { settings })
       await api.register(harnessRoutes, { harnesses, projects })
       await api.register(forgeRoutes, { forge, clis, devApks })
@@ -162,6 +182,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
   await app.register(wsRoutes, { events })
   await app.register(terminalRoutes, { runs, harnesses, clis })
   await app.register(platformMcpRoutes, { runs })
+  await app.register(chatMcpRoutes, { chat })
 
   // En production, Fastify sert le build Vue (SPA : repli sur index.html).
   if (config.webDistDir && existsSync(config.webDistDir)) {
@@ -187,6 +208,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     await devTools.load()
     forge.start()
     await runs.recover()
+    chat.recover()
   })
 
   return app

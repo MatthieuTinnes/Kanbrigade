@@ -1,13 +1,19 @@
 <script setup lang="ts">
-import type { AgentQuestion } from '@kanbrigade/shared'
+import type { AgentQuestion, AnswerQuestionBody } from '@kanbrigade/shared'
 import { computed, ref } from 'vue'
 import { useNow } from '@/composables/useNow'
 import { timeAgo } from '@/lib/format'
 import { useQuestionsStore } from '@/stores/questions'
 
-const props = withDefaults(defineProps<{ question: AgentQuestion; compact?: boolean }>(), {
-  compact: false,
-})
+const props = withDefaults(
+  defineProps<{
+    question: Pick<AgentQuestion, 'id' | 'question' | 'options' | 'multiSelect' | 'createdAt'>
+    compact?: boolean
+    /** Sends the answer elsewhere than to a run's question (chat agent). */
+    send?: (body: AnswerQuestionBody) => Promise<unknown>
+  }>(),
+  { compact: false, send: undefined },
+)
 const emit = defineEmits<{ answered: [] }>()
 
 const questions = useQuestionsStore()
@@ -41,10 +47,8 @@ async function submit() {
   sending.value = true
   error.value = undefined
   try {
-    await questions.answer(props.question.id, {
-      answer: answer.value,
-      details: details.value || undefined,
-    })
+    const body = { answer: answer.value, details: details.value || undefined }
+    await (props.send ? props.send(body) : questions.answer(props.question.id, body))
     emit('answered')
   } catch (e) {
     error.value = (e as Error).message

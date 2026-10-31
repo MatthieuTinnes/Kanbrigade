@@ -12,11 +12,13 @@ import QRCode from 'qrcode'
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
+import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
 import StartRunMenu from '@/components/StartRunMenu.vue'
 import StatusPill from '@/components/StatusPill.vue'
 import TicketAttachments from '@/components/TicketAttachments.vue'
+import { useIsMobile } from '@/composables/useIsMobile'
 import { useNow } from '@/composables/useNow'
 import { latestApk } from '@/lib/apk'
 import { attachmentMarkdown, pastedImageName } from '@/lib/attachments'
@@ -31,6 +33,7 @@ import {
   PR_STATE_LABELS,
   RUN_STATUS_LABELS,
 } from '@/lib/labels'
+import { useChatStore } from '@/stores/chat'
 import { useDevApksStore } from '@/stores/devApks'
 import { useForgeStore } from '@/stores/forge'
 import { useProjectsStore } from '@/stores/projects'
@@ -42,6 +45,22 @@ import { useTicketsStore } from '@/stores/tickets'
 const props = defineProps<{ projectId: string; ticketId: number }>()
 
 const router = useRouter()
+const isMobile = useIsMobile()
+const chat = useChatStore()
+
+/** Opens the chat with this ticket attached: side panel, or its page on mobile. */
+function discuss() {
+  const ticketId = props.ticketId
+  if (isMobile.value) {
+    void router.push({
+      name: 'chat',
+      params: { projectId: props.projectId },
+      query: { ticket: ticketId },
+    })
+  } else {
+    chat.openPanel({ projectId: props.projectId, ticketId })
+  }
+}
 const now = useNow()
 const projects = useProjectsStore()
 const tickets = useTicketsStore()
@@ -281,6 +300,10 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
         <h1>{{ ticket.title }}</h1>
         <StatusPill :model-value="ticket.status" @update:model-value="setStatus" />
         <span class="spacer"></span>
+        <button type="button" class="btn" @click="discuss">
+          <AppIcon name="chat" :size="16" :stroke-width="2" />
+          Discuter
+        </button>
         <a v-if="ticket.prUrl" :href="ticket.prUrl" target="_blank" rel="noopener" class="btn">
           Ouvrir la PR{{ pr ? ` #${pr}` : '' }}
         </a>

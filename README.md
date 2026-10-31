@@ -132,10 +132,47 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
       « gitlab ».
     - QR code : renseigner l’adresse du serveur vue depuis le téléphone (Réglages › Appareils
       mobiles), sinon il pointe vers l’adresse du navigateur.
-13. **Notifications** : via un serveur [Apprise API](https://github.com/caronc/apprise-api)
+13. **Agent de discussion** : pour préparer les nouvelles fonctionnalités avec un agent, avant le
+    tableau. Il s’ouvre dans un panneau à droite de n’importe quelle page (touche `c`, entrée
+    Discussion du menu, bouton Discuter du tableau), en pleine page (`/p/<projet>/chat`, et sur
+    téléphone par l’onglet Discuter), ou depuis la fiche d’un ticket (Discuter), qui joint alors le
+    ticket au message.
+    - _Ce qu’il peut faire_ : lire le code (sans rien modifier ni exécuter, comme l’agent spec) et
+      tous les tickets du projet, créer des tickets et en réécrire le titre ou le corps.
+      Il ne range un ticket qu’en Backlog ou en Prêt, où aucun agent ne démarre : c’est vous qui
+      l’envoyez en Spec ou en Dev depuis le tableau.
+    - _Code à jour_ : l’agent lit sa propre copie de la branche principale du dépôt distant
+      (`worktrees/<projet>/.chat`, un worktree détaché sur `origin/<branche>`), remise à jour par un
+      `git fetch` avant chacun de ses tours. Le fil indique le commit lu quand il change, et l’agent
+      est prévenu que le code a bougé. Le clone lui-même n’est pas touché : sa branche extraite
+      reste celle du clonage, et il porte les tickets rangés dans `.kanban/`.
+    - _Écriture directe, avec Annuler_ : chaque création ou modification s’affiche dans le fil en
+      carte (colonne, changements de la description), et le ticket concerné s’illumine sur le
+      tableau. « Annuler » supprime le ticket créé ou remet le titre, le corps et la colonne
+      d’avant ; c’est refusé si le ticket a changé depuis (annulez d’abord les changements plus
+      récents). L’agent apprend les annulations avec votre message suivant.
+    - _Conversations_ : une par sujet, gardées dans SQLite et listées dans l’en-tête du panneau
+      (le titre est votre premier message). Une nouvelle discussion prend l’agent et le modèle de
+      l’étape Spec du projet (ou un autre harnais installé, au choix). Le modèle se choisit sous
+      la zone de saisie (liste du harnais, ou saisie libre s’il n’en fournit pas) et se change en
+      cours de discussion : l’agent redémarre et reprend sa session avec le nouveau modèle. Le processus de l’agent
+      reste ouvert entre deux messages et s’arrête après 15 minutes sans message ; le message
+      suivant reprend sa session. Ses questions s’affichent dans le fil, avec leurs options.
+    - _Citer un ticket ou un projet_ : dans la saisie, `#` propose les tickets du projet et `@`
+      les autres projets (flèches et Entrée ou Tab pour choisir, Échap pour fermer). Les tickets
+      cités sont joints au message. Un projet cité le reste pour toute la discussion : l’agent lit
+      aussi son code (sa propre copie, `worktrees/<projet>/.chat`, mise à jour à chaque tour) et
+      ses tickets, et peut y créer ou modifier des tickets (toujours en Backlog ou en Prêt, avec
+      Annuler). L’en-tête du panneau liste les projets de la discussion, et les cartes de ticket
+      indiquent leur projet quand ce n’est pas celui de la discussion. L’agent peut aussi lire un
+      projet que vous n’avez pas cité (`project_code`) : il rejoint alors la discussion.
+    - _Serveur MCP_ : `/mcp/chat/<jeton par conversation>`, avec `list_projects`, `project_code`,
+      `list_tickets`, `get_ticket`, `get_attachment`, `create_ticket` et `update_ticket` (les
+      outils de tickets prennent un paramètre `project` pour viser un autre projet).
+14. **Notifications** : via un serveur [Apprise API](https://github.com/caronc/apprise-api)
     (ntfy, Telegram, Gotify, e-mail…) pour les questions, PR créées ou fusionnées, CI en échec,
     APK prêts et reviews.
-14. **Mode sombre** : Réglages › Apparence, au choix Système (par défaut, suit l’appareil), Clair ou
+15. **Mode sombre** : Réglages › Apparence, au choix Système (par défaut, suit l’appareil), Clair ou
     Sombre. Le choix est mémorisé par navigateur (`localStorage`), sans réglage serveur.
 
 ## Prérequis sur le serveur
@@ -168,7 +205,8 @@ reste : `docker compose exec kanbrigade …`.
 ## Données
 
 Tout vit dans `DATA_DIR` (`./data` en dev, volume `/data` en Docker) : `kanbrigade.db` (SQLite),
-`projects/<projet>/tickets/` (et leurs pièces jointes dans `attachments/<id>/`), `repos/<projet>/`, `worktrees/<projet>/ticket-<id>-<slug>/`,
+`projects/<projet>/tickets/` (et leurs pièces jointes dans `attachments/<id>/`), `repos/<projet>/`, `worktrees/<projet>/ticket-<id>-<slug>/`
+(et `worktrees/<projet>/.chat/`, la copie du code de l’agent de discussion),
 `apks/<projet>/` (dernier APK de chaque ticket), `harnesses/`, `tools/bin/` (`gh`, `glab`, `mise`),
 `tools/mise/` (versions d’outils installées par mise et leurs shims), `tools/android/` (SDK
 Android et JDK). En déploiement, `tools/` peut être un volume à part (`TOOLS_DIR` dans

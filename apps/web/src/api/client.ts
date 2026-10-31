@@ -3,6 +3,8 @@ import {
   AgentQuestion,
   AgentRun,
   ApiError,
+  ChatEvent,
+  Conversation,
   DevApk,
   DevTool,
   ForgeCli,
@@ -19,8 +21,10 @@ import {
   TicketAttachment,
   TicketDiff,
   TicketForgeStatus,
+  type AnswerChatQuestionBody,
   type AnswerQuestionBody,
   type AgentRunStatus,
+  type CreateConversationBody,
   type CreateProjectBody,
   type CreateRepositoryBody,
   type CreateTicketBody,
@@ -28,6 +32,8 @@ import {
   type ForgeKind,
   type HarnessId,
   type ReworkBody,
+  type SendChatMessageBody,
+  type UpdateConversationBody,
   type StartRunBody,
   type UpdateProjectBody,
   type UpdateSettingsBody,
@@ -141,6 +147,29 @@ export const api = {
   runLog: (id: string) => request(z.object({ text: z.string() }), `/runs/${id}/log`),
   sendInput: (id: string, text: string) =>
     request(z.null(), `/runs/${id}/input`, json('POST', { text })),
+
+  // Agent de discussion
+  listConversations: (projectId: string) =>
+    request(z.array(Conversation), `/projects/${encodeURIComponent(projectId)}/conversations`),
+  createConversation: (projectId: string, body: CreateConversationBody = {}) =>
+    request(
+      Conversation,
+      `/projects/${encodeURIComponent(projectId)}/conversations`,
+      json('POST', body),
+    ),
+  updateConversation: (id: string, body: UpdateConversationBody) =>
+    request(Conversation, `/conversations/${id}`, json('PATCH', body)),
+  deleteConversation: (id: string) =>
+    request(z.null(), `/conversations/${id}`, { method: 'DELETE' }),
+  conversationEvents: (id: string) => request(z.array(ChatEvent), `/conversations/${id}/events`),
+  sendChatMessage: (id: string, body: SendChatMessageBody) =>
+    request(Conversation, `/conversations/${id}/messages`, json('POST', body)),
+  cancelChat: (id: string) =>
+    request(Conversation, `/conversations/${id}/cancel`, { method: 'POST' }),
+  answerChatQuestion: (id: string, eventId: number, body: AnswerChatQuestionBody) =>
+    request(ChatEvent, `/conversations/${id}/events/${eventId}/answer`, json('POST', body)),
+  undoChatAction: (id: string, eventId: number) =>
+    request(ChatEvent, `/conversations/${id}/events/${eventId}/undo`, { method: 'POST' }),
 
   // Questions
   pendingQuestions: () => request(z.array(AgentQuestion), '/questions'),

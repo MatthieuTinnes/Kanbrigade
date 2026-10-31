@@ -4,6 +4,19 @@ import { join } from 'node:path'
 import { ticketBranch, type Project, type Ticket } from '@kanbrigade/shared'
 import { branchExists, clone, git, parseNumstat, type DiffFile } from '../lib/git.js'
 
+/** Checkout of the chat agent, next to the ticket worktrees (dot: not counted as one of them). */
+const CHAT_CHECKOUT = '.chat'
+
+/** State of the chat agent's checkout after a sync. */
+export interface ChatCheckout {
+  dir: string
+  /** Branch read, `origin/<branch>` when the remote has it. */
+  base: string
+  commit: string
+  /** Why the fetch failed: the checkout stays at the last commit fetched. */
+  fetchError?: string
+}
+
 /** Clones des dépôts et worktrees Git, un par ticket. */
 export class Workspaces {
   constructor(
@@ -17,6 +30,10 @@ export class Workspaces {
 
   worktreeDir(projectId: string, ticket: Pick<Ticket, 'id' | 'slug'>): string {
     return join(this.worktreesDir, projectId, `ticket-${ticket.id}-${ticket.slug}`)
+  }
+
+  chatDir(projectId: string): string {
+    return join(this.worktreesDir, projectId, CHAT_CHECKOUT)
   }
 
   /** Clone la branche principale du projet, sinon celle du dépôt ; renvoie la branche extraite. */
@@ -35,7 +52,7 @@ export class Workspaces {
 
   async worktreeCount(projectId: string): Promise<number> {
     const dir = join(this.worktreesDir, projectId)
-    return existsSync(dir) ? (await readdir(dir)).length : 0
+    return existsSync(dir) ? (await readdir(dir)).filter((e) => !e.startsWith('.')).length : 0
   }
 
   /**
@@ -62,6 +79,36 @@ export class Workspaces {
       await git(repo, ['worktree', 'add', '-b', branch, dir, base])
     }
     return { dir, branch }
+  }
+
+  /**
+   * Brings the chat agent's checkout to the remote's main branch: fetch, then a detached worktree
+   * at `origin/<branch>`. The clone itself is left alone: its checked-out branch is never updated,
+   * and with the `repo` ticket store it holds the tickets (`.kanban/`).
+   */
+  async syncChatCheckout(project: Pick<Project, 'id' | 'defaultBranch'>): Promise<ChatCheckout> {
+    const repo = this.repoDir(project.id)
+    const dir = this.chatDir(project.id)
+    let fetchError: string | undefined
+    try {
+      await git(repo, ['fetch', '--quiet', 'origin'], 2 * 60_000)
+    } catch (error) {
+      fetchError = (error as Error).message.trim().split('\n').slice(-3).join('\n')
+    }
+    const base = (await branchExists(repo, `refs/remotes/origin/${project.defaultBranch}`))
+      ? `origin/${project.defaultBranch}`
+      : project.defaultBranch
+    if (existsSync(dir)) {
+      await git(dir, ['checkout', '--quiet', '--force', '--detach', base])
+      await git(dir, ['clean', '-fdq'])
+    } else {
+      await mkdir(join(this.worktreesDir, project.id), { recursive: true })
+      // A checkout deleted by hand stays registered until pruned.
+      await git(repo, ['worktree', 'prune'])
+      await git(repo, ['worktree', 'add', '--quiet', '--detach', dir, base])
+    }
+    const commit = (await git(dir, ['rev-parse', 'HEAD'])).trim()
+    return { dir, base, commit, fetchError }
   }
 
   /** Différences entre la branche principale et le worktree (ou la branche) du ticket. */

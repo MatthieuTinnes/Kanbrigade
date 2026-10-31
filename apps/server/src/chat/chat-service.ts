@@ -1,0 +1,844 @@
+import {
+  AGENT_LABELS,
+  AnswerChatQuestionBody,
+  CHAT_COLUMNS,
+  CreateConversationBody,
+  DEFAULT_COLUMNS,
+  SendChatMessageBody,
+  UpdateConversationBody,
+  type ChatColumn,
+  type ChatEvent,
+  type ChatEventKind,
+  type ChatQuestion,
+  type ChatTicketAction,
+  type ColumnId,
+  type Conversation,
+  type Project,
+  type RunEventKind,
+  type Ticket,
+  type TicketId,
+  type TicketSnapshot,
+} from '@kanbrigade/shared'
+import { and, asc, desc, eq, inArray } from 'drizzle-orm'
+import type { FastifyBaseLogger } from 'fastify'
+import { agentEnv } from '../agents/agent-env.js'
+import { firstLine, type AskInput } from '../agents/agent-runner.js'
+import { chatPrompt, chatSystemPrompt, type ChatCode } from '../agents/prompts.js'
+import type { Config } from '../config.js'
+import type { Db } from '../db/client.js'
+import { conversationEvents, conversations } from '../db/schema.js'
+import type { EventBus } from '../events/event-bus.js'
+import type { ForgeService } from '../forges/forge-service.js'
+import { secretToken, shortId } from '../lib/ids.js'
+import { conflict, HttpError, notFound } from '../lib/http-error.js'
+import { attachmentContent, ticketText, type AttachmentContent } from '../mcp/ticket-tools.js'
+import type { ProjectService } from '../projects/project-service.js'
+import type { ChatCheckout, Workspaces } from '../projects/workspaces.js'
+import type { SettingsService } from '../settings/settings-service.js'
+import type { TicketService } from '../tickets/ticket-service.js'
+import type { ChatAgentContext, ChatAgentSession, ChatRunner } from './chat-runner.js'
+
+type ConversationRow = typeof conversations.$inferSelect
+type EventRow = typeof conversationEvents.$inferSelect
+
+/** An idle agent process is stopped after this delay; the next message resumes its session. */
+const IDLE_MS = 15 * 60_000
+
+/** Platform tools whose call is shown as a ticket card rather than a tool line. */
+const CARD_TOOLS = new Set(['create_ticket', 'update_ticket'])
+
+const DEFAULT_TITLE = 'Nouvelle discussion'
+
+interface LiveAgent {
+  projectId: string
+  session: ChatAgentSession
+  timer?: NodeJS.Timeout
+}
+
+interface PendingQuestion {
+  conversationId: string
+  resolve(answer: string): void
+  reject(error: Error): void
+}
+
+/** Builds the message for the agent once the code is synced: copies by project, moved copies. */
+type PromptBuilder = (codes: Map<string, ChatCode>, newCode: ChatCode[]) => string
+
+/**
+ * Conversations with the chat agent of a project. The agent reads, read only, an up-to-date copy
+ * of the project's code and of the other projects cited (`@projet`), and creates or edits tickets
+ * through the platform MCP server, in Backlog and Prêt only, where no agent starts. Each change is
+ * recorded with the ticket's previous state, so that the user can undo it.
+ */
+export class ChatService {
+  readonly #agents = new Map<string, LiveAgent>()
+  readonly #turns = new Map<string, AbortController>()
+  readonly #pending = new Map<number, PendingQuestion>()
+  /** Changes undone by the user since the agent's last turn, told with the next message. */
+  readonly #undone = new Map<string, string[]>()
+  readonly #executions = new Set<Promise<void>>()
+  /** Sync in progress of each project's checkout, shared by its conversations. */
+  readonly #syncs = new Map<string, Promise<ChatCheckout>>()
+  /** Commit each conversation's agent last read of each project (`conversation:projet`). */
+  readonly #commits = new Map<string, string>()
+  #closing = false
+
+  constructor(
+    private readonly db: Db,
+    private readonly events: EventBus,
+    private readonly projects: ProjectService,
+    private readonly tickets: TicketService,
+    private readonly forge: Pick<ForgeService, 'summary'>,
+    private readonly workspaces: Workspaces,
+    private readonly settings: SettingsService,
+    private readonly runner: ChatRunner,
+    private readonly config: Pick<Config, 'internalUrl'>,
+    private readonly log: FastifyBaseLogger,
+  ) {
+    events.subscribe((event) => {
+      if (event.type !== 'project.deleted') return
+      for (const [id, agent] of this.#agents) {
+        if (agent.projectId === event.projectId) this.#stop(id)
+      }
+    })
+  }
+
+  // ── Reading ──────────────────────────────────────────────────────────────
+
+  list(projectId: string): Conversation[] {
+    return this.db
+      .select()
+      .from(conversations)
+      .where(eq(conversations.projectId, projectId))
+      .orderBy(desc(conversations.updatedAt))
+      .all()
+      .map(toConversation)
+  }
+
+  get(id: string): Conversation {
+    return toConversation(this.#row(id))
+  }
+
+  findByMcpToken(token: string): Conversation | undefined {
+    const row = this.db.select().from(conversations).where(eq(conversations.mcpToken, token)).get()
+    return row && toConversation(row)
+  }
+
+  thread(id: string): ChatEvent[] {
+    this.#row(id)
+    return this.db
+      .select()
+      .from(conversationEvents)
+      .where(eq(conversationEvents.conversationId, id))
+      .orderBy(asc(conversationEvents.id))
+      .all()
+      .map(toEvent)
+  }
+
+  // ── Conversations ────────────────────────────────────────────────────────
+
+  create(projectId: string, input: CreateConversationBody): Conversation {
+    const body = CreateConversationBody.parse(input)
+    const project = this.projects.get(projectId)
+    const agent = body.agent ?? project.defaultAgents.spec
+    if (!this.runner.isReady(agent)) {
+      throw new HttpError(
+        422,
+        `Le harnais ${AGENT_LABELS[agent]} n’est pas installé (Réglages › Harnais)`,
+      )
+    }
+    const id = shortId()
+    this.db
+      .insert(conversations)
+      .values({
+        id,
+        projectId,
+        title: DEFAULT_TITLE,
+        agent,
+        model: body.model || this.#model(project, agent),
+        mcpToken: secretToken(),
+      })
+      .run()
+    return this.#publish(id)
+  }
+
+  /**
+   * Changes the model of the next messages. The agent's process stops: the next message resumes
+   * its session with the new model.
+   */
+  update(id: string, input: UpdateConversationBody): Conversation {
+    const body = UpdateConversationBody.parse(input)
+    const conversation = this.get(id)
+    if (conversation.status !== 'idle') {
+      throw conflict('Changez de modèle une fois que l’agent a fini de répondre')
+    }
+    if ((conversation.model ?? '') === body.model) return conversation
+    this.#stop(id)
+    this.#update(id, { model: body.model })
+    this.#emit(id, 'status', `Modèle : ${body.model || 'défaut du harnais'}`)
+    return this.#publish(id)
+  }
+
+  delete(id: string) {
+    const { projectId } = this.get(id)
+    this.#stop(id)
+    this.db.delete(conversations).where(eq(conversations.id, id)).run()
+    this.#undone.delete(id)
+    for (const key of this.#commits.keys()) {
+      if (key.startsWith(`${id}:`)) this.#commits.delete(key)
+    }
+    this.events.publish({ type: 'conversation.deleted', projectId, conversationId: id })
+  }
+
+  /** Sends a message: the agent answers in the background, in the conversation's thread. */
+  async send(id: string, input: SendChatMessageBody): Promise<Conversation> {
+    const body = SendChatMessageBody.parse(input)
+    const conversation = this.get(id)
+    if (conversation.status === 'waiting_input') {
+      throw conflict('L’agent attend la réponse à sa question')
+    }
+    if (conversation.status !== 'idle') throw conflict('L’agent est encore en train de répondre')
+    const attached = await this.#attached(conversation.projectId, body.ticketIds)
+    const known = new Set(this.projects.list().map((p) => p.id))
+    const cited = [...new Set(body.projectIds)].filter(
+      (p) =>
+        known.has(p) && p !== conversation.projectId && !conversation.linkedProjectIds.includes(p),
+    )
+
+    this.#emit(id, 'user', body.text)
+    if (cited.length) {
+      this.#update(id, { linkedProjects: [...conversation.linkedProjectIds, ...cited] })
+      const names = cited.map((p) => this.projects.get(p).name).join(', ')
+      this.#emit(id, 'status', `Projet cité : ${names}. L’agent lit aussi son code et ses tickets.`)
+    }
+    const undone = this.#undone.get(id) ?? []
+    this.#undone.delete(id)
+    this.#update(id, {
+      status: 'running',
+      updatedAt: now(),
+      ...(conversation.title === DEFAULT_TITLE && { title: firstLine(body.text, 80) }),
+    })
+    const execution = this.#turn(id, (codes, newCode) =>
+      chatPrompt(body.text, {
+        attached,
+        undone,
+        newCode,
+        cited: cited.map((p) => codes.get(p)).filter((c) => c !== undefined),
+      }),
+    )
+    this.#executions.add(execution)
+    void execution.finally(() => this.#executions.delete(execution))
+    return this.#publish(id)
+  }
+
+  /** Stops the agent's current turn. */
+  cancel(id: string): Conversation {
+    const conversation = this.get(id)
+    const turn = this.#turns.get(id)
+    if (!turn) throw conflict('L’agent ne répond pas en ce moment')
+    turn.abort()
+    return conversation
+  }
+
+  /** Answers the question the agent asked in the thread. */
+  answer(id: string, eventId: number, input: AnswerChatQuestionBody): ChatEvent {
+    const body = AnswerChatQuestionBody.parse(input)
+    const event = this.#event(id, eventId)
+    if (!event.question) throw notFound('Question')
+    if (event.question.answer !== undefined) throw conflict('Cette question a déjà une réponse')
+    const pending = this.#pending.get(eventId)
+    if (!pending) {
+      throw conflict('L’agent n’attend plus cette réponse : écrivez-la dans la discussion')
+    }
+    const choice = Array.isArray(body.answer) ? body.answer.join(', ') : body.answer
+    const answer = body.details?.trim()
+      ? `${choice}\n\nPrécisions : ${body.details.trim()}`
+      : choice
+
+    const updated = this.#updateEvent(eventId, { question: { ...event.question, answer } })
+    this.#pending.delete(eventId)
+    if (!this.#hasPending(id) && this.#turns.has(id)) {
+      this.#update(id, { status: 'running' })
+      this.#publish(id)
+    }
+    pending.resolve(answer)
+    return updated
+  }
+
+  /**
+   * Undoes a change of the agent: deletes the ticket it created, or puts back the title, body
+   * and column it changed. Refused when the ticket changed since, so as not to lose that change.
+   */
+  async undo(id: string, eventId: number): Promise<ChatEvent> {
+    const conversation = this.get(id)
+    const event = this.#event(id, eventId)
+    const action = event.ticket
+    if (!action) throw notFound('Modification de ticket')
+    if (action.undone) throw conflict('Cette modification est déjà annulée')
+    const projectId = action.projectId ?? conversation.projectId
+
+    const current = await this.tickets.get(projectId, action.ticketId).catch((error: unknown) => {
+      if (error instanceof HttpError && error.statusCode === 404) return undefined
+      throw error
+    })
+    // Compared by content: undoing a later change puts back the state an earlier one left.
+    if (current && !sameContent(current, action.after)) {
+      throw conflict(
+        `Le ticket #${action.ticketId} a changé depuis : annulez d’abord les modifications plus récentes`,
+      )
+    }
+    if (action.type === 'created') {
+      if (current) await this.tickets.delete(projectId, action.ticketId)
+    } else {
+      const before = action.before!
+      if (!current) throw notFound(`Ticket #${action.ticketId}`)
+      await this.tickets.update(projectId, action.ticketId, {
+        title: before.title,
+        body: before.body,
+        ...(before.status !== current.status && {
+          status: before.status,
+          position: await this.#endOf(projectId, before.status),
+        }),
+      })
+    }
+
+    const where = projectId === conversation.projectId ? '' : ` du projet ${projectId}`
+    const ticket = `#${action.ticketId} « ${action.after.title} »${where}`
+    const notes = this.#undone.get(id) ?? []
+    notes.push(
+      action.type === 'created'
+        ? `la création du ticket ${ticket} (supprimé)`
+        : `ta modification du ticket ${ticket} (remis comme avant)`,
+    )
+    this.#undone.set(id, notes)
+    return this.#updateEvent(eventId, { ticket: { ...action, undone: true } })
+  }
+
+  // ── Lifecycle ────────────────────────────────────────────────────────────
+
+  /** After a restart, no agent is answering any more. */
+  recover() {
+    const stale = this.db
+      .select()
+      .from(conversations)
+      .where(inArray(conversations.status, ['running', 'waiting_input']))
+      .all()
+    for (const row of stale) {
+      this.#emit(row.id, 'status', 'Réponse interrompue par le redémarrage du serveur')
+      this.#update(row.id, { status: 'idle' })
+      this.#publish(row.id)
+    }
+  }
+
+  async shutdown() {
+    this.#closing = true
+    for (const turn of this.#turns.values()) turn.abort()
+    await Promise.allSettled(this.#executions)
+    for (const id of [...this.#agents.keys()]) this.#stop(id)
+  }
+
+  // ── Agent turn ───────────────────────────────────────────────────────────
+
+  async #turn(id: string, buildPrompt: PromptBuilder) {
+    const controller = new AbortController()
+    this.#turns.set(id, controller)
+    try {
+      const codes = await this.#syncCode(id)
+      const newCode: ChatCode[] = []
+      for (const code of codes.values()) {
+        const key = `${id}:${code.projectId}`
+        const previous = this.#commits.get(key)
+        if (previous && previous !== code.commit) newCode.push(code)
+        this.#commits.set(key, code.commit)
+      }
+      const message = buildPrompt(codes, newCode)
+      controller.signal.throwIfAborted()
+      let live = this.#agents.get(id)
+      let prompt = message
+      if (!live) {
+        const opened = await this.#open(id, controller.signal)
+        if (opened.fresh) prompt = `${opened.systemPrompt}\n\n---\n\n${message}`
+        live = { projectId: this.#row(id).projectId, session: opened.session }
+        this.#agents.set(id, live)
+      }
+      clearTimeout(live.timer)
+      await live.session.prompt(prompt, controller.signal)
+    } catch (error) {
+      // Deleted conversation: nothing left to report to.
+      if (this.#closing || !this.#exists(id)) return
+      if (controller.signal.aborted) {
+        this.#emit(id, 'status', 'Réponse arrêtée')
+      } else {
+        this.log.error({ err: error, conversation: id }, 'échec de l’agent de discussion')
+        this.#emit(id, 'error', (error as Error).message)
+        // The next message starts a new process, which resumes the session.
+        this.#stop(id)
+      }
+    } finally {
+      this.#turns.delete(id)
+      this.#rejectPending(id, new Error('Tour terminé'))
+      if (!this.#closing && this.#exists(id)) {
+        this.#update(id, { status: 'idle' })
+        this.#publish(id)
+        this.#scheduleIdle(id)
+      }
+    }
+  }
+
+  /**
+   * Brings the copies of the code to the remote's main branch before a turn: the conversation's
+   * project (its failure stops the turn) and the projects cited (a failure is only reported).
+   */
+  async #syncCode(id: string): Promise<Map<string, ChatCode>> {
+    const row = this.#row(id)
+    const codes = new Map<string, ChatCode>()
+    const results = await Promise.allSettled(
+      [row.projectId, ...this.#linked(row)].map((p) => this.#syncProject(id, p)),
+    )
+    results.forEach((result, index) => {
+      if (result.status === 'fulfilled') {
+        codes.set(result.value.projectId, result.value)
+      } else if (index === 0) {
+        throw result.reason
+      } else {
+        const name = this.projects.get(this.#linked(row)[index - 1]!).name
+        this.#emit(
+          id,
+          'error',
+          `Code de ${name} non mis à jour : ${(result.reason as Error).message}`,
+        )
+      }
+    })
+    return codes
+  }
+
+  /**
+   * Syncs a project's copy (one sync at a time per project, shared by its conversations), and
+   * says in the thread which commit the agent reads when it changes. A failed fetch keeps the
+   * last commit fetched.
+   */
+  async #syncProject(id: string, projectId: string): Promise<ChatCode> {
+    const project = this.projects.get(projectId)
+    let sync = this.#syncs.get(project.id)
+    if (!sync) {
+      sync = this.workspaces.syncChatCheckout(project)
+      this.#syncs.set(project.id, sync)
+      void sync.finally(() => this.#syncs.delete(project.id)).catch(() => undefined)
+    }
+    const checkout = await sync
+    const own = projectId === this.#row(id).projectId
+    const label = own ? '' : ` (${project.name})`
+    const at = `${checkout.base} (${checkout.commit.slice(0, 7)})`
+    if (checkout.fetchError) {
+      this.#emit(
+        id,
+        'status',
+        `Dépôt distant injoignable${label} : l’agent lit ${at}\n${checkout.fetchError}`,
+      )
+    } else if (this.#commits.get(`${id}:${projectId}`) !== checkout.commit) {
+      this.#emit(id, 'status', `Code lu${label} : ${at}`)
+    }
+    return { projectId, name: project.name, ...pickCode(checkout) }
+  }
+
+  /** Projects cited in the conversation that still exist. */
+  #linked(row: ConversationRow): string[] {
+    const known = new Set(this.projects.list().map((p) => p.id))
+    return row.linkedProjects.filter((p) => known.has(p) && p !== row.projectId)
+  }
+
+  /** Starts the agent: resumes its session if it has one, else a new one with the system prompt. */
+  async #open(id: string, signal: AbortSignal) {
+    const row = this.#row(id)
+    const project = this.projects.get(row.projectId)
+    const systemPrompt = chatSystemPrompt(project)
+    if (row.sessionId) {
+      try {
+        const session = await this.runner.open(this.#context(row, project, row.sessionId), signal)
+        return { session, fresh: false, systemPrompt }
+      } catch (error) {
+        if (signal.aborted) throw error
+        this.#emit(
+          id,
+          'status',
+          `Session précédente non reprise (${(error as Error).message}) : l’agent repart sans l’historique`,
+        )
+      }
+    }
+    const session = await this.runner.open(this.#context(row, project), signal)
+    return { session, fresh: true, systemPrompt }
+  }
+
+  #context(row: ConversationRow, project: Project, resumeSessionId?: string): ChatAgentContext {
+    // The harness counts the cost of its process: added to what earlier processes cost.
+    const baseCost = row.costUsd ?? 0
+    return {
+      agent: row.agent,
+      cwd: this.workspaces.chatDir(project.id),
+      additionalDirectories: this.#linked(row).map((p) => this.workspaces.chatDir(p)),
+      env: agentEnv(),
+      mcpUrl: `${this.config.internalUrl}/mcp/chat/${row.mcpToken}`,
+      model: row.model || undefined,
+      resumeSessionId,
+      emit: (kind, text, tool) => this.#emitAgent(row.id, kind, text, tool),
+      setSessionId: (sessionId) => this.#update(row.id, { sessionId }),
+      setCost: (usd) => {
+        if (!this.#exists(row.id)) return
+        this.#update(row.id, { costUsd: baseCost + usd })
+        this.#publish(row.id)
+      },
+      ask: (input) => this.#ask(row.id, input),
+    }
+  }
+
+  /** Stops the agent's process after a while without messages. */
+  #scheduleIdle(id: string) {
+    const live = this.#agents.get(id)
+    if (!live) return
+    clearTimeout(live.timer)
+    live.timer = setTimeout(() => {
+      if (!this.#turns.has(id)) this.#stop(id)
+    }, IDLE_MS)
+    live.timer.unref()
+  }
+
+  /** Stops the current turn and the agent's process. */
+  #stop(id: string) {
+    this.#turns.get(id)?.abort()
+    const live = this.#agents.get(id)
+    if (!live) return
+    clearTimeout(live.timer)
+    live.session.close()
+    this.#agents.delete(id)
+  }
+
+  #ask(id: string, input: AskInput): Promise<string> {
+    const signal = this.#turns.get(id)?.signal
+    if (!signal || signal.aborted) return Promise.reject(new Error('Question abandonnée'))
+    const question: ChatQuestion = {
+      header: input.header,
+      options: input.options,
+      multiSelect: input.multiSelect,
+    }
+    const event = this.#emit(id, 'question', input.question, undefined, { question })
+    this.#update(id, { status: 'waiting_input' })
+    this.#publish(id)
+    return new Promise<string>((resolve, reject) => {
+      this.#pending.set(event.id, { conversationId: id, resolve, reject })
+      signal.addEventListener(
+        'abort',
+        () => {
+          this.#pending.delete(event.id)
+          reject(new Error('Question abandonnée'))
+        },
+        { once: true },
+      )
+    })
+  }
+
+  #hasPending(id: string) {
+    return [...this.#pending.values()].some((p) => p.conversationId === id)
+  }
+
+  #rejectPending(id: string, error: Error) {
+    for (const [eventId, pending] of this.#pending) {
+      if (pending.conversationId !== id) continue
+      this.#pending.delete(eventId)
+      pending.reject(error)
+    }
+  }
+
+  // ── Platform MCP tools ───────────────────────────────────────────────────
+
+  async mcpListProjects(id: string): Promise<string> {
+    const row = this.#row(id)
+    const linked = this.#linked(row)
+    const lines = await Promise.all(
+      this.projects.list().map(async (p) => {
+        const role =
+          p.id === row.projectId
+            ? 'projet de la discussion'
+            : linked.includes(p.id)
+              ? `cité, code dans ${this.workspaces.chatDir(p.id)}`
+              : 'project_code pour lire son code'
+        const count = await this.tickets
+          .list(p.id)
+          .then((t) => `${t.length} ticket${t.length > 1 ? 's' : ''}`)
+          .catch(() => 'tickets indisponibles')
+        return `- ${p.name} (project: "${p.id}") · branche ${p.defaultBranch} · ${count} · ${role}`
+      }),
+    )
+    return lines.join('\n')
+  }
+
+  /** Syncs another project's copy for the agent; the project is then synced at every turn. */
+  async mcpProjectCode(id: string, projectId: string): Promise<string> {
+    const project = this.#project(projectId)
+    const row = this.#row(id)
+    if (project.id !== row.projectId && !row.linkedProjects.includes(project.id)) {
+      this.#update(id, { linkedProjects: [...row.linkedProjects, project.id] })
+      this.#emit(id, 'status', `L’agent lit aussi le code et les tickets de ${project.name}`)
+      this.#publish(id)
+    }
+    const code = await this.#syncProject(id, project.id)
+    this.#commits.set(`${id}:${project.id}`, code.commit)
+    return (
+      `Copie du code de ${project.name} à ${code.base} (${code.commit.slice(0, 7)}) : ${code.dir}\n` +
+      'Elle est mise à jour avant chacun de tes tours. Lis-la sans rien y modifier.'
+    )
+  }
+
+  async mcpListTickets(id: string, status?: ColumnId, project?: string): Promise<string> {
+    const projectId = this.#target(id, project)
+    const tickets = await this.tickets.list(projectId)
+    const lines = DEFAULT_COLUMNS.filter((c) => !status || c.id === status).flatMap((column) => {
+      const inColumn = tickets
+        .filter((t) => t.status === column.id)
+        .sort((a, b) => a.position - b.position)
+      if (!inColumn.length) return status ? [`${column.title} : aucun ticket`] : []
+      return [`## ${column.title}`, ...inColumn.map((t) => `- #${t.id} ${t.title}`)]
+    })
+    return lines.join('\n') || 'Aucun ticket dans ce projet.'
+  }
+
+  async mcpGetTicket(id: string, ticketId: TicketId, project?: string): Promise<string> {
+    const projectId = this.#target(id, project)
+    return ticketText(
+      this.tickets,
+      this.forge,
+      projectId,
+      await this.tickets.get(projectId, ticketId),
+    )
+  }
+
+  mcpGetAttachment(
+    id: string,
+    ticketId: TicketId,
+    name: string,
+    project?: string,
+  ): Promise<AttachmentContent> {
+    return attachmentContent(this.tickets, this.#target(id, project), ticketId, name)
+  }
+
+  async mcpCreateTicket(
+    id: string,
+    input: { title: string; body: string; status: ChatColumn; project?: string },
+  ): Promise<string> {
+    const projectId = this.#target(id, input.project)
+    const ticket = await this.tickets.create(projectId, {
+      title: input.title,
+      body: input.body,
+      status: input.status,
+    })
+    this.#recordAction(id, {
+      type: 'created',
+      projectId,
+      ticketId: ticket.id,
+      after: snapshot(ticket),
+    })
+    return `Ticket #${ticket.id} créé en ${columnTitle(ticket.status)}${this.#inProject(id, projectId)}.`
+  }
+
+  async mcpUpdateTicket(
+    id: string,
+    input: { id: TicketId; title?: string; body?: string; status?: ChatColumn; project?: string },
+  ): Promise<string> {
+    const projectId = this.#target(id, input.project)
+    const before = await this.tickets.get(projectId, input.id)
+    const move = input.status !== undefined && input.status !== before.status
+    if (move && !isChatColumn(before.status)) {
+      throw new HttpError(
+        403,
+        `Le ticket #${before.id} est en ${columnTitle(before.status)} : seul l’utilisateur peut le déplacer`,
+      )
+    }
+    const patch = {
+      ...(input.title !== undefined && input.title !== before.title && { title: input.title }),
+      ...(input.body !== undefined && input.body !== before.body && { body: input.body }),
+      ...(move && {
+        status: input.status,
+        position: await this.#endOf(projectId, input.status!),
+      }),
+    }
+    if (!Object.keys(patch).length) return `Rien à mettre à jour sur le ticket #${before.id}.`
+    const after = await this.tickets.update(projectId, before.id, patch)
+    this.#recordAction(id, {
+      type: 'updated',
+      projectId,
+      ticketId: after.id,
+      before: snapshot(before),
+      after: snapshot(after),
+    })
+    return `Ticket #${after.id} mis à jour${this.#inProject(id, projectId)}.`
+  }
+
+  /** Project a ticket tool aims at: the one given, else the conversation's. */
+  #target(id: string, project?: string): string {
+    return project ? this.#project(project).id : this.#row(id).projectId
+  }
+
+  #project(projectId: string): Project {
+    try {
+      return this.projects.get(projectId)
+    } catch {
+      throw new HttpError(
+        404,
+        `Projet « ${projectId} » introuvable : list_projects donne les identifiants`,
+      )
+    }
+  }
+
+  #inProject(id: string, projectId: string): string {
+    return projectId === this.#row(id).projectId ? '' : ` dans ${this.projects.get(projectId).name}`
+  }
+
+  #recordAction(id: string, action: Omit<ChatTicketAction, 'undone'>) {
+    const title = action.after.title
+    this.#emit(id, 'ticket', title, undefined, { ticket: { ...action, undone: false } })
+  }
+
+  // ── Internal ─────────────────────────────────────────────────────────────
+
+  /** Tickets attached to a message; unknown ones are left out. */
+  async #attached(projectId: string, ids: TicketId[]): Promise<Ticket[]> {
+    if (!ids.length) return []
+    const tickets = await this.tickets.list(projectId)
+    return ids.map((id) => tickets.find((t) => t.id === id)).filter((t) => t !== undefined)
+  }
+
+  /** Position at the end of a column. */
+  async #endOf(projectId: string, status: ColumnId): Promise<number> {
+    const tickets = await this.tickets.list(projectId)
+    return Math.max(0, ...tickets.filter((t) => t.status === status).map((t) => t.position)) + 1
+  }
+
+  /** Model of the spec step for this harness in the project, else the application's. */
+  #model(project: Project, agent: Conversation['agent']): string {
+    const forSpec = project.defaultAgents.spec === agent ? project.models.spec : ''
+    return forSpec || this.settings.get().harnessModels[agent] || ''
+  }
+
+  #row(id: string): ConversationRow {
+    const row = this.db.select().from(conversations).where(eq(conversations.id, id)).get()
+    if (!row) throw notFound('Discussion')
+    return row
+  }
+
+  #exists(id: string): boolean {
+    return Boolean(
+      this.db
+        .select({ id: conversations.id })
+        .from(conversations)
+        .where(eq(conversations.id, id))
+        .get(),
+    )
+  }
+
+  #update(id: string, patch: Partial<ConversationRow>) {
+    this.db.update(conversations).set(patch).where(eq(conversations.id, id)).run()
+  }
+
+  #publish(id: string): Conversation {
+    const conversation = this.get(id)
+    this.events.publish({ type: 'conversation.updated', conversation })
+    return conversation
+  }
+
+  /** Thread entry from the agent; ticket changes are shown as cards, not as tool lines. */
+  #emitAgent(id: string, kind: RunEventKind, text: string, tool?: string) {
+    if (kind === 'mcp' && tool && CARD_TOOLS.has(tool)) return
+    // The conversation may have been deleted while its agent was stopping.
+    if (!this.#exists(id)) return
+    this.#emit(id, kind, text, tool)
+  }
+
+  #emit(
+    id: string,
+    kind: ChatEventKind,
+    text: string,
+    tool?: string,
+    data: Partial<Pick<EventRow, 'ticket' | 'question'>> = {},
+  ): ChatEvent {
+    if (!this.#exists(id)) throw notFound('Discussion')
+    const row = this.db
+      .insert(conversationEvents)
+      .values({ conversationId: id, kind, text, tool, ...data })
+      .returning()
+      .get()
+    const event = toEvent(row)
+    this.events.publish({ type: 'conversation.event', event })
+    return event
+  }
+
+  #event(id: string, eventId: number): ChatEvent {
+    const row = this.db
+      .select()
+      .from(conversationEvents)
+      .where(and(eq(conversationEvents.id, eventId), eq(conversationEvents.conversationId, id)))
+      .get()
+    if (!row) throw notFound('Entrée de la discussion')
+    return toEvent(row)
+  }
+
+  #updateEvent(eventId: number, patch: Pick<Partial<EventRow>, 'ticket' | 'question'>): ChatEvent {
+    const row = this.db
+      .update(conversationEvents)
+      .set(patch)
+      .where(eq(conversationEvents.id, eventId))
+      .returning()
+      .get()!
+    const event = toEvent(row)
+    this.events.publish({ type: 'conversation.event', event })
+    return event
+  }
+}
+
+const now = () => new Date().toISOString()
+
+const isChatColumn = (status: ColumnId): status is ChatColumn =>
+  (CHAT_COLUMNS as readonly ColumnId[]).includes(status)
+
+const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.title ?? id
+
+const sameContent = (ticket: Ticket, state: TicketSnapshot) =>
+  ticket.title === state.title && ticket.body === state.body && ticket.status === state.status
+
+function pickCode({ dir, base, commit }: ChatCheckout) {
+  return { dir, base, commit }
+}
+
+function snapshot(ticket: Ticket): TicketSnapshot {
+  return {
+    title: ticket.title,
+    body: ticket.body,
+    status: ticket.status,
+  }
+}
+
+function toConversation(row: ConversationRow): Conversation {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    title: row.title,
+    agent: row.agent,
+    model: row.model || undefined,
+    status: row.status,
+    linkedProjectIds: row.linkedProjects,
+    costUsd: row.costUsd ?? undefined,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+function toEvent(row: EventRow): ChatEvent {
+  return {
+    id: row.id,
+    conversationId: row.conversationId,
+    kind: row.kind,
+    text: row.text,
+    tool: row.tool ?? undefined,
+    ticket: row.ticket ?? undefined,
+    question: row.question ?? undefined,
+    at: row.at,
+  }
+}

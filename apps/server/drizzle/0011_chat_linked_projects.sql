@@ -1,0 +1,1 @@
+ALTER TABLE `conversations` ADD `linked_projects` text DEFAULT '[]' NOT NULL;

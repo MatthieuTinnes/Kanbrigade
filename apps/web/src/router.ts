@@ -47,6 +47,12 @@ export const router = createRouter({
       }),
     },
     {
+      path: '/p/:projectId/chat',
+      name: 'chat',
+      component: () => import('./views/ChatView.vue'),
+      props: true,
+    },
+    {
       path: '/p/:projectId/tickets/:ticketId',
       name: 'ticket',
       component: () => import('./views/TicketView.vue'),

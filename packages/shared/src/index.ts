@@ -1,6 +1,7 @@
 export * from './agent-prompts.js'
 export * from './agent-run.js'
 export * from './api.js'
+export * from './chat.js'
 export * from './column.js'
 export * from './dev-tool.js'
 export * from './events.js'

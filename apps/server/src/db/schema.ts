@@ -1,4 +1,11 @@
-import type { AgentPrompts, DefaultAgents, HarnessId, ProjectGitSettings } from '@kanbrigade/shared'
+import type {
+  AgentPrompts,
+  ChatQuestion,
+  ChatTicketAction,
+  DefaultAgents,
+  HarnessId,
+  ProjectGitSettings,
+} from '@kanbrigade/shared'
 import { sql } from 'drizzle-orm'
 import {
   index,
@@ -206,6 +213,59 @@ export const devApks = sqliteTable(
     primaryKey({ columns: [t.projectId, t.ticketId] }),
     uniqueIndex('dev_apks_token_idx').on(t.token),
   ],
+)
+
+/** Conversations with the chat agent of a project. */
+export const conversations = sqliteTable(
+  'conversations',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    agent: text('agent').$type<HarnessId>().notNull(),
+    /** Model asked for (empty: the harness default). */
+    model: text('model').notNull().default(''),
+    status: text('status', { enum: ['idle', 'running', 'waiting_input'] })
+      .notNull()
+      .default('idle'),
+    /** Other projects cited in the conversation: the agent reads their code and tickets. */
+    linkedProjects: text('linked_projects', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    /** Session of the agent, resumed after its process stopped (idle, restart). */
+    sessionId: text('session_id'),
+    /** Token that authenticates the agent with the platform MCP server. */
+    mcpToken: text('mcp_token').notNull(),
+    costUsd: real('cost_usd'),
+    createdAt: createdAt(),
+    updatedAt: text('updated_at').notNull().default(now),
+  },
+  (t) => [
+    index('conversations_project_idx').on(t.projectId),
+    uniqueIndex('conversations_mcp_token_idx').on(t.mcpToken),
+  ],
+)
+
+export const conversationEvents = sqliteTable(
+  'conversation_events',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    conversationId: text('conversation_id')
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    kind: text('kind', {
+      enum: ['user', 'text', 'tool', 'mcp', 'status', 'error', 'ticket', 'question'],
+    }).notNull(),
+    text: text('text').notNull(),
+    tool: text('tool'),
+    ticket: text('ticket', { mode: 'json' }).$type<ChatTicketAction>(),
+    question: text('question', { mode: 'json' }).$type<ChatQuestion>(),
+    at: text('at').notNull().default(now),
+  },
+  (t) => [index('conversation_events_conversation_idx').on(t.conversationId)],
 )
 
 export const settings = sqliteTable('settings', {

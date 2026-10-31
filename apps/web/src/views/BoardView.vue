@@ -18,6 +18,7 @@ import { useAutoRoles } from '@/composables/useAutoRoles'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { clock } from '@/lib/format'
 import { isActive } from '@/lib/labels'
+import { useChatStore } from '@/stores/chat'
 import { useDevApksStore } from '@/stores/devApks'
 import { useForgeStore } from '@/stores/forge'
 import { useProjectsStore } from '@/stores/projects'
@@ -35,6 +36,7 @@ const runs = useRunsStore()
 const questions = useQuestionsStore()
 const forge = useForgeStore()
 const devApks = useDevApksStore()
+const chat = useChatStore()
 const project = computed(() => projects.byId(props.projectId))
 
 /** Étapes dont l'agent démarre quand un ticket entre dans leur colonne. */
@@ -170,6 +172,17 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
         <option value="active">Agent en cours</option>
         <option value="question">Question en attente</option>
       </select>
+      <button
+        v-if="!isMobile"
+        type="button"
+        class="btn"
+        :aria-pressed="chat.panelOpen"
+        title="Discussion avec l’agent ( c )"
+        @click="chat.panelOpen = !chat.panelOpen"
+      >
+        <AppIcon name="chat" :size="16" :stroke-width="2" />
+        Discuter
+      </button>
       <button type="button" class="btn btn-primary" @click="newTicket?.open()">
         <AppIcon name="plus" :size="16" :stroke-width="2.25" />
         Nouveau ticket

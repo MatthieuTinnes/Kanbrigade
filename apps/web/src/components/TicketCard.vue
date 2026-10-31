@@ -15,6 +15,7 @@ import { useNow } from '@/composables/useNow'
 import { duration, plural } from '@/lib/format'
 import { latestApk } from '@/lib/apk'
 import { ciFixInstructions, failedChecks, isActive } from '@/lib/labels'
+import { useChatStore } from '@/stores/chat'
 import { useRunsStore } from '@/stores/runs'
 
 const props = defineProps<{
@@ -32,6 +33,7 @@ const props = defineProps<{
 
 const now = useNow()
 const runs = useRunsStore()
+const chat = useChatStore()
 const sending = ref(false)
 const actionError = ref<string>()
 
@@ -101,7 +103,11 @@ const showBranch = computed(
 </script>
 
 <template>
-  <article class="card ticket" :data-id="ticket.id">
+  <article
+    class="card ticket"
+    :class="{ flash: chat.isHighlighted(projectId, ticket.id) }"
+    :data-id="ticket.id"
+  >
     <div class="top">
       <span class="mono id">#{{ ticket.id }}</span>
       <span v-if="running" class="running"><span class="dot"></span>{{ running }}</span>
@@ -276,5 +282,22 @@ const showBranch = computed(
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Ticket the chat agent just created or changed. */
+.ticket.flash {
+  animation: flash 4s ease-out;
+}
+@keyframes flash {
+  0%,
+  40% {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ticket.flash {
+    animation: none;
+    border-color: var(--accent);
+  }
 }
 </style>

@@ -57,10 +57,10 @@ API docs: http://localhost:3000/api/docs (OpenAPI generated from the zod schemas
 
 `apps/server/src/app.ts` (`buildApp`) is the composition root: it builds every service by hand
 (no DI container), registers routes under `/api`, plus `/ws`, the terminal routes and the platform
-MCP server, and serves the Vue build in production. `AppOptions` lets tests inject fake
-`AgentRunner`s and a fake `ForgeConnector`. Each domain folder (`projects/`, `tickets/`, `runs/`,
-`forges/`, `harnesses/`, `dev-tools/`, `apks/`, `settings/`) has a `*-service.ts` and a
-`routes.ts`. `apks/` holds the APKs the dev agent builds in Android projects, served through the
+MCP servers, and serves the Vue build in production. `AppOptions` lets tests inject fake
+`AgentRunner`s, a fake `ChatRunner` and a fake `ForgeConnector`. Each domain folder (`projects/`,
+`tickets/`, `runs/`, `chat/`, `forges/`, `harnesses/`, `dev-tools/`, `apks/`, `settings/`) has a
+`*-service.ts` and a `routes.ts`. `apks/` holds the APKs the dev agent builds in Android projects, served through the
 same `/api/apks/<token>/<file>` links (and QR codes) as CI APKs.
 
 Services publish changes on `EventBus` (`events/event-bus.ts`), which `/ws` relays to the browser
@@ -101,6 +101,22 @@ token>`: `get_ticket`, `update_ticket`, `ask_user`, `set_pull_request`, `submit_
 
 `runs/run-service.test.ts` is an integration test of a full run cycle: it builds the real app
 against a temp git repo with a `FakeRunner`.
+
+### Chat agent
+
+`chat/chat-service.ts` runs conversations with a project's chat agent, outside `RunService` (no
+ticket, no queue). The agent reads, read only, its own detached worktree of `origin/<branch>`
+(`Workspaces.syncChatCheckout`, fetched before every turn; the clone's checked-out branch is never
+updated and holds the `.kanban/` tickets of the repo store), and reaches the
+tickets through its own MCP server (`mcp/chat-mcp.ts`, `/mcp/chat/<per-conversation token>`). It
+only puts tickets in Backlog and Prêt, where no agent auto-starts. Projects cited with `@projet`
+(or read through the `project_code` tool) join the conversation (`linkedProjects`): their copy is
+synced at every turn too, and the ticket tools take a `project` parameter. Each change is stored as a
+`ticket` entry of the thread with the ticket's previous state, which `undo` puts back. One ACP
+process per conversation stays open between messages (`chat/chat-runner.ts`, built on
+`agents/acp-session.ts`, which `AcpRunner` shares) and stops after 15 minutes idle; the next message
+resumes the session. `chat/chat-service.test.ts` drives it with a fake runner that calls the real
+MCP server.
 
 ## Conventions
 
