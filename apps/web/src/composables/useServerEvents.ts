@@ -1,5 +1,6 @@
 import { ServerEvent } from '@kanbrigade/shared'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useChatStore } from '@/stores/chat'
 import { useForgeStore } from '@/stores/forge'
 import { useDevApksStore } from '@/stores/devApks'
 import { useDevToolsStore } from '@/stores/devTools'
@@ -22,6 +23,7 @@ export function useServerEvents() {
   const harnesses = useHarnessesStore()
   const forgeClis = useForgeClisStore()
   const devTools = useDevToolsStore()
+  const chat = useChatStore()
   let socket: WebSocket | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
   let closed = false
@@ -49,6 +51,12 @@ export function useServerEvents() {
         return questions.resolve(event.question)
       case 'review.done':
         return runs.addReview(event.review)
+      case 'conversation.updated':
+        return chat.upsert(event.conversation)
+      case 'conversation.deleted':
+        return chat.forget(event.conversationId)
+      case 'conversation.event':
+        return chat.addEvent(event.event)
       case 'forge.updated':
         return forge.upsert(event.status)
       case 'devApk.updated':
@@ -73,7 +81,11 @@ export function useServerEvents() {
       forgeClis.load(),
       devTools.load(),
     ])
-    await Promise.all(Object.keys(tickets.byProject).map((id) => tickets.load(id)))
+    await Promise.all([
+      ...Object.keys(tickets.byProject).map((id) => tickets.load(id)),
+      ...Object.keys(chat.loaded).map((id) => chat.load(id).catch(() => undefined)),
+      ...Object.keys(chat.events).map((id) => chat.loadEvents(id).catch(() => chat.forget(id))),
+    ])
   }
 
   function connect() {

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { AgentQuestion, AgentRun, Review, RunEvent } from './agent-run.js'
+import { ChatEvent, Conversation } from './chat.js'
 import { DevTool } from './dev-tool.js'
 import { DevApk, ForgeCli, TicketForgeStatus } from './forge.js'
 import { Harness } from './harness.js'
@@ -23,6 +24,14 @@ export const ServerEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('agent.question'), question: AgentQuestion }),
   z.object({ type: z.literal('question.answered'), question: AgentQuestion }),
   z.object({ type: z.literal('review.done'), review: Review }),
+  z.object({ type: z.literal('conversation.updated'), conversation: Conversation }),
+  z.object({
+    type: z.literal('conversation.deleted'),
+    ...ProjectScoped,
+    conversationId: z.string(),
+  }),
+  /** New entry of a conversation's thread, or an entry updated (undone change, answer). */
+  z.object({ type: z.literal('conversation.event'), event: ChatEvent }),
   z.object({
     type: z.literal('pr.created'),
     ...ProjectScoped,

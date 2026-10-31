@@ -71,6 +71,13 @@
       "when": 1793307722014,
       "tag": "0009_project_agent_prompts",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1793442676200,
+      "tag": "0010_chat_conversations",
+      "breakpoints": true
     }
   ]
 }

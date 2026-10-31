@@ -4,6 +4,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, type RouteLocationRaw } from 'vue-router'
 import AppIcon, { type IconName } from './AppIcon.vue'
 import { plural } from '@/lib/format'
+import { useChatStore } from '@/stores/chat'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
 import { useRunsStore } from '@/stores/runs'
@@ -14,6 +15,7 @@ const route = useRoute()
 const projects = useProjectsStore()
 const questions = useQuestionsStore()
 const runs = useRunsStore()
+const chat = useChatStore()
 
 // ── Repli : icônes seules, mémorisé dans ce navigateur ──
 
@@ -51,6 +53,11 @@ function onKeydown(event: KeyboardEvent) {
 
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onUnmounted(() => window.removeEventListener('keydown', onKeydown))
+
+/** The chat opens as a panel next to the page; its own page has it already. */
+function toggleChat() {
+  if (route.name !== 'chat') chat.panelOpen = !chat.panelOpen
+}
 
 // ── Projet courant : celui de la page, sinon le dernier ouvert ──
 
@@ -260,6 +267,23 @@ const groups = computed<NavGroup[]>(() => {
             <span v-else-if="link.live" class="live-dot" aria-hidden="true"></span>
           </template>
         </RouterLink>
+
+        <button
+          v-if="group.id === 'project' && current"
+          type="button"
+          class="link"
+          :class="{ active: chat.panelOpen || route.name === 'chat' }"
+          :aria-pressed="chat.panelOpen || route.name === 'chat'"
+          aria-label="Discussion avec l’agent"
+          :title="collapsed ? 'Discussion avec l’agent ( c )' : undefined"
+          @click="toggleChat"
+        >
+          <AppIcon name="chat" :size="20" />
+          <template v-if="!collapsed">
+            <span class="link-label" aria-hidden="true">Discussion</span>
+            <kbd aria-hidden="true">c</kbd>
+          </template>
+        </button>
       </div>
 
       <button

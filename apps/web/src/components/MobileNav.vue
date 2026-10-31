@@ -24,6 +24,15 @@ const links = computed<
       active: name === 'board' || name === 'ticket',
     },
     {
+      to: projects.defaultProjectId
+        ? { name: 'chat', params: { projectId: projects.defaultProjectId } }
+        : { name: 'projects' },
+      label: 'Discuter',
+      title: 'Discussion avec l’agent',
+      icon: 'chat',
+      active: name === 'chat',
+    },
+    {
       to: { name: 'questions' },
       label: 'Questions',
       title: questions.count ? `Questions, ${questions.count} en attente` : 'Questions',
@@ -79,7 +88,7 @@ const links = computed<
   bottom: 0;
   z-index: 10;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
   background: var(--surface);
   border-top: 1px solid var(--border);

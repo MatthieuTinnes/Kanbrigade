@@ -1,28 +1,62 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onMounted, onUnmounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import AppSidebar from './components/AppSidebar.vue'
+import ChatPanel from './components/ChatPanel.vue'
 import MobileNav from './components/MobileNav.vue'
 import { useIsMobile } from './composables/useIsMobile'
 import { useServerEvents } from './composables/useServerEvents'
 import { useTheme } from './composables/useTheme'
+import { useChatStore } from './stores/chat'
 import { useProjectsStore } from './stores/projects'
 import { useQuestionsStore } from './stores/questions'
 import { useRunsStore } from './stores/runs'
 
 const route = useRoute()
+const router = useRouter()
 const isMobile = useIsMobile()
 useTheme()
 const { connected } = useServerEvents()
 const projects = useProjectsStore()
 const questions = useQuestionsStore()
 const runs = useRunsStore()
+const chat = useChatStore()
+
+/** Project of the chat panel: the page's, else the last one opened. */
+const chatProjectId = computed(() => {
+  const id = route.params.projectId
+  return typeof id === 'string' ? id : projects.defaultProjectId
+})
+const showChat = computed(
+  () =>
+    chat.panelOpen &&
+    !isMobile.value &&
+    !route.meta.bare &&
+    route.name !== 'chat' &&
+    !!chatProjectId.value,
+)
+
+/** « c » opens or closes the chat (its page on mobile), except while typing. */
+function onKeydown(event: KeyboardEvent) {
+  if (event.key !== 'c' || event.ctrlKey || event.metaKey || event.altKey) return
+  const target = event.target as HTMLElement | null
+  if (target?.closest('input, textarea, select, [contenteditable], dialog')) return
+  if (route.meta.bare || !chatProjectId.value) return
+  event.preventDefault()
+  if (isMobile.value) {
+    void router.push({ name: 'chat', params: { projectId: chatProjectId.value } })
+  } else {
+    chat.panelOpen = !chat.panelOpen
+  }
+}
 
 onMounted(() => {
   void projects.fetchAll()
   void questions.load()
   void runs.load()
+  window.addEventListener('keydown', onKeydown)
 })
+onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
@@ -34,6 +68,9 @@ onMounted(() => {
       </p>
       <RouterView />
     </div>
+    <aside v-if="showChat" class="chat-drawer">
+      <ChatPanel :project-id="chatProjectId!" @close="chat.panelOpen = false" />
+    </aside>
     <MobileNav v-if="isMobile && !route.meta.bare" />
   </div>
 </template>
@@ -51,6 +88,14 @@ onMounted(() => {
   min-width: 0;
   display: flex;
   flex-direction: column;
+}
+.chat-drawer {
+  flex: 0 0 min(420px, 38vw);
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  border-left: 1px solid var(--border);
+  box-shadow: -4px 0 16px var(--shadow);
 }
 .offline {
   margin: 0;

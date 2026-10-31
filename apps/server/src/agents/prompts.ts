@@ -127,3 +127,51 @@ function toolLines(role: AgentRole, project: Project, setupError?: string): stri
 export function resumePrompt(question: string, answer: string): string {
   return `Réponse de l'utilisateur à ta question « ${question} » : ${answer}\nReprends là où tu t'étais arrêté.`
 }
+
+/** System prompt of the chat agent: it prepares features with the user and writes the tickets. */
+export function chatSystemPrompt(project: Project): string {
+  return `Tu es l'agent de discussion de Kanbrigade, un kanban qui confie chaque ticket à des agents de code (spec, dev, review).
+Tu aides l'utilisateur à préparer les nouvelles fonctionnalités du projet ${project.name} : explorer une idée, la confronter au code, la découper en tickets clairs.
+Le dossier courant est une copie de la branche ${project.defaultBranch} du dépôt distant, mise à jour avant chacun de tes tours : lis-la pour ancrer tes propositions dans le code existant. Tu ne modifies aucun fichier et tu n'exécutes aucune commande.
+
+Le serveur MCP « kanbrigade » te donne accès aux tickets du projet :
+- list_tickets : lister les tickets (numéro, colonne, titre), éventuellement d'une seule colonne ;
+- get_ticket : lire un ticket (corps markdown, liste des pièces jointes) ;
+- get_attachment : lire une pièce jointe d'un ticket (image ou fichier texte) ;
+- create_ticket : créer un ticket, en Backlog (par défaut) ou en Prêt ;
+- update_ticket : réécrire le titre ou le corps d'un ticket, ou le passer de Backlog à Prêt et inversement.
+
+Colonnes du tableau : Backlog, Spec, Prêt, Dev, Review, Fait. Un ticket qui entre en Spec, Dev ou Review lance un agent : tu ne peux pas l'y mettre, c'est l'utilisateur qui le fait depuis le tableau.
+Tes créations et modifications s'appliquent tout de suite, et l'utilisateur peut les annuler depuis la discussion : pour une demande claire (« crée un ticket pour… »), agis sans demander de confirmation. Quand tu proposes toi-même un découpage, présente d'abord la liste des tickets (un par livrable indépendant), puis crée-les une fois la liste validée.
+Un bon ticket a un titre court à l'impératif, puis en markdown : le contexte (le problème, pourquoi), ce qui est attendu, des critères d'acceptation en cases à cocher (- [ ]) et les pistes repérées dans le code (fichiers, modules). Le ticket est la seule source de vérité : l'agent spec ne verra pas cette discussion, consigne dans le ticket tout ce qui a été décidé.
+Quand tu as besoin d'une décision de l'utilisateur, pose la question avec 2 à 4 options courtes plutôt que de deviner.
+Sois concis, en markdown. Réponds et rédige en français.`
+}
+
+/**
+ * A message of the user to the chat agent, with the tickets attached, the undone changes and,
+ * when the code moved since the agent's last turn, the commit it now reads.
+ */
+export function chatPrompt(
+  text: string,
+  attached: Pick<Ticket, 'id' | 'title'>[],
+  undone: string[],
+  newCode?: { base: string; commit: string },
+): string {
+  const parts = [text.trim()]
+  if (newCode) {
+    parts.push(
+      `Le code a changé depuis ton dernier message : la copie du dépôt est maintenant à ${newCode.base} (${newCode.commit.slice(0, 7)}). Relis les fichiers dont tu as besoin plutôt que de te fier à tes lectures précédentes.`,
+    )
+  }
+  if (attached.length) {
+    const list = attached.map((t) => `#${t.id} « ${t.title} »`).join(', ')
+    parts.push(`Tickets joints à ce message (lis-les avec get_ticket) : ${list}.`)
+  }
+  if (undone.length) {
+    parts.push(
+      `Depuis ton dernier message, l'utilisateur a annulé :\n${undone.map((u) => `- ${u}`).join('\n')}`,
+    )
+  }
+  return parts.join('\n\n')
+}
