@@ -2,7 +2,7 @@
 import { ref, useTemplateRef, watch } from 'vue'
 import MarkdownView from './MarkdownView.vue'
 
-const props = defineProps<{ modelValue: string; status?: string }>()
+const props = defineProps<{ modelValue: string; status?: string; placeholder?: string }>()
 const emit = defineEmits<{
   'update:modelValue': [value: string]
   save: [value: string]
@@ -71,7 +71,12 @@ function insertAtCursor(text: string) {
   requestAnimationFrame(() => textarea.value?.setSelectionRange(attachAt!, attachAt!))
 }
 
-defineExpose({ insertAtCursor })
+/** Text being typed, even when editing is not over yet. */
+function currentValue() {
+  return editing.value ? draft.value : props.modelValue
+}
+
+defineExpose({ insertAtCursor, currentValue })
 
 /** Coche ou décoche la n-ième case `- [ ]` du markdown. */
 function toggleTask(index: number) {
@@ -177,7 +182,10 @@ function format(kind: 'heading' | 'bold' | 'italic' | 'task' | 'code') {
         @toggle-task="toggleTask"
       />
       <p v-else class="placeholder">
-        Pas encore de description. L’agent spec la rédigera, ou cliquez sur Modifier.
+        {{
+          placeholder ??
+          'Pas encore de description. L’agent spec la rédigera, ou cliquez sur Modifier.'
+        }}
       </p>
     </div>
   </section>

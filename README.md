@@ -34,6 +34,14 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    icônes avec la touche `[`.
 2. **Tickets** : un fichier markdown par ticket (`<id>-<slug>.md`, métadonnées en frontmatter),
    dans le volume de données ou dans le dossier `.kanban/` du dépôt (interface `TicketStore`).
+   - _Création_ : le bouton « Nouveau ticket » du tableau ouvre une petite modale (titre,
+     description, colonne) pour les créations rapides. Son bouton « Ouvrir en plein écran » passe,
+     sans perdre la saisie, à la page « Nouveau ticket » (`/p/<projet>/tickets/new`, colonne
+     présélectionnée avec `?status=<colonne>`), mise en page comme la fiche du ticket : éditeur
+     markdown complet et pièces jointes dès la création. Ces fichiers restent dans le navigateur
+     (aperçu local) jusqu’à « Créer le ticket » : le ticket est alors créé en Backlog, ses fichiers
+     envoyés et les liens de la description pointés vers eux, puis il rejoint la colonne choisie.
+     L’agent d’une colonne à lancement automatique voit donc les pièces jointes dès le départ.
    - _Pièces jointes_ : la section « Pièces jointes » de la fiche du ticket ajoute des fichiers
      (bouton ou glisser-déposer), les affiche (vignette pour les images) et les supprime. Coller ou
      déposer une image dans l’éditeur de la description l’ajoute aussi et insère son lien au

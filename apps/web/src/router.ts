@@ -36,6 +36,16 @@ export const router = createRouter({
       component: () => import('./views/ProjectSettingsView.vue'),
       props: true,
     },
+    // Before `ticket`, so that `new` is not read as a ticket id.
+    {
+      path: '/p/:projectId/tickets/new',
+      name: 'ticket-new',
+      component: () => import('./views/TicketNewView.vue'),
+      props: (route) => ({
+        projectId: String(route.params.projectId),
+        status: typeof route.query.status === 'string' ? route.query.status : undefined,
+      }),
+    },
     {
       path: '/p/:projectId/tickets/:ticketId',
       name: 'ticket',

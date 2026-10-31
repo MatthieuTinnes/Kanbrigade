@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { columnRole, DEFAULT_COLUMNS, type AgentRole, type ColumnId } from '@kanbrigade/shared'
 import { ref, useTemplateRef } from 'vue'
+import { useRouter } from 'vue-router'
 import { useTicketsStore } from '@/stores/tickets'
 import BaseDialog from './BaseDialog.vue'
 
@@ -8,6 +9,7 @@ import BaseDialog from './BaseDialog.vue'
 const props = defineProps<{ projectId: string; autoRoles: AgentRole[] }>()
 const emit = defineEmits<{ created: [id: number] }>()
 
+const router = useRouter()
 const tickets = useTicketsStore()
 const dialog = useTemplateRef<InstanceType<typeof BaseDialog>>('dialog')
 const title = ref('')
@@ -42,6 +44,22 @@ async function submit() {
   }
 }
 
+/** Carries on in the full-page form (attachments, full editor), keeping what was typed. */
+function openFullPage() {
+  tickets.draft = {
+    projectId: props.projectId,
+    title: title.value,
+    body: body.value,
+    status: status.value,
+  }
+  dialog.value?.close()
+  void router.push({
+    name: 'ticket-new',
+    params: { projectId: props.projectId },
+    query: { status: status.value },
+  })
+}
+
 defineExpose({ open })
 </script>
 
@@ -67,6 +85,7 @@ defineExpose({ open })
       </span>
     </div>
     <template #actions>
+      <button type="button" class="btn" @click="openFullPage">Ouvrir en plein écran</button>
       <button type="submit" class="btn btn-primary" :disabled="saving || !title.trim()">
         Créer le ticket
       </button>
