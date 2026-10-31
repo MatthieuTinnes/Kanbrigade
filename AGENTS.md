@@ -59,8 +59,8 @@ API docs: http://localhost:3000/api/docs (OpenAPI generated from the zod schemas
 (no DI container), registers routes under `/api`, plus `/ws`, the terminal routes and the platform
 MCP servers, and serves the Vue build in production. `AppOptions` lets tests inject fake
 `AgentRunner`s, a fake `ChatRunner` and a fake `ForgeConnector`. Each domain folder (`projects/`,
-`tickets/`, `runs/`, `chat/`, `forges/`, `harnesses/`, `dev-tools/`, `apks/`, `settings/`) has a
-`*-service.ts` and a `routes.ts`. `apks/` holds the APKs the dev agent builds in Android projects, served through the
+`tickets/`, `runs/`, `chat/`, `forges/`, `harnesses/`, `dev-tools/`, `apks/`, `previews/`,
+`settings/`) has a `*-service.ts` and a `routes.ts`. `apks/` holds the APKs the dev agent builds in Android projects, served through the
 same `/api/apks/<token>/<file>` links (and QR codes) as CI APKs.
 
 Services publish changes on `EventBus` (`events/event-bus.ts`), which `/ws` relays to the browser
@@ -101,6 +101,18 @@ token>`: `get_ticket`, `update_ticket`, `ask_user`, `set_pull_request`, `submit_
 
 `runs/run-service.test.ts` is an integration test of a full run cycle: it builds the real app
 against a temp git repo with a `FakeRunner`.
+
+### Previews
+
+`previews/preview-service.ts` runs a ticket's app from its worktree on a local port (install then
+start commands from `previews/presets.ts`, or a static server for plain sites), in memory only.
+`browser/` drives one headless Chromium (installed on demand as the `chromium` dev tool) over CDP
+on `--remote-debugging-pipe` (`browser/cdp.ts`): one browser context per preview
+(`browser/browser-tab.ts`), screencast as JPEG frames to the viewer's WebSocket
+(`/ws/previews/<project>/<ticket>`, `PreviewServerMessage`/`PreviewClientMessage` in
+`packages/shared/src/preview.ts`) and its input replayed as CDP input events. Pages and script
+requests to Kanbrigade's port or private addresses are blocked (`browser/navigation.ts`).
+`browser/browser-service.test.ts` needs a Chrome: it runs with `CHROME_PATH` set.
 
 ### Chat agent
 

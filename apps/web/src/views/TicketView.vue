@@ -31,10 +31,13 @@ import {
   isActive,
   MODE_LABELS,
   PR_STATE_LABELS,
+  PREVIEW_STATUS_CHIPS,
+  PREVIEW_STATUS_LABELS,
   RUN_STATUS_LABELS,
 } from '@/lib/labels'
 import { useChatStore } from '@/stores/chat'
 import { useDevApksStore } from '@/stores/devApks'
+import { usePreviewsStore } from '@/stores/previews'
 import { useForgeStore } from '@/stores/forge'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
@@ -68,6 +71,7 @@ const runs = useRunsStore()
 const questions = useQuestionsStore()
 const forge = useForgeStore()
 const devApks = useDevApksStore()
+const previews = usePreviewsStore()
 const settings = useSettingsStore()
 
 const tab = ref<'description' | 'review' | 'diff' | 'frontmatter'>('description')
@@ -103,6 +107,35 @@ const testable = computed(() =>
   latestApk(forgeStatus.value, devApks.forTicket(props.projectId, props.ticketId)),
 )
 const apk = computed(() => testable.value?.apk)
+const preview = computed(() => previews.forTicket(props.projectId, props.ticketId))
+const previewBusy = ref(false)
+const previewError = ref<string>()
+
+/** Starts the ticket's app on the server, then opens the preview page. */
+async function openPreview() {
+  previewBusy.value = true
+  previewError.value = undefined
+  try {
+    if (!preview.value) await previews.start(props.projectId, props.ticketId)
+    await router.push({
+      name: 'ticket-preview',
+      params: { projectId: props.projectId, ticketId: props.ticketId },
+    })
+  } catch (e) {
+    previewError.value = (e as Error).message
+  } finally {
+    previewBusy.value = false
+  }
+}
+
+async function stopPreview() {
+  previewError.value = undefined
+  try {
+    await previews.stop(props.projectId, props.ticketId)
+  } catch (e) {
+    previewError.value = (e as Error).message
+  }
+}
 /** « build de la PR #12 », ou « build de l'agent dev (commit 1a2b3c4) ». */
 const apkSource = computed(() =>
   testable.value?.source === 'dev'
@@ -575,6 +608,38 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
           </div>
         </section>
 
+        <section class="card side">
+          <div class="preview-head">
+            <h2 class="section-title">Prévisualisation</h2>
+            <span v-if="preview" class="chip" :class="PREVIEW_STATUS_CHIPS[preview.status]">
+              {{ PREVIEW_STATUS_LABELS[preview.status] }}
+            </span>
+          </div>
+          <p class="muted small">
+            L’application lancée sur le serveur depuis le worktree du ticket, affichée par le
+            navigateur du serveur.
+          </p>
+          <p v-if="preview?.status === 'error'" class="error-text small" role="alert">
+            {{ preview.error }}
+          </p>
+          <p v-if="previewError" class="error-text small" role="alert">{{ previewError }}</p>
+          <div class="preview-actions">
+            <button
+              type="button"
+              class="btn btn-md"
+              :class="{ 'btn-primary': !preview }"
+              :disabled="previewBusy"
+              @click="openPreview"
+            >
+              <AppIcon :name="preview ? 'external' : 'play'" :size="14" />
+              {{ preview ? 'Ouvrir' : 'Prévisualiser' }}
+            </button>
+            <button v-if="preview" type="button" class="btn btn-md btn-ghost" @click="stopPreview">
+              Arrêter
+            </button>
+          </div>
+        </section>
+
         <section v-if="apk && apkUrl" class="card side apk">
           <img
             v-if="apkQr"
@@ -835,6 +900,20 @@ p.small {
 }
 .link-btn:disabled {
   color: var(--subtle);
+}
+.preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.preview-actions .btn {
+  gap: 6px;
 }
 .apk {
   flex-direction: row;

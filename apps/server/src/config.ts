@@ -18,6 +18,8 @@ export const config = {
   worktreesDir: resolve(dataDir, 'worktrees'),
   /** APK récupérés dans les artefacts de CI. */
   apksDir: resolve(dataDir, 'apks'),
+  /** State of the tickets' previews (Python virtualenvs). */
+  previewsDir: resolve(dataDir, 'previews'),
   /** Harnais de code installés à la demande (paquets npm). */
   harnessesDir: resolve(dataDir, 'harnesses'),
   /** CLI des forges (`gh`, `glab`) installés à la demande, dans `tools/bin`. */

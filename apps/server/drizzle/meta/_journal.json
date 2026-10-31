@@ -85,6 +85,13 @@
       "when": 1793446403175,
       "tag": "0011_chat_linked_projects",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1793447989190,
+      "tag": "0012_project_preview",
+      "breakpoints": true
     }
   ]
 }

@@ -4,6 +4,7 @@ import { ChatEvent, Conversation } from './chat.js'
 import { DevTool } from './dev-tool.js'
 import { DevApk, ForgeCli, TicketForgeStatus } from './forge.js'
 import { Harness } from './harness.js'
+import { Preview } from './preview.js'
 import { ProjectSummary } from './project.js'
 import { Ticket, TicketId } from './ticket.js'
 
@@ -43,6 +44,7 @@ export const ServerEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('harness.updated'), harness: Harness }),
   z.object({ type: z.literal('forgeCli.updated'), cli: ForgeCli }),
   z.object({ type: z.literal('devTool.updated'), tool: DevTool }),
+  z.object({ type: z.literal('preview.updated'), preview: Preview }),
   z.object({
     type: z.literal('pr.merged'),
     ...ProjectScoped,

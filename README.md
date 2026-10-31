@@ -169,10 +169,39 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
     - _Serveur MCP_ : `/mcp/chat/<jeton par conversation>`, avec `list_projects`, `project_code`,
       `list_tickets`, `get_ticket`, `get_attachment`, `create_ticket` et `update_ticket` (les
       outils de tickets prennent un paramètre `project` pour viser un autre projet).
-14. **Notifications** : via un serveur [Apprise API](https://github.com/caronc/apprise-api)
+14. **Prévisualisation** : le bouton « Prévisualiser » de la fiche d’un ticket lance son
+    application sur le serveur, depuis son worktree, et l’affiche dans la page « Prévisualisation »
+    (`/p/<projet>/tickets/<id>/preview`). Ni conteneur ni domaine : l’application écoute sur un port
+    local du serveur, un Chromium headless l’ouvre, et la page en reçoit l’écran (images JPEG par
+    WebSocket, `Page.startScreencast` du protocole DevTools) et lui renvoie souris, tactile et
+    clavier.
+    - _Types_ (Paramètres du projet › Prévisualisation) : détection automatique, site statique
+      (servi par Kanbrigade), Node.js (installation et script `dev`, `start` ou `serve` avec le
+      gestionnaire du lockfile), Python (virtualenv hors du worktree, puis Django, Flask ou FastAPI),
+      PHP (`php -S`), ou commande libre. Dossier de l’application, commandes d’installation et de
+      lancement et port se règlent par projet ; vide : la valeur du type. Le serveur reçoit un port
+      libre dans `$PORT` ; s’il l’ignore (Vite), Kanbrigade prend la première adresse locale qu’il
+      affiche. Avec mise, les versions d’outils du dépôt sont installées avant ; Python et PHP en
+      ont besoin, l’image n’en contient pas.
+    - _Page_ : barre d’adresse, précédent, suivant, recharger ; mode Ordinateur ou Téléphone
+      (émulation mobile : taille, user agent et événements tactiles ; toujours actif sur téléphone,
+      avec un bouton Clavier) ; onglets Console (console et erreurs de la page) et Serveur (sortie
+      des commandes). Une seule page affiche une prévisualisation : l’ouvrir ailleurs la reprend.
+    - _Navigateur_ : `chrome-headless-shell` de Chrome for Testing (version et empreinte figées dans
+      `apps/server/src/dev-tools/chromium.ts`), installé dans `DATA_DIR/tools/chromium/` à la
+      première prévisualisation, ou un Chrome du serveur (`CHROME_PATH`, sinon `chromium` du PATH).
+      Un seul processus, piloté par `--remote-debugging-pipe` (pas de port), avec un contexte par
+      prévisualisation ; il s’arrête deux minutes après la dernière. Il ne joint ni le port de
+      Kanbrigade ni les adresses privées (autres conteneurs) : pages et requêtes des scripts vers
+      elles sont bloquées et signalées dans la console.
+    - _Limites_ : trois prévisualisations à la fois (la plus ancienne s’arrête), arrêt après 30 min
+      sans personne pour regarder, au passage du ticket en Fait et au redémarrage du serveur. Le
+      rendu suit le débit (images de 5 à 15 par seconde) : bien pour tester une interface, pas pour
+      juger une animation. Ni son, ni envoi de fichiers, ni DevTools.
+15. **Notifications** : via un serveur [Apprise API](https://github.com/caronc/apprise-api)
     (ntfy, Telegram, Gotify, e-mail…) pour les questions, PR créées ou fusionnées, CI en échec,
     APK prêts et reviews.
-15. **Mode sombre** : Réglages › Apparence, au choix Système (par défaut, suit l’appareil), Clair ou
+16. **Mode sombre** : Réglages › Apparence, au choix Système (par défaut, suit l’appareil), Clair ou
     Sombre. Le choix est mémorisé par navigateur (`localStorage`), sans réglage serveur.
 
 ## Prérequis sur le serveur
@@ -184,7 +213,10 @@ Les agents utilisent les identifiants et outils de l’utilisateur qui fait tour
 - `gh` ou `glab` connecté (Réglages › Forges et CI) : l’agent dev ouvre les PR avec, et git
   s’en sert pour cloner et pousser. Il n’y a pas de clé SSH : les URL SSH de github.com et de
   l’instance GitLab passent en HTTPS ;
-- `tmux` pour le mode synchrone.
+- `tmux` pour le mode synchrone ;
+- pour la prévisualisation hors Docker, les bibliothèques de Chrome (l’image les contient). Sur
+  Ubuntu 24.04 : `sudo apt install libnss3 libasound2t64` ; sur Debian 12 ou une installation
+  minimale, la liste complète est dans le `Dockerfile`.
 
 En Docker, `HOME` pointe vers `/data/home` : tout cela vit dans le volume, avec les harnais,
 `gh`, `glab` et leurs identifiants. Ils s’installent et se connectent depuis l’interface
@@ -209,7 +241,8 @@ Tout vit dans `DATA_DIR` (`./data` en dev, volume `/data` en Docker) : `kanbriga
 (et `worktrees/<projet>/.chat/`, la copie du code de l’agent de discussion),
 `apks/<projet>/` (dernier APK de chaque ticket), `harnesses/`, `tools/bin/` (`gh`, `glab`, `mise`),
 `tools/mise/` (versions d’outils installées par mise et leurs shims), `tools/android/` (SDK
-Android et JDK). En déploiement, `tools/` peut être un volume à part (`TOOLS_DIR` dans
+Android et JDK), `tools/chromium/` (navigateur des prévisualisations), `previews/` (virtualenvs
+Python des prévisualisations). En déploiement, `tools/` peut être un volume à part (`TOOLS_DIR` dans
 `deploy/.env.example`). Le cache de Gradle est dans `HOME` (`~/.gradle`).
 
 ## Docker
@@ -219,6 +252,8 @@ docker compose up -d --build
 ```
 
 Une seule image : Fastify sert le build Vue ; les migrations sont appliquées au démarrage.
+L’image contient les bibliothèques système et les polices de Chromium (environ 40 Mo) ; le
+navigateur lui-même s’installe à la première prévisualisation.
 
 ## Pas encore fait
 

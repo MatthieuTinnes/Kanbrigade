@@ -26,6 +26,10 @@ export type IconName =
   | 'chat'
   | 'close'
   | 'trash'
+  | 'refresh'
+  | 'monitor'
+  | 'phone'
+  | 'play'
 
 withDefaults(defineProps<{ name: IconName; size?: number; strokeWidth?: number }>(), {
   size: 22,
@@ -120,5 +124,20 @@ withDefaults(defineProps<{ name: IconName; size?: number; strokeWidth?: number }
       <path d="M8 11V8a4 4 0 0 1 8 0v3" />
     </template>
     <path v-else-if="name === 'check'" d="M5 12l5 5 9-10" />
+    <template v-else-if="name === 'refresh'">
+      <path d="M20 11a8 8 0 0 0-14.6-4.5L4 8" />
+      <path d="M4 4v4h4" />
+      <path d="M4 13a8 8 0 0 0 14.6 4.5L20 16" />
+      <path d="M20 20v-4h-4" />
+    </template>
+    <template v-else-if="name === 'monitor'">
+      <rect x="3" y="4" width="18" height="12" rx="2" />
+      <path d="M8 20h8M12 16v4" />
+    </template>
+    <template v-else-if="name === 'phone'">
+      <rect x="7" y="3" width="10" height="18" rx="2" />
+      <path d="M11 18h2" />
+    </template>
+    <path v-else-if="name === 'play'" d="M8 5v14l11-7z" />
   </svg>
 </template>

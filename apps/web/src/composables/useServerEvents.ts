@@ -6,6 +6,7 @@ import { useDevApksStore } from '@/stores/devApks'
 import { useDevToolsStore } from '@/stores/devTools'
 import { useForgeClisStore } from '@/stores/forgeClis'
 import { useHarnessesStore } from '@/stores/harnesses'
+import { usePreviewsStore } from '@/stores/previews'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
 import { useRunsStore } from '@/stores/runs'
@@ -23,6 +24,7 @@ export function useServerEvents() {
   const harnesses = useHarnessesStore()
   const forgeClis = useForgeClisStore()
   const devTools = useDevToolsStore()
+  const previews = usePreviewsStore()
   const chat = useChatStore()
   let socket: WebSocket | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
@@ -40,6 +42,7 @@ export function useServerEvents() {
       case 'ticket.deleted':
         forge.remove(event.projectId, event.ticketId)
         devApks.remove(event.projectId, event.ticketId)
+        previews.remove(event.projectId, event.ticketId)
         return tickets.remove(event.projectId, event.ticketId)
       case 'run.updated':
         return runs.upsert(event.run)
@@ -67,6 +70,8 @@ export function useServerEvents() {
         return forgeClis.upsert(event.cli)
       case 'devTool.updated':
         return devTools.upsert(event.tool)
+      case 'preview.updated':
+        return previews.upsert(event.preview)
     }
   }
 
@@ -80,6 +85,7 @@ export function useServerEvents() {
       harnesses.load(),
       forgeClis.load(),
       devTools.load(),
+      previews.load(),
     ])
     await Promise.all([
       ...Object.keys(tickets.byProject).map((id) => tickets.load(id)),

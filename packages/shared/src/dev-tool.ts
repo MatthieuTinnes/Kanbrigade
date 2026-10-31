@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { HarnessStatus } from './harness.js'
 
 /** Outils de développement installés à la demande, pour que les agents lancent les projets. */
-export const DevToolId = z.enum(['mise', 'android-sdk'])
+export const DevToolId = z.enum(['mise', 'android-sdk', 'chromium'])
 export type DevToolId = z.infer<typeof DevToolId>
 
 export const DEV_TOOLS: Record<DevToolId, { command: string; name: string; description: string }> =
@@ -18,6 +18,12 @@ export const DEV_TOOLS: Record<DevToolId, { command: string; name: string; descr
       name: 'SDK Android',
       description:
         'Command-line tools et JDK 17 pour construire les applications Android avec Gradle',
+    },
+    chromium: {
+      command: 'chrome-headless-shell',
+      name: 'Chromium',
+      description:
+        'Navigateur du serveur qui affiche la prévisualisation des tickets dans l’interface',
     },
   }
 

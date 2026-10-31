@@ -1,0 +1,165 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  DEFAULT_PROJECT_PREVIEW,
+  type Preview,
+  type PreviewServerMessage,
+  type Project,
+  type ProjectPreview,
+  type Ticket,
+} from '@kanbrigade/shared'
+import type { FastifyBaseLogger } from 'fastify'
+import { afterAll, afterEach, describe, expect, it } from 'vitest'
+import type { BrowserService } from '../browser/browser-service.js'
+import type { BrowserTab, TabViewer } from '../browser/browser-tab.js'
+import { EventBus } from '../events/event-bus.js'
+import { PreviewService } from './preview-service.js'
+
+const root = mkdtempSync(join(tmpdir(), 'kanbrigade-previews-'))
+const log = { info() {}, warn() {} } as unknown as FastifyBaseLogger
+
+/** Like Vite: prints its address in color, on `::1` only, on a port of its own (no `$PORT`). */
+const SERVER = `
+const server = require('node:http').createServer((_, res) => res.end('app ' + process.env.PORT))
+server.listen(0, '::1', () => {
+  console.log('  Local:   \\x1b[36mhttp://localhost:\\x1b[1m' + server.address().port + '\\x1b[22m/\\x1b[39m')
+})
+`
+
+let worktree = ''
+let preview: ProjectPreview = DEFAULT_PROJECT_PREVIEW
+const events = new EventBus()
+const updates: Preview[] = []
+events.subscribe((event) => {
+  if (event.type === 'preview.updated') updates.push(event.preview)
+})
+const opened: string[] = []
+const tab = { attach() {}, detach() {}, handle: async () => {}, close: async () => {} }
+const previews = new PreviewService(
+  {
+    get: () => ({ id: 'site', status: 'ready', mise: false, android: false, preview }) as Project,
+  },
+  { get: async () => ({ id: 1, slug: 'accueil' }) as Ticket },
+  { ensureWorktree: async () => ({ dir: worktree, branch: 'ticket/1-accueil' }) },
+  {
+    ensure: async () => true,
+    ready: () => true,
+    get: () => ({ id: 'mise', status: 'ready', targetVersion: '', system: false }),
+    installVersions: async () => {},
+    androidSdk: () => undefined,
+  },
+  {
+    openTab: async (url: string) => {
+      opened.push(url)
+      return tab as unknown as BrowserTab
+    },
+  } satisfies Pick<BrowserService, 'openTab'>,
+  events,
+  join(root, 'previews'),
+  3999,
+  log,
+)
+
+function repo(files: Record<string, string>) {
+  worktree = mkdtempSync(join(root, 'repo-'))
+  for (const [name, content] of Object.entries(files)) {
+    writeFileSync(join(worktree, name), content)
+  }
+}
+
+async function settled(): Promise<Preview> {
+  for (let i = 0; i < 200; i++) {
+    const current = previews.get('site', 1)
+    if (current.status === 'running' || current.status === 'error') return current
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  throw new Error('preview still starting')
+}
+
+afterEach(async () => {
+  await previews.stop('site', 1)
+  updates.length = 0
+})
+afterAll(async () => {
+  await previews.shutdown()
+  rmSync(root, { recursive: true, force: true })
+})
+
+describe('PreviewService', () => {
+  it('serves a static site from the worktree, then stops it', async () => {
+    preview = DEFAULT_PROJECT_PREVIEW
+    repo({ 'index.html': '<h1>Flappy</h1>' })
+    expect((await previews.start('site', 1)).status).toBe('installing')
+    const running = await settled()
+    expect(running).toMatchObject({ status: 'running', type: 'static' })
+
+    const response = await fetch(running.url!)
+    expect(await response.text()).toBe('<h1>Flappy</h1>')
+    expect(response.headers.get('cache-control')).toBe('no-cache')
+
+    await previews.stop('site', 1)
+    expect(previews.get('site', 1).status).toBe('stopped')
+    expect(updates.at(-1)?.status).toBe('stopped')
+    await expect(fetch(running.url!)).rejects.toThrow()
+  })
+
+  it('finds the port the server prints, and shows the app to the viewer', async () => {
+    preview = { ...DEFAULT_PROJECT_PREVIEW, type: 'command', command: 'node server.js' }
+    repo({ 'server.js': SERVER })
+    await previews.start('site', 1)
+    const running = await settled()
+    expect(running.status).toBe('running')
+    // Chrome tries `::1` too; fetch only the first address of `localhost`.
+    const ipv6 = running.url!.replace('localhost', '[::1]')
+    expect(await (await fetch(ipv6)).text()).toMatch(/^app \d+$/)
+
+    const messages: PreviewServerMessage[] = []
+    const viewer: TabViewer = {
+      frame: async () => {},
+      send: (message) => messages.push(message),
+      close: () => {},
+    }
+    const attached = previews.attach('site', 1, viewer)
+    await attached.handle({
+      type: 'viewport',
+      width: 400,
+      height: 300,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    expect(opened.at(-1)).toBe(running.url)
+    const logs = messages.flatMap((m) => (m.type === 'log' ? [m.text] : [])).join('')
+    expect(logs).toContain('$ node server.js')
+    expect(logs).toContain(`Local:   ${running.url}`)
+    attached.detach()
+
+    await previews.stop('site', 1)
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    await expect(fetch(ipv6)).rejects.toThrow()
+  })
+
+  it('reports the failed install, then starts again once fixed', async () => {
+    preview = { ...DEFAULT_PROJECT_PREVIEW, type: 'command', install: 'exit 3', command: 'true' }
+    repo({})
+    await previews.start('site', 1)
+    expect(await settled()).toMatchObject({
+      status: 'error',
+      error: '« exit 3 » a échoué (code 3)',
+    })
+
+    preview = { ...DEFAULT_PROJECT_PREVIEW, type: 'command', command: 'exit 0' }
+    await previews.start('site', 1)
+    expect((await settled()).error).toMatch(
+      /Le serveur s’est arrêté \(code 0\) sans ouvrir de port/,
+    )
+  })
+
+  it('needs a ready project and an app it can recognize', async () => {
+    preview = DEFAULT_PROJECT_PREVIEW
+    repo({})
+    mkdirSync(join(worktree, 'src'))
+    await previews.start('site', 1)
+    expect((await settled()).error).toContain('Type d’application non reconnu')
+  })
+})

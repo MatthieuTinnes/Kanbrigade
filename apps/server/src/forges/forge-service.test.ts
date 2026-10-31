@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
+  DEFAULT_PROJECT_PREVIEW,
   DEFAULT_SETTINGS,
   type CiCheck,
   type Project,
@@ -76,6 +77,7 @@ const project: Project = {
   git: { userName: '', userEmail: '', commitFormat: '', language: '' },
   agentPrompts: { spec: '', dev: '', review: '' },
   android: false,
+  preview: DEFAULT_PROJECT_PREVIEW,
   autoRun: false,
   autoReview: '',
   status: 'ready',

@@ -61,6 +61,16 @@ export const router = createRouter({
         ticketId: Number(route.params.ticketId),
       }),
     },
+    {
+      path: '/p/:projectId/tickets/:ticketId/preview',
+      name: 'ticket-preview',
+      component: () => import('./views/PreviewView.vue'),
+      props: (route) => ({
+        projectId: String(route.params.projectId),
+        ticketId: Number(route.params.ticketId),
+      }),
+      meta: { bare: true },
+    },
     { path: '/runs', name: 'runs', component: () => import('./views/RunsView.vue') },
     {
       path: '/runs/:runId',

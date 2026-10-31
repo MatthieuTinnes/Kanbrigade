@@ -1,0 +1,95 @@
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { DEFAULT_PROJECT_PREVIEW, type ProjectPreview } from '@kanbrigade/shared'
+import { afterAll, describe, expect, it } from 'vitest'
+import { planPreview } from './presets.js'
+
+const root = mkdtempSync(join(tmpdir(), 'kanbrigade-presets-'))
+afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+let count = 0
+/** Worktree with these files, and an empty PATH unless one is given. */
+function worktree(files: Record<string, string>): string {
+  const dir = join(root, `repo-${count++}`)
+  for (const [name, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, name)), { recursive: true })
+    writeFileSync(join(dir, name), content)
+  }
+  mkdirSync(dir, { recursive: true })
+  return dir
+}
+
+const plan = (dir: string, settings: Partial<ProjectPreview> = {}, PATH = '') =>
+  planPreview({ ...DEFAULT_PROJECT_PREVIEW, ...settings }, dir, join(root, 'state'), PATH)
+
+describe('planPreview', () => {
+  it('serves a plain HTML site itself', async () => {
+    const result = await plan(worktree({ 'index.html': '<h1>Flappy</h1>' }))
+    expect(result).toMatchObject({ type: 'static', command: undefined, install: undefined })
+  })
+
+  it('runs the dev script with the lockfile’s package manager', async () => {
+    const dir = worktree({
+      'package.json': JSON.stringify({ scripts: { dev: 'vite', start: 'node server.js' } }),
+      'pnpm-lock.yaml': '',
+    })
+    const bin = join(root, 'bin')
+    mkdirSync(bin, { recursive: true })
+    writeFileSync(join(bin, 'corepack'), '#!/bin/sh\n')
+    chmodSync(join(bin, 'corepack'), 0o755)
+
+    expect(await plan(dir, {}, bin)).toMatchObject({
+      type: 'node',
+      install: 'corepack pnpm install',
+      command: 'corepack pnpm run dev',
+    })
+    expect(await plan(dir)).toMatchObject({ install: 'npx --yes pnpm install' })
+  })
+
+  it('falls back on npm and the start script, and keeps the project’s commands', async () => {
+    const dir = worktree({ 'package.json': JSON.stringify({ scripts: { start: 'node app.js' } }) })
+    expect(await plan(dir)).toMatchObject({ install: 'npm install', command: 'npm run start' })
+    expect(
+      await plan(dir, { install: 'npm ci', command: 'node app.js --port $PORT', port: 8080 }),
+    ).toMatchObject({ install: 'npm ci', command: 'node app.js --port $PORT', port: 8080 })
+  })
+
+  it('needs a command when package.json has no script to run', async () => {
+    await expect(plan(worktree({ 'package.json': '{}' }))).rejects.toThrow('Aucun script dev')
+  })
+
+  it('runs Django in a virtualenv outside the worktree', async () => {
+    const result = await plan(worktree({ 'manage.py': '', 'requirements.txt': 'Django>=5\n' }))
+    expect(result.type).toBe('python')
+    expect(result.command).toBe('python manage.py runserver 127.0.0.1:$PORT')
+    expect(result.install).toContain('pip install -r requirements.txt')
+    expect(result.env.VIRTUAL_ENV).toBe(join(root, 'state', 'venv'))
+    expect(result.path).toEqual([join(root, 'state', 'venv', 'bin')])
+  })
+
+  it('recognizes Flask, and the PHP public folder', async () => {
+    const flask = await plan(worktree({ 'app.py': '', 'requirements.txt': 'flask==3.1\n' }))
+    expect(flask.command).toBe('flask --app app run --port $PORT')
+    const php = await plan(worktree({ 'composer.json': '{}', 'public/index.php': '' }))
+    expect(php).toMatchObject({
+      type: 'php',
+      install: 'composer install',
+      command: 'php -S 127.0.0.1:$PORT -t public',
+    })
+  })
+
+  it('looks for the app in its folder, never outside the worktree', async () => {
+    const dir = worktree({ 'web/index.html': '' })
+    expect(await plan(dir, { root: 'web' })).toMatchObject({
+      type: 'static',
+      dir: join(dir, 'web'),
+    })
+    await expect(plan(dir)).rejects.toThrow('Type d’application non reconnu')
+    await expect(plan(dir, { root: '../..' })).rejects.toThrow('dans le dépôt')
+  })
+
+  it('needs a command for the command type', async () => {
+    await expect(plan(worktree({}), { type: 'command' })).rejects.toThrow('Commande de lancement')
+  })
+})
