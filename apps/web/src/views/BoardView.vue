@@ -2,10 +2,7 @@
 import {
   AGENT_LABELS,
   DEFAULT_COLUMNS,
-  DEFAULT_SETTINGS,
   ROLE_LABELS,
-  resolveAutoReview,
-  type AgentRole,
   type ColumnId,
   type Ticket,
 } from '@kanbrigade/shared'
@@ -17,6 +14,7 @@ import NewTicketDialog from '@/components/NewTicketDialog.vue'
 import ProjectSwitcher from '@/components/ProjectSwitcher.vue'
 import QuestionBanner from '@/components/QuestionBanner.vue'
 import TicketCard from '@/components/TicketCard.vue'
+import { useAutoRoles } from '@/composables/useAutoRoles'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { clock } from '@/lib/format'
 import { isActive } from '@/lib/labels'
@@ -25,7 +23,6 @@ import { useForgeStore } from '@/stores/forge'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
 import { useRunsStore } from '@/stores/runs'
-import { useSettingsStore } from '@/stores/settings'
 import { useTicketsStore } from '@/stores/tickets'
 
 const props = defineProps<{ projectId: string }>()
@@ -38,19 +35,10 @@ const runs = useRunsStore()
 const questions = useQuestionsStore()
 const forge = useForgeStore()
 const devApks = useDevApksStore()
-const settings = useSettingsStore()
-
-void settings.ensure()
-
 const project = computed(() => projects.byId(props.projectId))
 
 /** Étapes dont l'agent démarre quand un ticket entre dans leur colonne. */
-const autoRoles = computed<AgentRole[]>(() => {
-  const p = project.value
-  if (!p?.autoRun) return []
-  const app = settings.settings?.autoReview ?? DEFAULT_SETTINGS.autoReview
-  return resolveAutoReview(app, p.autoReview) ? ['spec', 'dev', 'review'] : ['spec', 'dev']
-})
+const autoRoles = useAutoRoles(() => props.projectId)
 
 const view = ref<'board' | 'list'>('board')
 const search = ref('')

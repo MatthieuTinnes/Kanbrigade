@@ -2,7 +2,6 @@
 import {
   AGENT_LABELS,
   columnRole,
-  DEFAULT_COLUMNS,
   prNumber,
   ROLE_LABELS,
   type ColumnId,
@@ -13,10 +12,10 @@ import QRCode from 'qrcode'
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
-import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
 import StartRunMenu from '@/components/StartRunMenu.vue'
+import StatusPill from '@/components/StatusPill.vue'
 import TicketAttachments from '@/components/TicketAttachments.vue'
 import { useNow } from '@/composables/useNow'
 import { latestApk } from '@/lib/apk'
@@ -143,7 +142,7 @@ const role = computed(() => (ticket.value && columnRole(ticket.value.status)) ??
 watch(
   () => [props.projectId, props.ticketId] as const,
   async ([projectId, ticketId]) => {
-    error.value = undefined
+    error.value = tickets.takeCreationError(projectId, ticketId)
     diff.value = undefined
     try {
       await Promise.all([
@@ -259,15 +258,6 @@ async function rework() {
   }
 }
 
-const STATUS_DOTS: Record<ColumnId, string> = {
-  backlog: 'var(--status-backlog)',
-  spec: 'var(--accent)',
-  ready: 'var(--status-ready)',
-  dev: 'var(--ok)',
-  review: 'var(--warn)',
-  done: 'var(--subtle)',
-}
-
 const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
   bloquant: 'chip-danger',
   suggestion: 'chip-warn',
@@ -289,19 +279,7 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
       <div class="row">
         <span class="mono ticket-id">#{{ ticket.id }}</span>
         <h1>{{ ticket.title }}</h1>
-        <label class="status-pill">
-          <span class="dot" :style="{ color: STATUS_DOTS[ticket.status] }"></span>
-          <span class="visually-hidden">Colonne</span>
-          <select
-            :value="ticket.status"
-            @change="setStatus(($event.target as HTMLSelectElement).value as ColumnId)"
-          >
-            <option v-for="column in DEFAULT_COLUMNS" :key="column.id" :value="column.id">
-              {{ column.title }}
-            </option>
-          </select>
-          <AppIcon name="chevron-down" :size="14" :stroke-width="2" />
-        </label>
+        <StatusPill :model-value="ticket.status" @update:model-value="setStatus" />
         <span class="spacer"></span>
         <a v-if="ticket.prUrl" :href="ticket.prUrl" target="_blank" rel="noopener" class="btn">
           Ouvrir la PR{{ pr ? ` #${pr}` : '' }}
@@ -652,27 +630,6 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
 .file-meta {
   font-size: 12px;
   color: var(--subtle);
-}
-.status-pill {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-subtle);
-  font-size: 13px;
-  font-weight: 500;
-}
-.status-pill select {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  font-weight: 500;
-  padding-right: 2px;
-  cursor: pointer;
 }
 .tabs {
   display: flex;

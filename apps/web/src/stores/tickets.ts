@@ -2,11 +2,29 @@ import type { ColumnId, CreateTicketBody, Ticket, UpdateTicketBody } from '@kanb
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api } from '@/api/client'
-import { attachmentError } from '@/lib/attachments'
+import { attachmentError, replaceAttachmentLinks } from '@/lib/attachments'
+
+/** What was typed in the quick dialog, handed over to the full-page form. */
+export interface TicketDraft {
+  projectId: string
+  title: string
+  body: string
+  status: ColumnId
+}
+
+/** A file attached before its ticket exists, with its local preview URL (`blob:`). */
+export interface PendingAttachment {
+  file: File
+  previewUrl: string
+}
 
 export const useTicketsStore = defineStore('tickets', () => {
   /** Tickets par projet. */
   const byProject = ref<Record<string, Ticket[]>>({})
+  /** Draft of the quick dialog, read then cleared by the creation page. */
+  const draft = ref<TicketDraft>()
+  /** Error of a creation that went only partway, shown on the ticket page it lands on. */
+  const creationError = ref<{ projectId: string; id: number; message: string }>()
 
   function list(projectId: string): Ticket[] {
     return byProject.value[projectId] ?? []
@@ -73,6 +91,78 @@ export const useTicketsStore = defineStore('tickets', () => {
     return added
   }
 
+  /**
+   * Creates a ticket with files attached up front. With attachments, the ticket starts in Backlog
+   * and only reaches its column once they are uploaded and linked, so an auto-started agent sees
+   * them on its first read. A failure after the creation does not throw (the ticket exists): it is
+   * kept in `creationError`.
+   */
+  async function createWithAttachments(
+    projectId: string,
+    body: CreateTicketBody,
+    pending: PendingAttachment[],
+  ): Promise<Ticket> {
+    const status = body.status ?? 'backlog'
+    if (!pending.length) return create(projectId, body)
+    const ticket = await create(projectId, { ...body, status: 'backlog' })
+    const fail = (message: string) => {
+      creationError.value = { projectId, id: ticket.id, message }
+      return ticket
+    }
+
+    let added
+    try {
+      added = await addAttachments(
+        projectId,
+        ticket.id,
+        pending.map((p) => p.file),
+      )
+    } catch (e) {
+      return fail(
+        `Ticket créé en Backlog, mais les pièces jointes n’ont pas été envoyées : ${(e as Error).message}`,
+      )
+    }
+
+    // The upload answers in the order of the files sent.
+    const text = replaceAttachmentLinks(
+      ticket.body,
+      pending.map((p, i) => {
+        const finalName = added[i]?.name ?? p.file.name
+        return {
+          name: p.file.name,
+          previewUrl: p.previewUrl,
+          finalName,
+          url: api.attachmentUrl(projectId, ticket.id, finalName),
+        }
+      }),
+    )
+    try {
+      if (text !== ticket.body) await update(projectId, ticket.id, { body: text })
+    } catch (e) {
+      return fail(
+        `Ticket créé en Backlog avec ses pièces jointes, mais les liens de la description n’ont pas été mis à jour : ${(e as Error).message}`,
+      )
+    }
+
+    if (status === 'backlog') return ticket
+    try {
+      await move(projectId, ticket.id, status, column(projectId, status).length)
+    } catch (e) {
+      return fail(
+        `Ticket créé avec ses pièces jointes, mais resté en Backlog : ${(e as Error).message}`,
+      )
+    }
+    return find(projectId, ticket.id) ?? ticket
+  }
+
+  /** Returns, then forgets, the error of the creation of this ticket. */
+  function takeCreationError(projectId: string, id: number): string | undefined {
+    const pending = creationError.value
+    if (pending?.projectId !== projectId || pending.id !== id) return undefined
+    creationError.value = undefined
+    return pending.message
+  }
+
   async function deleteAttachment(projectId: string, id: number, name: string) {
     await api.deleteAttachment(projectId, id, name)
     await loadOne(projectId, id)
@@ -96,6 +186,7 @@ export const useTicketsStore = defineStore('tickets', () => {
 
   return {
     byProject,
+    draft,
     list,
     find,
     column,
@@ -105,6 +196,8 @@ export const useTicketsStore = defineStore('tickets', () => {
     update,
     move,
     addAttachments,
+    createWithAttachments,
+    takeCreationError,
     deleteAttachment,
     upsert,
     remove,

@@ -1,0 +1,188 @@
+<script setup lang="ts">
+import { attachmentKind, columnRole, ColumnId, ROLE_LABELS } from '@kanbrigade/shared'
+import { computed, onBeforeUnmount, ref, useTemplateRef } from 'vue'
+import { useRouter } from 'vue-router'
+import type { AttachmentItem } from '@/components/AttachmentList.vue'
+import AttachmentList from '@/components/AttachmentList.vue'
+import MarkdownEditor from '@/components/MarkdownEditor.vue'
+import StatusPill from '@/components/StatusPill.vue'
+import { useAutoRoles } from '@/composables/useAutoRoles'
+import { attachmentError, attachmentMarkdown, pastedImageName } from '@/lib/attachments'
+import { useProjectsStore } from '@/stores/projects'
+import { useTicketsStore, type PendingAttachment } from '@/stores/tickets'
+
+/** `status`: column picked up front (`?status=spec`), Backlog by default. */
+const props = defineProps<{ projectId: string; status?: string }>()
+
+const router = useRouter()
+const projects = useProjectsStore()
+const tickets = useTicketsStore()
+const autoRoles = useAutoRoles(() => props.projectId)
+const editor = useTemplateRef<InstanceType<typeof MarkdownEditor>>('editor')
+
+// The quick dialog hands over what was typed; read it once.
+const draft = tickets.draft?.projectId === props.projectId ? tickets.draft : undefined
+tickets.draft = undefined
+
+const title = ref(draft?.title ?? '')
+const body = ref(draft?.body ?? '')
+const status = ref<ColumnId>(draft?.status ?? ColumnId.catch('backlog').parse(props.status))
+const pending = ref<PendingAttachment[]>([])
+const error = ref<string>()
+const attachError = ref<string>()
+const saving = ref(false)
+
+const project = computed(() => projects.byId(props.projectId))
+const autoRole = computed(() => {
+  const role = columnRole(status.value)
+  return role && autoRoles.value.includes(role) ? role : undefined
+})
+const items = computed<AttachmentItem[]>(() =>
+  pending.value.map(({ file, previewUrl }) => ({
+    name: file.name,
+    kind: attachmentKind(file.name) ?? 'text',
+    size: file.size,
+    url: previewUrl,
+  })),
+)
+
+/** Keeps the files in the browser until the ticket exists; returns the ones accepted. */
+function add(files: File[]): PendingAttachment[] {
+  attachError.value = files.map(attachmentError).find(Boolean)
+  if (attachError.value) return []
+  const added = files.map((file) => ({ file, previewUrl: URL.createObjectURL(file) }))
+  pending.value.push(...added)
+  return added
+}
+
+function remove(item: AttachmentItem) {
+  URL.revokeObjectURL(item.url)
+  pending.value = pending.value.filter((p) => p.previewUrl !== item.url)
+}
+
+/** Image pasted or file dropped in the editor: keep it, then link its local preview. */
+function attachFromEditor(files: File[]) {
+  const named = files.map((file) =>
+    file.type.startsWith('image/')
+      ? new File([file], pastedImageName(file), { type: file.type })
+      : file,
+  )
+  const added = add(named)
+  if (!added.length) return
+  editor.value?.insertAtCursor(
+    added.map((p) => attachmentMarkdown(p.file.name, p.previewUrl)).join('\n'),
+  )
+}
+
+async function submit() {
+  if (!title.value.trim() || saving.value) return
+  saving.value = true
+  error.value = undefined
+  try {
+    const ticket = await tickets.createWithAttachments(
+      props.projectId,
+      {
+        title: title.value.trim(),
+        body: editor.value?.currentValue() ?? body.value,
+        status: status.value,
+      },
+      pending.value,
+    )
+    // `replace`: going back must not reopen the form.
+    await router.replace({
+      name: 'ticket',
+      params: { projectId: props.projectId, ticketId: ticket.id },
+    })
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    saving.value = false
+  }
+}
+
+onBeforeUnmount(() => {
+  for (const p of pending.value) URL.revokeObjectURL(p.previewUrl)
+})
+</script>
+
+<template>
+  <form v-if="project" class="ticket-new-page" @submit.prevent="submit">
+    <header class="page-header">
+      <nav aria-label="Fil d’Ariane" class="breadcrumb">
+        <span class="scope scope-project">Projet</span>
+        <RouterLink :to="{ name: 'board', params: { projectId } }">{{ project.name }}</RouterLink>
+        <span aria-hidden="true">/</span>
+        <RouterLink :to="{ name: 'board', params: { projectId } }">Tableau</RouterLink>
+        <span aria-hidden="true">/</span>
+        <span>Nouveau ticket</span>
+      </nav>
+      <div class="row">
+        <label for="tn-title" class="visually-hidden">Titre</label>
+        <input
+          id="tn-title"
+          v-model="title"
+          class="input title-input"
+          placeholder="Titre du ticket"
+          required
+          autofocus
+        />
+        <StatusPill v-model="status" />
+      </div>
+      <span v-if="autoRole" class="hint">
+        L’agent {{ ROLE_LABELS[autoRole].toLowerCase() }} démarrera dès la création.
+      </span>
+      <p v-if="error" class="error-text" role="alert">{{ error }}</p>
+    </header>
+
+    <div class="page-body">
+      <div class="page-main">
+        <MarkdownEditor
+          ref="editor"
+          :model-value="body"
+          status="brouillon"
+          placeholder="Pas encore de description. Cliquez sur Modifier, ou laissez l’agent spec la rédiger."
+          @save="body = $event"
+          @attach="attachFromEditor"
+        />
+        <AttachmentList :items="items" :error="attachError" @add="add" @remove="remove" />
+        <div class="actions">
+          <RouterLink :to="{ name: 'board', params: { projectId } }" class="btn"
+            >Annuler</RouterLink
+          >
+          <button
+            type="submit"
+            class="btn btn-primary"
+            :disabled="saving || !title.trim()"
+            :aria-busy="saving"
+          >
+            Créer le ticket
+          </button>
+        </div>
+      </div>
+    </div>
+  </form>
+</template>
+
+<style scoped>
+.title-input {
+  flex: 1 1 320px;
+  min-width: 0;
+  height: 44px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+.hint {
+  font-size: 13px;
+  color: var(--subtle);
+}
+.error-text {
+  margin: 0;
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+</style>

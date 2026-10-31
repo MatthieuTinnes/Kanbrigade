@@ -36,3 +36,28 @@ export function pastedImageName(file: Pick<File, 'name' | 'type'>, now = new Dat
 export function attachmentMarkdown(name: string, url: string): string {
   return attachmentKind(name) === 'image' ? `![${name}](${url})` : `[${name}](${url})`
 }
+
+/** A file attached before its ticket exists: its local preview URL, then its final name and URL. */
+export interface AttachmentLink {
+  name: string
+  previewUrl: string
+  finalName: string
+  url: string
+}
+
+/**
+ * Points the provisional links (local `blob:` previews) of the body to the uploaded attachments,
+ * renaming their text when the server changed the name (`capture-1.png` for a duplicate).
+ */
+export function replaceAttachmentLinks(body: string, links: AttachmentLink[]): string {
+  return links.reduce(
+    (text, link) =>
+      text
+        .replaceAll(
+          attachmentMarkdown(link.name, link.previewUrl),
+          attachmentMarkdown(link.finalName, link.url),
+        )
+        .replaceAll(link.previewUrl, link.url),
+    body,
+  )
+}
