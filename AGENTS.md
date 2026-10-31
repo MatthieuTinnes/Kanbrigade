@@ -88,8 +88,8 @@ ticket enters Spec/Dev/Review, dev success moves the ticket to Review, and recov
 - Sync mode: the harness CLI in a tmux session (`agents/tmux.ts`), streamed to xterm.js through
   `terminal/routes.ts`.
 - Both modes talk back through the platform MCP server (`mcp/platform-mcp.ts`, `/mcp/<per-run
-token>`: `get_ticket`, `update_ticket`, `ask_user`, `set_pull_request`, `submit_review`). The
-  ticket is the single source of truth.
+token>`: `get_ticket`, `get_attachment`, `update_ticket`, `ask_user`, `set_pull_request`,
+  `submit_review`). The ticket is the single source of truth.
 - `agents/prompts.ts` builds the system prompts (including git conventions and language);
   `agents/agent-env.ts` builds the agents' environment (PATH, git credentials, git identity, mise
   shims, Android SDK and JDK); `RunService` passes it to the runner as `ctx.env` and to tmux.

@@ -88,7 +88,7 @@ export class DevApkService {
     const apk = toDevApk(row)
     this.log.info(
       { project: projectId, ticket: ticket.id, apk: row.fileName },
-      'APK de l’agent dev',
+      'dev agent APK published',
     )
     this.events.publish({ type: 'devApk.updated', apk })
     this.events.publish({

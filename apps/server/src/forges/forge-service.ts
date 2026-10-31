@@ -198,10 +198,10 @@ export class ForgeService {
       if (!credentials) throw new ForgeError('Aucun jeton GitLab : Réglages › Forges et CI')
       return createGitlabRepository(host, credentials.token, body)
     })().catch((error: unknown) => {
-      this.log.warn({ err: error, repo: body.name }, 'création du dépôt')
+      this.log.warn({ err: error, repo: body.name }, 'repository creation failed')
       throw new HttpError(422, creationError(error))
     })
-    this.log.info({ url: repo.webUrl }, 'dépôt créé')
+    this.log.info({ url: repo.webUrl }, 'repository created')
     // Tous les réglages du projet suivent ; `CreateProjectBody` écarte ceux du dépôt (forge, visibilité…).
     return this.projects.create({
       ...body,
@@ -234,7 +234,7 @@ export class ForgeService {
     const lists = await Promise.all(
       sources.map(([forge, list]) =>
         list().catch((error: unknown) => {
-          this.log.warn({ err: error, forge }, 'liste des dépôts')
+          this.log.warn({ err: error, forge }, 'repository listing failed')
           errors.push({ forge, error: describe(error) })
           return undefined
         }),
@@ -292,7 +292,7 @@ export class ForgeService {
     if (this.#closing) return
     this.#timer = setTimeout(() => {
       this.#polling = this.#pollAll()
-        .catch((error) => this.log.warn({ err: error }, 'suivi des forges'))
+        .catch((error) => this.log.warn({ err: error }, 'forge polling failed'))
         .finally(() => {
           this.#polling = undefined
           this.#schedule(this.settings.get().ciPollMinutes * 60_000)
@@ -309,7 +309,10 @@ export class ForgeService {
         if (this.#closing) return
         if (!this.#shouldPoll(project.id, ticket)) continue
         await this.refresh(project.id, ticket.id).catch((error) =>
-          this.log.warn({ err: error, project: project.id, ticket: ticket.id }, 'suivi de la PR'),
+          this.log.warn(
+            { err: error, project: project.id, ticket: ticket.id },
+            'pull request polling failed',
+          ),
         )
       }
     }
@@ -398,7 +401,7 @@ export class ForgeService {
         checkedAt: new Date().toISOString(),
       }
     } catch (error) {
-      this.log.warn({ err: error, project: projectId, ticket: ticketId }, 'API de la forge')
+      this.log.warn({ err: error, project: projectId, ticket: ticketId }, 'forge API call failed')
       if (!previous && !known) throw error
       next = {
         ...(previous ?? emptyRow(projectId, ticketId, ticket.prUrl!, known!)),
@@ -466,7 +469,7 @@ export class ForgeService {
         const apk = extractApk(await client.downloadArtifact(artifact))
         if (apk) return { apk, scanned }
       } catch (error) {
-        this.log.warn({ err: error, artifact: artifact.name }, 'artefact illisible')
+        this.log.warn({ err: error, artifact: artifact.name }, 'unreadable artifact')
       }
       scanned = [...scanned, artifact.id]
     }

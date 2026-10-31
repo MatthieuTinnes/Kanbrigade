@@ -369,7 +369,7 @@ export class ChatService {
       if (controller.signal.aborted) {
         this.#emit(id, 'status', 'Réponse arrêtée')
       } else {
-        this.log.error({ err: error, conversation: id }, 'échec de l’agent de discussion')
+        this.log.error({ err: error, conversation: id }, 'chat agent failed')
         this.#emit(id, 'error', (error as Error).message)
         // The next message starts a new process, which resumes the session.
         this.#stop(id)

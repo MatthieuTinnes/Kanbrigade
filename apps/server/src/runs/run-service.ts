@@ -326,7 +326,7 @@ export class RunService {
       await this.start(projectId, ticket.id, { role })
     } catch (error) {
       if (!(error instanceof HttpError && error.statusCode === 409)) {
-        this.log.error({ err: error, ticket: ticket.id }, 'lancement automatique impossible')
+        this.log.error({ err: error, ticket: ticket.id }, 'auto-start failed')
       }
     }
   }
@@ -390,7 +390,7 @@ export class RunService {
       if (controller.signal.aborted) {
         this.#finish(run.id, 'cancelled', 'Arrêtée par l’utilisateur')
       } else {
-        this.log.error({ err: error, run: run.id }, 'échec de l’exécution')
+        this.log.error({ err: error, run: run.id }, 'run failed')
         this.#emit(run.id, 'error', (error as Error).message)
         this.#finish(run.id, 'failed', (error as Error).message)
       }
@@ -497,7 +497,7 @@ export class RunService {
           : 'Aucun APK construit pendant l’exécution',
       )
     } catch (error) {
-      this.log.error({ err: error, run: run.id }, 'APK de l’agent dev non publié')
+      this.log.error({ err: error, run: run.id }, 'dev agent APK not published')
       this.#emit(run.id, 'error', `APK non publié : ${(error as Error).message}`)
     }
   }

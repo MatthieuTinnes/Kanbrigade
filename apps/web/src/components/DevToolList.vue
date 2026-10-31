@@ -4,7 +4,7 @@ import { onMounted, ref } from 'vue'
 import { HARNESS_STATUS_CHIPS, HARNESS_STATUS_LABELS } from '@/lib/labels'
 import { useDevToolsStore } from '@/stores/devTools'
 
-/** Outils de développement (mise) : installation, mise à jour et désinstallation. */
+/** Dev tools (mise, Android SDK, Chromium): install, update and uninstall. */
 const store = useDevToolsStore()
 const errors = ref<Partial<Record<DevToolId, string>>>({})
 

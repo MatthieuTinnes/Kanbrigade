@@ -81,7 +81,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     if (hasZodFastifySchemaValidationErrors(error)) {
       return reply.code(400).send({ error: error.message })
     }
-    request.log.error({ err: error }, 'erreur non gérée')
+    request.log.error({ err: error }, 'unhandled error')
     const statusCode = (error as { statusCode?: number }).statusCode ?? 500
     return reply
       .code(statusCode)

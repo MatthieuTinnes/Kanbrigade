@@ -158,7 +158,7 @@ export class ProjectService {
         rm(join(this.projectsDir, id), { recursive: true, force: true }),
       ])
     } catch (error) {
-      this.log.error({ err: error, project: id }, 'fichiers du projet supprimé non effacés')
+      this.log.error({ err: error, project: id }, 'files of the deleted project not removed')
     }
   }
 
@@ -190,7 +190,7 @@ export class ProjectService {
         .where(eq(projects.id, project.id))
         .run()
     } catch (error) {
-      this.log.error({ err: error, project: project.id }, 'échec du clone')
+      this.log.error({ err: error, project: project.id }, 'clone failed')
       this.db
         .update(projects)
         .set({ status: 'error', error: (error as Error).message })

@@ -110,10 +110,10 @@ export class DevToolService {
       await installer.install(work)
       await writeFile(this.#versionFile(id), `${installer.version}\n`)
       this.#installed.set(id, installer.version)
-      this.log.info({ tool: id, version: installer.version }, 'outil de développement installé')
+      this.log.info({ tool: id, version: installer.version }, 'dev tool installed')
     } catch (error) {
       this.#errors.set(id, (error as Error).message)
-      this.log.error({ err: error, tool: id }, `installation de ${DEV_TOOLS[id].name} impossible`)
+      this.log.error({ err: error, tool: id }, `${DEV_TOOLS[id].name} installation failed`)
     } finally {
       await rm(work, { recursive: true, force: true })
     }
