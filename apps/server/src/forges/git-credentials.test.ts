@@ -82,7 +82,11 @@ describe('applyGitCredentials', () => {
     applyGitCredentials({ gitlabUrl: 'https://git.exemple.fr' })
     applyGitCredentials({ gitlabUrl: '' })
 
-    expect(process.env.GIT_CONFIG_COUNT).toBe('6')
-    expect(process.env.GIT_CONFIG_KEY_1).toBe('credential.https://gitlab.com.helper')
+    // Entries inherited from the environment (a Kanbrigade agent running the tests) come first.
+    const inherited = Number(saved.GIT_CONFIG_COUNT) || 0
+    expect(process.env.GIT_CONFIG_COUNT).toBe(String(inherited + 6))
+    expect(process.env[`GIT_CONFIG_KEY_${inherited + 1}`]).toBe(
+      'credential.https://gitlab.com.helper',
+    )
   })
 })

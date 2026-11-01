@@ -124,6 +124,11 @@ function toolLines(role: AgentRole, project: Project, setupError?: string): stri
   return lines.length ? ['', ...lines] : []
 }
 
+/** First message of a fresh session: the role and its rules come before the request. */
+export function firstMessage(systemPrompt: string, prompt: string): string {
+  return `${systemPrompt}\n\n---\n\n${prompt}`
+}
+
 export function resumePrompt(question: string, answer: string): string {
   return `Réponse de l'utilisateur à ta question « ${question} » : ${answer}\nReprends là où tu t'étais arrêté.`
 }

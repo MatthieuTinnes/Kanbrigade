@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api } from '@/api/client'
 
-/** Outils de développement sur le serveur (mise) : installation à la demande. */
+/** Dev tools on the server (mise, Android SDK, Chromium): installed on demand. */
 export const useDevToolsStore = defineStore('devTools', () => {
   const tools = ref<Partial<Record<DevToolId, DevTool>>>({})
 

@@ -162,12 +162,12 @@ export class HarnessService {
         sizeBytes: await diskUsage(target),
       })
       this.#checks.delete(id)
-      this.log.info({ harness: id, version: definition.version }, 'harnais installé')
+      this.log.info({ harness: id, version: definition.version }, 'harness installed')
     } catch (error) {
       await rm(target, { recursive: true, force: true })
       const message = (error as Error).message.split('\n').slice(-6).join('\n')
       this.#errors.set(id, message)
-      this.log.error({ err: error, harness: id }, 'installation du harnais impossible')
+      this.log.error({ err: error, harness: id }, 'harness installation failed')
     }
   }
 
@@ -267,7 +267,7 @@ export class HarnessService {
 }
 
 /** Modèles annoncés dans les options de session (catégorie `model`), sans le défaut. */
-export function sessionModels(options: unknown): AgentModel[] {
+function sessionModels(options: unknown): AgentModel[] {
   const list = (options ?? []) as {
     category?: string
     type?: string

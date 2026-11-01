@@ -2,8 +2,13 @@ import { basename } from 'node:path'
 import { unzipSync } from 'fflate'
 import type { ArtifactRef } from './forge-client.js'
 
-/** Au-delà, l'artefact n'est pas téléchargé. */
-export const MAX_ARTIFACT_BYTES = 512 * 1024 * 1024
+/** Download link of a published APK (`/api/apks/<token>/<file>`), for the UI and its QR codes. */
+export function apkDownloadPath(token: string, fileName: string): string {
+  return `/api/apks/${token}/${encodeURIComponent(fileName)}`
+}
+
+/** Larger artifacts are not downloaded. */
+const MAX_ARTIFACT_BYTES = 512 * 1024 * 1024
 
 /**
  * Artefacts susceptibles de contenir un APK, les plus probables d'abord. Les autres

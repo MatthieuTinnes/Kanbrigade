@@ -42,7 +42,7 @@ import {
 } from '@kanbrigade/shared'
 import { z, type ZodType } from 'zod'
 
-export class RequestError extends Error {
+class RequestError extends Error {
   constructor(
     readonly status: number,
     message: string,
@@ -200,7 +200,7 @@ export const api = {
   loginForgeCli: (forge: ForgeKind) =>
     request(z.object({ session: z.string() }), `/forge-clis/${forge}/login`, { method: 'POST' }),
 
-  // Outils de développement (mise)
+  // Dev tools (mise, Android SDK, Chromium)
   listDevTools: () => request(z.array(DevTool), '/dev-tools'),
   installDevTool: (id: DevToolId) =>
     request(DevTool, `/dev-tools/${id}/install`, { method: 'POST' }),

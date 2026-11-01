@@ -44,10 +44,10 @@ export class AppriseNotifier {
         },
       )
       if (!response.ok) {
-        this.log.warn({ status: response.status }, 'notification Apprise refusée')
+        this.log.warn({ status: response.status }, 'Apprise notification rejected')
       }
     } catch (error) {
-      this.log.warn({ err: error }, 'notification Apprise non envoyée')
+      this.log.warn({ err: error }, 'Apprise notification not sent')
     }
   }
 

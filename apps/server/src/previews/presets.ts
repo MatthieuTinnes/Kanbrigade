@@ -18,7 +18,7 @@ export interface PreviewPlan {
   path: string[]
 }
 
-export class PreviewConfigError extends Error {}
+class PreviewConfigError extends Error {}
 
 /**
  * Resolves the project's preview settings against the worktree: the type when it is `auto`,

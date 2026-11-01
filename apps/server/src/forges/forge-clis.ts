@@ -150,10 +150,10 @@ export class ForgeCliService {
       await writeFile(this.#versionFile(forge), `${definition.version}\n`)
       this.#installed.set(forge, definition.version)
       forgetCliTokens()
-      this.log.info({ cli: command, version: definition.version }, 'CLI de forge installé')
+      this.log.info({ cli: command, version: definition.version }, 'forge CLI installed')
     } catch (error) {
       this.#errors.set(forge, (error as Error).message)
-      this.log.error({ err: error, cli: command }, `installation de ${command} impossible`)
+      this.log.error({ err: error, cli: command }, `${command} installation failed`)
     } finally {
       await rm(work, { recursive: true, force: true })
     }
