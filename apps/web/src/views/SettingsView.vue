@@ -17,6 +17,7 @@ import { computed, onMounted, ref, toRaw, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AgentPromptsFields from '@/components/AgentPromptsFields.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import McpServersFields from '@/components/McpServersFields.vue'
 import TerminalLoginDialog from '@/components/TerminalLoginDialog.vue'
 import ToolInstallList from '@/components/ToolInstallList.vue'
 import { currentLocale } from '@/i18n'
@@ -164,6 +165,9 @@ function tokenLine(status: ForgeTokenStatus | undefined): string | undefined {
   return t('settings.tokenValid', { login: status.login, source })
 }
 
+/** MCP servers already saved: their name is locked. */
+const savedMcpNames = computed(() => store.settings?.mcpServers.map((s) => s.name) ?? [])
+
 const NOTIFY_KEYS = ['question', 'apk', 'pr', 'ciFailed', 'review', 'ticketMoved'] as const
 
 /** Default role prompts shown in the empty fields, in the active language. */
@@ -206,6 +210,7 @@ const defaultPrompts = computed(() => DEFAULT_ROLE_PROMPTS[currentLocale()])
         <a href="#appearance">{{ $t('settings.appearance') }}</a>
         <a href="#harnesses">{{ $t('settings.harnesses') }}</a>
         <a href="#agents">{{ $t('projectSettings.agents') }}</a>
+        <a href="#mcp">{{ $t('mcpServers.title') }}</a>
         <a href="#forges">{{ $t('settings.forges') }}</a>
         <a href="#git">{{ $t('projectForm.commits') }}</a>
         <a href="#tools">{{ $t('settings.devTools') }}</a>
@@ -366,6 +371,12 @@ const defaultPrompts = computed(() => DEFAULT_ROLE_PROMPTS[currentLocale()])
             id-prefix="settings"
             :placeholders="defaultPrompts"
           />
+        </section>
+
+        <section id="mcp" class="card panel">
+          <h2>{{ $t('mcpServers.title') }}</h2>
+          <p class="hint">{{ $t('mcpServers.settingsHint') }}</p>
+          <McpServersFields v-model="form.mcpServers" :saved-names="savedMcpNames" />
         </section>
 
         <section id="forges" class="card panel">

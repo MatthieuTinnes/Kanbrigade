@@ -400,3 +400,32 @@ describe('agent de discussion', () => {
     )
   })
 })
+
+describe('MCP servers of the chat agent', () => {
+  it('gives the chat agent the servers the project enables for the chat role', async () => {
+    const server = (name: string) => ({
+      name,
+      description: '',
+      transport: 'stdio',
+      url: '',
+      headers: [],
+      command: 'uvx',
+      args: [name],
+      env: [],
+      trustedReadOnly: true,
+    })
+    await app.inject({
+      method: 'PATCH',
+      url: '/api/settings',
+      payload: { mcpServers: [server('docs'), server('sentry')] },
+    })
+    await app.inject({
+      method: 'PATCH',
+      url: '/api/projects/carnet',
+      payload: { mcpServers: { docs: ['chat'], sentry: ['dev'] } },
+    })
+    const conversation = (await post('/api/projects/carnet/conversations', {})).json<Conversation>()
+    await say(conversation.id, 'Bonjour')
+    expect(runner.opened.at(-1)!.mcpServers.map((s) => s.name)).toEqual(['docs'])
+  })
+})

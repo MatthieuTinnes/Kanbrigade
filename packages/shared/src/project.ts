@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { AgentPrompts, DEFAULT_AGENT_PROMPTS } from './agent-prompts.js'
 import { AgentKind } from './agent-run.js'
 import { DEFAULT_PROJECT_GIT, ProjectGitSettings } from './git.js'
+import { McpActivations } from './mcp-server.js'
 import { DEFAULT_PROJECT_PREVIEW, ProjectPreview } from './preview.js'
 
 export const ProjectId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/)
@@ -63,6 +64,8 @@ export const Project = z.object({
   git: ProjectGitSettings,
   /** Role block of each agent's system prompt; empty: the application's setting. */
   agentPrompts: AgentPrompts,
+  /** Roles that get each server of the MCP catalog (application settings). */
+  mcpServers: McpActivations,
   /**
    * Installs the Android SDK (command-line tools, JDK 17) if needed, and gives it to the agents
    * (`ANDROID_HOME`, `JAVA_HOME`): Gradle downloads the project's platforms and build-tools there.
@@ -100,6 +103,7 @@ export const CreateProjectBody = z.object({
   mise: z.boolean().default(false),
   git: ProjectGitSettings.default(DEFAULT_PROJECT_GIT),
   agentPrompts: AgentPrompts.default(DEFAULT_AGENT_PROMPTS),
+  mcpServers: McpActivations.default({}),
   android: z.boolean().default(false),
   preview: ProjectPreview.default(DEFAULT_PROJECT_PREVIEW),
   autoRun: z.boolean().default(false),
@@ -134,6 +138,7 @@ export const UpdateProjectBody = Project.pick({
   mise: true,
   git: true,
   agentPrompts: true,
+  mcpServers: true,
   android: true,
   preview: true,
   autoRun: true,
