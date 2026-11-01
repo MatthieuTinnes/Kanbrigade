@@ -9,6 +9,7 @@ import {
   resolveGitSettings,
   resolveRolePrompt,
   StartRunBody,
+  TransitionBody,
   type AgentKind,
   type AgentQuestion,
   type AgentRole,
@@ -20,11 +21,11 @@ import {
   type Project,
   type Review,
   type ReviewRemark,
-  type ReworkBody,
   type RunEvent,
   type RunEventKind,
   type Ticket,
   type TicketId,
+  type TransitionResult,
 } from '@kanbrigade/shared'
 import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
@@ -84,6 +85,10 @@ export class RunService {
   readonly #deferred = new Map<string, DeferredQuestion[]>()
   readonly #syncMonitors = new Map<string, NodeJS.Timeout>()
   readonly #executions = new Set<Promise<void>>()
+  /** Execution of each run started by `schedule`, until it ends. */
+  readonly #executionsById = new Map<string, Promise<void>>()
+  /** Tickets moved by a transition, whose column must not auto-start its agent. */
+  readonly #manualMoves = new Set<string>()
   readonly #runners: Map<string, AgentRunner>
   /** Arrêt du serveur en cours : plus rien ne démarre ni n'écrit en base. */
   #closing = false
@@ -213,16 +218,49 @@ export class RunService {
   }
 
   /**
-   * Renvoie le ticket à l'agent dev avec les remarques de l'utilisateur. L'agent démarre avant
-   * le retour en Dev : le lancement automatique de la colonne trouve le ticket occupé.
+   * Moves the ticket to a column and launches the column's agent with the given options, or
+   * relaunches it when the ticket is already there. An agent still running on the ticket is
+   * stopped first. The agent starts before the move, so that the column's auto-start finds the
+   * ticket busy; `run: false` moves the ticket without any agent.
    */
-  async rework(projectId: string, ticketId: TicketId, body: ReworkBody): Promise<AgentRun> {
-    const run = await this.start(projectId, ticketId, {
-      role: 'dev',
-      instructions: reworkInstructions(body.comment, this.#locale()),
-    })
-    await this.tickets.update(projectId, ticketId, { status: 'dev' })
-    return run
+  async transition(
+    projectId: string,
+    ticketId: TicketId,
+    input: TransitionBody,
+  ): Promise<TransitionResult> {
+    const { to, run } = TransitionBody.parse(input)
+    let ticket = await this.tickets.get(projectId, ticketId)
+    const role = run === false ? undefined : columnRole(to)
+    if (to === ticket.status && !role) return { ticket }
+
+    for (const active of this.list({ projectId, ticketId, status: ACTIVE_RUN_STATUSES })) {
+      await this.cancel(active.id)
+      await this.#executionsById.get(active.id)
+    }
+
+    let started: AgentRun | undefined
+    if (run !== false && role) {
+      // Review remarks sent back to dev get the rework prompt.
+      const text = run?.instructions?.trim()
+      const instructions =
+        text && ticket.status === 'review' && role === 'dev'
+          ? reworkInstructions(text, this.#locale())
+          : text || undefined
+      started = await this.start(projectId, ticketId, { ...run, role, instructions })
+    }
+    if (to !== ticket.status) {
+      // At the end of the column, like a new ticket.
+      const column = (await this.tickets.list(projectId)).filter((t) => t.status === to)
+      const position = Math.max(0, ...column.map((t) => t.position)) + 1
+      const key = `${projectId}:${ticketId}`
+      this.#manualMoves.add(key)
+      try {
+        ticket = await this.tickets.update(projectId, ticketId, { status: to, position })
+      } finally {
+        this.#manualMoves.delete(key)
+      }
+    }
+    return { ticket, run: started }
   }
 
   /** Démarre les exécutions en attente, dans la limite d'agents en parallèle. */
@@ -249,7 +287,11 @@ export class RunService {
       const run = this.#publishRun(row.id)
       const execution = row.mode === 'sync' ? this.#startSync(run) : this.#execute(run)
       this.#executions.add(execution)
-      void execution.finally(() => this.#executions.delete(execution))
+      this.#executionsById.set(row.id, execution)
+      void execution.finally(() => {
+        this.#executions.delete(execution)
+        this.#executionsById.delete(row.id)
+      })
     }
   }
 
@@ -314,6 +356,8 @@ export class RunService {
   }
 
   async #autoStart(projectId: string, ticket: Ticket) {
+    // Checked before any await: the transition clears it once the move is done.
+    if (this.#manualMoves.has(`${projectId}:${ticket.id}`)) return
     const role = columnRole(ticket.status)
     const project = this.projects.get(projectId)
     if (!role || !project.autoRun) return

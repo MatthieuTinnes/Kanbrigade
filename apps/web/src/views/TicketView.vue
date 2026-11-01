@@ -1,12 +1,5 @@
 <script setup lang="ts">
-import {
-  AGENT_LABELS,
-  columnRole,
-  prNumber,
-  type ColumnId,
-  type ReviewRemark,
-  type TicketDiff,
-} from '@kanbrigade/shared'
+import { AGENT_LABELS, prNumber, type ReviewRemark, type TicketDiff } from '@kanbrigade/shared'
 import QRCode from 'qrcode'
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -16,9 +9,8 @@ import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import DiffViewer from '@/components/DiffViewer.vue'
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
-import StartRunMenu from '@/components/StartRunMenu.vue'
-import StatusPill from '@/components/StatusPill.vue'
 import TicketAttachments from '@/components/TicketAttachments.vue'
+import TicketLifecycle from '@/components/TicketLifecycle.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { useNow } from '@/composables/useNow'
 import { latestApk } from '@/lib/apk'
@@ -28,16 +20,15 @@ import { diffTotals } from '@/lib/patch'
 import {
   CI_CHECK_MARKS,
   ciCheckChip,
-  ciFixInstructions,
   isActive,
   modeLabel,
   PREVIEW_STATUS_CHIPS,
   previewStatusLabel,
   prStateLabel,
   roleLabel,
-  roleName,
   runStatusLabel,
 } from '@/lib/labels'
+import { remarkLine } from '@/lib/lifecycle'
 import { useChatStore } from '@/stores/chat'
 import { useDevApksStore } from '@/stores/devApks'
 import { usePreviewsStore } from '@/stores/previews'
@@ -85,11 +76,7 @@ const diff = ref<TicketDiff>()
 const diffError = ref<string>()
 const diffTotal = computed(() => diffTotals(diff.value?.files ?? []))
 const ignored = ref(new Set<string>())
-/** The user's remarks to send back to the dev agent. */
-const comment = ref('')
-const reworking = ref(false)
-const commentInput = useTemplateRef<HTMLTextAreaElement>('commentInput')
-const startMenu = useTemplateRef<InstanceType<typeof StartRunMenu>>('startMenu')
+const lifecycleBar = useTemplateRef<InstanceType<typeof TicketLifecycle>>('lifecycleBar')
 const confirmDelete = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirmDelete')
 const editor = useTemplateRef<InstanceType<typeof MarkdownEditor>>('editor')
 const titleInput = useTemplateRef<HTMLInputElement>('titleInput')
@@ -99,7 +86,6 @@ const titleDraft = ref<string>()
 const project = computed(() => projects.byId(props.projectId))
 const ticket = computed(() => tickets.find(props.projectId, props.ticketId))
 const ticketRuns = computed(() => runs.forTicket(props.projectId, props.ticketId))
-const activeRun = computed(() => ticketRuns.value.find(isActive))
 const question = computed(() => questions.forTicket(props.projectId, props.ticketId))
 const reviews = computed(() => runs.reviewsFor(props.projectId, props.ticketId) ?? [])
 const latestReview = computed(() => reviews.value[0])
@@ -194,13 +180,6 @@ async function refreshForge() {
   }
 }
 
-function sendCiFailure() {
-  if (forgeStatus.value) {
-    startMenu.value?.open({ role: 'dev', instructions: ciFixInstructions(forgeStatus.value) })
-  }
-}
-const role = computed(() => (ticket.value && columnRole(ticket.value.status)) ?? 'spec')
-
 watch(
   () => [props.projectId, props.ticketId] as const,
   async ([projectId, ticketId]) => {
@@ -283,28 +262,6 @@ async function attachFromEditor(files: File[]) {
   }
 }
 
-async function setStatus(status: ColumnId) {
-  try {
-    await tickets.move(
-      props.projectId,
-      props.ticketId,
-      status,
-      tickets.column(props.projectId, status).length,
-    )
-  } catch (e) {
-    error.value = (e as Error).message
-  }
-}
-
-async function cancelRun() {
-  if (!activeRun.value) return
-  try {
-    await runs.cancel(activeRun.value.id)
-  } catch (e) {
-    error.value = (e as Error).message
-  }
-}
-
 async function deleteTicket() {
   await api.deleteTicket(props.projectId, props.ticketId)
   tickets.remove(props.projectId, props.ticketId)
@@ -315,27 +272,10 @@ function remarkKey(remark: ReviewRemark) {
   return `${remark.file}:${remark.text}`
 }
 
-/** Copies a remark of the agent into the ones sent back to dev. */
-function addToComment(remark: ReviewRemark) {
-  const line = `- ${remark.file ? `${remark.file} : ` : ''}${remark.text}`
-  comment.value = comment.value.trim() ? `${comment.value.trimEnd()}\n${line}` : line
+/** Copies a remark of the agent into the instructions sent back to dev. */
+function addToInstructions(remark: ReviewRemark) {
   ignored.value.add(remarkKey(remark))
-  commentInput.value?.focus()
-}
-
-async function rework() {
-  if (!comment.value.trim()) return
-  reworking.value = true
-  error.value = undefined
-  try {
-    const run = await runs.rework(props.projectId, props.ticketId, comment.value)
-    comment.value = ''
-    await router.push({ name: 'run', params: { runId: run.id } })
-  } catch (e) {
-    error.value = (e as Error).message
-  } finally {
-    reworking.value = false
-  }
+  void lifecycleBar.value?.addInstruction(remarkLine(remark))
 }
 
 const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
@@ -382,7 +322,6 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
             <AppIcon name="pencil" :size="16" :stroke-width="2" />
           </button>
         </template>
-        <StatusPill :model-value="ticket.status" @update:model-value="setStatus" />
         <span class="spacer"></span>
         <button type="button" class="btn" @click="discuss">
           <AppIcon name="chat" :size="16" :stroke-width="2" />
@@ -391,37 +330,6 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
         <a v-if="ticket.prUrl" :href="ticket.prUrl" target="_blank" rel="noopener" class="btn">
           {{ pr ? $t('ticket.openPrNumber', { pr }) : $t('ticket.openPr') }}
         </a>
-        <template v-if="activeRun">
-          <RouterLink :to="{ name: 'run', params: { runId: activeRun.id } }" class="btn">
-            {{ $t('ticket.seeRun') }}
-          </RouterLink>
-          <button type="button" class="btn btn-danger" @click="cancelRun">
-            {{ $t('preview.stop') }}
-          </button>
-        </template>
-        <button v-else type="button" class="btn" @click="startMenu?.open()">
-          {{
-            ticketRuns.some((r) => r.role === role)
-              ? $t('ticket.restartAgent', { role: roleName(role) })
-              : $t('ticket.startAgent', { role: roleName(role) })
-          }}
-        </button>
-        <button
-          v-if="ticket.status === 'review'"
-          type="button"
-          class="btn btn-primary"
-          @click="setStatus('done')"
-        >
-          {{ $t('ticket.approve') }}
-        </button>
-        <button
-          v-else-if="ticket.status === 'spec' && !activeRun"
-          type="button"
-          class="btn btn-primary"
-          @click="setStatus('ready')"
-        >
-          {{ $t('ticket.approveSpec') }}
-        </button>
       </div>
       <div class="mono file-meta">
         {{ project.ticketStore === 'repo' ? '.kanban' : 'tickets' }}/{{ ticket.id }}-{{
@@ -429,6 +337,14 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
         }}.md · {{ $t('ticket.updated', { ago: timeAgo(ticket.updatedAt, now) }) }}
       </div>
       <p v-if="error" class="error-text" role="alert">{{ error }}</p>
+      <TicketLifecycle
+        ref="lifecycleBar"
+        :project="project"
+        :ticket="ticket"
+        :runs="ticketRuns"
+        :review="latestReview"
+        :forge="forgeStatus"
+      />
     </header>
 
     <div class="page-body">
@@ -514,7 +430,7 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
             </div>
             <p>{{ remark.text }}</p>
             <div class="remark-actions">
-              <button type="button" class="btn btn-md" @click="addToComment(remark)">
+              <button type="button" class="btn btn-md" @click="addToInstructions(remark)">
                 {{ $t('ticket.addRemark') }}
               </button>
               <button
@@ -526,30 +442,6 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
               </button>
             </div>
           </article>
-          <form class="card rework" @submit.prevent="rework">
-            <label for="rv-comment">{{ $t('ticket.myRemarks') }}</label>
-            <textarea
-              id="rv-comment"
-              ref="commentInput"
-              v-model="comment"
-              class="input"
-              rows="4"
-              :placeholder="$t('ticket.remarksPlaceholder')"
-            ></textarea>
-            <div class="remark-actions">
-              <button
-                type="submit"
-                class="btn btn-primary btn-md"
-                :disabled="!comment.trim() || reworking || Boolean(activeRun)"
-                :aria-busy="reworking"
-              >
-                {{ $t('ticketCard.sendBack') }}
-              </button>
-            </div>
-            <p class="hint">
-              {{ activeRun ? $t('ticket.agentRunning') : $t('ticket.reworkHint') }}
-            </p>
-          </form>
         </section>
 
         <section v-if="tab === 'diff'" :aria-label="$t('ticket.diff')" class="card diff">
@@ -638,14 +530,6 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
               {{ roleLabel('review') }} {{ AGENT_LABELS[project.defaultAgents.review] }}
             </dd>
           </dl>
-          <button
-            v-if="forgeStatus?.state === 'open' && forgeStatus.ci === 'failure' && !activeRun"
-            type="button"
-            class="btn btn-md"
-            @click="sendCiFailure"
-          >
-            {{ $t('ticketCard.sendBack') }}
-          </button>
           <p v-if="forgeStatus?.error" class="error-text small" role="alert">
             {{ forgeStatus.error }}
           </p>
@@ -757,7 +641,6 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
       </aside>
     </div>
 
-    <StartRunMenu ref="startMenu" :project="project" :ticket-id="ticket.id" :default-role="role" />
     <ConfirmDialog
       ref="confirmDelete"
       :title="$t('ticket.deleteTitle', { id: ticket.id })"
@@ -862,24 +745,6 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-.rework {
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.rework label {
-  font-size: 14px;
-  font-weight: 600;
-}
-.rework textarea {
-  resize: vertical;
-}
-.rework .hint {
-  margin: 0;
-  font-size: 12px;
-  color: var(--subtle);
 }
 .diff {
   /* Not `hidden`: a scroll container would keep the file headers from sticking. */

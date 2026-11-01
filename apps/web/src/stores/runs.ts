@@ -1,8 +1,9 @@
-import type { AgentRun, Review, RunEvent, StartRunBody } from '@kanbrigade/shared'
+import type { AgentRun, Review, RunEvent, StartRunBody, TransitionBody } from '@kanbrigade/shared'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api } from '@/api/client'
 import { isActive } from '@/lib/labels'
+import { useTicketsStore } from './tickets'
 
 export const useRunsStore = defineStore('runs', () => {
   const runs = ref<Record<string, AgentRun>>({})
@@ -56,11 +57,12 @@ export const useRunsStore = defineStore('runs', () => {
     return run
   }
 
-  /** Renvoie le ticket à l'agent dev avec des remarques de review. */
-  async function rework(projectId: string, ticketId: number, comment: string) {
-    const run = await api.reworkTicket(projectId, ticketId, { comment })
-    upsert(run)
-    return run
+  /** Moves the ticket to a column, launching or relaunching its agent. */
+  async function transition(projectId: string, ticketId: number, body: TransitionBody) {
+    const result = await api.transitionTicket(projectId, ticketId, body)
+    useTicketsStore().upsert(projectId, result.ticket)
+    if (result.run) upsert(result.run)
+    return result
   }
 
   async function cancel(id: string) {
@@ -97,7 +99,7 @@ export const useRunsStore = defineStore('runs', () => {
     loadReviews,
     reviewsFor,
     start,
-    rework,
+    transition,
     cancel,
     upsert,
     addEvent,
