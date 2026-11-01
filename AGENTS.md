@@ -95,7 +95,11 @@ token>`: `get_ticket`, `get_attachment`, `update_ticket`, `ask_user`, `set_pull_
   shims, Android SDK and JDK); `RunService` passes it to the runner as `ctx.env` and to tmux.
 - Harnesses, `gh`/`glab`, `mise` and the Android SDK are installed on demand at pinned versions
   (`harnesses/catalog.ts`, `forges/forge-clis.ts`, one installer per tool in `dev-tools/`, behind
-  `dev-tools/dev-tool-service.ts`). Projects opt into mise and the Android SDK.
+  `dev-tools/dev-tool-service.ts`). Projects opt into mise and the Android SDK. All three share
+  the install state machine of `dev-tools/install-tracker.ts`; forge CLIs and dev tools also share
+  `dev-tools/tool-installs.ts` (version files, server-installed detection) and download through
+  `dev-tools/download.ts` (streamed, checksum verified). On the web, `ToolInstallList.vue` and
+  `TerminalLoginDialog.vue` serve them all.
 - `forges/forge-service.ts` polls GitHub/GitLab (no webhooks) for PR state, CI jobs and APK
   artifacts; a merged PR moves the ticket to Done.
 

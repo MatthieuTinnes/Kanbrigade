@@ -67,7 +67,7 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    `apps/server/src/harnesses/catalog.ts`) s’installe dans `DATA_DIR/harnesses/<id>/`, et sa
    connexion au fournisseur se fait dans un terminal de l’interface. De même pour `gh` et
    `glab` (dernière étape de l’onboarding, ou Réglages › Forges et CI) : binaires officiels aux
-   versions figées (`apps/server/src/forges/forge-clis.ts`), installés dans
+   versions et empreintes SHA-256 figées (`apps/server/src/forges/forge-clis.ts`), installés dans
    `DATA_DIR/tools/bin/` et ajoutés au PATH du serveur et des agents. Un `gh` ou `glab` déjà
    présent sur le serveur est utilisé tel quel.
 6. **Outils des projets** : un projet peut activer [mise](https://mise.jdx.dev). Avant un agent
