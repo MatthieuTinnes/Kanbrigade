@@ -29,9 +29,11 @@ const open = ref(false)
         :aria-current="project.id === current ? 'page' : undefined"
       >
         {{ project.name }}
-        <span class="meta">{{ project.ticketCount }} tickets</span>
+        <span class="meta">{{ $t('common.tickets', project.ticketCount) }}</span>
       </RouterLink>
-      <RouterLink :to="{ name: 'projects' }" class="manage">Gérer les projets</RouterLink>
+      <RouterLink :to="{ name: 'projects' }" class="manage">{{
+        $t('projectSwitcher.manage')
+      }}</RouterLink>
     </div>
   </div>
 </template>

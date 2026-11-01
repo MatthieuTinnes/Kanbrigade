@@ -76,7 +76,7 @@ const asked = (event: ChatEvent) => ({
       <details v-if="block.kind === 'tools'" class="tools">
         <summary>
           <span class="mono count">
-            {{ block.events.length }} lecture{{ block.events.length > 1 ? 's' : '' }}
+            {{ $t('chatThread.reads', block.events.length) }}
           </span>
           <span class="names">{{ toolSummary(block.events) }}</span>
         </summary>
@@ -92,7 +92,7 @@ const asked = (event: ChatEvent) => ({
         <MarkdownView :source="block.event.text" class="message-body" />
       </div>
       <div v-else-if="block.event.kind === 'user'" class="user">
-        <span class="user-label">Vous · {{ clock(block.event.at) }}</span>
+        <span class="user-label">{{ $t('runThread.you') }} · {{ clock(block.event.at) }}</span>
         <p>
           <template v-for="(segment, index) in mentionSegments(block.event.text)" :key="index">
             <RouterLink v-if="mentionLink(segment)" :to="mentionLink(segment)!" class="mention">{{
@@ -122,7 +122,7 @@ const asked = (event: ChatEvent) => ({
           <p v-if="block.event.question.answer !== undefined" class="answered-answer">
             {{ block.event.question.answer }}
           </p>
-          <p v-else class="answered-answer muted">Sans réponse</p>
+          <p v-else class="answered-answer muted">{{ $t('chatThread.noAnswer') }}</p>
         </div>
       </template>
       <p v-else-if="block.event.kind === 'error'" class="error" role="alert">
@@ -133,7 +133,7 @@ const asked = (event: ChatEvent) => ({
     <p v-if="conversation.status === 'running'" class="thinking" role="status">
       <span class="avatar" aria-hidden="true">{{ avatar }}</span>
       <span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>
-      <span class="visually-hidden">L’agent répond…</span>
+      <span class="visually-hidden">{{ $t('chatThread.thinking') }}</span>
     </p>
   </div>
 </template>

@@ -12,6 +12,7 @@ import {
   type ProjectSummary,
 } from '@kanbrigade/shared'
 import { computed, onMounted, reactive, ref, useTemplateRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AgentPromptsFields from '@/components/AgentPromptsFields.vue'
 import AppIcon from '@/components/AppIcon.vue'
@@ -21,7 +22,8 @@ import ProjectGitFields from '@/components/ProjectGitFields.vue'
 import ProjectPreviewFields from '@/components/ProjectPreviewFields.vue'
 import ProjectToolsFields from '@/components/ProjectToolsFields.vue'
 import StepAgentsFields from '@/components/StepAgentsFields.vue'
-import { TICKET_STORE_LABELS } from '@/lib/labels'
+import { currentLocale } from '@/i18n'
+import { ticketStoreLabel } from '@/lib/labels'
 import { useProjectsStore } from '@/stores/projects'
 import { useSettingsStore } from '@/stores/settings'
 
@@ -32,23 +34,24 @@ const projects = useProjectsStore()
 const confirmDelete = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirmDelete')
 
 const settings = useSettingsStore()
+const { t } = useI18n()
 
 onMounted(() => void settings.ensure())
 
 const project = computed(() => projects.byId(props.projectId))
 
-/** Shown in the empty prompt fields: the application's prompt, else the default one. */
+/** Shown in the empty prompt fields: the application's prompt, else the default one in the active language. */
 const promptPlaceholders = computed(
   () =>
     Object.fromEntries(
       AgentRole.options.map((role) => [
         role,
-        settings.settings?.agentPrompts[role].trim() || DEFAULT_ROLE_PROMPTS[role],
+        settings.settings?.agentPrompts[role].trim() || DEFAULT_ROLE_PROMPTS[currentLocale()][role],
       ]),
     ) as AgentPrompts,
 )
 
-// Projet supprimé (ici ou ailleurs) : retour à la liste.
+// Project deleted (here or elsewhere): back to the list.
 watch(
   () => projects.loaded && !project.value,
   (missing) => {
@@ -57,7 +60,7 @@ watch(
   { immediate: true },
 )
 
-// ── Formulaire ──
+// ── Form ──
 
 const edit = reactive({
   name: '',
@@ -72,7 +75,7 @@ const edit = reactive({
   autoRun: false,
   autoReview: '' as AutoReview,
 })
-/** Valeurs enregistrées, pour savoir si le formulaire a changé. */
+/** Saved values, to know whether the form changed. */
 const original = ref<string>()
 const error = ref<string>()
 const saving = ref(false)
@@ -95,7 +98,7 @@ function reset(p: ProjectSummary) {
   original.value = JSON.stringify(edit)
 }
 
-// Repart du projet quand on en ouvre un autre, pas à chaque mise à jour reçue du serveur.
+// Starts again from the project when another one opens, not on each update from the server.
 watch(
   () => project.value?.id,
   (id) => {
@@ -142,7 +145,7 @@ async function save() {
   }
 }
 
-/** Projet en cours de suppression : reste affiché dans la modale jusqu'à sa fermeture. */
+/** Project being deleted: stays shown in the dialog until it closes. */
 const toDelete = ref<ProjectSummary>()
 
 function askDelete() {
@@ -156,35 +159,39 @@ async function remove() {
   await router.push({ name: 'projects' })
 }
 
-const SECTIONS = [
-  { id: 'general', label: 'Général' },
-  { id: 'agents', label: 'Agents' },
-  { id: 'tools', label: 'Outils' },
-  { id: 'preview', label: 'Prévisualisation' },
-  { id: 'git', label: 'Commits et PR' },
-  { id: 'danger', label: 'Zone sensible' },
-]
+const SECTIONS = computed(() => [
+  { id: 'general', label: t('projectSettings.general') },
+  { id: 'agents', label: t('projectSettings.agents') },
+  { id: 'tools', label: t('projectForm.tools') },
+  { id: 'preview', label: t('preview.title') },
+  { id: 'git', label: t('projectForm.commits') },
+  { id: 'danger', label: t('projectSettings.danger') },
+])
 </script>
 
 <template>
   <div v-if="project">
     <header class="page-header">
-      <nav aria-label="Fil d’Ariane" class="breadcrumb">
-        <span class="scope scope-project">Projet</span>
+      <nav :aria-label="$t('common.breadcrumb')" class="breadcrumb">
+        <span class="scope scope-project">{{ $t('sidebar.project') }}</span>
         <RouterLink :to="{ name: 'board', params: { projectId } }">{{ project.name }}</RouterLink>
         <span aria-hidden="true">/</span>
-        <span>Paramètres</span>
+        <span>{{ $t('sidebar.projectSettings') }}</span>
       </nav>
       <div class="row">
-        <h1>Paramètres du projet</h1>
+        <h1>{{ $t('sidebar.projectSettingsTitle') }}</h1>
         <span class="spacer"></span>
         <template v-if="dirty">
           <span class="chip chip-warn" role="status">
-            <span class="dot" aria-hidden="true"></span>Modifications non enregistrées
+            <span class="dot" aria-hidden="true"></span>{{ $t('common.unsaved') }}
           </span>
-          <button type="button" class="btn" :disabled="saving" @click="discard">Annuler</button>
+          <button type="button" class="btn" :disabled="saving" @click="discard">
+            {{ $t('common.cancel') }}
+          </button>
         </template>
-        <span v-else-if="saved" class="ok-text" role="status">Projet enregistré</span>
+        <span v-else-if="saved" class="ok-text" role="status">{{
+          $t('projectSettings.saved')
+        }}</span>
         <button
           type="submit"
           form="project-settings"
@@ -192,14 +199,14 @@ const SECTIONS = [
           :disabled="saving || !dirty"
           :aria-busy="saving"
         >
-          Enregistrer
+          {{ $t('common.save') }}
         </button>
       </div>
       <p v-if="error" class="error-text" role="alert">{{ error }}</p>
     </header>
 
     <form id="project-settings" class="page-body" @submit.prevent="save">
-      <nav aria-label="Sections des paramètres" class="sections">
+      <nav :aria-label="$t('projectSettings.sections')" class="sections">
         <a
           v-for="section in SECTIONS"
           :key="section.id"
@@ -212,16 +219,16 @@ const SECTIONS = [
       <div class="panels">
         <section id="general" class="card panel" aria-labelledby="general-title">
           <div class="panel-head">
-            <h2 id="general-title">Général</h2>
-            <p class="hint">Le nom affiché partout et la branche d’où partent les worktrees.</p>
+            <h2 id="general-title">{{ $t('projectSettings.general') }}</h2>
+            <p class="hint">{{ $t('projectSettings.generalHint') }}</p>
           </div>
           <div class="grid">
             <div class="field">
-              <label for="edit-name">Nom du projet</label>
+              <label for="edit-name">{{ $t('projectSettings.name') }}</label>
               <input id="edit-name" v-model="edit.name" class="input" type="text" required />
             </div>
             <div class="field">
-              <label for="edit-branch">Branche principale</label>
+              <label for="edit-branch">{{ $t('projectNew.branch') }}</label>
               <input
                 id="edit-branch"
                 v-model="edit.defaultBranch"
@@ -232,14 +239,14 @@ const SECTIONS = [
             </div>
           </div>
           <dl class="facts fixed">
-            <dt>Dépôt</dt>
+            <dt>{{ $t('projectNew.repo') }}</dt>
             <dd class="mono small">{{ project.repoUrl }}</dd>
-            <dt>Tickets</dt>
+            <dt>{{ $t('projectNew.tickets') }}</dt>
             <dd class="fixed-value">
-              {{ TICKET_STORE_LABELS[project.ticketStore] }}
+              {{ ticketStoreLabel(project.ticketStore) }}
               <span class="chip chip-outline">
                 <AppIcon name="lock" :size="12" :stroke-width="2.25" />
-                Choisi à la création
+                {{ $t('projectSettings.chosenAtCreation') }}
               </span>
             </dd>
           </dl>
@@ -247,8 +254,8 @@ const SECTIONS = [
 
         <section id="agents" class="card panel" aria-labelledby="agents-title">
           <div class="panel-head">
-            <h2 id="agents-title">Agents</h2>
-            <p class="hint">L’agent et le modèle de chaque étape, et ce qui se lance tout seul.</p>
+            <h2 id="agents-title">{{ $t('projectSettings.agents') }}</h2>
+            <p class="hint">{{ $t('projectSettings.agentsHint') }}</p>
           </div>
           <StepAgentsFields
             v-model:agents="edit.defaultAgents"
@@ -257,7 +264,7 @@ const SECTIONS = [
           />
           <label class="check">
             <input v-model="edit.autoRun" type="checkbox" />
-            Lancer l’agent de la colonne quand un ticket y entre
+            {{ $t('projectForm.autoRun') }}
           </label>
           <AutoReviewField
             id="edit-auto-review"
@@ -265,13 +272,14 @@ const SECTIONS = [
             :disabled="!edit.autoRun"
           />
           <div class="panel-head">
-            <h3>Prompts des agents</h3>
-            <p class="hint">
-              Consignes propres à chaque agent. Vide : le prompt de
-              <RouterLink :to="{ name: 'settings', hash: '#agents' }">Réglages › Agents</RouterLink
-              >, sinon le prompt par défaut, affiché en grisé. Les outils du ticket, la langue et
-              les conventions de commit sont toujours ajoutés.
-            </p>
+            <h3>{{ $t('projectSettings.prompts') }}</h3>
+            <i18n-t keypath="projectSettings.promptsHint" tag="p" class="hint" scope="global">
+              <template #settings>
+                <RouterLink :to="{ name: 'settings', hash: '#agents' }">{{
+                  $t('projectSettings.promptsLink')
+                }}</RouterLink>
+              </template>
+            </i18n-t>
           </div>
           <AgentPromptsFields
             v-model="edit.agentPrompts"
@@ -282,49 +290,41 @@ const SECTIONS = [
 
         <section id="tools" class="card panel" aria-labelledby="tools-title">
           <div class="panel-head">
-            <h2 id="tools-title">Outils</h2>
-            <p class="hint">Installés sur le serveur au premier projet qui les active.</p>
+            <h2 id="tools-title">{{ $t('projectForm.tools') }}</h2>
+            <p class="hint">{{ $t('projectSettings.toolsHint') }}</p>
           </div>
           <ProjectToolsFields v-model:mise="edit.mise" v-model:android="edit.android" />
         </section>
 
         <section id="preview" class="card panel" aria-labelledby="preview-title">
           <div class="panel-head">
-            <h2 id="preview-title">Prévisualisation</h2>
-            <p class="hint">
-              Comment lancer l’application d’un ticket sur le serveur, depuis son worktree, pour la
-              tester dans le navigateur du serveur. Avec mise activé, les versions d’outils du dépôt
-              sont installées avant. Vide : la valeur par défaut du type, affichée en grisé.
-            </p>
+            <h2 id="preview-title">{{ $t('preview.title') }}</h2>
+            <p class="hint">{{ $t('projectSettings.previewHint') }}</p>
           </div>
           <ProjectPreviewFields v-model="edit.preview" id-prefix="edit" />
         </section>
 
         <section id="git" class="card panel" aria-labelledby="git-title">
           <div class="panel-head">
-            <h2 id="git-title">Commits et PR</h2>
-            <p class="hint">
-              Auteur, format et langue des commits et des pull requests des agents. Vide : le
-              réglage de
-              <RouterLink :to="{ name: 'settings', hash: '#git' }"
-                >Réglages › Commits et PR</RouterLink
-              >, affiché en grisé.
-            </p>
+            <h2 id="git-title">{{ $t('projectForm.commits') }}</h2>
+            <i18n-t keypath="projectSettings.gitHint" tag="p" class="hint" scope="global">
+              <template #settings>
+                <RouterLink :to="{ name: 'settings', hash: '#git' }">{{
+                  $t('projectSettings.gitLink')
+                }}</RouterLink>
+              </template>
+            </i18n-t>
           </div>
           <ProjectGitFields v-model="edit.git" id-prefix="edit" />
         </section>
 
         <section id="danger" class="card panel danger-zone" aria-labelledby="danger-title">
           <div class="danger-text">
-            <h2 id="danger-title">Supprimer le projet</h2>
-            <p class="hint">
-              Efface le tableau et ses tickets, l’historique des agents, questions et reviews, le
-              clone et les worktrees, et les APK récupérés. Le dépôt distant et ses PR ne sont pas
-              touchés.
-            </p>
+            <h2 id="danger-title">{{ $t('projectSettings.delete') }}</h2>
+            <p class="hint">{{ $t('projectSettings.deleteHint') }}</p>
           </div>
           <button type="button" class="btn btn-danger" @click="askDelete">
-            Supprimer le projet…
+            {{ $t('projectSettings.deleteButton') }}
           </button>
         </section>
       </div>
@@ -332,20 +332,22 @@ const SECTIONS = [
 
     <ConfirmDialog
       ref="confirmDelete"
-      title="Supprimer le projet ?"
-      confirm-label="Supprimer le projet"
+      :title="$t('projectSettings.deleteTitle')"
+      :confirm-label="$t('projectSettings.delete')"
       :action="remove"
     >
-      <p>
-        <strong>{{ toDelete?.name }}</strong> et tout ce que Kanbrigade en garde seront effacés :
-      </p>
+      <i18n-t keypath="projectSettings.deleteBody" tag="p" scope="global">
+        <template #name>
+          <strong>{{ toDelete?.name }}</strong>
+        </template>
+      </i18n-t>
       <ul>
-        <li>le tableau et ses tickets ;</li>
-        <li>l’historique des agents, questions et reviews ;</li>
-        <li>le clone du dépôt et les worktrees ;</li>
-        <li>les APK récupérés de la CI.</li>
+        <li>{{ $t('projectSettings.deleteItems.board') }}</li>
+        <li>{{ $t('projectSettings.deleteItems.history') }}</li>
+        <li>{{ $t('projectSettings.deleteItems.clone') }}</li>
+        <li>{{ $t('projectSettings.deleteItems.apks') }}</li>
       </ul>
-      <p>Le dépôt distant et ses PR ne sont pas touchés.</p>
+      <p>{{ $t('projectSettings.deleteRemote') }}</p>
     </ConfirmDialog>
   </div>
 </template>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parsePreference, resolveTheme } from './theme'
+import { parsePreference, resolveTheme, themeLabel } from './theme'
 
 describe('parsePreference', () => {
   it('garde les valeurs connues', () => {
@@ -24,5 +24,14 @@ describe('resolveTheme', () => {
   it('ignore le système pour un choix explicite', () => {
     expect(resolveTheme('light', true)).toBe('light')
     expect(resolveTheme('dark', false)).toBe('dark')
+  })
+})
+
+describe('themeLabel', () => {
+  it('suit la langue', () => {
+    expect(themeLabel('system', 'fr')).toBe('Système')
+    expect(themeLabel('dark', 'fr')).toBe('Sombre')
+    expect(themeLabel('system', 'en')).toBe('System')
+    expect(themeLabel('light', 'en')).toBe('Light')
   })
 })

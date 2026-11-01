@@ -44,7 +44,7 @@ async function verify() {
   }
 }
 
-/** Connecté : la fenêtre se ferme, et le terminal avec elle. */
+/** Connected: the dialog closes, and the terminal with it. */
 function close() {
   dialog.value?.close()
   session.value = undefined
@@ -57,14 +57,14 @@ defineExpose({ open })
   <BaseDialog ref="dialog" :title="login?.title ?? ''" :error="error" :width="860" @submit="verify">
     <p class="hint">{{ login?.hint }}</p>
     <TerminalView v-if="login && session" :key="session" :path="login.path" class="term">
-      <template #closed>Connexion terminée : vérifiez qu’elle a réussi.</template>
+      <template #closed>{{ $t('login.ended') }}</template>
     </TerminalView>
     <p v-if="result" class="status" :class="{ bad: !result.ok }" role="status">
       {{ result.message }}
     </p>
     <template #actions>
       <button type="submit" class="btn btn-primary" :disabled="checking">
-        {{ checking ? 'Vérification…' : 'Vérifier la connexion' }}
+        {{ checking ? $t('login.checking') : $t('login.check') }}
       </button>
     </template>
   </BaseDialog>

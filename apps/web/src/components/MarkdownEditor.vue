@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, useTemplateRef, watch } from 'vue'
+import { t } from '@/i18n'
 import MarkdownView from './MarkdownView.vue'
 
 const props = defineProps<{ modelValue: string; status?: string; placeholder?: string }>()
@@ -78,7 +79,7 @@ function currentValue() {
 
 defineExpose({ insertAtCursor, currentValue })
 
-/** Coche ou décoche la n-ième case `- [ ]` du markdown. */
+/** Checks or unchecks the n-th `- [ ]` box of the markdown. */
 function toggleTask(index: number) {
   let seen = -1
   const next = props.modelValue.replace(
@@ -91,7 +92,7 @@ function toggleTask(index: number) {
   if (next !== props.modelValue) emit('save', next)
 }
 
-/** Entoure la sélection (gras, italique, code) ou insère un préfixe de ligne. */
+/** Wraps the selection (bold, italic, code) or inserts a line prefix. */
 function format(kind: 'heading' | 'bold' | 'italic' | 'task' | 'code') {
   if (!editing.value) startEditing()
   requestAnimationFrame(() => {
@@ -107,7 +108,7 @@ function format(kind: 'heading' | 'bold' | 'italic' | 'task' | 'code') {
     let insert: string
     if (kind in wrap) {
       const [before, after] = wrap[kind]!
-      insert = `${before}${selected || 'texte'}${after}`
+      insert = `${before}${selected || t('editor.sampleText')}${after}`
     } else {
       const lineStart = value.lastIndexOf('\n', start - 1) + 1
       const prefix = kind === 'heading' ? '## ' : '- [ ] '
@@ -120,16 +121,38 @@ function format(kind: 'heading' | 'bold' | 'italic' | 'task' | 'code') {
 </script>
 
 <template>
-  <section aria-label="Description" class="card editor">
-    <div role="toolbar" aria-label="Mise en forme" class="toolbar">
-      <button type="button" aria-label="Titre" class="tool strong" @click="format('heading')">
+  <section :aria-label="$t('editor.description')" class="card editor">
+    <div role="toolbar" :aria-label="$t('editor.formatting')" class="toolbar">
+      <button
+        type="button"
+        :aria-label="$t('editor.heading')"
+        class="tool strong"
+        @click="format('heading')"
+      >
         H
       </button>
-      <button type="button" aria-label="Gras" class="tool strong" @click="format('bold')">B</button>
-      <button type="button" aria-label="Italique" class="tool italic" @click="format('italic')">
+      <button
+        type="button"
+        :aria-label="$t('editor.bold')"
+        class="tool strong"
+        @click="format('bold')"
+      >
+        B
+      </button>
+      <button
+        type="button"
+        :aria-label="$t('editor.italic')"
+        class="tool italic"
+        @click="format('italic')"
+      >
         I
       </button>
-      <button type="button" aria-label="Liste de tâches" class="tool" @click="format('task')">
+      <button
+        type="button"
+        :aria-label="$t('editor.taskList')"
+        class="tool"
+        @click="format('task')"
+      >
         <svg
           aria-hidden="true"
           width="18"
@@ -146,20 +169,31 @@ function format(kind: 'heading' | 'bold' | 'italic' | 'task' | 'code') {
           <rect x="3" y="15" width="4" height="4" rx="1" />
         </svg>
       </button>
-      <button type="button" aria-label="Code" class="tool mono" @click="format('code')">
+      <button
+        type="button"
+        :aria-label="$t('editor.code')"
+        class="tool mono"
+        @click="format('code')"
+      >
         &lt;/&gt;
       </button>
       <span class="spacer"></span>
       <template v-if="editing">
-        <button type="button" class="btn btn-sm btn-ghost" @click="cancel">Annuler</button>
-        <button type="button" class="btn btn-sm btn-primary" @click="save">Enregistrer</button>
+        <button type="button" class="btn btn-sm btn-ghost" @click="cancel">
+          {{ $t('common.cancel') }}
+        </button>
+        <button type="button" class="btn btn-sm btn-primary" @click="save">
+          {{ $t('common.save') }}
+        </button>
       </template>
       <template v-else>
-        <span class="status">Markdown · {{ status ?? 'enregistré' }}</span>
-        <button type="button" class="btn btn-sm" @click="startEditing">Modifier</button>
+        <span class="status">Markdown · {{ status ?? $t('editor.saved') }}</span>
+        <button type="button" class="btn btn-sm" @click="startEditing">
+          {{ $t('common.edit') }}
+        </button>
       </template>
     </div>
-    <label v-if="editing" for="ticket-body" class="visually-hidden">Corps du ticket</label>
+    <label v-if="editing" for="ticket-body" class="visually-hidden">{{ $t('editor.body') }}</label>
     <textarea
       v-if="editing"
       id="ticket-body"
@@ -182,10 +216,7 @@ function format(kind: 'heading' | 'bold' | 'italic' | 'task' | 'code') {
         @toggle-task="toggleTask"
       />
       <p v-else class="placeholder">
-        {{
-          placeholder ??
-          'Pas encore de description. L’agent spec la rédigera, ou cliquez sur Modifier.'
-        }}
+        {{ placeholder ?? $t('editor.empty') }}
       </p>
     </div>
   </section>

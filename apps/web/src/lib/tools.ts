@@ -6,7 +6,8 @@ import {
   type ForgeTokenStatus,
   type HarnessStatus,
 } from '@kanbrigade/shared'
-import { HARNESS_STATUS_CHIPS, HARNESS_STATUS_LABELS } from './labels'
+import { t } from '@/i18n'
+import { devToolDescription, devToolName, HARNESS_STATUS_CHIPS, harnessStatusLabel } from './labels'
 
 /** Login in a terminal on the server, shown by `TerminalLoginDialog`. */
 export interface TerminalLogin {
@@ -50,25 +51,25 @@ function baseItem(tool: InstallState): Omit<ToolItem, 'key' | 'avatar' | 'name' 
     targetVersion: tool.targetVersion,
     updatable: ready && !tool.system && tool.version !== tool.targetVersion,
     removable: ready && !tool.system,
-    chip: { label: HARNESS_STATUS_LABELS[tool.status], class: HARNESS_STATUS_CHIPS[tool.status] },
+    chip: { label: harnessStatusLabel(tool.status), class: HARNESS_STATUS_CHIPS[tool.status] },
   }
 }
 
-/** `gh v2.1.0 (déjà présent sur le serveur)`, or the version to install. */
+/** `gh v2.1.0 (already on the server)`, or the version to install. */
 function versionText(command: string, tool: InstallState): string {
   if (tool.status !== 'ready') return `${command} v${tool.targetVersion}`
-  const origin = tool.system ? ' (déjà présent sur le serveur)' : ''
+  const origin = tool.system ? ` (${t('devTools.system')})` : ''
   return `${command} v${tool.version ?? '?'}${origin}`
 }
 
 export function devToolItem(tool: DevTool): ToolItem {
-  const { command, name, description } = DEV_TOOLS[tool.id]
+  const { command } = DEV_TOOLS[tool.id]
   return {
     ...baseItem(tool),
     key: tool.id,
     avatar: command.slice(0, 2),
-    name,
-    details: `${versionText(command, tool)} · ${description}`,
+    name: devToolName(tool.id),
+    details: `${versionText(command, tool)} · ${devToolDescription(tool.id)}`,
   }
 }
 
@@ -89,17 +90,15 @@ export function forgeCliItem(
   if (cli.status !== 'ready') return item
   const connected = token?.cli === 'connected'
   const host = token?.cliHost
-  const state = connected
-    ? 'les agents ouvrent les PR avec ce compte'
-    : 'à connecter pour que les agents ouvrent les PR'
+  const state = connected ? t('forgeClis.connectedState') : t('forgeClis.disconnectedState')
   return {
     ...item,
     details: `${item.details}${host ? ` · ${host}` : ''} · ${state}`,
     chip: connected
-      ? { label: 'Connecté', class: 'chip-ok' }
-      : { label: 'Non connecté', class: 'chip-warn' },
+      ? { label: t('login.connected'), class: 'chip-ok' }
+      : { label: t('login.notConnected'), class: 'chip-warn' },
     login: {
-      label: connected ? 'Reconnecter' : 'Se connecter',
+      label: connected ? t('forgeClis.reconnect') : t('forgeClis.connect'),
       primary: !connected,
       dialog: login,
     },

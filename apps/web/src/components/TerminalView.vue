@@ -4,7 +4,7 @@ import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 
-/** `runId` : la session tmux d'une exécution synchrone ; `path` : un autre terminal (connexion d'un harnais). */
+/** `runId`: the tmux session of a sync run; `path`: another terminal (login of a harness). */
 const props = defineProps<{ runId?: string; path?: string }>()
 const emit = defineEmits<{ size: [cols: number, rows: number]; closed: [] }>()
 
@@ -64,11 +64,9 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="terminal-wrap">
-    <div ref="container" class="terminal" role="log" aria-label="Sortie du terminal"></div>
+    <div ref="container" class="terminal" role="log" :aria-label="$t('terminal.output')"></div>
     <p v-if="state === 'closed'" class="closed">
-      <slot name="closed"
-        >Terminal détaché. La session tmux continue si l’agent n’a pas quitté.</slot
-      >
+      <slot name="closed">{{ $t('terminal.detached') }}</slot>
     </p>
   </div>
 </template>

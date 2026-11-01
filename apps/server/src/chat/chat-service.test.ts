@@ -144,6 +144,7 @@ beforeAll(async () => {
     { runners: [], chatRunner: runner },
   )
   baseUrl = await app.listen({ port: 0, host: '127.0.0.1' })
+  await app.inject({ method: 'PATCH', url: '/api/settings', payload: { language: 'fr' } })
 
   await post('/api/projects', {
     repoUrl: repo,

@@ -1,11 +1,5 @@
 <script setup lang="ts">
-import {
-  AGENT_LABELS,
-  DEFAULT_COLUMNS,
-  ROLE_LABELS,
-  type ColumnId,
-  type Ticket,
-} from '@kanbrigade/shared'
+import { AGENT_LABELS, DEFAULT_COLUMNS, type ColumnId, type Ticket } from '@kanbrigade/shared'
 import { computed, ref, useTemplateRef, watch, watchEffect } from 'vue'
 import { useRouter } from 'vue-router'
 import { VueDraggable, type SortableEvent } from 'vue-draggable-plus'
@@ -17,7 +11,7 @@ import TicketCard from '@/components/TicketCard.vue'
 import { useAutoRoles } from '@/composables/useAutoRoles'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { clock } from '@/lib/format'
-import { isActive } from '@/lib/labels'
+import { columnTitle, isActive, roleName } from '@/lib/labels'
 import { useChatStore } from '@/stores/chat'
 import { useDevApksStore } from '@/stores/devApks'
 import { useForgeStore } from '@/stores/forge'
@@ -39,7 +33,7 @@ const devApks = useDevApksStore()
 const chat = useChatStore()
 const project = computed(() => projects.byId(props.projectId))
 
-/** Étapes dont l'agent démarre quand un ticket entre dans leur colonne. */
+/** Steps whose agent starts when a ticket enters their column. */
 const autoRoles = useAutoRoles(() => props.projectId)
 
 const view = ref<'board' | 'list'>('board')
@@ -49,7 +43,7 @@ const error = ref<string>()
 const newTicket = useTemplateRef<InstanceType<typeof NewTicketDialog>>('newTicket')
 const mobileColumn = ref<ColumnId>('spec')
 
-// Les tickets ne sont lisibles qu'une fois le dépôt cloné : rechargés quand il est prêt.
+// Tickets can only be read once the repository is cloned: reloaded when it is ready.
 watch(
   () => [props.projectId, project.value?.status] as const,
   async ([id, status]) => {
@@ -65,7 +59,7 @@ watch(
   { immediate: true },
 )
 
-// Projet supprimé (ici ou ailleurs) : retour à l'accueil.
+// Project deleted (here or elsewhere): back home.
 watch(
   () => projects.loaded && !project.value,
   (missing) => {
@@ -94,7 +88,7 @@ function matches(ticket: Ticket): boolean {
   return true
 }
 
-// Copies locales manipulées par le drag & drop, resynchronisées depuis le store.
+// Local copies handled by drag and drop, synced back from the store.
 const columns = ref({} as Record<ColumnId, Ticket[]>)
 watchEffect(() => {
   columns.value = Object.fromEntries(
@@ -102,7 +96,7 @@ watchEffect(() => {
   ) as Record<ColumnId, Ticket[]>
 })
 
-// Les reviews des tickets en review s'affichent sur leur carte.
+// The reviews of the tickets in review show on their card.
 watchEffect(() => {
   for (const ticket of tickets.column(props.projectId, 'review')) {
     if (!runs.reviewsFor(props.projectId, ticket.id)) {
@@ -139,67 +133,66 @@ const allTickets = computed(() =>
     .filter(matches)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
 )
-const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.title ?? id
 </script>
 
 <template>
   <div class="board-page">
     <header class="topbar">
-      <!-- Sur ordinateur, le projet se change depuis le menu latéral. -->
+      <!-- On a computer, the project is switched from the sidebar. -->
       <ProjectSwitcher v-if="isMobile" :current="project?.name ?? projectId" />
-      <nav v-else aria-label="Fil d’Ariane" class="breadcrumb">
-        <span class="scope scope-project">Projet</span>
+      <nav v-else :aria-label="$t('common.breadcrumb')" class="breadcrumb">
+        <span class="scope scope-project">{{ $t('sidebar.project') }}</span>
         <strong class="project-name">{{ project?.name ?? projectId }}</strong>
       </nav>
       <span v-if="project" class="mono meta">
         {{ project.forge === 'other' ? 'git' : project.forge }} · {{ project.defaultBranch }} ·
-        {{ project.worktreeCount }} worktree{{ project.worktreeCount > 1 ? 's' : '' }}
+        {{ $t('board.worktrees', project.worktreeCount) }}
       </span>
       <span class="spacer"></span>
       <div class="search">
         <AppIcon name="search" :size="16" :stroke-width="2" />
-        <label for="search-ticket" class="visually-hidden">Rechercher un ticket</label>
+        <label for="search-ticket" class="visually-hidden">{{ $t('board.search') }}</label>
         <input
           id="search-ticket"
           v-model="search"
           type="search"
-          placeholder="Rechercher un ticket"
+          :placeholder="$t('board.search')"
         />
       </div>
-      <label for="board-filter" class="visually-hidden">Filtrer</label>
+      <label for="board-filter" class="visually-hidden">{{ $t('board.filter') }}</label>
       <select id="board-filter" v-model="filter" class="btn filter">
-        <option value="all">Tous les tickets</option>
-        <option value="active">Agent en cours</option>
-        <option value="question">Question en attente</option>
+        <option value="all">{{ $t('board.filters.all') }}</option>
+        <option value="active">{{ $t('board.filters.active') }}</option>
+        <option value="question">{{ $t('board.filters.question') }}</option>
       </select>
       <button
         v-if="!isMobile"
         type="button"
         class="btn"
         :aria-pressed="chat.panelOpen"
-        title="Discussion avec l’agent ( c )"
+        :title="`${$t('nav.chatTitle')} ( c )`"
         @click="chat.panelOpen = !chat.panelOpen"
       >
         <AppIcon name="chat" :size="16" :stroke-width="2" />
-        Discuter
+        {{ $t('nav.chat') }}
       </button>
       <button type="button" class="btn btn-primary" @click="newTicket?.open()">
         <AppIcon name="plus" :size="16" :stroke-width="2.25" />
-        Nouveau ticket
+        {{ $t('newTicket.title') }}
       </button>
     </header>
 
     <QuestionBanner :questions="projectQuestions" />
 
-    <p v-if="project?.status === 'cloning'" class="notice">Clonage du dépôt en cours…</p>
+    <p v-if="project?.status === 'cloning'" class="notice">{{ $t('board.cloning') }}</p>
     <p v-else-if="project?.status === 'error'" class="notice error-text">
-      Le clone a échoué : {{ project.error }}
+      {{ $t('projects.cloneError', { error: project.error }) }}
     </p>
     <p v-if="error" class="notice error-text" role="alert">{{ error }}</p>
 
-    <!-- Mobile : une colonne à la fois -->
+    <!-- Mobile: one column at a time -->
     <template v-if="isMobile">
-      <div role="tablist" aria-label="Colonnes" class="mobile-tabs">
+      <div role="tablist" :aria-label="$t('board.columns')" class="mobile-tabs">
         <button
           v-for="column in DEFAULT_COLUMNS"
           :key="column.id"
@@ -208,7 +201,7 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
           :aria-selected="mobileColumn === column.id"
           @click="mobileColumn = column.id"
         >
-          {{ column.title }} <span>{{ columns[column.id]?.length ?? 0 }}</span>
+          {{ columnTitle(column.id) }} <span>{{ columns[column.id]?.length ?? 0 }}</span>
         </button>
       </div>
       <div class="mobile-list">
@@ -223,9 +216,9 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
             :dev-apk="devApks.forTicket(projectId, ticket.id)"
             actions
           />
-          <label :for="`move-${ticket.id}`" class="visually-hidden"
-            >Déplacer le ticket #{{ ticket.id }}</label
-          >
+          <label :for="`move-${ticket.id}`" class="visually-hidden">{{
+            $t('board.move', { id: ticket.id })
+          }}</label>
           <select
             :id="`move-${ticket.id}`"
             class="input move"
@@ -233,30 +226,32 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
             @change="moveTo(ticket, ($event.target as HTMLSelectElement).value as ColumnId)"
           >
             <option v-for="column in DEFAULT_COLUMNS" :key="column.id" :value="column.id">
-              → {{ column.title }}
+              → {{ columnTitle(column.id) }}
             </option>
           </select>
         </div>
-        <p v-if="!columns[mobileColumn]?.length" class="empty">Aucun ticket dans cette colonne.</p>
+        <p v-if="!columns[mobileColumn]?.length" class="empty">
+          {{ $t('board.emptyColumn') }}
+        </p>
       </div>
     </template>
 
     <template v-else>
       <div class="view-bar">
-        <h1>Tableau</h1>
-        <div role="group" aria-label="Vue" class="segmented">
+        <h1>{{ $t('nav.board') }}</h1>
+        <div role="group" :aria-label="$t('board.view')" class="segmented">
           <button type="button" :aria-pressed="view === 'board'" @click="view = 'board'">
-            Tableau
+            {{ $t('nav.board') }}
           </button>
           <button type="button" :aria-pressed="view === 'list'" @click="view = 'list'">
-            Liste
+            {{ $t('board.list') }}
           </button>
           <button
             type="button"
             :aria-pressed="false"
             @click="router.push({ name: 'runs', query: { projectId } })"
           >
-            Exécutions
+            {{ $t('nav.runs') }}
           </button>
         </div>
       </div>
@@ -265,12 +260,12 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
         <div class="board">
           <section v-for="column in DEFAULT_COLUMNS" :key="column.id" class="column">
             <div class="column-head">
-              <h2>{{ column.title }}</h2>
+              <h2>{{ columnTitle(column.id) }}</h2>
               <span>{{ columns[column.id]?.length ?? 0 }}</span>
             </div>
             <div v-if="column.role && project && autoRoles.includes(column.role)" class="hint">
               <AppIcon name="bolt" :size="14" :stroke-width="2" />
-              Lance l’agent {{ ROLE_LABELS[column.role].toLowerCase() }} ·
+              {{ $t('board.startsAgent', { role: roleName(column.role) }) }} ·
               {{ AGENT_LABELS[project.defaultAgents[column.role]] }}
             </div>
             <VueDraggable
@@ -303,11 +298,11 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
         <table class="card list">
           <thead>
             <tr>
-              <th scope="col">Ticket</th>
-              <th scope="col">Colonne</th>
-              <th scope="col">Agent</th>
-              <th scope="col">Branche</th>
-              <th scope="col">Modifié</th>
+              <th scope="col">{{ $t('runs.columns.ticket') }}</th>
+              <th scope="col">{{ $t('statusPill.column') }}</th>
+              <th scope="col">{{ $t('models.agent') }}</th>
+              <th scope="col">{{ $t('run.branch') }}</th>
+              <th scope="col">{{ $t('board.updated') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -328,7 +323,7 @@ const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.
             </tr>
           </tbody>
         </table>
-        <p v-if="!allTickets.length" class="empty">Aucun ticket.</p>
+        <p v-if="!allTickets.length" class="empty">{{ $t('board.empty') }}</p>
       </div>
     </template>
 

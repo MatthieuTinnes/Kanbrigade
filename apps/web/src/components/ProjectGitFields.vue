@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import {
-  COMMIT_FORMAT_LABELS,
+  CommitFormat,
   DEFAULT_GIT_SETTINGS,
   GIT_LANGUAGE_SUGGESTIONS,
   type ProjectGitSettings,
 } from '@kanbrigade/shared'
 import { computed, onMounted } from 'vue'
+import { currentLocale } from '@/i18n'
+import { commitFormatLabel } from '@/lib/labels'
 import { useSettingsStore } from '@/stores/settings'
 
-/** Identité et conventions git d'un projet ; un champ vide reprend le réglage de l'application. */
+/** Git identity and conventions of a project; an empty field takes the application's setting. */
 const props = defineProps<{ idPrefix: string }>()
 const git = defineModel<ProjectGitSettings>({ required: true })
 
@@ -28,31 +30,31 @@ const id = (field: string) => `${props.idPrefix}-git-${field}`
 <template>
   <div class="git-fields">
     <div class="field">
-      <label :for="id('name')">Nom de l’auteur</label>
+      <label :for="id('name')">{{ $t('projectGit.name') }}</label>
       <input
         :id="id('name')"
         class="input"
         type="text"
         autocomplete="off"
         :value="git.userName"
-        :placeholder="app?.userName || 'configuration git du serveur'"
+        :placeholder="app?.userName || $t('projectGit.serverConfig')"
         @change="set('userName', ($event.target as HTMLInputElement).value.trim())"
       />
     </div>
     <div class="field">
-      <label :for="id('email')">E-mail de l’auteur</label>
+      <label :for="id('email')">{{ $t('projectGit.email') }}</label>
       <input
         :id="id('email')"
         class="input"
         type="email"
         autocomplete="off"
         :value="git.userEmail"
-        :placeholder="app?.userEmail || 'configuration git du serveur'"
+        :placeholder="app?.userEmail || $t('projectGit.serverConfig')"
         @change="set('userEmail', ($event.target as HTMLInputElement).value.trim())"
       />
     </div>
     <div class="field">
-      <label :for="id('format')">Format des commits</label>
+      <label :for="id('format')">{{ $t('projectGit.format') }}</label>
       <select
         :id="id('format')"
         class="input"
@@ -65,15 +67,15 @@ const id = (field: string) => `${props.idPrefix}-git-${field}`
         "
       >
         <option value="">
-          Réglage de l’application{{ app ? ` · ${COMMIT_FORMAT_LABELS[app.commitFormat]}` : '' }}
+          {{ $t('autoReview.app') }}{{ app ? ` · ${commitFormatLabel(app.commitFormat)}` : '' }}
         </option>
-        <option v-for="(label, value) in COMMIT_FORMAT_LABELS" :key="value" :value="value">
-          {{ label }}
+        <option v-for="value in CommitFormat.options" :key="value" :value="value">
+          {{ commitFormatLabel(value) }}
         </option>
       </select>
     </div>
     <div class="field">
-      <label :for="id('language')">Langue des commits et des PR</label>
+      <label :for="id('language')">{{ $t('projectGit.language') }}</label>
       <input
         :id="id('language')"
         class="input"
@@ -85,7 +87,11 @@ const id = (field: string) => `${props.idPrefix}-git-${field}`
         @change="set('language', ($event.target as HTMLInputElement).value.trim())"
       />
       <datalist :id="id('languages')">
-        <option v-for="language in GIT_LANGUAGE_SUGGESTIONS" :key="language" :value="language" />
+        <option
+          v-for="language in GIT_LANGUAGE_SUGGESTIONS[currentLocale()]"
+          :key="language"
+          :value="language"
+        />
       </datalist>
     </div>
   </div>

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { AgentQuestion } from '@kanbrigade/shared'
 import { computed } from 'vue'
-import { plural } from '@/lib/format'
 
 const props = defineProps<{ questions: AgentQuestion[] }>()
 
@@ -11,15 +10,15 @@ const summary = computed(() =>
 </script>
 
 <template>
-  <section v-if="questions.length" aria-label="Questions en attente" class="banner">
+  <section v-if="questions.length" :aria-label="$t('questionBanner.label')" class="banner">
     <span class="title">
       <span class="dot" aria-hidden="true"></span>
-      {{ plural(questions.length, 'agent attend', 'agents attendent') }} votre réponse
+      {{ $t('questionBanner.waiting', questions.length) }}
     </span>
     <span class="summary">{{ summary }}</span>
     <span class="spacer"></span>
     <RouterLink :to="{ name: 'run', params: { runId: questions[0]!.runId } }" class="answer">
-      Répondre maintenant
+      {{ $t('questionBanner.answer') }}
     </RouterLink>
   </section>
 </template>

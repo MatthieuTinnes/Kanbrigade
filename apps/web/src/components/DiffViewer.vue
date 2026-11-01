@@ -3,7 +3,6 @@ import type { TicketDiff } from '@kanbrigade/shared'
 import { computed, nextTick, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
-import { plural } from '@/lib/format'
 import {
   diffTotals,
   parsePatch,
@@ -18,10 +17,11 @@ const props = defineProps<{ diff: TicketDiff }>()
 /** Files with more lines than this start collapsed: rendering them all at once is slow. */
 const LARGE_FILE_LINES = 1000
 
-const STATUS: Partial<Record<PatchFileStatus, { label: string; chip: string }>> = {
-  added: { label: 'ajouté', chip: 'chip-ok' },
-  deleted: { label: 'supprimé', chip: 'chip-danger' },
-  renamed: { label: 'renommé', chip: 'chip-info' },
+/** Chip of the statuses worth a label; the label is `diffViewer.status.<status>`. */
+const STATUS_CHIPS: Partial<Record<PatchFileStatus, string>> = {
+  added: 'chip-ok',
+  deleted: 'chip-danger',
+  renamed: 'chip-info',
 }
 const SIGN: Record<PatchLine['kind'], string> = {
   added: '+',
@@ -87,29 +87,29 @@ async function goTo(file: PatchFile, index: number) {
       </span>
       <span class="spacer"></span>
       <template v-if="files.length">
-        <div v-if="!isMobile" role="group" aria-label="Affichage du diff" class="segmented">
+        <div v-if="!isMobile" role="group" :aria-label="$t('diffViewer.display')" class="segmented">
           <button type="button" :aria-pressed="!sideBySide" @click="sideBySide = false">
-            Unifié
+            {{ $t('diffViewer.unified') }}
           </button>
           <button type="button" :aria-pressed="sideBySide" @click="sideBySide = true">
-            Côte à côte
+            {{ $t('diffViewer.sideBySide') }}
           </button>
         </div>
         <button type="button" class="btn btn-sm" @click="toggleAll">
-          {{ allCollapsed ? 'Tout déplier' : 'Tout replier' }}
+          {{ allCollapsed ? $t('diffViewer.expandAll') : $t('diffViewer.collapseAll') }}
         </button>
       </template>
     </div>
 
-    <p v-if="!files.length && !diff.patch.trim()" class="empty">Aucune modification.</p>
+    <p v-if="!files.length && !diff.patch.trim()" class="empty">{{ $t('diffViewer.noChange') }}</p>
     <pre v-else-if="!files.length" class="raw mono">{{ diff.patch }}</pre>
     <template v-else>
-      <nav aria-label="Fichiers modifiés" class="toc">
+      <nav :aria-label="$t('diffViewer.files')" class="toc">
         <ul>
           <li v-for="(file, i) in files" :key="file.path">
             <button type="button" class="mono" @click="goTo(file, i)">{{ file.path }}</button>
-            <span v-if="STATUS[file.status]" class="chip" :class="STATUS[file.status]!.chip">
-              {{ STATUS[file.status]!.label }}
+            <span v-if="STATUS_CHIPS[file.status]" class="chip" :class="STATUS_CHIPS[file.status]">
+              {{ $t(`diffViewer.status.${file.status}`) }}
             </span>
             <span class="mono counts">
               <span class="add">+{{ file.additions }}</span>
@@ -118,7 +118,7 @@ async function goTo(file: PatchFile, index: number) {
           </li>
         </ul>
         <p v-if="missing" class="hint">
-          Diff tronqué : {{ plural(missing, 'fichier non affiché', 'fichiers non affichés') }}.
+          {{ $t('diffViewer.truncated', missing) }}
         </p>
       </nav>
 
@@ -144,8 +144,8 @@ async function goTo(file: PatchFile, index: number) {
               <template v-if="file.oldPath">{{ file.oldPath }} → </template>{{ file.path }}
             </span>
           </button>
-          <span v-if="STATUS[file.status]" class="chip" :class="STATUS[file.status]!.chip">
-            {{ STATUS[file.status]!.label }}
+          <span v-if="STATUS_CHIPS[file.status]" class="chip" :class="STATUS_CHIPS[file.status]">
+            {{ $t(`diffViewer.status.${file.status}`) }}
           </span>
           <span class="mono counts">
             <span class="add">+{{ file.additions }}</span>
@@ -153,13 +153,15 @@ async function goTo(file: PatchFile, index: number) {
           </span>
         </header>
 
-        <p v-if="file.binary" class="notice">Fichier binaire : pas d’aperçu.</p>
+        <p v-if="file.binary" class="notice">{{ $t('diffViewer.binary') }}</p>
         <p v-else-if="collapsed.has(file.path) && isLarge(file)" class="notice">
-          Gros fichier ({{ plural(file.lines.length, 'ligne') }}), replié.
-          <button type="button" class="btn btn-sm" @click="toggle(file)">Afficher</button>
+          {{ $t('diffViewer.large', file.lines.length) }}
+          <button type="button" class="btn btn-sm" @click="toggle(file)">
+            {{ $t('diffViewer.show') }}
+          </button>
         </p>
         <template v-else-if="!collapsed.has(file.path)">
-          <p v-if="!file.lines.length" class="notice">Pas de changement de contenu.</p>
+          <p v-if="!file.lines.length" class="notice">{{ $t('diffViewer.noContentChange') }}</p>
           <div v-else-if="split" class="code">
             <table class="mono split">
               <colgroup>

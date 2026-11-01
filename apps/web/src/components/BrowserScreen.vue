@@ -392,7 +392,9 @@ defineExpose({
         ref="canvas"
         class="canvas"
         :class="{ blank: !hasFrame }"
-        :aria-label="`Écran de la prévisualisation${page?.title ? ` : ${page.title}` : ''}`"
+        :aria-label="
+          page?.title ? $t('browser.screenTitled', { title: page.title }) : $t('browser.screen')
+        "
         role="img"
         @pointerdown.prevent="onPointerDown"
         @pointermove="onPointerMove"
@@ -404,7 +406,7 @@ defineExpose({
       <textarea
         ref="keyboard"
         class="keyboard"
-        aria-label="Saisie dans la prévisualisation"
+        :aria-label="$t('browser.keyboard')"
         autocapitalize="off"
         autocomplete="off"
         autocorrect="off"

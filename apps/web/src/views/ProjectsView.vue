@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import { AGENT_LABELS, ROLE_LABELS, type AgentRole, type ProjectSummary } from '@kanbrigade/shared'
+import {
+  AGENT_LABELS,
+  AgentRole as AgentRoles,
+  type AgentRole,
+  type ProjectSummary,
+} from '@kanbrigade/shared'
 import { computed, onMounted, ref } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
-import { plural } from '@/lib/format'
+import { roleLabel } from '@/lib/labels'
 import { useProjectsStore } from '@/stores/projects'
 import { useRunsStore } from '@/stores/runs'
 import { useSettingsStore } from '@/stores/settings'
@@ -29,7 +34,7 @@ const shown = computed(() => {
 
 const FORGE_LABELS = { github: 'github', gitlab: 'gitlab', other: 'git' }
 
-/** Teintes des initiales, attribuées d'après le nom pour rester stables. */
+/** Colors of the initials, derived from the name to stay stable. */
 const AVATARS = ['avatar-accent', 'avatar-ok', 'avatar-warn']
 
 function avatarClass(name: string): string {
@@ -38,7 +43,7 @@ function avatarClass(name: string): string {
   return AVATARS[hash % AVATARS.length]!
 }
 
-/** « Claude », ou « Claude · Opus 5.5 » si le projet fixe le modèle de l'étape. */
+/** "Claude", or "Claude · Opus 5.5" when the project sets the model of the step. */
 function stepLabel(p: ProjectSummary, role: AgentRole): string {
   const agent = p.defaultAgents[role]
   const model = p.models[role]
@@ -51,16 +56,16 @@ function stepLabel(p: ProjectSummary, role: AgentRole): string {
 <template>
   <div>
     <header class="page-header">
-      <nav aria-label="Fil d’Ariane" class="breadcrumb">
-        <span class="scope">Tous les projets</span>
+      <nav :aria-label="$t('common.breadcrumb')" class="breadcrumb">
+        <span class="scope">{{ $t('sidebar.allProjects') }}</span>
       </nav>
       <div class="row">
-        <h1>Projets</h1>
-        <span class="subtitle">Un tableau par dépôt git</span>
+        <h1>{{ $t('nav.projects') }}</h1>
+        <span class="subtitle">{{ $t('projects.subtitle') }}</span>
         <span class="spacer"></span>
         <RouterLink :to="{ name: 'project-new' }" class="btn btn-primary">
           <AppIcon name="plus" :size="16" :stroke-width="2.25" />
-          Nouveau projet
+          {{ $t('sidebar.newProject') }}
         </RouterLink>
       </div>
     </header>
@@ -69,30 +74,30 @@ function stepLabel(p: ProjectSummary, role: AgentRole): string {
       <div v-if="projects.projects.length" class="toolbar">
         <div class="search">
           <AppIcon name="search" :size="16" :stroke-width="2" />
-          <label for="search-project" class="visually-hidden">Filtrer les projets</label>
+          <label for="search-project" class="visually-hidden">{{ $t('projects.filter') }}</label>
           <input
             id="search-project"
             v-model="query"
             type="search"
-            placeholder="Filtrer par nom ou dépôt"
+            :placeholder="$t('projects.filterPlaceholder')"
           />
         </div>
         <span class="meta">
-          {{ plural(projects.projects.length, 'projet') }}
+          {{ $t('projects.count', projects.projects.length) }}
           <template v-if="runs.activeCount">
-            · {{ plural(runs.activeCount, 'agent en cours', 'agents en cours') }}
+            · {{ $t('projects.agentsRunning', runs.activeCount) }}
           </template>
         </span>
       </div>
 
       <div v-if="projects.loaded && !projects.projects.length" class="card empty">
-        <p>Aucun projet. Ajoutez un dépôt pour créer son tableau.</p>
+        <p>{{ $t('projects.empty') }}</p>
         <RouterLink :to="{ name: 'project-new' }" class="btn btn-primary">
-          Créer un premier projet
+          {{ $t('projects.createFirst') }}
         </RouterLink>
       </div>
       <p v-else-if="projects.projects.length && !shown.length" class="card empty">
-        Aucun projet ne correspond à « {{ query }} ».
+        {{ $t('projects.noMatch', { query }) }}
       </p>
 
       <article v-for="p in shown" :key="p.id" class="card project">
@@ -109,24 +114,28 @@ function stepLabel(p: ProjectSummary, role: AgentRole): string {
               >
             </div>
             <div class="chips">
-              <span class="chip">{{ plural(p.ticketCount, 'ticket') }}</span>
-              <span v-if="p.status === 'cloning'" class="chip chip-info">Clonage…</span>
-              <span v-if="p.status === 'error'" class="chip chip-danger">Clone échoué</span>
+              <span class="chip">{{ $t('common.tickets', p.ticketCount) }}</span>
+              <span v-if="p.status === 'cloning'" class="chip chip-info">{{
+                $t('projects.cloning')
+              }}</span>
+              <span v-if="p.status === 'error'" class="chip chip-danger">{{
+                $t('projects.cloneFailed')
+              }}</span>
               <span v-if="p.runningCount" class="chip chip-ok">
                 <span class="dot" aria-hidden="true"></span
-                >{{ plural(p.runningCount, 'agent en cours', 'agents en cours') }}
+                >{{ $t('projects.agentsRunning', p.runningCount) }}
               </span>
               <span v-if="p.questionCount" class="chip chip-info">{{
-                plural(p.questionCount, 'question')
+                $t('projects.questions', p.questionCount)
               }}</span>
-              <span v-if="p.autoRun" class="chip chip-outline">Lancement auto</span>
+              <span v-if="p.autoRun" class="chip chip-outline">{{ $t('projects.autoRun') }}</span>
             </div>
           </div>
         </div>
 
         <dl class="steps">
-          <div v-for="(label, role) in ROLE_LABELS" :key="role" class="step">
-            <dt>{{ label }}</dt>
+          <div v-for="role in AgentRoles.options" :key="role" class="step">
+            <dt>{{ roleLabel(role) }}</dt>
             <dd>{{ stepLabel(p, role) }}</dd>
           </div>
         </dl>
@@ -135,23 +144,23 @@ function stepLabel(p: ProjectSummary, role: AgentRole): string {
           <RouterLink
             :to="{ name: 'board', params: { projectId: p.id } }"
             class="btn btn-md"
-            :aria-label="`Ouvrir le tableau de ${p.name}`"
+            :aria-label="$t('projects.openBoard', { name: p.name })"
           >
             <AppIcon name="board" :size="16" :stroke-width="1.9" />
-            Tableau
+            {{ $t('nav.board') }}
           </RouterLink>
           <RouterLink
             :to="{ name: 'project-settings', params: { projectId: p.id } }"
             class="btn btn-md"
-            :aria-label="`Paramètres de ${p.name}`"
+            :aria-label="$t('projects.settingsOf', { name: p.name })"
           >
             <AppIcon name="settings" :size="16" :stroke-width="1.9" />
-            Paramètres
+            {{ $t('sidebar.projectSettings') }}
           </RouterLink>
         </div>
 
         <p v-if="p.status === 'error'" class="clone-error" role="alert">
-          Le clone a échoué : {{ p.error }}
+          {{ $t('projects.cloneError', { error: p.error }) }}
         </p>
       </article>
     </div>

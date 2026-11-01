@@ -1,25 +1,15 @@
 import { z } from 'zod'
+import type { Locale } from './locale.js'
 
 /** Format des messages de commit des agents ; `repo` : celui des commits du dépôt. */
 export const CommitFormat = z.enum(['conventional', 'gitmoji', 'conventional-gitmoji', 'repo'])
 export type CommitFormat = z.infer<typeof CommitFormat>
 
-export const COMMIT_FORMAT_LABELS: Record<CommitFormat, string> = {
-  conventional: 'Conventional Commits',
-  gitmoji: 'gitmoji',
-  'conventional-gitmoji': 'Conventional Commits avec gitmoji',
-  repo: 'Celui du dépôt',
+/** Languages suggested in the interface's language; any other language can be typed. */
+export const GIT_LANGUAGE_SUGGESTIONS: Record<Locale, string[]> = {
+  fr: ['anglais', 'français', 'espagnol', 'allemand', 'italien', 'portugais'],
+  en: ['English', 'French', 'Spanish', 'German', 'Italian', 'Portuguese'],
 }
-
-/** Langues proposées à la saisie ; toute autre langue peut être écrite. */
-export const GIT_LANGUAGE_SUGGESTIONS = [
-  'anglais',
-  'français',
-  'espagnol',
-  'allemand',
-  'italien',
-  'portugais',
-]
 
 /** Langue des messages de commit, du titre et de la description des PR, en toutes lettres. */
 const Language = z.string().trim().max(60)

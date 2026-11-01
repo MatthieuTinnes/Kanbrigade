@@ -4,12 +4,13 @@ import { computed, onMounted, ref } from 'vue'
 import AppIcon from './AppIcon.vue'
 import { api } from '@/api/client'
 import { timeAgo } from '@/lib/format'
+import { t } from '@/i18n'
 
-/** Liste déroulante avec recherche des dépôts des forges connectées. */
+/** Searchable dropdown of the repositories of the connected forges. */
 const emit = defineEmits<{ select: [repo: ForgeRepository] }>()
 
 const FORGE_LABELS = { github: 'GitHub', gitlab: 'GitLab' }
-/** Options affichées au plus : la recherche affine le reste. */
+/** Options shown at most: the search narrows down the rest. */
 const MAX_OPTIONS = 50
 
 const repos = ref<ForgeRepository[]>([])
@@ -23,7 +24,9 @@ onMounted(async () => {
   try {
     const result = await api.forgeRepositories()
     repos.value = result.repositories
-    errors.value = result.errors.map((e) => `${FORGE_LABELS[e.forge]} : ${e.error}`)
+    errors.value = result.errors.map((e) =>
+      t('repoPicker.forgeError', { forge: FORGE_LABELS[e.forge], error: e.error }),
+    )
   } catch (e) {
     errors.value = [(e as Error).message]
   } finally {
@@ -41,7 +44,7 @@ const matches = computed(() => {
     .slice(0, MAX_OPTIONS)
 })
 
-/** Aucune forge connectée : la liste est vide sans erreur. */
+/** No connected forge: the list is empty without an error. */
 const noForge = computed(() => !loading.value && !repos.value.length && !errors.value.length)
 
 function show() {
@@ -55,7 +58,7 @@ function move(step: number) {
   if (count) active.value = (active.value + step + count) % count
 }
 
-/** Entrée choisit l'option active, sans envoyer le formulaire tant que la liste est ouverte. */
+/** Enter picks the active option, without submitting the form while the list is open. */
 function onEnter(event: KeyboardEvent) {
   if (!open.value) return
   event.preventDefault()
@@ -72,7 +75,7 @@ function choose(repo: ForgeRepository | undefined) {
 
 <template>
   <div class="field">
-    <label for="repo-search">Dépôt de vos forges</label>
+    <label for="repo-search">{{ $t('repoPicker.label') }}</label>
     <div class="picker" @keydown.esc="open = false">
       <AppIcon name="search" :size="16" class="search-icon" />
       <input
@@ -87,7 +90,7 @@ function choose(repo: ForgeRepository | undefined) {
         :aria-expanded="open"
         :aria-activedescendant="open && matches[active] ? `repo-option-${active}` : undefined"
         :disabled="noForge"
-        :placeholder="loading ? 'Lecture des dépôts…' : 'Rechercher un dépôt'"
+        :placeholder="loading ? $t('repoPicker.loading') : $t('repoPicker.search')"
         @focus="show"
         @click="open = true"
         @input="show"
@@ -110,21 +113,21 @@ function choose(repo: ForgeRepository | undefined) {
           <span class="repo-name mono">{{ repo.fullName }}</span>
           <span class="meta">
             {{ FORGE_LABELS[repo.forge] }}
-            <template v-if="repo.private"> · privé</template>
-            <template v-if="repo.projectId"> · déjà ajouté</template>
+            <template v-if="repo.private"> · {{ $t('repoPicker.private') }}</template>
+            <template v-if="repo.projectId"> · {{ $t('repoPicker.added') }}</template>
             <template v-else-if="repo.updatedAt"> · {{ timeAgo(repo.updatedAt) }}</template>
           </span>
           <span v-if="repo.description" class="description">{{ repo.description }}</span>
         </li>
-        <li v-if="loading" class="empty">Lecture des dépôts…</li>
-        <li v-else-if="!matches.length" class="empty">Aucun dépôt ne correspond.</li>
+        <li v-if="loading" class="empty">{{ $t('repoPicker.loading') }}</li>
+        <li v-else-if="!matches.length" class="empty">{{ $t('repoPicker.noMatch') }}</li>
       </ul>
     </div>
-    <span v-if="noForge" class="hint">
-      Connectez GitHub ou GitLab dans
-      <RouterLink :to="{ name: 'settings' }">Réglages › Forges et CI</RouterLink> pour choisir un
-      dépôt ici.
-    </span>
+    <i18n-t v-if="noForge" keypath="repoPicker.noForge" tag="span" class="hint" scope="global">
+      <template #settings>
+        <RouterLink :to="{ name: 'settings' }">{{ $t('repoPicker.settingsLink') }}</RouterLink>
+      </template>
+    </i18n-t>
     <span v-for="error in errors" :key="error" class="hint error-text">{{ error }}</span>
   </div>
 </template>

@@ -1,28 +1,33 @@
 <script setup lang="ts">
 import {
   ANDROID_SDK_LICENSE_URL,
-  COMMIT_FORMAT_LABELS,
+  CommitFormat,
   DEFAULT_GIT_SETTINGS,
   DEFAULT_ROLE_PROMPTS,
   GIT_LANGUAGE_SUGGESTIONS,
   HARNESSES,
+  Locale,
+  LOCALE_LABELS,
   type ForgeTokenStatus,
   type HarnessId,
   type PublicSettings,
 } from '@kanbrigade/shared'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, toRaw, useTemplateRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import AgentPromptsFields from '@/components/AgentPromptsFields.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import TerminalLoginDialog from '@/components/TerminalLoginDialog.vue'
 import ToolInstallList from '@/components/ToolInstallList.vue'
+import { currentLocale } from '@/i18n'
 import {
+  commitFormatLabel,
   HARNESS_STATUS_CHIPS,
-  HARNESS_STATUS_LABELS,
   harnessDetails,
+  harnessStatusLabel,
   harnessUpdatable,
 } from '@/lib/labels'
-import { THEME_LABELS } from '@/lib/theme'
+import { THEME_PREFERENCES, themeLabel } from '@/lib/theme'
 import { useForgeClisStore } from '@/stores/forgeClis'
 import { useHarnessesStore } from '@/stores/harnesses'
 import { useSettingsStore } from '@/stores/settings'
@@ -34,6 +39,7 @@ import {
 } from '@/composables/useToolInstalls'
 
 const store = useSettingsStore()
+const { t } = useI18n()
 const theme = useTheme()
 const harnesses = useHarnessesStore()
 const login = useTemplateRef<InstanceType<typeof TerminalLoginDialog>>('login')
@@ -54,21 +60,38 @@ onMounted(async () => {
   void store.load()
   void store.loadModels()
   await harnesses.load()
-  // Connexion de chaque harnais installé (gardée une heure par le serveur).
+  // Login of each installed harness (cached for an hour by the server).
   for (const id of harnesses.ready) void harnesses.check(id).catch(() => undefined)
 })
 
+/** Saving the language alone keeps the other fields being edited. */
+let keepForm = false
 watch(
   () => store.settings,
   (settings) => {
     if (!settings) return
-    form.value = structuredClone(toRaw(settings))
-    original.value = JSON.stringify(form.value)
+    original.value = JSON.stringify(settings)
+    if (!keepForm) form.value = structuredClone(toRaw(settings))
   },
-  { immediate: true },
+  // Sync: runs while `keepForm` is still set.
+  { immediate: true, flush: 'sync' },
 )
 
-// The theme and the harness actions apply at once: they stay out of `form`.
+/** The language applies right away, without waiting for the Save button. */
+async function changeLanguage(language: Locale) {
+  if (form.value) form.value.language = language
+  error.value = undefined
+  keepForm = true
+  try {
+    await store.save({ language })
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    keepForm = false
+  }
+}
+
+// The theme, the language and the harness actions apply at once: they don't make `form` dirty.
 const dirty = computed(
   () => original.value !== undefined && JSON.stringify(form.value) !== original.value,
 )
@@ -91,7 +114,7 @@ async function harnessAction(id: HarnessId, action: () => Promise<unknown>) {
   }
 }
 
-// Installé ou mis à jour : de nouveaux modèles peuvent être proposés.
+// Installed or updated: new models may be offered.
 watch(
   () => harnesses.ready.join(),
   () => void store.loadModels(true),
@@ -100,7 +123,8 @@ watch(
 function connection(id: HarnessId): string | undefined {
   const check = harnesses.checks[id]
   if (!check) return undefined
-  return check.authenticated ? 'connecté' : (check.error ?? 'non connecté').toLowerCase()
+  if (check.authenticated) return t('login.connected').toLowerCase()
+  return (check.error ?? t('login.notConnected')).toLowerCase()
 }
 
 async function uninstall() {
@@ -133,45 +157,37 @@ async function save() {
   }
 }
 
-const SOURCE_LABELS = {
-  settings: 'ce réglage',
-  env: 'variable d’environnement',
-  cli: 'gh ou glab',
-} as const
-
 function tokenLine(status: ForgeTokenStatus | undefined): string | undefined {
   if (!status) return undefined
   if (!status.ok) return status.error
-  const source = status.source ? ` (${SOURCE_LABELS[status.source]})` : ''
-  return `Valide · ${status.login}${source} · lecture des PR, de la CI et des artefacts`
+  const source = status.source ? ` (${t(`settings.tokenSource.${status.source}`)})` : ''
+  return t('settings.tokenValid', { login: status.login, source })
 }
 
-const NOTIFY_LABELS = {
-  question: 'Un agent pose une question',
-  apk: 'Un APK est prêt',
-  pr: 'Une PR est créée ou fusionnée',
-  ciFailed: 'La CI échoue',
-  review: 'Une review est terminée',
-  ticketMoved: 'Un ticket change de colonne',
-} as const
+const NOTIFY_KEYS = ['question', 'apk', 'pr', 'ciFailed', 'review', 'ticketMoved'] as const
+
+/** Default role prompts shown in the empty fields, in the active language. */
+const defaultPrompts = computed(() => DEFAULT_ROLE_PROMPTS[currentLocale()])
 </script>
 
 <template>
   <div>
     <header class="page-header">
-      <nav aria-label="Fil d’Ariane" class="breadcrumb">
-        <span class="scope">Application</span>
+      <nav :aria-label="$t('common.breadcrumb')" class="breadcrumb">
+        <span class="scope">{{ $t('sidebar.app') }}</span>
       </nav>
       <div class="row">
-        <h1>Réglages</h1>
+        <h1>{{ $t('nav.settings') }}</h1>
         <span class="spacer"></span>
         <template v-if="dirty">
           <span class="chip chip-warn" role="status">
-            <span class="dot" aria-hidden="true"></span>Modifications non enregistrées
+            <span class="dot" aria-hidden="true"></span>{{ $t('common.unsaved') }}
           </span>
-          <button type="button" class="btn" :disabled="saving" @click="discard">Annuler</button>
+          <button type="button" class="btn" :disabled="saving" @click="discard">
+            {{ $t('common.cancel') }}
+          </button>
         </template>
-        <span v-else-if="saved" class="ok-text" role="status">Réglages enregistrés</span>
+        <span v-else-if="saved" class="ok-text" role="status">{{ $t('settings.saved') }}</span>
         <button
           type="submit"
           form="settings"
@@ -179,50 +195,59 @@ const NOTIFY_LABELS = {
           :disabled="saving || !dirty"
           :aria-busy="saving"
         >
-          Enregistrer
+          {{ $t('common.save') }}
         </button>
       </div>
       <p v-if="error" class="error-text" role="alert">{{ error }}</p>
     </header>
 
     <form v-if="form" id="settings" class="page-body" @submit.prevent="save">
-      <nav aria-label="Sections des réglages" class="sections">
-        <a href="#appearance">Apparence</a>
-        <a href="#harnesses">Harnais</a>
-        <a href="#agents">Agents</a>
-        <a href="#forges">Forges et CI</a>
-        <a href="#git">Commits et PR</a>
-        <a href="#tools">Outils de développement</a>
-        <a href="#mobile">Appareils mobiles</a>
-        <a href="#notif">Notifications</a>
-        <a href="#access">Accès</a>
+      <nav :aria-label="$t('settings.sections')" class="sections">
+        <a href="#appearance">{{ $t('settings.appearance') }}</a>
+        <a href="#harnesses">{{ $t('settings.harnesses') }}</a>
+        <a href="#agents">{{ $t('projectSettings.agents') }}</a>
+        <a href="#forges">{{ $t('settings.forges') }}</a>
+        <a href="#git">{{ $t('projectForm.commits') }}</a>
+        <a href="#tools">{{ $t('settings.devTools') }}</a>
+        <a href="#mobile">{{ $t('settings.mobile') }}</a>
+        <a href="#notif">{{ $t('settings.notifications') }}</a>
+        <a href="#access">{{ $t('settings.access') }}</a>
       </nav>
 
       <div class="panels">
         <section id="appearance" class="card panel">
-          <h2>Apparence</h2>
-          <div role="group" aria-label="Thème" class="segmented">
+          <h2>{{ $t('settings.appearance') }}</h2>
+          <div class="field language">
+            <label for="language">Langue / Language</label>
+            <select
+              id="language"
+              class="input"
+              :value="form.language"
+              @change="changeLanguage(($event.target as HTMLSelectElement).value as Locale)"
+            >
+              <option v-for="locale in Locale.options" :key="locale" :value="locale">
+                {{ LOCALE_LABELS[locale] }}
+              </option>
+            </select>
+            <span class="hint">{{ $t('settings.languageHint') }}</span>
+          </div>
+          <div role="group" :aria-label="$t('settings.theme')" class="segmented">
             <button
-              v-for="(label, value) in THEME_LABELS"
+              v-for="value in THEME_PREFERENCES"
               :key="value"
               type="button"
               :aria-pressed="theme.preference.value === value"
               @click="theme.preference.value = value"
             >
-              {{ label }}
+              {{ themeLabel(value) }}
             </button>
           </div>
-          <p class="hint">
-            Ce choix ne s’applique qu’à ce navigateur. « Système » suit le thème de l’appareil.
-          </p>
+          <p class="hint">{{ $t('settings.themeHint') }}</p>
         </section>
 
         <section id="harnesses" class="card panel">
-          <h2>Harnais</h2>
-          <p class="hint">
-            Les outils qui font tourner les agents. Ils s’installent à la demande dans le volume de
-            données, et leurs identifiants restent dans le dossier personnel du serveur.
-          </p>
+          <h2>{{ $t('settings.harnesses') }}</h2>
+          <p class="hint">{{ $t('settings.harnessesHint') }}</p>
           <div v-for="h in harnesses.list" :key="h.id" class="agent">
             <span class="avatar" aria-hidden="true">{{ HARNESSES[h.id].avatar }}</span>
             <div class="agent-text">
@@ -230,7 +255,9 @@ const NOTIFY_LABELS = {
               <span class="hint">
                 {{ harnessDetails(h) }}
                 <template v-if="connection(h.id)"> · {{ connection(h.id) }}</template>
-                <template v-if="harnessUpdatable(h)"> · v{{ h.targetVersion }} disponible</template>
+                <template v-if="harnessUpdatable(h)">
+                  · {{ $t('devTools.available', { version: h.targetVersion }) }}</template
+                >
               </span>
               <span v-if="h.status === 'error'" class="status bad">{{ h.error }}</span>
               <span v-if="harnessErrors[h.id]" class="status bad" role="alert">{{
@@ -238,7 +265,7 @@ const NOTIFY_LABELS = {
               }}</span>
             </div>
             <span class="chip" :class="HARNESS_STATUS_CHIPS[h.status]">
-              {{ HARNESS_STATUS_LABELS[h.status] }}
+              {{ harnessStatusLabel(h.status) }}
             </span>
             <div class="agent-actions">
               <button
@@ -247,7 +274,7 @@ const NOTIFY_LABELS = {
                 class="btn btn-sm btn-primary"
                 @click="harnessAction(h.id, () => harnesses.install(h.id))"
               >
-                Installer
+                {{ $t('devTools.install') }}
               </button>
               <template v-else-if="h.status === 'ready'">
                 <button
@@ -256,24 +283,24 @@ const NOTIFY_LABELS = {
                   class="btn btn-sm"
                   @click="harnessAction(h.id, () => harnesses.install(h.id))"
                 >
-                  Mettre à jour
+                  {{ $t('devTools.update') }}
                 </button>
                 <button type="button" class="btn btn-sm" @click="login?.open(harnessLogin(h.id))">
-                  Se connecter
+                  {{ $t('forgeClis.connect') }}
                 </button>
                 <button
                   type="button"
                   class="btn btn-sm btn-ghost"
                   @click="((toUninstall = h.id), confirmUninstall?.open())"
                 >
-                  Désinstaller
+                  {{ $t('devTools.uninstall') }}
                 </button>
               </template>
             </div>
           </div>
           <div class="grid">
             <div class="field">
-              <label for="par">Agents en parallèle</label>
+              <label for="par">{{ $t('settings.parallelism') }}</label>
               <input
                 id="par"
                 v-model.number="form.parallelism"
@@ -284,21 +311,23 @@ const NOTIFY_LABELS = {
               />
             </div>
             <div class="field">
-              <label for="iso">Isolation</label>
+              <label for="iso">{{ $t('settings.isolation') }}</label>
               <select id="iso" class="input">
-                <option>Un git worktree par ticket</option>
-                <option disabled>Un conteneur par exécution (bientôt)</option>
+                <option>{{ $t('settings.worktree') }}</option>
+                <option disabled>{{ $t('settings.container') }}</option>
               </select>
             </div>
             <div v-for="id in harnesses.ready" :key="id" class="field">
-              <label :for="`${id}-model`">Modèle {{ HARNESSES[id].label }}</label>
-              <!-- Saisie libre si le harnais n'a pas pu fournir sa liste. -->
+              <label :for="`${id}-model`">{{
+                $t('settings.model', { harness: HARNESSES[id].label })
+              }}</label>
+              <!-- Free input when the harness could not give its list. -->
               <input
                 v-if="store.models && !store.hasModels(id)"
                 :id="`${id}-model`"
                 :value="form.harnessModels[id] ?? ''"
                 class="input mono"
-                placeholder="par défaut"
+                :placeholder="$t('settings.defaultLower')"
                 @change="setModel(id, ($event.target as HTMLInputElement).value.trim())"
               />
               <select
@@ -308,7 +337,7 @@ const NOTIFY_LABELS = {
                 class="input"
                 @change="setModel(id, ($event.target as HTMLSelectElement).value)"
               >
-                <option value="">Par défaut</option>
+                <option value="">{{ $t('runs.defaultModel') }}</option>
                 <option
                   v-for="model in store.modelOptions(id, form.harnessModels[id] ?? '')"
                   :key="model.value"
@@ -322,41 +351,36 @@ const NOTIFY_LABELS = {
           </div>
           <label class="check">
             <input v-model="form.autoReview" type="checkbox" />
-            Lancer l’agent review quand un ticket entre en Review
+            {{ $t('settings.autoReview') }}
           </label>
           <p class="hint">
-            Pour les projets en lancement automatique ; chaque projet peut changer ce réglage.
+            {{ $t('settings.autoReviewHint') }}
           </p>
         </section>
 
         <section id="agents" class="card panel">
-          <h2>Agents</h2>
-          <p class="hint">
-            Consignes propres à chaque agent : son rôle et ses étapes. Vide : le prompt par défaut,
-            affiché en grisé. Kanbrigade ajoute toujours les outils du ticket, la manière de poser
-            les questions, la langue et, pour l’agent dev, les conventions de commit. Chaque projet
-            peut les changer.
-          </p>
+          <h2>{{ $t('projectSettings.agents') }}</h2>
+          <p class="hint">{{ $t('settings.agentsHint') }}</p>
           <AgentPromptsFields
             v-model="form.agentPrompts"
             id-prefix="settings"
-            :placeholders="DEFAULT_ROLE_PROMPTS"
+            :placeholders="defaultPrompts"
           />
         </section>
 
         <section id="forges" class="card panel">
-          <h2>Forges et CI</h2>
+          <h2>{{ $t('settings.forges') }}</h2>
           <ToolInstallList v-bind="forgeCliInstalls" manage />
           <div class="grid">
             <div class="field">
-              <label for="gh">Jeton GitHub</label>
+              <label for="gh">{{ $t('settings.githubToken') }}</label>
               <input
                 id="gh"
                 v-model="form.githubToken"
                 class="input"
                 type="password"
                 autocomplete="off"
-                placeholder="gh auth token si vide"
+                :placeholder="$t('settings.githubTokenPlaceholder')"
               />
               <span
                 v-if="tokenLine(tokens.github)"
@@ -366,17 +390,17 @@ const NOTIFY_LABELS = {
               >
             </div>
             <div class="field">
-              <label for="gl">Instance GitLab</label>
+              <label for="gl">{{ $t('settings.gitlabUrl') }}</label>
               <input
                 id="gl"
                 v-model="form.gitlabUrl"
                 class="input"
                 type="text"
-                placeholder="https://gitlab.exemple.fr"
+                :placeholder="$t('settings.gitlabUrlPlaceholder')"
               />
             </div>
             <div class="field">
-              <label for="glt">Jeton GitLab</label>
+              <label for="glt">{{ $t('settings.gitlabToken') }}</label>
               <input
                 id="glt"
                 v-model="form.gitlabToken"
@@ -392,58 +416,55 @@ const NOTIFY_LABELS = {
               >
             </div>
             <div class="field">
-              <label for="poll">Vérifier l’état de la CI</label>
+              <label for="poll">{{ $t('settings.ciPoll') }}</label>
               <select id="poll" v-model.number="form.ciPollMinutes" class="input">
-                <option :value="2">Toutes les 2 minutes</option>
-                <option :value="5">Toutes les 5 minutes</option>
-                <option :value="15">Toutes les 15 minutes</option>
+                <option :value="2">{{ $t('settings.everyMinutes', { n: 2 }) }}</option>
+                <option :value="5">{{ $t('settings.everyMinutes', { n: 5 }) }}</option>
+                <option :value="15">{{ $t('settings.everyMinutes', { n: 15 }) }}</option>
               </select>
             </div>
           </div>
-          <p class="hint">
-            Par interrogation régulière : le serveur n’a pas besoin d’être joignable par des
-            webhooks. Kanbrigade suit la PR de chaque ticket en Dev et en Review (retrouvée par sa
-            branche si l’agent ne l’a pas transmise), récupère l’APK des artefacts de CI et passe le
-            ticket en Fait quand la PR est fusionnée. Les agents ouvrent les PR avec
-            <code>gh</code> ou <code>glab</code>.
-          </p>
+          <i18n-t keypath="settings.forgesHint" tag="p" class="hint" scope="global">
+            <template #gh><code>gh</code></template>
+            <template #glab><code>glab</code></template>
+          </i18n-t>
         </section>
 
         <section id="git" class="card panel">
-          <h2>Commits et PR</h2>
+          <h2>{{ $t('projectForm.commits') }}</h2>
           <div class="grid">
             <div class="field">
-              <label for="git-name">Nom de l’auteur</label>
+              <label for="git-name">{{ $t('projectGit.name') }}</label>
               <input
                 id="git-name"
                 v-model.trim="form.git.userName"
                 class="input"
                 type="text"
                 autocomplete="off"
-                placeholder="configuration git du serveur"
+                :placeholder="$t('projectGit.serverConfig')"
               />
             </div>
             <div class="field">
-              <label for="git-email">E-mail de l’auteur</label>
+              <label for="git-email">{{ $t('projectGit.email') }}</label>
               <input
                 id="git-email"
                 v-model.trim="form.git.userEmail"
                 class="input"
                 type="email"
                 autocomplete="off"
-                placeholder="configuration git du serveur"
+                :placeholder="$t('projectGit.serverConfig')"
               />
             </div>
             <div class="field">
-              <label for="git-format">Format des commits</label>
+              <label for="git-format">{{ $t('projectGit.format') }}</label>
               <select id="git-format" v-model="form.git.commitFormat" class="input">
-                <option v-for="(label, value) in COMMIT_FORMAT_LABELS" :key="value" :value="value">
-                  {{ label }}
+                <option v-for="value in CommitFormat.options" :key="value" :value="value">
+                  {{ commitFormatLabel(value) }}
                 </option>
               </select>
             </div>
             <div class="field">
-              <label for="git-language">Langue des commits et des PR</label>
+              <label for="git-language">{{ $t('projectGit.language') }}</label>
               <input
                 id="git-language"
                 v-model.trim="form.git.language"
@@ -455,40 +476,39 @@ const NOTIFY_LABELS = {
               />
               <datalist id="git-languages">
                 <option
-                  v-for="language in GIT_LANGUAGE_SUGGESTIONS"
+                  v-for="language in GIT_LANGUAGE_SUGGESTIONS[currentLocale()]"
                   :key="language"
                   :value="language"
                 />
               </datalist>
             </div>
           </div>
-          <p class="hint">
-            Auteur des commits des agents (vide : <code>user.name</code> et
-            <code>user.email</code> de la configuration git du serveur), format de leurs messages et
-            langue des messages, du titre et de la description des pull requests (à choisir dans la
-            liste ou à écrire ; vide : l’anglais). Chaque projet peut les changer.
-          </p>
+          <i18n-t keypath="settings.gitHint" tag="p" class="hint" scope="global">
+            <template #name><code>user.name</code></template>
+            <template #email><code>user.email</code></template>
+          </i18n-t>
         </section>
 
         <section id="tools" class="card panel">
-          <h2>Outils de développement</h2>
-          <p class="hint">
-            Pour que les agents installent, testent et lancent les projets. mise installe dans le
-            volume de données les versions de Node, Python, Java… que demande chaque dépôt
-            (<code>.nvmrc</code>, <code>.python-version</code>, <code>.tool-versions</code>,
-            <code>mise.toml</code>), sans droits administrateur. Le SDK Android (command-line tools,
-            JDK 17) sert à construire les applications Android avec Gradle. Chacun s’active dans les
-            projets qui en ont besoin, et s’installe tout seul au premier qui l’active. Installer le
-            SDK Android, ici ou depuis un projet, vaut acceptation de ses
-            <a :href="ANDROID_SDK_LICENSE_URL" target="_blank" rel="noopener">licences</a>.
-          </p>
+          <h2>{{ $t('settings.devTools') }}</h2>
+          <i18n-t keypath="settings.devToolsHint" tag="p" class="hint" scope="global">
+            <template #files>
+              <code>.nvmrc</code>, <code>.python-version</code>, <code>.tool-versions</code>,
+              <code>mise.toml</code>
+            </template>
+            <template #licenses>
+              <a :href="ANDROID_SDK_LICENSE_URL" target="_blank" rel="noopener">{{
+                $t('settings.licenses')
+              }}</a>
+            </template>
+          </i18n-t>
           <ToolInstallList v-bind="devToolInstalls" manage />
         </section>
 
         <section id="mobile" class="card panel">
-          <h2>Appareils mobiles</h2>
+          <h2>{{ $t('settings.mobile') }}</h2>
           <div class="field">
-            <label for="public-url">Adresse du serveur depuis le téléphone</label>
+            <label for="public-url">{{ $t('settings.publicUrl') }}</label>
             <input
               id="public-url"
               v-model="form.publicUrl"
@@ -496,22 +516,16 @@ const NOTIFY_LABELS = {
               type="url"
               placeholder="http://192.168.1.20:3000"
             />
-            <span class="status neutral"
-              >Lien du QR code de l’APK et des notifications : réseau local, Tailscale ou reverse
-              proxy. Vide : l’adresse de ce navigateur.</span
-            >
+            <span class="status neutral">{{ $t('settings.publicUrlHint') }}</span>
           </div>
-          <p class="hint">
-            L’interface est une PWA : ouvrez-la sur le téléphone puis « Ajouter à l’écran d’accueil
-            ». L’appairage par QR code et les jetons révocables arrivent avec l’authentification.
-          </p>
+          <p class="hint">{{ $t('settings.pwaHint') }}</p>
         </section>
 
         <section id="notif" class="card panel">
-          <h2>Notifications</h2>
+          <h2>{{ $t('settings.notifications') }}</h2>
           <div class="grid">
             <div class="field">
-              <label for="apprise">Serveur Apprise API</label>
+              <label for="apprise">{{ $t('settings.appriseUrl') }}</label>
               <input
                 id="apprise"
                 v-model="form.appriseUrl"
@@ -521,7 +535,7 @@ const NOTIFY_LABELS = {
               />
             </div>
             <div class="field">
-              <label for="apprise-urls">URLs Apprise</label>
+              <label for="apprise-urls">{{ $t('settings.appriseUrls') }}</label>
               <input
                 id="apprise-urls"
                 v-model="form.appriseUrls"
@@ -532,57 +546,49 @@ const NOTIFY_LABELS = {
               />
             </div>
             <div class="field">
-              <label for="apprise-key">Clé de configuration</label>
+              <label for="apprise-key">{{ $t('settings.appriseKey') }}</label>
               <input id="apprise-key" v-model="form.appriseKey" class="input mono" type="text" />
             </div>
           </div>
-          <p class="hint">
-            Renseignez les URLs Apprise (séparées par des espaces) pour un envoi sans état, ou
-            laissez-les vides pour utiliser la configuration enregistrée sous cette clé sur le
-            serveur Apprise.
-          </p>
+          <p class="hint">{{ $t('settings.appriseHint') }}</p>
           <fieldset>
-            <legend>Me prévenir quand</legend>
-            <label v-for="(label, key) in NOTIFY_LABELS" :key="key" class="check">
+            <legend>{{ $t('settings.notifyWhen') }}</legend>
+            <label v-for="key in NOTIFY_KEYS" :key="key" class="check">
               <input v-model="form.notifyOn[key]" type="checkbox" />
-              {{ label }}
+              {{ $t(`settings.notify.${key}`) }}
             </label>
           </fieldset>
         </section>
 
         <section id="access" class="card panel">
-          <h2>Accès</h2>
+          <h2>{{ $t('settings.access') }}</h2>
           <fieldset>
-            <legend>Authentification</legend>
+            <legend>{{ $t('settings.auth') }}</legend>
             <label class="check">
               <input v-model="form.authMode" type="radio" value="password" />
-              Mot de passe Kanbrigade
+              {{ $t('settings.authPassword') }}
             </label>
             <label class="check">
               <input v-model="form.authMode" type="radio" value="proxy" />
-              Déléguée au reverse proxy (Authelia, Authentik…)
+              {{ $t('settings.authProxy') }}
             </label>
           </fieldset>
-          <p class="hint">
-            Pas encore appliquée : en attendant, n’exposez Kanbrigade que derrière votre reverse
-            proxy authentifié ou sur le réseau local.
-          </p>
+          <p class="hint">{{ $t('settings.authHint') }}</p>
         </section>
       </div>
     </form>
-    <p v-else class="empty">Chargement…</p>
+    <p v-else class="empty">{{ $t('common.loading') }}</p>
 
     <TerminalLoginDialog ref="login" @connected="store.loadModels(true)" />
     <ConfirmDialog
       ref="confirmUninstall"
-      :title="`Désinstaller ${toUninstall ? HARNESSES[toUninstall].name : ''} ?`"
-      confirm-label="Désinstaller"
+      :title="
+        $t('settings.uninstallTitle', { name: toUninstall ? HARNESSES[toUninstall].name : '' })
+      "
+      :confirm-label="$t('devTools.uninstall')"
       :action="uninstall"
     >
-      <p>
-        Ses paquets sont supprimés du volume de données ; ses identifiants restent dans le dossier
-        personnel du serveur. Vous pourrez le réinstaller à tout moment.
-      </p>
+      <p>{{ $t('settings.uninstallBody') }}</p>
     </ConfirmDialog>
   </div>
 </template>

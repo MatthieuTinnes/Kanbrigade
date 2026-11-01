@@ -9,7 +9,14 @@ import {
   type Ticket,
 } from '@kanbrigade/shared'
 import { describe, expect, it } from 'vitest'
-import { initialPrompt, systemPrompt } from './prompts.js'
+import {
+  chatPrompt,
+  chatSystemPrompt,
+  initialPrompt,
+  resumePrompt,
+  reworkInstructions,
+  systemPrompt,
+} from './prompts.js'
 
 const project: Project = {
   id: 'carnet',
@@ -35,49 +42,56 @@ const ticket = { id: 1, title: 'Partage par lien', slug: 'partage-par-lien' } as
 
 describe('initialPrompt', () => {
   it('parle de mise aux agents qui exécutent du code, avec l’échec de son installation', () => {
-    const prompt = initialPrompt('dev', project, ticket, undefined, 'node@99 introuvable')
+    const prompt = initialPrompt('dev', project, ticket, 'fr', undefined, 'node@99 introuvable')
     expect(prompt).toContain('viennent de mise')
     expect(prompt).toContain(
       'La préparation des outils du projet a échoué avant toi :\nnode@99 introuvable',
     )
-    expect(initialPrompt('spec', project, ticket)).not.toContain('mise')
-    expect(initialPrompt('review', { ...project, mise: false }, ticket)).not.toContain('mise')
+    expect(initialPrompt('spec', project, ticket, 'fr')).not.toContain('mise')
+    expect(initialPrompt('review', { ...project, mise: false }, ticket, 'fr')).not.toContain('mise')
   })
 
   it('parle du SDK Android aux agents dev et review d’un projet Android', () => {
     const android = { ...project, mise: false, android: true }
-    expect(initialPrompt('dev', android, ticket)).toContain('$ANDROID_HOME')
-    expect(initialPrompt('review', android, ticket)).toContain('./gradlew testDebugUnitTest')
+    expect(initialPrompt('dev', android, ticket, 'fr')).toContain('$ANDROID_HOME')
+    expect(initialPrompt('review', android, ticket, 'fr')).toContain('./gradlew testDebugUnitTest')
     // Seul l'agent dev construit l'APK servi par QR code.
-    expect(initialPrompt('dev', android, ticket)).toContain('par QR code')
-    expect(initialPrompt('review', android, ticket)).not.toContain('par QR code')
-    expect(initialPrompt('spec', android, ticket)).not.toContain('ANDROID_HOME')
-    expect(initialPrompt('dev', project, ticket)).not.toContain('ANDROID_HOME')
+    expect(initialPrompt('dev', android, ticket, 'fr')).toContain('par QR code')
+    expect(initialPrompt('review', android, ticket, 'fr')).not.toContain('par QR code')
+    expect(initialPrompt('spec', android, ticket, 'fr')).not.toContain('ANDROID_HOME')
+    expect(initialPrompt('dev', project, ticket, 'fr')).not.toContain('ANDROID_HOME')
   })
 
   it('fait reprendre la pull request existante à l’agent dev', () => {
     const prUrl = 'https://github.com/moi/carnet/pull/7'
-    const prompt = initialPrompt('dev', project, { ...ticket, prUrl })
+    const prompt = initialPrompt('dev', project, { ...ticket, prUrl }, 'fr')
     expect(prompt).toContain(`La pull request existe déjà (${prUrl})`)
     expect(prompt).not.toContain('ouvre la pull request')
-    expect(initialPrompt('dev', project, ticket)).toContain('ouvre la pull request')
+    expect(initialPrompt('dev', project, ticket, 'fr')).toContain('ouvre la pull request')
   })
 })
 
 describe('systemPrompt', () => {
   it('donne à l’agent dev le format et la langue des commits et de la PR', () => {
-    const prompt = systemPrompt('dev', 'async', {
-      ...DEFAULT_GIT_SETTINGS,
-      commitFormat: 'gitmoji',
-    })
+    const prompt = systemPrompt(
+      'dev',
+      'async',
+      {
+        ...DEFAULT_GIT_SETTINGS,
+        commitFormat: 'gitmoji',
+      },
+      'fr',
+    )
     expect(prompt).toContain('format des messages de commit : gitmoji')
     expect(prompt).toContain('description de la pull request dans cette langue : anglais')
-    expect(systemPrompt('review', 'async', DEFAULT_GIT_SETTINGS)).not.toContain('Conventions git')
+    expect(systemPrompt('review', 'async', DEFAULT_GIT_SETTINGS, 'fr')).not.toContain(
+      'Conventions git',
+    )
   })
 
   it('lists the attachment tool in both modes', () => {
     for (const mode of ['async', 'sync'] as const) {
-      expect(systemPrompt('spec', mode, DEFAULT_GIT_SETTINGS)).toContain('- get_attachment :')
+      expect(systemPrompt('spec', mode, DEFAULT_GIT_SETTINGS, 'fr')).toContain('- get_attachment :')
     }
   })
 })
@@ -86,15 +100,96 @@ describe('systemPrompt with a custom role prompt', () => {
   it('replaces the role block but keeps the common block and the git conventions', () => {
     const custom = 'You are the dev agent of this team. Always write tests first.'
     for (const mode of ['async', 'sync'] as const) {
-      const prompt = systemPrompt('dev', mode, DEFAULT_GIT_SETTINGS, custom)
+      const prompt = systemPrompt('dev', mode, DEFAULT_GIT_SETTINGS, 'fr', custom)
       expect(prompt).toContain(custom)
-      expect(prompt).not.toContain(DEFAULT_ROLE_PROMPTS.dev)
+      expect(prompt).not.toContain(DEFAULT_ROLE_PROMPTS.fr.dev)
       expect(prompt).toContain('Le serveur MCP « kanbrigade »')
       expect(prompt).toContain('Réponds et rédige en français.')
       expect(prompt).toContain('Conventions git')
     }
-    expect(systemPrompt('review', 'async', DEFAULT_GIT_SETTINGS)).toContain(
-      DEFAULT_ROLE_PROMPTS.review,
+    expect(systemPrompt('review', 'async', DEFAULT_GIT_SETTINGS, 'fr')).toContain(
+      DEFAULT_ROLE_PROMPTS.fr.review,
+    )
+  })
+})
+
+describe('prompts in English', () => {
+  const android = { ...project, android: true }
+
+  it('writes the system prompts in English and asks the agent to reply in English', () => {
+    for (const role of ['spec', 'dev', 'review'] as const) {
+      for (const mode of ['async', 'sync'] as const) {
+        const prompt = systemPrompt(role, mode, DEFAULT_GIT_SETTINGS, 'en')
+        expect(prompt).toContain('The "kanbrigade" MCP server')
+        expect(prompt).toContain('Reply and write in English.')
+        expect(prompt).toContain(DEFAULT_ROLE_PROMPTS.en[role])
+        expect(prompt).not.toContain('Réponds')
+        expect(prompt).not.toMatch(/[«»]/)
+      }
+    }
+    expect(systemPrompt('dev', 'async', DEFAULT_GIT_SETTINGS, 'en')).toContain('ask_user:')
+    expect(systemPrompt('dev', 'sync', DEFAULT_GIT_SETTINGS, 'en')).not.toContain('ask_user')
+  })
+
+  it('keeps the git language of the settings for the commits', () => {
+    const prompt = systemPrompt(
+      'dev',
+      'async',
+      { ...DEFAULT_GIT_SETTINGS, language: 'français' },
+      'en',
+    )
+    expect(prompt).toContain('Git conventions:')
+    expect(prompt).toContain('the pull request in this language: français')
+  })
+
+  it('writes the initial prompts and the instructions in English', () => {
+    const prompts = [
+      initialPrompt('spec', project, ticket, 'en'),
+      initialPrompt('dev', android, ticket, 'en', 'Keep it small', 'node@99 not found'),
+      initialPrompt(
+        'dev',
+        project,
+        { ...ticket, prUrl: 'https://github.com/moi/carnet/pull/7' },
+        'en',
+      ),
+      initialPrompt('review', android, ticket, 'en'),
+      reworkInstructions('Rename the button', 'en'),
+      resumePrompt('Which one?', 'The first', 'en'),
+      chatSystemPrompt(project, 'en'),
+      chatPrompt(
+        'Hello',
+        {
+          attached: [ticket],
+          cited: [{ projectId: 'api', name: 'API', dir: '/x', base: 'main', commit: 'abcdef123' }],
+          newCode: [],
+          undone: ['ticket #2'],
+        },
+        'en',
+      ),
+    ]
+    for (const prompt of prompts) {
+      expect(prompt).not.toMatch(/[«»éèàù]| : /)
+    }
+    expect(prompts[0]).toContain('Write the spec of this ticket.')
+    expect(prompts[1]).toContain('Instructions from the user: Keep it small')
+    expect(prompts[1]).toContain('by QR code')
+    expect(prompts[2]).toContain('The pull request already exists')
+    expect(prompts[4]).toContain('The ticket is back from review.')
+    expect(prompts[6]).toContain('Reply and write in English.')
+  })
+})
+
+describe('prompts in French', () => {
+  it('asks the agent to reply in French', () => {
+    expect(systemPrompt('spec', 'async', DEFAULT_GIT_SETTINGS, 'fr')).toContain(
+      'Réponds et rédige en français.',
+    )
+    expect(chatSystemPrompt(project, 'fr')).toContain('Réponds et rédige en français.')
+    expect(reworkInstructions(' À corriger ', 'fr')).toBe(
+      'Le ticket revient de review. Corrige ces remarques, puis vérifie le build et les tests :\nÀ corriger',
+    )
+    expect(resumePrompt('Laquelle ?', 'La première', 'fr')).toBe(
+      "Réponse de l'utilisateur à ta question « Laquelle ? » : La première\nReprends là où tu t'étais arrêté.",
     )
   })
 })

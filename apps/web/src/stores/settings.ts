@@ -6,13 +6,21 @@ import type {
   UpdateSettingsBody,
 } from '@kanbrigade/shared'
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { api } from '@/api/client'
+import { setLocale } from '@/i18n'
 
 export const useSettingsStore = defineStore('settings', () => {
   const settings = ref<PublicSettings>()
   /** Modèles proposés par les harnais installés ; liste vide si un harnais n'a pas répondu. */
   const models = ref<AgentModels>()
+
+  // The language of the settings drives the interface as soon as it is loaded or saved.
+  watch(
+    () => settings.value?.language,
+    (language) => language && setLocale(language),
+    { immediate: true },
+  )
 
   async function load() {
     settings.value = await api.getSettings()

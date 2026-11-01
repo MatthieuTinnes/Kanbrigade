@@ -4,7 +4,7 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import BrowserScreen from '@/components/BrowserScreen.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
-import { PREVIEW_STATUS_CHIPS, PREVIEW_STATUS_LABELS } from '@/lib/labels'
+import { PREVIEW_STATUS_CHIPS, previewStatusLabel } from '@/lib/labels'
 import { usePreviewsStore } from '@/stores/previews'
 import { useProjectsStore } from '@/stores/projects'
 import { useTicketsStore } from '@/stores/tickets'
@@ -137,8 +137,8 @@ const CONSOLE_MARKS: Record<ConsoleLevel, string> = {
 <template>
   <div class="preview-page">
     <header class="page-header">
-      <nav aria-label="Fil d’Ariane" class="breadcrumb">
-        <span class="scope scope-project">Projet</span>
+      <nav :aria-label="$t('common.breadcrumb')" class="breadcrumb">
+        <span class="scope scope-project">{{ $t('sidebar.project') }}</span>
         <RouterLink :to="{ name: 'board', params: { projectId } }">{{
           project?.name ?? projectId
         }}</RouterLink>
@@ -147,35 +147,37 @@ const CONSOLE_MARKS: Record<ConsoleLevel, string> = {
           #{{ ticketId }}
         </RouterLink>
         <span aria-hidden="true">/</span>
-        <span>Prévisualisation</span>
+        <span>{{ $t('preview.title') }}</span>
       </nav>
       <div class="row">
-        <h1>{{ ticket?.title ?? `Ticket #${ticketId}` }}</h1>
+        <h1>{{ ticket?.title ?? $t('preview.ticket', { id: ticketId }) }}</h1>
         <span class="chip" :class="PREVIEW_STATUS_CHIPS[status]">
           <span
             v-if="status === 'installing' || status === 'starting'"
             class="dot"
             aria-hidden="true"
           ></span
-          >{{ PREVIEW_STATUS_LABELS[status] }}
+          >{{ previewStatusLabel(status) }}
         </span>
         <span class="spacer"></span>
-        <div v-if="!isMobile" role="group" aria-label="Appareil" class="segmented">
+        <div v-if="!isMobile" role="group" :aria-label="$t('preview.device')" class="segmented">
           <button type="button" :aria-pressed="!phoneMode" @click="phoneMode = false">
-            <AppIcon name="monitor" :size="15" /> Ordinateur
+            <AppIcon name="monitor" :size="15" /> {{ $t('preview.computer') }}
           </button>
           <button type="button" :aria-pressed="phoneMode" @click="phoneMode = true">
-            <AppIcon name="phone" :size="15" /> Téléphone
+            <AppIcon name="phone" :size="15" /> {{ $t('preview.phone') }}
           </button>
         </div>
         <template v-if="active">
-          <button type="button" class="btn" :disabled="busy" @click="restart">Relancer</button>
+          <button type="button" class="btn" :disabled="busy" @click="restart">
+            {{ $t('preview.restart') }}
+          </button>
           <button type="button" class="btn btn-danger" :disabled="busy" @click="stop">
-            Arrêter
+            {{ $t('preview.stop') }}
           </button>
         </template>
         <button v-else type="button" class="btn btn-primary" :disabled="busy" @click="start">
-          Lancer
+          {{ $t('startRun.start') }}
         </button>
       </div>
       <p v-if="actionError" class="error-text" role="alert">{{ actionError }}</p>
@@ -185,7 +187,7 @@ const CONSOLE_MARKS: Record<ConsoleLevel, string> = {
       <button
         type="button"
         class="btn btn-sm btn-ghost icon"
-        aria-label="Précédent"
+        :aria-label="$t('preview.back')"
         :disabled="!screen?.page?.canGoBack"
         @click="screen?.back()"
       >
@@ -194,7 +196,7 @@ const CONSOLE_MARKS: Record<ConsoleLevel, string> = {
       <button
         type="button"
         class="btn btn-sm btn-ghost icon"
-        aria-label="Suivant"
+        :aria-label="$t('preview.forward')"
         :disabled="!screen?.page?.canGoForward"
         @click="screen?.forward()"
       >
@@ -203,7 +205,7 @@ const CONSOLE_MARKS: Record<ConsoleLevel, string> = {
       <button
         type="button"
         class="btn btn-sm btn-ghost icon"
-        aria-label="Recharger la page"
+        :aria-label="$t('preview.reload')"
         :disabled="status !== 'running'"
         @click="screen?.reload()"
       >
@@ -215,7 +217,7 @@ const CONSOLE_MARKS: Record<ConsoleLevel, string> = {
           class="input mono"
           type="text"
           inputmode="url"
-          aria-label="Adresse de la page"
+          :aria-label="$t('preview.address')"
           placeholder="/"
           :disabled="status !== 'running'"
           @focus="editingAddress = true"
@@ -229,7 +231,7 @@ const CONSOLE_MARKS: Record<ConsoleLevel, string> = {
         :disabled="status !== 'running'"
         @click="screen?.showKeyboard()"
       >
-        Clavier
+        {{ $t('preview.keyboard') }}
       </button>
     </div>
     <p v-if="notice" class="notice" role="status">{{ notice }}</p>
@@ -246,41 +248,46 @@ const CONSOLE_MARKS: Record<ConsoleLevel, string> = {
       >
         <template #overlay="{ state, takenOver, hasFrame }">
           <template v-if="status === 'stopped'">
-            <p>L’application de ce ticket ne tourne pas.</p>
+            <p>{{ $t('preview.stopped') }}</p>
             <button type="button" class="btn btn-primary" :disabled="busy" @click="start">
-              <AppIcon name="play" :size="14" /> Lancer la prévisualisation
+              <AppIcon name="play" :size="14" /> {{ $t('preview.start') }}
             </button>
-            <p class="small">
-              Elle démarre sur le serveur, depuis le worktree du ticket, et s’affiche ici.
-            </p>
+            <p class="small">{{ $t('preview.startHint') }}</p>
           </template>
           <template v-else-if="status === 'error'">
             <p class="error-text">{{ preview?.error }}</p>
-            <button type="button" class="btn" :disabled="busy" @click="start">Réessayer</button>
-            <p class="small">
-              La sortie des commandes est dans « Serveur ». Type et commandes :
-              <RouterLink
-                :to="{ name: 'project-settings', params: { projectId }, hash: '#preview' }"
-                >paramètres du projet</RouterLink
-              >.
-            </p>
+            <button type="button" class="btn" :disabled="busy" @click="start">
+              {{ $t('common.retry') }}
+            </button>
+            <i18n-t keypath="preview.errorHint" tag="p" class="small" scope="global">
+              <template #settings>
+                <RouterLink
+                  :to="{ name: 'project-settings', params: { projectId }, hash: '#preview' }"
+                  >{{ $t('preview.projectSettings') }}</RouterLink
+                >
+              </template>
+            </i18n-t>
           </template>
           <template v-else-if="browserError && status === 'running'">
             <p class="error-text">{{ browserError }}</p>
-            <button type="button" class="btn" @click="screen?.retry()">Réessayer</button>
+            <button type="button" class="btn" @click="screen?.retry()">
+              {{ $t('common.retry') }}
+            </button>
           </template>
           <template v-else-if="takenOver">
-            <p>La prévisualisation est affichée dans un autre onglet.</p>
-            <button type="button" class="btn" @click="screen?.reconnect()">Afficher ici</button>
+            <p>{{ $t('preview.takenOver') }}</p>
+            <button type="button" class="btn" @click="screen?.reconnect()">
+              {{ $t('preview.showHere') }}
+            </button>
           </template>
-          <p v-else-if="status === 'installing'">Installation des dépendances…</p>
-          <p v-else-if="status === 'starting'">Démarrage du serveur de l’application…</p>
-          <p v-else-if="state !== 'open'">Connexion…</p>
-          <p v-else-if="!hasFrame">Ouverture dans le navigateur du serveur…</p>
+          <p v-else-if="status === 'installing'">{{ $t('preview.installing') }}</p>
+          <p v-else-if="status === 'starting'">{{ $t('preview.starting') }}</p>
+          <p v-else-if="state !== 'open'">{{ $t('preview.connecting') }}</p>
+          <p v-else-if="!hasFrame">{{ $t('preview.opening') }}</p>
         </template>
       </BrowserScreen>
 
-      <aside class="side-panel" aria-label="Console et sortie du serveur">
+      <aside class="side-panel" :aria-label="$t('preview.panel')">
         <div class="side-head">
           <div role="tablist" class="panel-tabs">
             <button
@@ -289,7 +296,7 @@ const CONSOLE_MARKS: Record<ConsoleLevel, string> = {
               :aria-selected="panel === 'console'"
               @click="((panel = 'console'), (panelOpen = true))"
             >
-              Console
+              {{ $t('preview.console') }}
               <span v-if="errorCount" class="chip chip-danger count">{{ errorCount }}</span>
             </button>
             <button
@@ -298,13 +305,13 @@ const CONSOLE_MARKS: Record<ConsoleLevel, string> = {
               :aria-selected="panel === 'logs'"
               @click="((panel = 'logs'), (panelOpen = true))"
             >
-              Serveur
+              {{ $t('preview.server') }}
             </button>
           </div>
           <button
             type="button"
             class="btn btn-sm btn-ghost icon"
-            :aria-label="panelOpen ? 'Replier' : 'Déplier'"
+            :aria-label="panelOpen ? $t('preview.collapse') : $t('preview.expand')"
             :aria-expanded="panelOpen"
             @click="panelOpen = !panelOpen"
           >
@@ -316,13 +323,15 @@ const CONSOLE_MARKS: Record<ConsoleLevel, string> = {
         </div>
         <template v-if="panelOpen">
           <ol v-if="panel === 'console'" class="console" aria-live="polite">
-            <li v-if="!consoleEntries.length" class="muted none">Rien dans la console.</li>
+            <li v-if="!consoleEntries.length" class="muted none">
+              {{ $t('preview.emptyConsole') }}
+            </li>
             <li v-for="(entry, i) in consoleEntries" :key="i" :class="entry.level">
               <span class="mark" aria-hidden="true">{{ CONSOLE_MARKS[entry.level] }}</span>
               <span class="text">{{ entry.text }}</span>
             </li>
           </ol>
-          <pre v-else ref="logBox" class="logs">{{ logs || 'Aucune sortie pour l’instant.' }}</pre>
+          <pre v-else ref="logBox" class="logs">{{ logs || $t('preview.noOutput') }}</pre>
         </template>
       </aside>
     </div>

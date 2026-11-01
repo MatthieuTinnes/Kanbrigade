@@ -137,8 +137,14 @@ MCP server.
 ## Conventions
 
 - Code, code comments and log messages are in **English**, CI workflows included (comments, step
-  names, error messages). UI strings and the README stay in French for now (the UI will become
-  multilingual). Older code still has French comments: write new ones in English.
+  names, error messages). The README stays in French for now. Older code still has French
+  comments: write new ones in English.
+- The UI is translated with vue-i18n (French and English, picked by the `language` setting): every
+  UI string goes through `t()` / `$t()` (or `<i18n-t>` around links), with its key in both
+  `apps/web/src/i18n/locales/fr.ts` and `en.ts` (`en` is typed on `fr`, and
+  `i18n.test.ts` checks the keys the code uses). Labels of shared enums (columns, roles,
+  statuses…) are translated from their ids in `lib/labels.ts`. Agent prompts have one text per
+  locale in `apps/server/src/agents/prompts/{fr,en}.ts`.
 - Prettier: no semicolons, single quotes, width 100, trailing commas.
 
 ### Commits and pull requests

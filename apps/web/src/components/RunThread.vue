@@ -10,7 +10,7 @@ type Block =
   | { kind: 'tools'; id: number; events: RunEvent[] }
   | { kind: 'single'; id: number; event: RunEvent }
 
-/** Les appels d'outils consécutifs sont regroupés dans un bloc repliable. */
+/** Consecutive tool calls are grouped in a collapsible block. */
 const blocks = computed<Block[]>(() => {
   const result: Block[] = []
   for (const event of props.events) {
@@ -40,7 +40,7 @@ const avatar = computed(() => HARNESSES[props.agent].avatar)
       <details v-if="block.kind === 'tools'" class="tools card">
         <summary>
           <span class="mono count">
-            {{ block.events.length }} appel{{ block.events.length > 1 ? 's' : '' }} d’outils
+            {{ $t('runThread.toolCalls', block.events.length) }}
           </span>
           <span class="names">{{ toolSummary(block.events) }}</span>
         </summary>
@@ -59,7 +59,7 @@ const avatar = computed(() => HARNESSES[props.agent].avatar)
         {{ block.event.tool }}<template v-if="block.event.text"> · {{ block.event.text }}</template>
       </div>
       <div v-else-if="block.event.kind === 'user'" class="user">
-        <span class="user-label">Vous · {{ clock(block.event.at) }}</span>
+        <span class="user-label">{{ $t('runThread.you') }} · {{ clock(block.event.at) }}</span>
         <p>{{ block.event.text }}</p>
       </div>
       <p v-else-if="block.event.kind === 'error'" class="error" role="alert">

@@ -3,7 +3,7 @@ import type { ProjectSummary } from '@kanbrigade/shared'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, type RouteLocationRaw } from 'vue-router'
 import AppIcon, { type IconName } from './AppIcon.vue'
-import { plural } from '@/lib/format'
+import { t } from '@/i18n'
 import { useChatStore } from '@/stores/chat'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
@@ -17,7 +17,7 @@ const questions = useQuestionsStore()
 const runs = useRunsStore()
 const chat = useChatStore()
 
-// ── Repli : icônes seules, mémorisé dans ce navigateur ──
+// ── Collapsed: icons only, remembered in this browser ──
 
 function readCollapsed(): boolean {
   try {
@@ -33,7 +33,7 @@ watch(collapsed, (value) => {
   try {
     localStorage.setItem(STORAGE_KEY, value ? 'collapsed' : 'expanded')
   } catch {
-    // Stockage indisponible (navigation privée) : on s'en passe.
+    // Storage unavailable (private browsing): do without.
   }
 })
 
@@ -42,7 +42,7 @@ function toggle() {
   switcherOpen.value = false
 }
 
-/** Raccourci « [ », sauf pendant une saisie. */
+/** "[" shortcut, except while typing. */
 function onKeydown(event: KeyboardEvent) {
   if (event.key !== '[' || event.ctrlKey || event.metaKey || event.altKey) return
   const target = event.target as HTMLElement | null
@@ -59,7 +59,7 @@ function toggleChat() {
   if (route.name !== 'chat') chat.panelOpen = !chat.panelOpen
 }
 
-// ── Projet courant : celui de la page, sinon le dernier ouvert ──
+// ── Current project: the page's, else the last one opened ──
 
 const current = computed(() => {
   const id = route.params.projectId
@@ -77,7 +77,7 @@ function openSwitcher() {
   switcherOpen.value = true
 }
 
-/** Changer de projet garde la page : paramètres vers paramètres, sinon le tableau. */
+/** Switching project keeps the page: settings to settings, else the board. */
 function switchTarget(p: ProjectSummary): RouteLocationRaw {
   const name = route.name === 'project-settings' ? 'project-settings' : 'board'
   return { name, params: { projectId: p.id } }
@@ -85,12 +85,12 @@ function switchTarget(p: ProjectSummary): RouteLocationRaw {
 
 const FORGE_LABELS = { github: 'github', gitlab: 'gitlab', other: 'git' }
 
-// ── Liens, groupés par portée ──
+// ── Links, grouped by scope ──
 
 interface NavLink {
   to: RouteLocationRaw
   label: string
-  /** Nom accessible complet, avec les compteurs ; infobulle du menu replié. */
+  /** Full accessible name, with the counters; tooltip of the collapsed menu. */
   title: string
   icon: IconName
   active: boolean
@@ -112,16 +112,16 @@ const groups = computed<NavGroup[]>(() => {
     ? [
         {
           to: { name: 'board', params: { projectId: p.id } },
-          label: 'Tableau',
-          title: `Tableau, ${plural(p.ticketCount, 'ticket')}`,
+          label: t('nav.board'),
+          title: `${t('nav.board')}, ${t('common.tickets', p.ticketCount)}`,
           icon: 'board',
           active: name === 'board' || name === 'ticket',
           count: p.ticketCount,
         },
         {
           to: { name: 'project-settings', params: { projectId: p.id } },
-          label: 'Paramètres',
-          title: 'Paramètres du projet',
+          label: t('sidebar.projectSettings'),
+          title: t('sidebar.projectSettingsTitle'),
           icon: 'settings',
           active: name === 'project-settings',
         },
@@ -129,38 +129,42 @@ const groups = computed<NavGroup[]>(() => {
     : [
         {
           to: { name: 'project-new' },
-          label: 'Nouveau projet',
-          title: 'Nouveau projet',
+          label: t('sidebar.newProject'),
+          title: t('sidebar.newProject'),
           icon: 'plus',
           active: name === 'project-new',
         },
       ]
   return [
-    { id: 'project', title: 'Projet', links: projectLinks },
+    { id: 'project', title: t('sidebar.project'), links: projectLinks },
     {
       id: 'all',
-      title: 'Tous les projets',
+      title: t('sidebar.allProjects'),
       links: [
         {
           to: { name: 'questions' },
-          label: 'Questions',
-          title: questions.count ? `Questions, ${questions.count} en attente` : 'Questions',
+          label: t('nav.questions'),
+          title: questions.count
+            ? t('nav.questionsPending', { n: questions.count })
+            : t('nav.questions'),
           icon: 'question',
           active: name === 'questions',
           badge: questions.count,
         },
         {
           to: { name: 'runs' },
-          label: 'Exécutions',
-          title: runs.activeCount ? `Exécutions, ${runs.activeCount} en cours` : 'Exécutions',
+          label: t('nav.runs'),
+          title: runs.activeCount
+            ? t('sidebar.runsActive', { n: runs.activeCount })
+            : t('nav.runs'),
           icon: 'runs',
           active: name === 'runs' || name === 'run',
           live: runs.activeCount,
         },
         {
           to: { name: 'projects' },
-          label: 'Projets',
-          title: `Projets, ${projects.projects.length}`,
+          label: t('nav.projects'),
+          title: `${t('nav.projects')}, ${projects.projects.length}`,
           icon: 'folder',
           active: name === 'projects' || (name === 'project-new' && !!p),
           count: projects.projects.length,
@@ -169,12 +173,12 @@ const groups = computed<NavGroup[]>(() => {
     },
     {
       id: 'app',
-      title: 'Application',
+      title: t('sidebar.app'),
       links: [
         {
           to: { name: 'settings' },
-          label: 'Réglages',
-          title: 'Réglages de l’application',
+          label: t('nav.settings'),
+          title: t('sidebar.appSettings'),
           icon: 'gear',
           active: name === 'settings',
         },
@@ -186,7 +190,7 @@ const groups = computed<NavGroup[]>(() => {
 
 <template>
   <aside class="sidebar" :class="{ collapsed }">
-    <nav aria-label="Navigation principale" class="inner" @keydown.esc="switcherOpen = false">
+    <nav :aria-label="$t('sidebar.mainNav')" class="inner" @keydown.esc="switcherOpen = false">
       <RouterLink :to="{ name: 'home' }" class="brand" aria-label="Kanbrigade">
         <span class="logo" aria-hidden="true">K</span>
         <span v-if="!collapsed" class="brand-name" aria-hidden="true">Kanbrigade</span>
@@ -200,8 +204,8 @@ const groups = computed<NavGroup[]>(() => {
             v-if="collapsed"
             type="button"
             class="switcher-mini"
-            :aria-label="`Projet ${current.name}, changer de projet`"
-            :title="`${current.name} · changer de projet`"
+            :aria-label="$t('sidebar.switchLabel', { name: current.name })"
+            :title="`${current.name} · ${$t('sidebar.switch')}`"
             @click="openSwitcher"
           >
             <span class="avatar" aria-hidden="true">{{ current.name.charAt(0) }}</span>
@@ -232,11 +236,11 @@ const groups = computed<NavGroup[]>(() => {
               :aria-current="p.id === current.id ? 'true' : undefined"
             >
               <span class="ellipsis">{{ p.name }}</span>
-              <span class="switcher-count">{{ plural(p.ticketCount, 'ticket') }}</span>
+              <span class="switcher-count">{{ $t('common.tickets', p.ticketCount) }}</span>
             </RouterLink>
             <RouterLink :to="{ name: 'project-new' }" class="switcher-new">
               <AppIcon name="plus" :size="16" :stroke-width="2" />
-              Nouveau projet
+              {{ $t('sidebar.newProject') }}
             </RouterLink>
           </div>
         </template>
@@ -256,7 +260,7 @@ const groups = computed<NavGroup[]>(() => {
             <span class="link-label" aria-hidden="true">{{ link.label }}</span>
             <span v-if="link.badge" class="badge" aria-hidden="true">{{ link.badge }}</span>
             <span v-else-if="link.live" class="live" aria-hidden="true">
-              <span class="live-dot"></span>{{ link.live }} en cours
+              <span class="live-dot"></span>{{ $t('sidebar.running', { n: link.live }) }}
             </span>
             <span v-else-if="link.count !== undefined" class="count" aria-hidden="true">
               {{ link.count }}
@@ -274,13 +278,13 @@ const groups = computed<NavGroup[]>(() => {
           class="link"
           :class="{ active: chat.panelOpen || route.name === 'chat' }"
           :aria-pressed="chat.panelOpen || route.name === 'chat'"
-          aria-label="Discussion avec l’agent"
-          :title="collapsed ? 'Discussion avec l’agent ( c )' : undefined"
+          :aria-label="$t('nav.chatTitle')"
+          :title="collapsed ? `${$t('nav.chatTitle')} ( c )` : undefined"
           @click="toggleChat"
         >
           <AppIcon name="chat" :size="20" />
           <template v-if="!collapsed">
-            <span class="link-label" aria-hidden="true">Discussion</span>
+            <span class="link-label" aria-hidden="true">{{ $t('sidebar.chat') }}</span>
             <kbd aria-hidden="true">c</kbd>
           </template>
         </button>
@@ -290,13 +294,13 @@ const groups = computed<NavGroup[]>(() => {
         type="button"
         class="link toggle"
         :aria-expanded="!collapsed"
-        :aria-label="collapsed ? 'Déplier le menu' : undefined"
-        :title="collapsed ? 'Déplier le menu ( [ )' : 'Réduire le menu ( [ )'"
+        :aria-label="collapsed ? $t('sidebar.expand') : undefined"
+        :title="`${collapsed ? $t('sidebar.expand') : $t('sidebar.collapse')} ( [ )`"
         @click="toggle"
       >
         <AppIcon :name="collapsed ? 'panel-expand' : 'panel-collapse'" :size="20" />
         <template v-if="!collapsed">
-          <span class="link-label">Réduire le menu</span>
+          <span class="link-label">{{ $t('sidebar.collapse') }}</span>
           <kbd aria-hidden="true">[</kbd>
         </template>
       </button>

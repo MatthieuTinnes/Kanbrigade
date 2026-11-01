@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { AgentPrompts, DEFAULT_AGENT_PROMPTS } from './agent-prompts.js'
 import { DEFAULT_GIT_SETTINGS, GitSettings } from './git.js'
 import { HarnessId } from './harness.js'
+import { DEFAULT_LOCALE, Locale } from './locale.js'
 
 export const NotifyOn = z.object({
   question: z.boolean(),
@@ -14,6 +15,8 @@ export const NotifyOn = z.object({
 export type NotifyOn = z.infer<typeof NotifyOn>
 
 export const Settings = z.object({
+  /** Language of the interface and of the agents (not of the commits: see `git.language`). */
+  language: Locale,
   parallelism: z.number().int().min(1).max(16),
   /** Modèle de chaque harnais au niveau de l'application ; absent ou vide : le défaut du harnais. */
   harnessModels: z.partialRecord(HarnessId, z.string()),
@@ -44,6 +47,7 @@ export const Settings = z.object({
 export type Settings = z.infer<typeof Settings>
 
 export const DEFAULT_SETTINGS: Settings = {
+  language: DEFAULT_LOCALE,
   parallelism: 4,
   harnessModels: {},
   githubToken: '',

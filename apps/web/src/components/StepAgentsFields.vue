@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import {
   AGENT_LABELS,
-  ROLE_LABELS,
+  AgentRole as AgentRoles,
   type AgentKind,
   type AgentRole,
   type DefaultAgents,
   type RoleModels,
 } from '@kanbrigade/shared'
 import { onMounted } from 'vue'
+import { t } from '@/i18n'
+import { roleLabel } from '@/lib/labels'
 import { useHarnessesStore } from '@/stores/harnesses'
 import { useSettingsStore } from '@/stores/settings'
 
-/** Agent et modèle de chaque étape d'un projet. */
+/** Agent and model of each step of a project. */
 const props = defineProps<{ idPrefix: string }>()
 const agents = defineModel<DefaultAgents>('agents', { required: true })
 const models = defineModel<RoleModels>('models', { required: true })
@@ -25,7 +27,7 @@ onMounted(() => {
   void harnesses.ensure()
 })
 
-/** Le modèle choisi vise l'agent précédent : on revient au défaut de l'application. */
+/** The chosen model targets the previous agent: back to the application's default. */
 function setAgent(role: AgentRole, agent: AgentKind) {
   agents.value = { ...agents.value, [role]: agent }
   models.value = { ...models.value, [role]: '' }
@@ -38,7 +40,8 @@ function setModel(role: AgentRole, model: string) {
 function defaultLabel(role: AgentRole): string {
   const agent = agents.value[role]
   const global = settings.globalModel(agent)
-  return `Défaut de l’application · ${global ? settings.modelLabel(agent, global) : 'harnais'}`
+  const model = global ? settings.modelLabel(agent, global) : t('models.harness')
+  return `${t('models.appDefault')} · ${model}`
 }
 
 const id = (role: AgentRole, field: string) => `${props.idPrefix}-${field}-${role}`
@@ -46,10 +49,10 @@ const id = (role: AgentRole, field: string) => `${props.idPrefix}-${field}-${rol
 
 <template>
   <div class="step-fields">
-    <div v-for="(label, role) in ROLE_LABELS" :key="role" class="step-row">
-      <span class="step-name">{{ label }}</span>
+    <div v-for="role in AgentRoles.options" :key="role" class="step-row">
+      <span class="step-name">{{ roleLabel(role) }}</span>
       <div class="field">
-        <label :for="id(role, 'agent')">Agent</label>
+        <label :for="id(role, 'agent')">{{ $t('models.agent') }}</label>
         <select
           :id="id(role, 'agent')"
           class="input"
@@ -57,19 +60,20 @@ const id = (role: AgentRole, field: string) => `${props.idPrefix}-${field}-${rol
           @change="setAgent(role, ($event.target as HTMLSelectElement).value as AgentKind)"
         >
           <option v-for="kind in harnesses.options(agents[role])" :key="kind" :value="kind">
-            {{ AGENT_LABELS[kind] }}{{ harnesses.ready.includes(kind) ? '' : ' (non installé)' }}
+            {{ AGENT_LABELS[kind]
+            }}{{ harnesses.ready.includes(kind) ? '' : ` (${$t('models.notInstalled')})` }}
           </option>
         </select>
       </div>
       <div class="field">
-        <label :for="id(role, 'model')">Modèle</label>
-        <!-- Saisie libre si le harnais n'a pas pu fournir sa liste. -->
+        <label :for="id(role, 'model')">{{ $t('models.model') }}</label>
+        <!-- Free input when the harness could not give its list. -->
         <input
           v-if="settings.models && !settings.hasModels(agents[role])"
           :id="id(role, 'model')"
           class="input mono"
           :value="models[role]"
-          placeholder="défaut de l’application"
+          :placeholder="$t('models.appDefaultLower')"
           @change="setModel(role, ($event.target as HTMLInputElement).value.trim())"
         />
         <select

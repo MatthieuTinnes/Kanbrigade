@@ -36,7 +36,7 @@ async function action(key: string, run: (key: string) => Promise<unknown>) {
         <span class="hint">
           {{ tool.details }}
           <template v-if="manage && tool.updatable">
-            · v{{ tool.targetVersion }} disponible</template
+            · {{ $t('devTools.available', { version: tool.targetVersion }) }}</template
           >
         </span>
         <span v-if="tool.status === 'error'" class="bad">{{ tool.error }}</span>
@@ -50,7 +50,7 @@ async function action(key: string, run: (key: string) => Promise<unknown>) {
           class="btn btn-sm btn-primary"
           @click="action(tool.key, props.install)"
         >
-          Installer
+          {{ $t('devTools.install') }}
         </button>
         <template v-else-if="tool.status === 'ready'">
           <button
@@ -59,7 +59,7 @@ async function action(key: string, run: (key: string) => Promise<unknown>) {
             class="btn btn-sm"
             @click="action(tool.key, props.install)"
           >
-            Mettre à jour
+            {{ $t('devTools.update') }}
           </button>
           <button
             v-if="tool.login"
@@ -76,7 +76,7 @@ async function action(key: string, run: (key: string) => Promise<unknown>) {
             class="btn btn-sm btn-ghost"
             @click="action(tool.key, props.uninstall)"
           >
-            Désinstaller
+            {{ $t('devTools.uninstall') }}
           </button>
         </template>
       </div>

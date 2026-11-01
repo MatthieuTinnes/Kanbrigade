@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { AGENT_LABELS, ROLE_LABELS } from '@kanbrigade/shared'
+import { AGENT_LABELS } from '@kanbrigade/shared'
 import { computed, onMounted } from 'vue'
 import QuestionForm from '@/components/QuestionForm.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { useNow } from '@/composables/useNow'
 import { timeAgo } from '@/lib/format'
-import { failedChecks } from '@/lib/labels'
+import { failedChecks, roleLabel, roleName } from '@/lib/labels'
 import { useForgeStore } from '@/stores/forge'
 import { useQuestionsStore } from '@/stores/questions'
 import { useRunsStore } from '@/stores/runs'
@@ -21,10 +21,10 @@ onMounted(() => {
   void runs.load()
 })
 
-/** Activité récente : exécutions terminées. */
+/** Recent activity: finished runs. */
 const recent = computed(() => runs.all.filter((r) => r.finishedAt).slice(0, 6))
 
-/** PR ouvertes à tester (APK prêt) ou à corriger (CI échouée). */
+/** Open PRs to test (APK ready) or to fix (CI failed). */
 const builds = computed(() =>
   forge.all
     .filter((s) => s.state === 'open' && (s.apk || s.ci === 'failure'))
@@ -37,15 +37,14 @@ const builds = computed(() =>
 <template>
   <div>
     <header class="page-header">
-      <nav aria-label="Fil d’Ariane" class="breadcrumb">
-        <span class="scope">Tous les projets</span>
+      <nav :aria-label="$t('common.breadcrumb')" class="breadcrumb">
+        <span class="scope">{{ $t('sidebar.allProjects') }}</span>
       </nav>
-      <h1>Questions</h1>
+      <h1>{{ $t('nav.questions') }}</h1>
     </header>
     <div class="body">
       <p v-if="!questions.pending.length" class="card empty">
-        Aucun agent n’attend de réponse. Les questions apparaissent ici, sur le tableau et en
-        notification.
+        {{ $t('questions.empty') }}
       </p>
       <article v-for="question in questions.pending" :key="question.id" class="item">
         <div class="item-head">
@@ -53,7 +52,7 @@ const builds = computed(() =>
             <RouterLink :to="{ name: 'run', params: { runId: question.runId } }" class="mono">
               #{{ question.ticketId }}
             </RouterLink>
-            · agent {{ ROLE_LABELS[question.role].toLowerCase() }} ·
+            · {{ $t('questions.agent', { role: roleName(question.role) }) }} ·
             {{ AGENT_LABELS[question.agent] }}
           </span>
           <span>{{ timeAgo(question.createdAt, now) }}</span>
@@ -62,7 +61,9 @@ const builds = computed(() =>
         <QuestionForm :question="question" :compact="isMobile" />
       </article>
 
-      <h2 v-if="recent.length || builds.length" class="section-title">Récemment</h2>
+      <h2 v-if="recent.length || builds.length" class="section-title">
+        {{ $t('questions.recent') }}
+      </h2>
       <div v-for="build in builds" :key="`${build.projectId}:${build.ticketId}`" class="card build">
         <RouterLink
           :to="{ name: 'ticket', params: { projectId: build.projectId, ticketId: build.ticketId } }"
@@ -70,21 +71,22 @@ const builds = computed(() =>
         >
           <span class="small">
             <span class="mono">#{{ build.ticketId }}</span> · PR #{{ build.number }}
-            <template v-if="build.ci === 'success'"> · CI ✓</template>
+            <template v-if="build.ci === 'success'"> · {{ $t('ci.success') }}</template>
           </span>
           <span v-if="build.ci === 'failure'" class="recent-text failure">
-            CI échouée<template v-if="failedChecks(build).length">
+            {{ $t('ci.failure')
+            }}<template v-if="failedChecks(build).length">
               — {{ failedChecks(build).join(', ') }}</template
             >
           </span>
-          <span v-else class="recent-text">APK prêt à tester</span>
+          <span v-else class="recent-text">{{ $t('questions.apkReady') }}</span>
         </RouterLink>
         <a
           v-if="build.apk && build.ci !== 'failure'"
           :href="build.apk.downloadPath"
           class="btn btn-lg"
           download
-          >Installer</a
+          >{{ $t('devTools.install') }}</a
         >
       </div>
       <RouterLink
@@ -94,7 +96,7 @@ const builds = computed(() =>
         class="card recent"
       >
         <span class="small">
-          <span class="mono">#{{ run.ticketId }}</span> · {{ ROLE_LABELS[run.role] }} ·
+          <span class="mono">#{{ run.ticketId }}</span> · {{ roleLabel(run.role) }} ·
           {{ AGENT_LABELS[run.agent] }} · {{ timeAgo(run.finishedAt, now) }}
         </span>
         <span class="recent-text">{{ run.result }}</span>

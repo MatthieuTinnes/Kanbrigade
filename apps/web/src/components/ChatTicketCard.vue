@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { DEFAULT_COLUMNS, type ChatEvent, type ColumnId } from '@kanbrigade/shared'
+import type { ChatEvent } from '@kanbrigade/shared'
 import { computed, ref } from 'vue'
 import MarkdownView from './MarkdownView.vue'
+import { columnTitle } from '@/lib/labels'
 import { lineDiff } from '@/lib/line-diff'
 import { useChatStore } from '@/stores/chat'
 import { useProjectsStore } from '@/stores/projects'
@@ -23,7 +24,6 @@ const otherProject = computed(() =>
     : (projects.byId(ticketProjectId.value)?.name ?? ticketProjectId.value),
 )
 const PREFIX = { added: '+ ', removed: '− ', same: '  ' } as const
-const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.title ?? id
 
 const titleChanged = computed(
   () => action.value.before && action.value.before.title !== action.value.after.title,
@@ -59,7 +59,7 @@ async function undo() {
   <article class="card ticket-action" :class="{ undone: action.undone }">
     <header>
       <span class="chip" :class="action.type === 'created' ? 'chip-ok' : 'chip-info'">
-        {{ action.type === 'created' ? 'Ticket créé' : 'Ticket modifié' }}
+        {{ action.type === 'created' ? $t('chatTicket.created') : $t('chatTicket.updated') }}
       </span>
       <span v-if="otherProject" class="chip chip-outline">{{ otherProject }}</span>
       <span class="mono number">#{{ action.ticketId }}</span>
@@ -71,7 +71,7 @@ async function undo() {
         {{ action.after.title }}
       </RouterLink>
       <span v-else class="title">{{ action.after.title }}</span>
-      <span v-if="action.undone" class="chip chip-outline">Annulé</span>
+      <span v-if="action.undone" class="chip chip-outline">{{ $t('chatTicket.undone') }}</span>
       <button
         v-else
         type="button"
@@ -79,20 +79,21 @@ async function undo() {
         :disabled="undoing"
         @click="undo"
       >
-        Annuler
+        {{ $t('chatTicket.undo') }}
       </button>
     </header>
 
     <ul v-if="titleChanged || moved" class="changes">
       <li v-if="titleChanged">
-        Titre : <s>{{ action.before!.title }}</s> → {{ action.after.title }}
+        {{ $t('chatTicket.title') }} <s>{{ action.before!.title }}</s> → {{ action.after.title }}
       </li>
       <li v-if="moved">
-        Colonne : {{ columnTitle(action.before!.status) }} → {{ columnTitle(action.after.status) }}
+        {{ $t('chatTicket.column') }} {{ columnTitle(action.before!.status) }} →
+        {{ columnTitle(action.after.status) }}
       </li>
     </ul>
     <p v-else-if="action.type === 'created'" class="changes">
-      En {{ columnTitle(action.after.status) }}
+      {{ $t('chatTicket.in', { column: columnTitle(action.after.status) }) }}
     </p>
 
     <details
@@ -102,19 +103,25 @@ async function undo() {
     >
       <summary>
         <template v-if="diff">
-          Description modifiée
+          {{ $t('chatTicket.bodyChanged') }}
           <span class="mono added">+{{ added }}</span>
           <span class="mono removed">−{{ removed }}</span>
         </template>
-        <template v-else>Voir la description</template>
+        <template v-else>{{ $t('chatTicket.showBody') }}</template>
       </summary>
       <template v-if="open">
         <pre
           v-if="diff?.length"
           class="diff mono"
         ><span v-for="(line, i) in diff" :key="i" :class="line.kind">{{ PREFIX[line.kind] }}{{ line.text }}</span></pre>
-        <p v-else-if="diff" class="hint">Description trop longue pour afficher les changements.</p>
-        <MarkdownView v-else :source="action.after.body || '_Description vide_'" class="preview" />
+        <p v-else-if="diff" class="hint">
+          {{ $t('chatTicket.tooLong') }}
+        </p>
+        <MarkdownView
+          v-else
+          :source="action.after.body || `_${$t('chatTicket.emptyBody')}_`"
+          class="preview"
+        />
       </template>
     </details>
     <p v-if="error" class="error-text" role="alert">{{ error }}</p>

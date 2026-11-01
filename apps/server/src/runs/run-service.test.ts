@@ -67,6 +67,7 @@ beforeAll(async () => {
     { runners: [runner] },
   )
   await app.ready()
+  await app.inject({ method: 'PATCH', url: '/api/settings', payload: { language: 'fr' } })
 
   await app.inject({
     method: 'POST',
@@ -279,6 +280,8 @@ describe('cycle d’une exécution', () => {
       (r) => !r.some((x) => x.ticketId === 5),
     )
 
+    // The language of the settings applies to the next runs.
+    await app.inject({ method: 'PATCH', url: '/api/settings', payload: { language: 'en' } })
     const response = await app.inject({
       method: 'POST',
       url: '/api/projects/carnet/tickets/5/rework',
@@ -292,8 +295,14 @@ describe('cycle d’une exécution', () => {
       async () => runner.contexts.find((c) => c.ticket.id === 5 && c.run.role === 'dev'),
       Boolean,
     )
-    expect(ctx!.prompt).toContain('Le ticket revient de review')
+    // The run has read its language: switching back does not change it.
+    await app.inject({ method: 'PATCH', url: '/api/settings', payload: { language: 'fr' } })
+    expect(ctx!.locale).toBe('en')
+    expect(ctx!.prompt).toContain('The ticket is back from review')
     expect(ctx!.prompt).toContain('Gérer les flux sans titre')
+    expect(ctx!.systemPrompt).toContain('Reply and write in English.')
+    // The language of the commits stays the one of the git settings.
+    expect(ctx!.systemPrompt).toContain('the pull request in this language: français')
     // Le lancement automatique de la colonne Dev n'a pas lancé un second agent.
     const devRuns = (await get<AgentRun[]>('/api/runs?projectId=carnet')).filter(
       (r) => r.ticketId === 5 && r.role === 'dev',

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { AGENT_LABELS, ROLE_LABELS, ticketCheckboxes, type AgentQuestion } from '@kanbrigade/shared'
+import { AGENT_LABELS, ticketCheckboxes, type AgentQuestion } from '@kanbrigade/shared'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { api } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
 import MarkdownView from '@/components/MarkdownView.vue'
@@ -10,7 +11,7 @@ import TerminalView from '@/components/TerminalView.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { useNow } from '@/composables/useNow'
 import { clock, duration, timeAgo, usd } from '@/lib/format'
-import { isActive, MODE_LABELS, RUN_STATUS_LABELS, runStatusChip } from '@/lib/labels'
+import { isActive, modeLabel, roleName, runStatusChip, runStatusLabel } from '@/lib/labels'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
 import { useRunsStore } from '@/stores/runs'
@@ -24,6 +25,7 @@ const projects = useProjectsStore()
 const runs = useRunsStore()
 const tickets = useTicketsStore()
 const questions = useQuestionsStore()
+const { t } = useI18n()
 
 const error = ref<string>()
 const log = ref('')
@@ -48,9 +50,9 @@ const showLog = computed(() => run.value?.mode === 'sync' && !showTerminal.value
 const statusText = computed(() => {
   const r = run.value
   if (!r) return ''
-  if (r.status === 'waiting_input') return 'En pause · attend votre réponse'
-  if (r.status === 'running' && r.mode === 'sync') return 'Synchrone · attaché'
-  return RUN_STATUS_LABELS[r.status]
+  if (r.status === 'waiting_input') return t('run.paused')
+  if (r.status === 'running' && r.mode === 'sync') return t('run.attached')
+  return runStatusLabel(r.status)
 })
 
 watch(
@@ -69,7 +71,7 @@ watch(
   { immediate: true },
 )
 
-// Journal en lecture seule du mode synchrone (téléphone, ou session terminée).
+// Read-only log of the sync mode (phone, or session over).
 watch(
   showLog,
   (visible) => {
@@ -110,15 +112,15 @@ const readOnlyRole = computed(() => run.value?.role === 'spec')
 <template>
   <div v-if="run" class="run-page">
     <header class="page-header">
-      <nav aria-label="Fil d’Ariane" class="breadcrumb">
-        <span class="scope scope-project">Projet</span>
+      <nav :aria-label="$t('common.breadcrumb')" class="breadcrumb">
+        <span class="scope scope-project">{{ $t('sidebar.project') }}</span>
         <RouterLink :to="{ name: 'board', params: { projectId: run.projectId } }">
           {{ project?.name ?? run.projectId }}
         </RouterLink>
         <span aria-hidden="true">/</span>
-        <RouterLink :to="{ name: 'runs' }">Exécutions</RouterLink>
+        <RouterLink :to="{ name: 'runs' }">{{ $t('nav.runs') }}</RouterLink>
         <span aria-hidden="true">/</span>
-        <span>{{ ROLE_LABELS[run.role].toLowerCase() }} #{{ run.ticketId }}</span>
+        <span>{{ roleName(run.role) }} #{{ run.ticketId }}</span>
       </nav>
       <div class="row">
         <span class="mono ticket-id">#{{ run.ticketId }}</span>
@@ -131,19 +133,23 @@ const readOnlyRole = computed(() => run.value?.role === 'spec')
           :to="{ name: 'ticket', params: { projectId: run.projectId, ticketId: run.ticketId } }"
           class="btn"
         >
-          {{ run.mode === 'sync' && showTerminal ? 'Détacher' : 'Ouvrir le ticket' }}
+          {{ run.mode === 'sync' && showTerminal ? $t('run.detach') : $t('run.openTicket') }}
         </RouterLink>
         <button v-if="isActive(run)" type="button" class="btn btn-danger" @click="cancel">
-          {{ run.mode === 'sync' ? 'Terminer la session' : 'Arrêter l’exécution' }}
+          {{ run.mode === 'sync' ? $t('run.endSession') : $t('run.stop') }}
         </button>
       </div>
       <div class="meta">
-        Agent {{ ROLE_LABELS[run.role].toLowerCase() }} · {{ AGENT_LABELS[run.agent] }} ·
-        {{ MODE_LABELS[run.mode] }}<template v-if="readOnlyRole"> · lecture seule</template>
+        {{ $t('questions.agent', { role: roleName(run.role) }) }} · {{ AGENT_LABELS[run.agent] }} ·
+        {{ modeLabel(run.mode)
+        }}<template v-if="readOnlyRole"> · {{ $t('run.readOnly') }}</template>
         <template v-if="run.tmuxSession">
-          · session tmux <span class="mono">{{ run.tmuxSession }}</span></template
+          · {{ $t('run.tmuxSession') }} <span class="mono">{{ run.tmuxSession }}</span></template
         >
-        · {{ run.startedAt ? `démarrée à ${clock(run.startedAt)}` : 'en file d’attente' }}
+        ·
+        {{
+          run.startedAt ? $t('run.startedAt', { time: clock(run.startedAt) }) : $t('run.inQueue')
+        }}
         <template v-if="!isActive(run) && run.startedAt">
           · {{ duration(run.startedAt, run.finishedAt) }}</template
         >
@@ -154,22 +160,22 @@ const readOnlyRole = computed(() => run.value?.role === 'spec')
     </header>
 
     <div class="page-body">
-      <!-- Mode synchrone : terminal interactif sur ordinateur -->
-      <section v-if="showTerminal" aria-label="Terminal" class="page-main terminal-card">
+      <!-- Sync mode: interactive terminal on a computer -->
+      <section v-if="showTerminal" :aria-label="$t('run.terminal')" class="page-main terminal-card">
         <div class="terminal-bar mono">
           <span>{{ run.agent }}</span>
           <span class="path">{{ run.workdir }}</span>
           <span class="spacer"></span>
           <span>{{ terminalSize }}</span>
         </div>
-        <!-- Le run passe en cours avant que la session tmux n'existe : on attend son nom. -->
+        <!-- The run is running before the tmux session exists: wait for its name. -->
         <TerminalView
           v-if="run.tmuxSession"
           :key="run.tmuxSession"
           :run-id="run.id"
           @size="(c, r) => (terminalSize = `${c} × ${r}`)"
         />
-        <p v-else class="terminal-pending muted">Ouverture de la session tmux…</p>
+        <p v-else class="terminal-pending muted">{{ $t('run.openingTmux') }}</p>
         <div class="terminal-bar mono">
           <span>[{{ run.tmuxSession }}] 0:{{ run.agent }}*</span>
           <span class="spacer"></span>
@@ -177,33 +183,31 @@ const readOnlyRole = computed(() => run.value?.role === 'spec')
         </div>
       </section>
 
-      <!-- Mode synchrone : journal en lecture seule -->
-      <section v-else-if="showLog" aria-label="Journal de la session" class="page-main">
+      <!-- Sync mode: read-only log -->
+      <section v-else-if="showLog" :aria-label="$t('run.log')" class="page-main">
         <p v-if="isMobile && isActive(run)" class="muted">
-          Journal en lecture seule. Le terminal interactif s’ouvre sur ordinateur.
+          {{ $t('run.logHint') }}
         </p>
-        <pre class="log card mono" role="log">{{ log || 'Aucune sortie.' }}</pre>
+        <pre class="log card mono" role="log">{{ log || $t('run.noOutput') }}</pre>
         <form v-if="isActive(run)" class="nudge" @submit.prevent="sendNudge">
-          <label for="nudge" class="visually-hidden">Consigne pour l’agent</label>
+          <label for="nudge" class="visually-hidden">{{ $t('run.nudge') }}</label>
           <input
             id="nudge"
             v-model="nudge"
             class="input"
-            placeholder="Une consigne pour l’agent…"
+            :placeholder="$t('run.nudgePlaceholder')"
           />
-          <button type="submit" class="btn btn-primary" aria-label="Envoyer">
+          <button type="submit" class="btn btn-primary" :aria-label="$t('chat.send')">
             <AppIcon name="send" :size="18" />
           </button>
         </form>
       </section>
 
-      <!-- Mode asynchrone : fil de l'exécution -->
-      <section v-else aria-label="Fil de l’exécution" class="page-main thread-col">
+      <!-- Async mode: thread of the run -->
+      <section v-else :aria-label="$t('run.thread')" class="page-main thread-col">
         <RunThread :events="events" :agent="run.agent" />
         <p v-if="!events.length" class="muted">
-          {{
-            run.status === 'queued' ? 'En attente d’une place dans la file…' : 'L’agent démarre…'
-          }}
+          {{ run.status === 'queued' ? $t('run.waitingSlot') : $t('run.starting') }}
         </p>
         <QuestionForm
           v-if="pending"
@@ -214,49 +218,44 @@ const readOnlyRole = computed(() => run.value?.role === 'spec')
         />
       </section>
 
-      <aside class="page-aside" aria-label="Contexte">
+      <aside class="page-aside" :aria-label="$t('run.context')">
         <template v-if="run.mode === 'sync'">
           <section v-if="criteria.length" class="card side">
-            <h2 class="section-title">Critères du ticket</h2>
+            <h2 class="section-title">{{ $t('run.criteria') }}</h2>
             <label v-for="c in criteria" :key="c.text" class="criterion">
               <input type="checkbox" :checked="c.checked" disabled />
               {{ c.text }}
             </label>
           </section>
           <section class="card side">
-            <h2 class="section-title">Espace de travail</h2>
+            <h2 class="section-title">{{ $t('run.workspace') }}</h2>
             <dl class="facts">
-              <dt>Branche</dt>
+              <dt>{{ $t('run.branch') }}</dt>
               <dd class="mono small">{{ ticket?.branch ?? '—' }}</dd>
-              <dt>Dossier</dt>
+              <dt>{{ $t('run.folder') }}</dt>
               <dd class="mono small">{{ run.workdir ?? '—' }}</dd>
-              <dt>Ouverte</dt>
-              <dd>{{ run.startedAt ? `depuis ${clock(run.startedAt)}` : '—' }}</dd>
+              <dt>{{ $t('run.opened') }}</dt>
+              <dd>{{ run.startedAt ? $t('run.since', { time: clock(run.startedAt) }) : '—' }}</dd>
             </dl>
           </section>
           <section v-if="!isMobile" class="card side">
-            <h2 class="section-title">Sur téléphone</h2>
-            <p class="small">
-              La session s’affiche en journal lecture seule ; on peut y envoyer une consigne courte.
-            </p>
+            <h2 class="section-title">{{ $t('run.onPhone') }}</h2>
+            <p class="small">{{ $t('run.onPhoneHint') }}</p>
           </section>
         </template>
 
         <section v-else-if="ticket" class="card side">
           <div class="side-head">
-            <h2 class="section-title">Le ticket, en direct</h2>
+            <h2 class="section-title">{{ $t('run.liveTicket') }}</h2>
             <span class="small muted">{{ timeAgo(ticket.updatedAt, now) }}</span>
           </div>
           <MarkdownView v-if="ticket.body.trim()" :source="ticket.body" class="live" />
-          <p v-else class="muted small">Le ticket est encore vide.</p>
+          <p v-else class="muted small">{{ $t('run.emptyTicket') }}</p>
         </section>
 
         <section v-if="otherQuestions.length" class="card side">
           <h2 class="section-title">
-            Autre{{ otherQuestions.length > 1 ? 's' : '' }} question{{
-              otherQuestions.length > 1 ? 's' : ''
-            }}
-            en attente
+            {{ $t('run.otherQuestions', otherQuestions.length) }}
           </h2>
           <RouterLink
             v-for="q in otherQuestions"
@@ -265,8 +264,8 @@ const readOnlyRole = computed(() => run.value?.role === 'spec')
             class="other"
           >
             <span class="small muted">
-              <span class="mono">#{{ q.ticketId }}</span> ·
-              {{ ROLE_LABELS[q.role].toLowerCase() }} · {{ AGENT_LABELS[q.agent] }} ·
+              <span class="mono">#{{ q.ticketId }}</span> · {{ roleName(q.role) }} ·
+              {{ AGENT_LABELS[q.agent] }} ·
               {{ timeAgo(q.createdAt, now) }}
             </span>
             <span class="other-text">{{ q.question }}</span>
@@ -276,7 +275,7 @@ const readOnlyRole = computed(() => run.value?.role === 'spec')
     </div>
   </div>
   <p v-else-if="error" class="empty error-text">{{ error }}</p>
-  <p v-else class="empty">Chargement…</p>
+  <p v-else class="empty">{{ $t('common.loading') }}</p>
 </template>
 
 <style scoped>

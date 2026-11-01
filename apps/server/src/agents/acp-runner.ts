@@ -51,7 +51,7 @@ export class AcpRunner implements AgentRunner {
         // Questions posées par `ask_user` pendant le tour : leurs réponses font le tour suivant.
         const answers = await ctx.deferredAnswers()
         if (!answers.length) break
-        prompt = answers.map((a) => resumePrompt(a.question, a.answer)).join('\n\n')
+        prompt = answers.map((a) => resumePrompt(a.question, a.answer, ctx.locale)).join('\n\n')
       }
       return { summary: firstLine(session.lastMessage) || 'Terminé', costUsd: session.costUsd }
     } finally {

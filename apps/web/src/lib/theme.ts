@@ -1,13 +1,17 @@
+import type { Locale } from '@kanbrigade/shared'
+import { currentLocale, t } from '@/i18n'
+
 const THEME_STORAGE_KEY = 'kanbrigade.theme'
 export const DARK_QUERY = '(prefers-color-scheme: dark)'
 
 export type ThemePreference = 'system' | 'light' | 'dark'
 export type EffectiveTheme = 'light' | 'dark'
 
-export const THEME_LABELS: Record<ThemePreference, string> = {
-  system: 'Système',
-  light: 'Clair',
-  dark: 'Sombre',
+export const THEME_PREFERENCES: readonly ThemePreference[] = ['system', 'light', 'dark']
+
+/** "System", "Light", "Dark", in the given language. */
+export function themeLabel(preference: ThemePreference, locale: Locale = currentLocale()): string {
+  return t(`theme.${preference}`, {}, { locale })
 }
 
 /** Couleurs de la barre du navigateur (`theme-color`) selon le thème effectif. */

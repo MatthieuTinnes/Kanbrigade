@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { AGENT_LABELS, ROLE_LABELS, type AgentRun } from '@kanbrigade/shared'
+import { AGENT_LABELS, type AgentRun } from '@kanbrigade/shared'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useNow } from '@/composables/useNow'
-import { clock, duration, timeAgo, usd } from '@/lib/format'
-import { isActive, RUN_STATUS_LABELS } from '@/lib/labels'
+import { useI18n } from 'vue-i18n'
+import { clock, duration, usd } from '@/lib/format'
+import { isActive, roleLabel, runStatusLabel } from '@/lib/labels'
 import { useProjectsStore } from '@/stores/projects'
 import { useRunsStore } from '@/stores/runs'
 import { useSettingsStore } from '@/stores/settings'
@@ -15,6 +16,7 @@ const now = useNow()
 const runs = useRunsStore()
 const projects = useProjectsStore()
 const settings = useSettingsStore()
+const { t } = useI18n()
 
 type Filter = 'all' | 'running' | 'paused' | 'failed' | 'done'
 const filter = ref<Filter>('all')
@@ -40,13 +42,7 @@ const groups: Record<Filter, (r: AgentRun) => boolean> = {
   failed: (r) => r.status === 'failed' || r.status === 'interrupted' || r.status === 'cancelled',
   done: (r) => r.status === 'succeeded',
 }
-const labels: Record<Filter, string> = {
-  all: 'Toutes',
-  running: 'En cours',
-  paused: 'En pause',
-  failed: 'Interrompues',
-  done: 'Terminées',
-}
+const filters = Object.keys(groups) as Filter[]
 
 const visible = computed(() => scoped.value.filter(groups[filter.value]))
 const queued = computed(() => runs.all.filter((r) => r.status === 'queued').length)
@@ -55,11 +51,15 @@ const running = computed(
 )
 
 function resultText(run: AgentRun): string {
-  if (run.status === 'waiting_input')
-    return `Attend votre réponse depuis ${timeAgo(run.startedAt, now.value).replace('il y a ', '')}`
-  if (run.status === 'queued') return 'En attente d’une place'
-  if (run.status === 'running')
-    return run.mode === 'sync' ? `Session tmux ${run.tmuxSession ?? ''} ouverte` : 'En cours'
+  if (run.status === 'waiting_input') {
+    return t('runs.waitingSince', { duration: duration(run.startedAt, undefined, now.value) })
+  }
+  if (run.status === 'queued') return t('runs.waitingSlot')
+  if (run.status === 'running') {
+    return run.mode === 'sync'
+      ? t('runs.tmuxOpen', { session: run.tmuxSession ?? '' })
+      : t('runStatus.running')
+  }
   return run.result ?? ''
 }
 </script>
@@ -67,35 +67,35 @@ function resultText(run: AgentRun): string {
 <template>
   <div>
     <header class="page-header">
-      <nav aria-label="Fil d’Ariane" class="breadcrumb">
-        <span class="scope">Tous les projets</span>
+      <nav :aria-label="$t('common.breadcrumb')" class="breadcrumb">
+        <span class="scope">{{ $t('sidebar.allProjects') }}</span>
       </nav>
       <div class="row">
-        <h1>Exécutions</h1>
-        <label for="runs-project" class="visually-hidden">Projet</label>
+        <h1>{{ $t('nav.runs') }}</h1>
+        <label for="runs-project" class="visually-hidden">{{ $t('sidebar.project') }}</label>
         <select id="runs-project" v-model="projectId" class="btn btn-md">
-          <option value="">Tous les projets</option>
+          <option value="">{{ $t('sidebar.allProjects') }}</option>
           <option v-for="p in projects.projects" :key="p.id" :value="p.id">{{ p.name }}</option>
         </select>
         <span class="spacer"></span>
         <span class="queue">
-          File : {{ settings.settings?.parallelism ?? '…' }} agents en parallèle au plus ·
-          {{ running }} en cours ·
-          {{ queued ? `${queued} en attente de place` : 'aucun en attente de place' }}
+          {{ $t('runs.queue', { n: settings.settings?.parallelism ?? '…' }) }} ·
+          {{ $t('sidebar.running', { n: running }) }} ·
+          {{ $t('runs.queued', queued) }}
         </span>
       </div>
     </header>
 
     <div class="body">
-      <div role="group" aria-label="Filtrer par statut" class="filters">
+      <div role="group" :aria-label="$t('runs.filterByStatus')" class="filters">
         <button
-          v-for="(label, key) in labels"
+          v-for="key in filters"
           :key="key"
           type="button"
           :aria-pressed="filter === key"
           @click="filter = key"
         >
-          {{ label }} · {{ scoped.filter(groups[key]).length }}
+          {{ $t(`runs.filters.${key}`) }} · {{ scoped.filter(groups[key]).length }}
         </button>
       </div>
 
@@ -103,15 +103,15 @@ function resultText(run: AgentRun): string {
         <table>
           <thead>
             <tr>
-              <th scope="col">Statut</th>
-              <th scope="col">Ticket</th>
-              <th scope="col">Étape</th>
-              <th scope="col">Agent</th>
-              <th scope="col">Modèle</th>
-              <th scope="col">Début</th>
-              <th scope="col">Durée</th>
-              <th scope="col">Coût estimé</th>
-              <th scope="col">Résultat</th>
+              <th scope="col">{{ $t('runs.columns.status') }}</th>
+              <th scope="col">{{ $t('runs.columns.ticket') }}</th>
+              <th scope="col">{{ $t('startRun.step') }}</th>
+              <th scope="col">{{ $t('models.agent') }}</th>
+              <th scope="col">{{ $t('models.model') }}</th>
+              <th scope="col">{{ $t('runs.columns.start') }}</th>
+              <th scope="col">{{ $t('runs.columns.duration') }}</th>
+              <th scope="col">{{ $t('runs.columns.cost') }}</th>
+              <th scope="col">{{ $t('runs.columns.result') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -126,7 +126,7 @@ function resultText(run: AgentRun): string {
                   }"
                 >
                   <span v-if="isActive(run)" class="dot" aria-hidden="true"></span>
-                  {{ run.status === 'waiting_input' ? 'Question' : RUN_STATUS_LABELS[run.status] }}
+                  {{ runStatusLabel(run.status) }}
                 </span>
               </td>
               <td>
@@ -135,13 +135,16 @@ function resultText(run: AgentRun): string {
                   <span>{{ run.ticketTitle }}</span>
                 </RouterLink>
               </td>
-              <td>{{ ROLE_LABELS[run.role] }}</td>
+              <td>{{ roleLabel(run.role) }}</td>
               <td>
-                {{ AGENT_LABELS[run.agent] }} <span class="muted">· {{ run.mode }}</span>
+                {{ AGENT_LABELS[run.agent] }}
+                <span class="muted">· {{ $t(`runs.mode.${run.mode}`) }}</span>
               </td>
               <td class="nowrap">
                 <span v-if="run.model" class="mono model">{{ run.model }}</span>
-                <span v-else class="muted">{{ run.model === '' ? 'Par défaut' : '—' }}</span>
+                <span v-else class="muted">{{
+                  run.model === '' ? $t('runs.defaultModel') : '—'
+                }}</span>
               </td>
               <td class="nowrap">{{ clock(run.startedAt ?? run.createdAt) }}</td>
               <td class="nowrap">
@@ -158,7 +161,7 @@ function resultText(run: AgentRun): string {
             </tr>
           </tbody>
         </table>
-        <p v-if="!visible.length" class="empty">Aucune exécution.</p>
+        <p v-if="!visible.length" class="empty">{{ $t('runs.empty') }}</p>
       </div>
     </div>
   </div>

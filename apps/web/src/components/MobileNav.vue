@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import AppIcon, { type IconName } from './AppIcon.vue'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
@@ -8,6 +9,7 @@ import { useQuestionsStore } from '@/stores/questions'
 const route = useRoute()
 const projects = useProjectsStore()
 const questions = useQuestionsStore()
+const { t } = useI18n()
 
 const links = computed<
   { to: object; label: string; title: string; icon: IconName; active: boolean; badge?: number }[]
@@ -18,8 +20,8 @@ const links = computed<
       to: projects.defaultProjectId
         ? { name: 'board', params: { projectId: projects.defaultProjectId } }
         : { name: 'projects' },
-      label: 'Tableau',
-      title: 'Tableau',
+      label: t('nav.board'),
+      title: t('nav.board'),
       icon: 'board',
       active: name === 'board' || name === 'ticket',
     },
@@ -27,37 +29,39 @@ const links = computed<
       to: projects.defaultProjectId
         ? { name: 'chat', params: { projectId: projects.defaultProjectId } }
         : { name: 'projects' },
-      label: 'Discuter',
-      title: 'Discussion avec l’agent',
+      label: t('nav.chat'),
+      title: t('nav.chatTitle'),
       icon: 'chat',
       active: name === 'chat',
     },
     {
       to: { name: 'questions' },
-      label: 'Questions',
-      title: questions.count ? `Questions, ${questions.count} en attente` : 'Questions',
+      label: t('nav.questions'),
+      title: questions.count
+        ? t('nav.questionsPending', { n: questions.count })
+        : t('nav.questions'),
       icon: 'question',
       active: name === 'questions',
       badge: questions.count,
     },
     {
       to: { name: 'runs' },
-      label: 'Exécutions',
-      title: 'Exécutions',
+      label: t('nav.runs'),
+      title: t('nav.runs'),
       icon: 'runs',
       active: name === 'runs' || name === 'run',
     },
     {
       to: { name: 'projects' },
-      label: 'Projets',
-      title: 'Projets',
+      label: t('nav.projects'),
+      title: t('nav.projects'),
       icon: 'folder',
       active: name === 'projects' || name === 'project-new' || name === 'project-settings',
     },
     {
       to: { name: 'settings' },
-      label: 'Réglages',
-      title: 'Réglages',
+      label: t('nav.settings'),
+      title: t('nav.settings'),
       icon: 'gear',
       active: name === 'settings',
     },

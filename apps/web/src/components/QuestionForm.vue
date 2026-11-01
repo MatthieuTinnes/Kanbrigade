@@ -60,7 +60,7 @@ async function submit() {
 
 <template>
   <form class="question-form" :class="{ compact }" @submit.prevent="submit">
-    <div class="label">Question de l’agent · {{ timeAgo(question.createdAt, now) }}</div>
+    <div class="label">{{ $t('questionForm.label') }} · {{ timeAgo(question.createdAt, now) }}</div>
     <fieldset>
       <legend>{{ question.question }}</legend>
       <label v-for="option in question.options" :key="option.label" class="choice">
@@ -88,32 +88,37 @@ async function submit() {
           :value="OTHER"
         />
         <input v-else v-model="single" type="radio" :name="name" :value="OTHER" />
-        <span class="choice-text"><span class="choice-title">Autre réponse…</span></span>
+        <span class="choice-text"
+          ><span class="choice-title">{{ $t('questionForm.other') }}</span></span
+        >
       </label>
       <template v-if="wantsOther">
-        <label :for="`${name}-other`" class="visually-hidden">Votre réponse</label>
-        <input :id="`${name}-other`" v-model="other" class="input" placeholder="Votre réponse" />
+        <label :for="`${name}-other`" class="visually-hidden">{{ $t('questionForm.yours') }}</label>
+        <input
+          :id="`${name}-other`"
+          v-model="other"
+          class="input"
+          :placeholder="$t('questionForm.yours')"
+        />
       </template>
     </fieldset>
     <template v-if="!compact">
-      <label :for="`${name}-details`" class="details-label"
-        >Précisions pour l’agent (facultatif)</label
-      >
+      <label :for="`${name}-details`" class="details-label">{{ $t('questionForm.details') }}</label>
       <textarea
         :id="`${name}-details`"
         v-model="details"
         class="input"
         rows="3"
-        placeholder="Ex. : prévoir un bouton pour révoquer le lien"
+        :placeholder="$t('questionForm.detailsPlaceholder')"
       ></textarea>
     </template>
     <p v-if="error" class="error-text">{{ error }}</p>
     <div class="actions">
       <button type="submit" class="btn btn-primary btn-lg" :disabled="sending || !canSend">
-        {{ compact ? 'Envoyer à l’agent' : 'Envoyer la réponse' }}
+        {{ compact ? $t('questionForm.sendToAgent') : $t('questionForm.send') }}
       </button>
       <span v-if="!compact" class="hint">
-        L’agent reprendra depuis sa session sauvegardée, même si vous répondez plus tard.
+        {{ $t('questionForm.resumeHint') }}
       </span>
     </div>
   </form>

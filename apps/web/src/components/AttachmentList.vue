@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ATTACHMENT_ACCEPT, type TicketAttachmentKind } from '@kanbrigade/shared'
 import { ref, useId, useTemplateRef } from 'vue'
-import { fileSize } from '@/lib/labels'
+import { fileSize } from '@/lib/format'
 
 /** An attachment as listed: already on the ticket, or waiting for the ticket to be created. */
 export interface AttachmentItem {
@@ -42,7 +42,7 @@ function onDrop(event: DragEvent) {
     @drop.prevent="onDrop"
   >
     <div class="head">
-      <h2 :id="titleId">Pièces jointes</h2>
+      <h2 :id="titleId">{{ $t('attachments.title') }}</h2>
       <span v-if="items.length" class="count">{{ items.length }}</span>
       <span class="spacer"></span>
       <button
@@ -52,7 +52,7 @@ function onDrop(event: DragEvent) {
         :aria-busy="busy"
         @click="input?.click()"
       >
-        Ajouter un fichier
+        {{ $t('attachments.add') }}
       </button>
       <input
         ref="input"
@@ -61,7 +61,7 @@ function onDrop(event: DragEvent) {
         :accept="ATTACHMENT_ACCEPT"
         class="visually-hidden"
         tabindex="-1"
-        aria-label="Fichiers à joindre"
+        :aria-label="$t('attachments.files')"
         @change="onPick"
       />
     </div>
@@ -82,16 +82,16 @@ function onDrop(event: DragEvent) {
         <button
           type="button"
           class="btn btn-sm btn-ghost"
-          :aria-label="`Supprimer ${item.name}`"
+          :aria-label="$t('attachments.deleteName', { name: item.name })"
           @click="emit('remove', item)"
         >
-          Supprimer
+          {{ $t('common.delete') }}
         </button>
       </li>
     </ul>
     <p class="hint">
-      {{ busy ? 'Envoi…' : 'Glissez des fichiers ici' }} · images (png, jpg, gif, webp) ou fichiers
-      texte, 10 Mo maximum. Les agents les lisent avec le ticket.
+      {{ busy ? $t('attachments.sending') : $t('attachments.drop') }} ·
+      {{ $t('attachments.hint') }}
     </p>
     <p v-if="error" class="error-text" role="alert">{{ error }}</p>
     <slot />
