@@ -102,6 +102,12 @@ export const agentRuns = sqliteTable(
     /** Token that authenticates the agent with the platform MCP server. */
     mcpToken: text('mcp_token').notNull(),
     costUsd: real('cost_usd'),
+    /** Tokens reported by the harness (ACP `usage`), summed over the turns of the run. */
+    inputTokens: integer('input_tokens'),
+    outputTokens: integer('output_tokens'),
+    cacheReadTokens: integer('cache_read_tokens'),
+    cacheWriteTokens: integer('cache_write_tokens'),
+    thoughtTokens: integer('thought_tokens'),
     createdAt: createdAt(),
     startedAt: text('started_at'),
     finishedAt: text('finished_at'),

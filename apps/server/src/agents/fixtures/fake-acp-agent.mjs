@@ -4,6 +4,9 @@ import * as acp from '@agentclientprotocol/sdk'
 
 const cancelled = new Set()
 let waitCancel
+/** A prompt with `USAGE` makes every following simple turn report its tokens. */
+let reportUsage = false
+let turns = 0
 /** MCP servers of the last `session/new` or `session/resume`. */
 let mcpServers = []
 
@@ -78,7 +81,22 @@ acp
     }
     if (!text.includes('SCENARIO:')) {
       await say(client, sessionId, `Reçu : ${text}`)
-      return { stopReason: 'end_turn' }
+      if (text.includes('USAGE')) reportUsage = true
+      if (!reportUsage) return { stopReason: 'end_turn' }
+      turns += 1
+      // Per-turn usage; only the first turn has cache and thought details.
+      const usage =
+        turns === 1
+          ? {
+              inputTokens: 1000,
+              outputTokens: 200,
+              cachedReadTokens: 5000,
+              cachedWriteTokens: 300,
+              thoughtTokens: 50,
+              totalTokens: 6550,
+            }
+          : { inputTokens: 500, outputTokens: 100, totalTokens: 600 }
+      return { stopReason: 'end_turn', usage }
     }
 
     await say(client, sessionId, 'Je lis le ticket.')

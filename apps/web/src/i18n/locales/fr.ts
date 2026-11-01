@@ -36,6 +36,13 @@ export const fr = {
     dateAtTime: '{date} à {time}',
     kilobytes: '{n} Ko',
     megabytes: '{n} Mo',
+    tokens: {
+      input: 'Entrée : {n}',
+      output: 'Sortie : {n}',
+      cacheRead: 'Lecture du cache : {n}',
+      cacheWrite: 'Écriture du cache : {n}',
+      thought: 'Réflexion : {n}',
+    },
   },
   theme: {
     system: 'Système',
@@ -504,6 +511,7 @@ export const fr = {
       start: 'Début',
       duration: 'Durée',
       cost: 'Coût estimé',
+      tokens: 'Tokens',
       result: 'Résultat',
     },
     mode: {

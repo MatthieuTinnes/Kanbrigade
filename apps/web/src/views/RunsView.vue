@@ -4,7 +4,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useNow } from '@/composables/useNow'
 import { useI18n } from 'vue-i18n'
-import { clock, duration, usd } from '@/lib/format'
+import { clock, duration, tokenDetails, tokens, usd } from '@/lib/format'
 import { isActive, roleLabel, runStatusLabel } from '@/lib/labels'
 import { useProjectsStore } from '@/stores/projects'
 import { useRunsStore } from '@/stores/runs'
@@ -111,6 +111,7 @@ function resultText(run: AgentRun): string {
               <th scope="col">{{ $t('runs.columns.start') }}</th>
               <th scope="col">{{ $t('runs.columns.duration') }}</th>
               <th scope="col">{{ $t('runs.columns.cost') }}</th>
+              <th scope="col">{{ $t('runs.columns.tokens') }}</th>
               <th scope="col">{{ $t('runs.columns.result') }}</th>
             </tr>
           </thead>
@@ -156,6 +157,13 @@ function resultText(run: AgentRun): string {
               </td>
               <td class="nowrap" :class="{ muted: run.costUsd === undefined }">
                 {{ usd(run.costUsd) }}
+              </td>
+              <td
+                class="nowrap"
+                :class="{ muted: !run.tokens }"
+                :title="tokenDetails(run.tokens) || undefined"
+              >
+                {{ tokens(run.tokens) }}
               </td>
               <td class="result">{{ resultText(run) }}</td>
             </tr>

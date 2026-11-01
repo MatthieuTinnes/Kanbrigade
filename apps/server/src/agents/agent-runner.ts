@@ -8,6 +8,7 @@ import type {
   QuestionOption,
   RunEventKind,
   Ticket,
+  TokenUsage,
 } from '@kanbrigade/shared'
 
 export interface AskInput {
@@ -46,6 +47,8 @@ export interface AgentRunContext {
   setSessionId(id: string): void
   /** Cumulative cost estimated by the harness, recorded as the run goes. */
   setCost(usd: number): void
+  /** Tokens of one turn, added to the run's totals. */
+  addUsage(usage: TokenUsage): void
   /** Asks the user a question; resolves with their answer. */
   ask(input: AskInput): Promise<string>
   /**

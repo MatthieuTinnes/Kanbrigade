@@ -28,6 +28,16 @@ export type AgentRunStatus = z.infer<typeof AgentRunStatus>
 
 export const ACTIVE_RUN_STATUSES: readonly AgentRunStatus[] = ['queued', 'running', 'waiting_input']
 
+/** Tokens consumed by a run, summed over its turns; the details are absent when unknown. */
+export const TokenUsage = z.object({
+  input: z.number().int(),
+  output: z.number().int(),
+  cacheRead: z.number().int().optional(),
+  cacheWrite: z.number().int().optional(),
+  thought: z.number().int().optional(),
+})
+export type TokenUsage = z.infer<typeof TokenUsage>
+
 export const AgentRun = z.object({
   id: z.string(),
   projectId: z.string(),
@@ -45,6 +55,8 @@ export const AgentRun = z.object({
   tmuxSession: z.string().optional(),
   workdir: z.string().optional(),
   costUsd: z.number().optional(),
+  /** Absent when the harness reports no usage (sync runs, harnesses without `usage`). */
+  tokens: TokenUsage.optional(),
   createdAt: z.string(),
   startedAt: z.string().optional(),
   finishedAt: z.string().optional(),

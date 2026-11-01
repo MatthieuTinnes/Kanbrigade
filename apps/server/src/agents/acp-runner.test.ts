@@ -6,6 +6,7 @@ import {
   type McpServerConfig,
   type Project,
   type Ticket,
+  type TokenUsage,
 } from '@kanbrigade/shared'
 import { describe, expect, it } from 'vitest'
 import type { HarnessDefinition } from '../harnesses/catalog.js'
@@ -34,6 +35,7 @@ interface Recorded {
   questions: AskInput[]
   sessionId?: string
   costUsd?: number
+  usages: TokenUsage[]
 }
 
 function context(
@@ -48,7 +50,7 @@ function context(
     resumeSessionId?: string
   } = {},
 ): [AgentRunContext, Recorded] {
-  const recorded: Recorded = { events: [], questions: [] }
+  const recorded: Recorded = { events: [], questions: [], usages: [] }
   const answers = [...(options.answers ?? [])]
   let deferred = options.deferred ?? []
   const ctx: AgentRunContext = {
@@ -70,6 +72,7 @@ function context(
     emit: (kind, text, tool) => recorded.events.push({ kind, text, tool }),
     setSessionId: (id) => (recorded.sessionId = id),
     setCost: (usd) => (recorded.costUsd = usd),
+    addUsage: (usage) => recorded.usages.push(usage),
     ask: async (input) => {
       recorded.questions.push(input)
       return answers.shift() ?? 'Rouge'
@@ -141,6 +144,19 @@ describe('AcpRunner', () => {
     ])
     expect(result).toEqual({ summary: expect.stringContaining('Écriture accordée'), costUsd: 0.25 })
     expect(recorded.costUsd).toBe(0.25)
+    // The harness reports no usage: nothing is recorded.
+    expect(recorded.usages).toEqual([])
+  })
+
+  it('reports the token usage of each turn', async () => {
+    const [ctx, recorded] = context('dev', 'USAGE', {
+      deferred: [{ question: 'Quel délai ?', answer: '30 jours' }],
+    })
+    await runner.run(ctx)
+    expect(recorded.usages).toEqual([
+      { input: 1000, output: 200, cacheRead: 5000, cacheWrite: 300, thought: 50 },
+      { input: 500, output: 100 },
+    ])
   })
 
   it('refuse l’écriture à la spec et met une réponse libre dans le champ libre', async () => {

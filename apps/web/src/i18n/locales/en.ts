@@ -33,6 +33,13 @@ export const en: typeof fr = {
     dateAtTime: '{date} at {time}',
     kilobytes: '{n} KB',
     megabytes: '{n} MB',
+    tokens: {
+      input: 'Input: {n}',
+      output: 'Output: {n}',
+      cacheRead: 'Cache read: {n}',
+      cacheWrite: 'Cache write: {n}',
+      thought: 'Thought: {n}',
+    },
   },
   theme: {
     system: 'System',
@@ -494,6 +501,7 @@ export const en: typeof fr = {
       start: 'Start',
       duration: 'Duration',
       cost: 'Estimated cost',
+      tokens: 'Tokens',
       result: 'Result',
     },
     mode: {

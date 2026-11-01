@@ -170,6 +170,10 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
       les rôles en lecture seule » ; sinon l’appel est refusé et le fil l’indique.
 11. **File d’attente** : les exécutions `queued` dans SQLite, avec une limite d’agents en parallèle.
     Au redémarrage, une exécution en pause reprend sa session quand on répond à sa question.
+    L’onglet Exécutions et la page d’une exécution affichent son coût estimé et ses tokens
+    (entrée ↓ / sortie ↑, détail du cache et de la réflexion en infobulle), cumulés sur tous ses
+    tours, reprises comprises. Ils viennent du harnais en mode asynchrone (`usage` d’ACP) ; « — »
+    en mode synchrone ou quand le harnais ne les fournit pas.
 12. **Suivi des forges** (Octokit, `@gitbeaker/rest`) : par interrogation régulière, pas de
     webhooks. Pour chaque ticket en Dev ou en Review, le serveur lit la PR/MR (retrouvée par sa
     branche si l’agent ne l’a pas transmise), l’état des jobs de CI et les artefacts. Le premier

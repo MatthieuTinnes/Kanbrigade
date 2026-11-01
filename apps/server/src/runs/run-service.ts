@@ -27,9 +27,11 @@ import {
   type RunEventKind,
   type Ticket,
   type TicketId,
+  type TokenUsage,
   type TransitionResult,
 } from '@kanbrigade/shared'
 import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
+import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import type { FastifyBaseLogger } from 'fastify'
 import { agentEnv } from '../agents/agent-env.js'
 import type { AgentRunContext, AgentRunner, AskInput } from '../agents/agent-runner.js'
@@ -433,6 +435,10 @@ export class RunService {
         setSessionId: (sessionId) => this.#update(run.id, { sessionId }),
         setCost: (costUsd) => {
           this.#update(run.id, { costUsd })
+          this.#publishRun(run.id)
+        },
+        addUsage: (usage) => {
+          this.#addUsage(run.id, usage)
           this.#publishRun(run.id)
         },
         ask: (input) => this.ask(run.id, input, controller.signal),
@@ -898,6 +904,23 @@ export class RunService {
     this.db.update(agentRuns).set(patch).where(eq(agentRuns.id, id)).run()
   }
 
+  /** Adds in SQL: the totals span the turns, the resumes and the restarts of the run. */
+  #addUsage(id: string, usage: TokenUsage) {
+    const add = (column: SQLiteColumn, n: number | undefined) =>
+      n === undefined ? undefined : sql`coalesce(${column}, 0) + ${n}`
+    this.db
+      .update(agentRuns)
+      .set({
+        inputTokens: add(agentRuns.inputTokens, usage.input),
+        outputTokens: add(agentRuns.outputTokens, usage.output),
+        cacheReadTokens: add(agentRuns.cacheReadTokens, usage.cacheRead),
+        cacheWriteTokens: add(agentRuns.cacheWriteTokens, usage.cacheWrite),
+        thoughtTokens: add(agentRuns.thoughtTokens, usage.thought),
+      })
+      .where(eq(agentRuns.id, id))
+      .run()
+  }
+
   #publishRun(id: string): AgentRun {
     const run = this.get(id)
     this.events.publish({ type: 'run.updated', run })
@@ -961,9 +984,21 @@ function toRun(row: RunRow): AgentRun {
     tmuxSession: row.tmuxSession ?? undefined,
     workdir: row.workdir ?? undefined,
     costUsd: row.costUsd ?? undefined,
+    tokens: toTokens(row),
     createdAt: row.createdAt,
     startedAt: row.startedAt ?? undefined,
     finishedAt: row.finishedAt ?? undefined,
+  }
+}
+
+function toTokens(row: RunRow): TokenUsage | undefined {
+  if (row.inputTokens === null && row.outputTokens === null) return undefined
+  return {
+    input: row.inputTokens ?? 0,
+    output: row.outputTokens ?? 0,
+    cacheRead: row.cacheReadTokens ?? undefined,
+    cacheWrite: row.cacheWriteTokens ?? undefined,
+    thought: row.thoughtTokens ?? undefined,
   }
 }
 
