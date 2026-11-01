@@ -73,6 +73,7 @@ beforeAll(async () => {
       worktreesDir: join(dataDir, 'worktrees'),
       harnessesDir: join(dataDir, 'harnesses'),
       toolsDir: join(dataDir, 'tools'),
+      skillsDir: join(dataDir, 'skills'),
       migrationsDir: resolve(import.meta.dirname, '../../drizzle'),
       webDistDir: undefined,
     },
@@ -463,6 +464,71 @@ describe('cycle d’une exécution', () => {
     await until(
       () => get<Project>('/api/projects/carnet'),
       (p) => Object.keys(p.mcpServers).length === 0,
+    )
+  })
+
+  it('installs the skills of the role in the worktree, out of git, and swaps them with the role', async () => {
+    for (const name of ['tdd', 'checklist']) {
+      const created = await app.inject({
+        method: 'POST',
+        url: '/api/skills',
+        payload: { content: `---\nname: ${name}\ndescription: Skill ${name}\n---\n\nSteps.\n` },
+      })
+      expect(created.statusCode).toBe(201)
+    }
+    await app.inject({
+      method: 'PATCH',
+      url: '/api/projects/carnet',
+      payload: { skills: { tdd: ['dev'], checklist: ['review'] } },
+    })
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets',
+      payload: { title: 'Skills' },
+    })
+    const ticketId = created.json<Ticket>().id
+    const workdirOf = async (role: 'dev' | 'review' | 'spec') => {
+      const run = (
+        await app.inject({
+          method: 'POST',
+          url: `/api/projects/carnet/tickets/${ticketId}/runs`,
+          payload: { role },
+        })
+      ).json<AgentRun>()
+      const ctx = await until(async () => runner.contexts.find((c) => c.run.id === run.id), Boolean)
+      await app.inject({ method: 'POST', url: `/api/runs/${run.id}/cancel` })
+      await until(
+        () => get<AgentRun>(`/api/runs/${run.id}`),
+        (r) => r.status === 'cancelled',
+      )
+      return { workdir: ctx!.workdir, run }
+    }
+    const status = (cwd: string) =>
+      execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd }).toString()
+
+    const dev = await workdirOf('dev')
+    expect(existsSync(join(dev.workdir, '.claude/skills/tdd/SKILL.md'))).toBe(true)
+    expect(existsSync(join(dev.workdir, '.claude/skills/checklist'))).toBe(false)
+    expect(status(dev.workdir)).toBe('')
+    const events = await get<{ text: string }[]>(`/api/runs/${dev.run.id}/events`)
+    expect(events.map((e) => e.text)).toContain('Skills installés : .claude/skills/tdd')
+    const diff = await get<{ files: unknown[] }>(`/api/projects/carnet/tickets/${ticketId}/diff`)
+    expect(diff.files).toEqual([])
+
+    // Review: the dev skills give way to the review ones.
+    const review = await workdirOf('review')
+    expect(existsSync(join(review.workdir, '.claude/skills/tdd'))).toBe(false)
+    expect(existsSync(join(review.workdir, '.claude/skills/checklist/SKILL.md'))).toBe(true)
+
+    // Spec: none enabled.
+    const spec = await workdirOf('spec')
+    expect(existsSync(join(spec.workdir, '.claude/skills/checklist'))).toBe(false)
+
+    // Deleted from the library: gone from the project too.
+    await app.inject({ method: 'DELETE', url: '/api/skills/tdd' })
+    await until(
+      () => get<Project>('/api/projects/carnet'),
+      (p) => !('tdd' in p.skills),
     )
   })
 })

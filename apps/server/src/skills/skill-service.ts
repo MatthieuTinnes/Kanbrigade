@@ -1,7 +1,11 @@
 import { lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, posix, resolve, sep } from 'node:path'
 import {
+  enabledSkills,
   MAX_SKILL_ARCHIVE_SIZE,
+  type HarnessId,
+  type SkillActivations,
+  type SkillRole,
   type GitSkillCandidate,
   type GitSkillScan,
   type GitSkillsBody,
@@ -17,6 +21,7 @@ import { skills as skillsTable } from '../db/schema.js'
 import type { EventBus } from '../events/event-bus.js'
 import { githubCredentials, gitlabCredentials } from '../forges/credentials.js'
 import { gitlabInstance } from '../forges/gitlab-instance.js'
+import { HARNESS_DEFINITIONS } from '../harnesses/catalog.js'
 import { CommandError, exec } from '../lib/exec.js'
 import { conflict, HttpError, notFound } from '../lib/http-error.js'
 import {
@@ -28,6 +33,11 @@ import {
   readZip,
   SKILL_FILE,
 } from './skill-files.js'
+import {
+  SkillInstaller,
+  type SkillInstallOptions,
+  type SkillInstallResult,
+} from './skill-installer.js'
 
 type Row = typeof skillsTable.$inferSelect
 
@@ -46,13 +56,34 @@ const badRequest = (message: string) => new HttpError(400, message)
  */
 export class SkillService {
   #queue: Promise<unknown> = Promise.resolve()
+  readonly #installer: SkillInstaller
 
   constructor(
     private readonly db: Db,
     private readonly events: EventBus,
     private readonly dir: string,
     private readonly settings: () => Settings,
-  ) {}
+  ) {
+    this.#installer = new SkillInstaller(dir)
+  }
+
+  /**
+   * Installs in an agent's working folder the library skills the project enables for the role,
+   * in the folder its harness reads, in place of those installed there before.
+   */
+  installFor(
+    workdir: string,
+    activations: SkillActivations,
+    role: SkillRole,
+    harness: HarnessId,
+    options: Pick<SkillInstallOptions, 'keepOtherDirs'> = {},
+  ): Promise<SkillInstallResult> {
+    return this.#installer.install(workdir, {
+      names: enabledSkills(this.#names(), activations, role),
+      skillDirs: HARNESS_DEFINITIONS[harness].skillDirs,
+      ...options,
+    })
+  }
 
   async list(): Promise<Skill[]> {
     const rows = this.db.select().from(skillsTable).all()

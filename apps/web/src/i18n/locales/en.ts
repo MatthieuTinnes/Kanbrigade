@@ -793,6 +793,10 @@ export const en: typeof fr = {
   skills: {
     title: 'Skills',
     hint: 'Reusable know-how for the agents, in the Agent Skills format: a folder with a {file} file (name and description in its frontmatter) and its scripts or resources. Import them from a git repository or a zip archive, or write them here.',
+    projectHint:
+      'The roles that get each skill of the library. Kanbrigade installs them in the agent’s working folder, where its harness reads them, without ever committing them; a skill of the same name committed in the repository takes precedence.',
+    noLibrary: 'No skill yet: add them in {settings}.',
+    settingsLink: 'Settings › Skills',
     empty: 'No skill in the library.',
     create: 'Create a skill',
     importGit: 'Import from git',

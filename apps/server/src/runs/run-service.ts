@@ -52,6 +52,7 @@ import { conflict, HttpError, notFound } from '../lib/http-error.js'
 import type { ProjectService } from '../projects/project-service.js'
 import type { Workspaces } from '../projects/workspaces.js'
 import type { SettingsService } from '../settings/settings-service.js'
+import type { SkillService } from '../skills/skill-service.js'
 import type { TicketService } from '../tickets/ticket-service.js'
 
 type RunRow = typeof agentRuns.$inferSelect
@@ -113,6 +114,7 @@ export class RunService {
       'ready' | 'ensure' | 'get' | 'installVersions' | 'packageManager' | 'androidSdk'
     >,
     private readonly devApks: Pick<DevApkService, 'publish'>,
+    private readonly skills: Pick<SkillService, 'installFor'>,
     private readonly config: Pick<Config, 'internalUrl'>,
     runners: AgentRunner[],
     private readonly log: FastifyBaseLogger,
@@ -393,6 +395,7 @@ export class RunService {
       controller.signal.throwIfAborted()
       const resume = this.#resumePrompts.get(run.id)
       this.#resumePrompts.delete(run.id)
+      if (!resume) await this.#installSkills(run, project, workdir)
       const setupError = resume
         ? undefined
         : await this.#setup(run, project, workdir, controller.signal)
@@ -531,6 +534,34 @@ export class RunService {
   }
 
   /**
+   * Swaps the skills installed in the worktree (previous role) for those the project enables for
+   * this role, in the folder of the run's harness. A failure does not stop the agent.
+   */
+  async #installSkills(run: AgentRun, project: Project, workdir: string) {
+    try {
+      const { installed, shadowed } = await this.skills.installFor(
+        workdir,
+        project.skills,
+        run.role,
+        run.agent,
+      )
+      for (const skill of shadowed) {
+        this.#emit(
+          run.id,
+          'status',
+          `Skill ${skill.name} non installé : le dépôt a déjà le sien (${skill.path})`,
+        )
+      }
+      if (installed.length) {
+        this.#emit(run.id, 'status', `Skills installés : ${installed.join(', ')}`)
+      }
+    } catch (error) {
+      this.log.error({ err: error, run: run.id }, 'skills not installed')
+      this.#emit(run.id, 'error', `Skills non installés : ${(error as Error).message}`)
+    }
+  }
+
+  /**
    * Environment of the project's agents, with the tools it enables, and the version of the
    * package manager mise takes from the package.json of the working folder.
    */
@@ -591,6 +622,7 @@ export class RunService {
       const { project, ticket, workdir } = await this.#prepare(run)
       const name = TmuxSessions.sessionName(project.id, ticket.id)
       await this.tmux.kill(name)
+      await this.#installSkills(run, project, workdir)
       const setupError = await this.#setup(run, project, workdir)
       const locale = this.#locale()
       const prompt = initialPrompt(

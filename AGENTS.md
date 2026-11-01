@@ -95,6 +95,11 @@ token>`: `get_ticket`, `get_attachment`, `update_ticket`, `ask_user`, `set_pull_
   `ChatService` resolve them; `agents/mcp-servers.ts` maps them to ACP, and each harness's
   `sync()` to its CLI format. Read-only roles only get the tools of a server flagged
   `trustedReadOnly` (`toolServer` finds a tool's server from its name).
+- Skills: the library (`skills/skill-service.ts`, `DATA_DIR/skills/`) is enabled per project and
+  per role (`project.skills`). Before each run, and after each chat checkout sync,
+  `skills/skill-installer.ts` swaps the installed skills for the role's, in the folder the
+  harness reads (`skillDirs` in `harnesses/catalog.ts`), excluded from git through the clone's
+  `info/exclude`; a skill of the same name in the repository wins.
 - `agents/prompts.ts` builds the system prompts (including git conventions and language);
   `agents/agent-env.ts` builds the agents' environment (PATH, git credentials, git identity, mise
   shims, Android SDK and JDK); `RunService` passes it to the runner as `ctx.env` and to tmux.

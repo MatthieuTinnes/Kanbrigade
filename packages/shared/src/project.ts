@@ -4,6 +4,7 @@ import { AgentKind } from './agent-run.js'
 import { DEFAULT_PROJECT_GIT, ProjectGitSettings } from './git.js'
 import { McpActivations } from './mcp-server.js'
 import { DEFAULT_PROJECT_PREVIEW, ProjectPreview } from './preview.js'
+import { SkillActivations } from './skill.js'
 
 export const ProjectId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/)
 export type ProjectId = z.infer<typeof ProjectId>
@@ -66,6 +67,8 @@ export const Project = z.object({
   agentPrompts: AgentPrompts,
   /** Roles that get each server of the MCP catalog (application settings). */
   mcpServers: McpActivations,
+  /** Roles that get each skill of the library, installed in the agent's working folder. */
+  skills: SkillActivations,
   /**
    * Installs the Android SDK (command-line tools, JDK 17) if needed, and gives it to the agents
    * (`ANDROID_HOME`, `JAVA_HOME`): Gradle downloads the project's platforms and build-tools there.
@@ -104,6 +107,7 @@ export const CreateProjectBody = z.object({
   git: ProjectGitSettings.default(DEFAULT_PROJECT_GIT),
   agentPrompts: AgentPrompts.default(DEFAULT_AGENT_PROMPTS),
   mcpServers: McpActivations.default({}),
+  skills: SkillActivations.default({}),
   android: z.boolean().default(false),
   preview: ProjectPreview.default(DEFAULT_PROJECT_PREVIEW),
   autoRun: z.boolean().default(false),
@@ -139,6 +143,7 @@ export const UpdateProjectBody = Project.pick({
   git: true,
   agentPrompts: true,
   mcpServers: true,
+  skills: true,
   android: true,
   preview: true,
   autoRun: true,

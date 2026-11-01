@@ -31,6 +31,7 @@ const project: Project = {
   git: DEFAULT_PROJECT_GIT,
   agentPrompts: DEFAULT_AGENT_PROMPTS,
   mcpServers: {},
+  skills: {},
   android: false,
   preview: DEFAULT_PROJECT_PREVIEW,
   autoRun: false,

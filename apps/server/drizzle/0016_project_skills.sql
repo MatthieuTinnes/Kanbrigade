@@ -1,0 +1,1 @@
+ALTER TABLE `projects` ADD `skills` text DEFAULT '{}' NOT NULL;

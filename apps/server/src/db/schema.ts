@@ -7,6 +7,7 @@ import type {
   McpActivations,
   ProjectGitSettings,
   ProjectPreview,
+  SkillActivations,
   SkillSource,
 } from '@kanbrigade/shared'
 import { sql } from 'drizzle-orm'
@@ -51,6 +52,8 @@ export const projects = sqliteTable('projects', {
     .default({ spec: '', dev: '', review: '' }),
   /** Roles that get each server of the MCP catalog, by server name. */
   mcpServers: text('mcp_servers', { mode: 'json' }).$type<McpActivations>().notNull().default({}),
+  /** Roles that get each library skill, by skill name. */
+  skills: text('skills', { mode: 'json' }).$type<SkillActivations>().notNull().default({}),
   /** Android SDK and JDK 17 for the agents. */
   android: integer('android', { mode: 'boolean' }).notNull().default(false),
   /** How the tickets' app runs for a preview in the server's browser. */

@@ -99,6 +99,7 @@ export class ProjectService {
         git: body.git,
         agentPrompts: body.agentPrompts,
         mcpServers: body.mcpServers,
+        skills: body.skills,
         android: body.android,
         preview: body.preview,
         autoRun: body.autoRun,
@@ -142,6 +143,18 @@ export class ProjectService {
         Object.entries(project.mcpServers).filter(([name]) => known.has(name)),
       )
       this.db.update(projects).set({ mcpServers }).where(eq(projects.id, project.id)).run()
+      await this.#publish(this.get(project.id))
+    }
+  }
+
+  /** Drops the activations of a skill deleted from the library. */
+  async pruneSkill(name: string) {
+    for (const project of this.list()) {
+      if (!(name in project.skills)) continue
+      const skills = Object.fromEntries(
+        Object.entries(project.skills).filter(([skill]) => skill !== name),
+      )
+      this.db.update(projects).set({ skills }).where(eq(projects.id, project.id)).run()
       await this.#publish(this.get(project.id))
     }
   }
