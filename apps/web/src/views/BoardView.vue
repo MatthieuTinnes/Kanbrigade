@@ -115,19 +115,6 @@ async function onDrop(status: ColumnId, event: SortableEvent) {
   }
 }
 
-async function moveTo(ticket: Ticket, status: ColumnId) {
-  try {
-    await tickets.move(
-      props.projectId,
-      ticket.id,
-      status,
-      tickets.column(props.projectId, status).length,
-    )
-  } catch (e) {
-    error.value = (e as Error).message
-  }
-}
-
 const allTickets = computed(() =>
   [...tickets.list(props.projectId)]
     .filter(matches)
@@ -216,19 +203,6 @@ const allTickets = computed(() =>
             :dev-apk="devApks.forTicket(projectId, ticket.id)"
             actions
           />
-          <label :for="`move-${ticket.id}`" class="visually-hidden">{{
-            $t('board.move', { id: ticket.id })
-          }}</label>
-          <select
-            :id="`move-${ticket.id}`"
-            class="input move"
-            :value="ticket.status"
-            @change="moveTo(ticket, ($event.target as HTMLSelectElement).value as ColumnId)"
-          >
-            <option v-for="column in DEFAULT_COLUMNS" :key="column.id" :value="column.id">
-              → {{ columnTitle(column.id) }}
-            </option>
-          </select>
         </div>
         <p v-if="!columns[mobileColumn]?.length" class="empty">
           {{ $t('board.emptyColumn') }}
@@ -524,11 +498,6 @@ const allTickets = computed(() =>
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-.move {
-  height: 36px;
-  font-size: 13px;
-  color: var(--muted);
 }
 
 @media (max-width: 720px) {

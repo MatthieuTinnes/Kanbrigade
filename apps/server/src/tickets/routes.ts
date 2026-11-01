@@ -4,11 +4,12 @@ import {
   ApiError,
   CreateTicketBody,
   Review,
-  ReworkBody,
   StartRunBody,
   Ticket,
   TicketAttachment,
   TicketDiff,
+  TransitionBody,
+  TransitionResult,
   UpdateTicketBody,
 } from '@kanbrigade/shared'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
@@ -172,21 +173,19 @@ export const ticketRoutes: FastifyPluginAsyncZod<{
   )
 
   app.post(
-    `${base}/:id/rework`,
+    `${base}/:id/transition`,
     {
       schema: {
         tags: ['tickets'],
         description:
-          'Renvoie le ticket à l’agent dev avec des remarques de review : il repasse en Dev.',
+          'Moves the ticket to a column and launches its agent (Spec, Dev, Review), or ' +
+          'relaunches it in the current column. An agent running on the ticket is stopped first.',
         params: Params,
-        body: ReworkBody,
-        response: { 201: AgentRun, 409: ApiError },
+        body: TransitionBody,
+        response: { 200: TransitionResult, 404: ApiError, 409: ApiError, 422: ApiError },
       },
     },
-    async (request, reply) =>
-      reply
-        .code(201)
-        .send(await runs.rework(request.params.projectId, request.params.id, request.body)),
+    (request) => runs.transition(request.params.projectId, request.params.id, request.body),
   )
 
   app.get(

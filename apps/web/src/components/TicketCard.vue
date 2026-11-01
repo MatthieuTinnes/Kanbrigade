@@ -9,15 +9,14 @@ import {
   type Ticket,
   type TicketForgeStatus,
 } from '@kanbrigade/shared'
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { useNow } from '@/composables/useNow'
 import { t } from '@/i18n'
 import { duration } from '@/lib/format'
 import { latestApk } from '@/lib/apk'
-import { ciFixInstructions, failedChecks, isActive, roleName } from '@/lib/labels'
+import { failedChecks, isActive, roleName } from '@/lib/labels'
 import { useChatStore } from '@/stores/chat'
-import { useRunsStore } from '@/stores/runs'
 
 const props = defineProps<{
   projectId: string
@@ -28,15 +27,12 @@ const props = defineProps<{
   forge?: TicketForgeStatus
   /** APK built by the dev agent (Android projects). */
   devApk?: DevApk
-  /** Card of the mobile list: actions as big buttons (install the APK, send back to dev). */
+  /** Card of the mobile list: the APK install as a big button. */
   actions?: boolean
 }>()
 
 const now = useNow()
-const runs = useRunsStore()
 const chat = useChatStore()
-const sending = ref(false)
-const actionError = ref<string>()
 
 const running = computed(() => {
   const run = props.run
@@ -70,26 +66,6 @@ const prState = computed(() => {
 const openPr = computed(() => (props.forge?.state === 'open' ? props.forge : undefined))
 const apk = computed(() => latestApk(props.forge, props.devApk)?.apk)
 const failed = computed(() => (openPr.value ? failedChecks(openPr.value) : []))
-const canSendBack = computed(
-  () => openPr.value?.ci === 'failure' && !(props.run && isActive(props.run)),
-)
-
-async function sendBackToDev() {
-  if (!openPr.value) return
-  sending.value = true
-  actionError.value = undefined
-  try {
-    await runs.start(props.projectId, props.ticket.id, {
-      role: 'dev',
-      instructions: ciFixInstructions(openPr.value),
-    })
-  } catch (e) {
-    actionError.value = (e as Error).message
-  } finally {
-    sending.value = false
-  }
-}
-
 const review = computed(() => {
   const latest = props.reviews?.[0]
   if (!latest) return undefined
@@ -163,21 +139,11 @@ const showBranch = computed(
     </div>
     <div v-if="review" class="review">{{ $t('ticketCard.review', { review }) }}</div>
     <div v-if="showBranch" class="mono branch">⎇ {{ ticket.branch }}</div>
-    <div v-if="actions && (apk || canSendBack)" class="actions">
+    <div v-if="actions && apk" class="actions">
       <a v-if="apk" :href="apk.downloadPath" class="btn btn-lg" download>
         {{ $t('ticketCard.installApk') }}
       </a>
-      <button
-        v-if="canSendBack"
-        type="button"
-        class="btn btn-lg"
-        :disabled="sending"
-        @click="sendBackToDev"
-      >
-        {{ $t('ticketCard.sendBack') }}
-      </button>
     </div>
-    <p v-if="actionError" class="error-text small" role="alert">{{ actionError }}</p>
   </article>
 </template>
 

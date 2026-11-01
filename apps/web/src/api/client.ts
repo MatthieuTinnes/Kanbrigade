@@ -23,6 +23,7 @@ import {
   TicketAttachment,
   TicketDiff,
   TicketForgeStatus,
+  TransitionResult,
   type AnswerChatQuestionBody,
   type AnswerQuestionBody,
   type AgentRunStatus,
@@ -33,10 +34,10 @@ import {
   type DevToolId,
   type ForgeKind,
   type HarnessId,
-  type ReworkBody,
   type SendChatMessageBody,
   type UpdateConversationBody,
   type StartRunBody,
+  type TransitionBody,
   type UpdateProjectBody,
   type UpdateSettingsBody,
   type UpdateTicketBody,
@@ -104,8 +105,8 @@ export const api = {
     request(TicketDiff, `${ticketPath(projectId, id)}/diff`),
   startRun: (projectId: string, id: number, body: StartRunBody) =>
     request(AgentRun, `${ticketPath(projectId, id)}/runs`, json('POST', body)),
-  reworkTicket: (projectId: string, id: number, body: ReworkBody) =>
-    request(AgentRun, `${ticketPath(projectId, id)}/rework`, json('POST', body)),
+  transitionTicket: (projectId: string, id: number, body: TransitionBody) =>
+    request(TransitionResult, `${ticketPath(projectId, id)}/transition`, json('POST', body)),
   uploadAttachments: (projectId: string, id: number, files: File[]) => {
     const body = new FormData()
     for (const file of files) body.append('files', file, file.name)

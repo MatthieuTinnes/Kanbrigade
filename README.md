@@ -66,9 +66,24 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    colonne, avec l’agent par défaut du projet. Un agent dev qui réussit fait passer le ticket en
    Review, ce qui lance la review. Le lancement automatique de la review se désactive dans les
    réglages (Harnais) ou par projet, qui peut aussi reprendre le réglage de l’application : le
-   ticket attend alors en Review qu’on lance l’agent à la main. Depuis l’onglet Review du ticket,
-   vos remarques (écrites à la main ou reprises de la review de l’agent) renvoient le ticket en
-   Dev : l’agent dev les corrige sur la même branche et met à jour la PR existante.
+   ticket attend alors en Review qu’on lance l’agent à la main.
+   - _Cycle de vie_ : sur la fiche du ticket, une frise des étapes (Backlog, Spec, Prêt, Dev,
+     Review, Fait) est le seul endroit où l’on change d’étape et lance les agents. Elle montre
+     l’étape actuelle et l’état de son agent (en cours, question, terminé, échec). Un bouton
+     propose l’étape suivante : « Valider la spec », « Lancer le dev », « Renvoyer au dev » (review
+     bloquante ou CI en échec), « Valider »… ; pendant une exécution, « Voir l’exécution » (ou
+     « Répondre ») et « Arrêter l’agent ». Cliquer une étape avec un agent ouvre le panneau de
+     lancement (agent, modèle et mode repliés sur les réglages du projet, consigne, ou « Déplacer
+     seulement ») ; cliquer l’étape actuelle relance son agent ; une étape sans agent déplace le
+     ticket tout de suite, avec « Annuler ». Un agent qui tourne encore sur le ticket est arrêté
+     avant (le panneau le signale). Depuis une spec terminée, cliquer Dev valide et lance le dev
+     en un clic. Côté API, une seule route : `POST …/tickets/:id/transition`.
+   - _Retouches_ : depuis l’onglet Review, « Ajouter aux instructions du dev » reprend une
+     remarque de l’agent dans le panneau Dev ; « Renvoyer au dev » préremplit les remarques
+     bloquantes ou les jobs de CI en échec. L’agent dev corrige sur la même branche et met à jour
+     la PR existante.
+   - Sur le tableau, le glisser-déposer garde son comportement : il déplace le ticket, et l’agent
+     de la colonne ne démarre que si le projet a le lancement automatique.
 4. **Isolation** : un `git worktree` par ticket, sur la branche `ticket/<id>-<slug>` (slug figé à
    la création de la branche, voir _Renommage_).
 5. **Harnais installés à la demande** : l’image n’embarque aucun agent. Au premier lancement,
@@ -123,10 +138,10 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
      (on peut fermer l’onglet et se rattacher ; sur téléphone, journal en lecture seule).
      L’agent pose ses questions dans la conversation et l’utilisateur y répond dans le CLI.
 
-   Au lancement manuel (dialogue « Lancer un agent »), on choisit l’étape, l’agent, le mode, le
-   modèle (liste du harnais, ou saisie libre s’il n’en fournit pas) et une consigne ; sans choix,
-   le modèle est celui de l’étape du projet, puis celui de l’application, puis le défaut du harnais.
-   Le dialogue affiche ce modèle par défaut avant le lancement. Le modèle de chaque exécution est
+   Au lancement depuis la frise du ticket, le panneau permet de changer l’agent, le mode, le
+   modèle (liste du harnais, ou saisie libre s’il n’en fournit pas) et d’ajouter une consigne ;
+   sans choix, le modèle est celui de l’étape du projet, puis celui de l’application, puis le
+   défaut du harnais. Le panneau affiche ce modèle par défaut avant le lancement. Le modèle de chaque exécution est
    indiqué sur sa page et dans l’historique du ticket (« défaut du harnais » quand aucun n’a été
    choisi).
 

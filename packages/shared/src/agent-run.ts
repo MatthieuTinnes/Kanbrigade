@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { AgentRole } from './column.js'
+import { AgentRole, ColumnId } from './column.js'
 import { HARNESSES, HarnessId } from './harness.js'
-import { TicketId } from './ticket.js'
+import { Ticket, TicketId } from './ticket.js'
 
 /** L'agent d'une exécution est le harnais qui la pilote. */
 export const AgentKind = HarnessId
@@ -69,12 +69,23 @@ export const StartRunBody = z.object({
 })
 export type StartRunBody = z.input<typeof StartRunBody>
 
-/** Renvoie le ticket à l'agent dev avec des remarques de review : il repasse en Dev. */
-export const ReworkBody = z.object({
-  /** Remarques de l'utilisateur, éventuellement reprises de la review de l'agent. */
-  comment: z.string().trim().min(1),
+/**
+ * Moves a ticket to a column, launching the column's agent with these options. The current
+ * column relaunches its agent; an agent still running on the ticket is stopped first.
+ */
+export const TransitionBody = z.object({
+  to: ColumnId,
+  /** Options of the agent of the column; `false` moves the ticket without launching it. */
+  run: z.union([StartRunBody.omit({ role: true }), z.literal(false)]).optional(),
 })
-export type ReworkBody = z.infer<typeof ReworkBody>
+export type TransitionBody = z.input<typeof TransitionBody>
+
+export const TransitionResult = z.object({
+  ticket: Ticket,
+  /** Agent launched by the transition. */
+  run: AgentRun.optional(),
+})
+export type TransitionResult = z.infer<typeof TransitionResult>
 
 export const RunEventKind = z.enum(['text', 'tool', 'mcp', 'user', 'status', 'error'])
 export type RunEventKind = z.infer<typeof RunEventKind>

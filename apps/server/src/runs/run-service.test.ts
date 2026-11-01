@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { AgentQuestion, AgentRun, Ticket } from '@kanbrigade/shared'
+import type { AgentQuestion, AgentRun, Ticket, TransitionBody } from '@kanbrigade/shared'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { AgentRunContext, AgentRunner } from '../agents/agent-runner.js'
 import { buildApp, type App } from '../app.js'
@@ -249,47 +249,34 @@ describe('cycle d’une exécution', () => {
     await app.inject({ method: 'PATCH', url: '/api/settings', payload: { autoReview: true } })
   })
 
-  it('renvoie le ticket à l’agent dev avec les remarques de l’utilisateur', async () => {
+  it('renvoie le ticket de Review à l’agent dev avec les remarques, en arrêtant la review', async () => {
     await app.inject({
       method: 'POST',
       url: '/api/projects/carnet/tickets',
       payload: { title: 'Import OPML', status: 'review' },
     })
-    const empty = await app.inject({
-      method: 'POST',
-      url: '/api/projects/carnet/tickets/5/rework',
-      payload: { comment: '  ' },
-    })
-    expect(empty.statusCode).toBe(400)
+    const transition = (payload: TransitionBody | { to: string }) =>
+      app.inject({ method: 'POST', url: '/api/projects/carnet/tickets/5/transition', payload })
+    expect((await transition({ to: 'nowhere' })).statusCode).toBe(400)
 
-    // Le ticket créé en Review a lancé sa review : un seul agent à la fois.
-    const busy = await app.inject({
-      method: 'POST',
-      url: '/api/projects/carnet/tickets/5/rework',
-      payload: { comment: 'Gérer les flux sans titre' },
-    })
-    expect(busy.statusCode).toBe(409)
-    const active = await get<AgentRun[]>(
-      '/api/runs?projectId=carnet&status=queued,running,waiting_input',
-    )
-    for (const run of active.filter((r) => r.ticketId === 5)) {
-      await app.inject({ method: 'POST', url: `/api/runs/${run.id}/cancel` })
-    }
-    await until(
-      () => get<AgentRun[]>('/api/runs?projectId=carnet&status=queued,running,waiting_input'),
-      (r) => !r.some((x) => x.ticketId === 5),
+    // The ticket created in Review launched its review, which waits for an answer.
+    const [review] = await until(
+      async () =>
+        (await get<AgentRun[]>('/api/runs?projectId=carnet')).filter((r) => r.ticketId === 5),
+      (r) => r.length === 1 && r[0]!.status === 'waiting_input',
     )
 
     // The language of the settings applies to the next runs.
     await app.inject({ method: 'PATCH', url: '/api/settings', payload: { language: 'en' } })
-    const response = await app.inject({
-      method: 'POST',
-      url: '/api/projects/carnet/tickets/5/rework',
-      payload: { comment: 'Gérer les flux sans titre' },
+    const response = await transition({
+      to: 'dev',
+      run: { instructions: 'Gérer les flux sans titre' },
     })
-    expect(response.statusCode).toBe(201)
-    expect(response.json<AgentRun>()).toMatchObject({ role: 'dev', ticketId: 5 })
-    expect((await get<Ticket>('/api/projects/carnet/tickets/5')).status).toBe('dev')
+    expect(response.statusCode).toBe(200)
+    const result = response.json<{ ticket: Ticket; run: AgentRun }>()
+    expect(result.ticket.status).toBe('dev')
+    expect(result.run).toMatchObject({ role: 'dev', ticketId: 5 })
+    expect((await get<AgentRun>(`/api/runs/${review!.id}`)).status).toBe('cancelled')
 
     const ctx = await until(
       async () => runner.contexts.find((c) => c.ticket.id === 5 && c.run.role === 'dev'),
@@ -308,6 +295,55 @@ describe('cycle d’une exécution', () => {
       (r) => r.ticketId === 5 && r.role === 'dev',
     )
     expect(devRuns).toHaveLength(1)
+    await app.inject({ method: 'POST', url: `/api/runs/${result.run.id}/cancel` })
+    await until(
+      () => get<AgentRun>(`/api/runs/${result.run.id}`),
+      (r) => r.status === 'cancelled',
+    )
+  })
+
+  it('déplace un ticket sans agent, relance l’agent de sa colonne, puis l’arrête en le sortant', async () => {
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets',
+      payload: { title: 'Recherche plein texte' },
+    })
+    const id = created.json<Ticket>().id
+    const transition = async (payload: TransitionBody) => {
+      const response = await app.inject({
+        method: 'POST',
+        url: `/api/projects/carnet/tickets/${id}/transition`,
+        payload,
+      })
+      expect(response.statusCode).toBe(200)
+      return response.json<{ ticket: Ticket; run?: AgentRun }>()
+    }
+    const ticketRuns = async () =>
+      (await get<AgentRun[]>('/api/runs?projectId=carnet')).filter((r) => r.ticketId === id)
+
+    // `run: false` beats the auto-start of the column.
+    const moved = await transition({ to: 'spec', run: false })
+    expect(moved.ticket.status).toBe('spec')
+    expect(moved.run).toBeUndefined()
+    await new Promise((r) => setTimeout(r, 200))
+    expect(await ticketRuns()).toEqual([])
+
+    // The current column relaunches its agent.
+    const relaunched = await transition({ to: 'spec', run: { mode: 'async' } })
+    expect(relaunched.ticket.status).toBe('spec')
+    expect(relaunched.run).toMatchObject({ role: 'spec' })
+    await until(
+      () => get<AgentRun>(`/api/runs/${relaunched.run!.id}`),
+      (r) => r.status === 'waiting_input',
+    )
+
+    // Leaving the column stops its agent; a column without an agent launches none.
+    const ready = await transition({ to: 'ready' })
+    expect(ready.ticket.status).toBe('ready')
+    expect(ready.run).toBeUndefined()
+    expect((await get<AgentRun>(`/api/runs/${relaunched.run!.id}`)).status).toBe('cancelled')
+    expect(await transition({ to: 'ready' })).toMatchObject({ ticket: { status: 'ready' } })
+    expect(await ticketRuns()).toHaveLength(1)
   })
 
   it('enregistre le modèle choisi au lancement manuel, sinon résout le modèle habituel', async () => {
