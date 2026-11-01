@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { AGENT_LABELS, ticketCheckboxes, type AgentQuestion } from '@kanbrigade/shared'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
@@ -15,6 +15,7 @@ import { isActive, modeLabel, roleName, runStatusChip, runStatusLabel } from '@/
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
 import { useRunsStore } from '@/stores/runs'
+import { useSettingsStore } from '@/stores/settings'
 import { useTicketsStore } from '@/stores/tickets'
 
 const props = defineProps<{ runId: string }>()
@@ -25,6 +26,7 @@ const projects = useProjectsStore()
 const runs = useRunsStore()
 const tickets = useTicketsStore()
 const questions = useQuestionsStore()
+const settings = useSettingsStore()
 const { t } = useI18n()
 
 const error = ref<string>()
@@ -85,6 +87,8 @@ watch(
   },
   { immediate: true },
 )
+// Human labels of the models; the raw value is shown until (or unless) the harness lists them.
+onMounted(() => void settings.loadModels())
 onBeforeUnmount(() => clearInterval(logTimer))
 
 async function cancel() {
@@ -141,6 +145,10 @@ const readOnlyRole = computed(() => run.value?.role === 'spec')
       </div>
       <div class="meta">
         {{ $t('questions.agent', { role: roleName(run.role) }) }} · {{ AGENT_LABELS[run.agent] }} ·
+        <span class="mono" :title="$t('models.model')">{{
+          settings.runModelLabel(run.agent, run.model)
+        }}</span>
+        ·
         {{ modeLabel(run.mode)
         }}<template v-if="readOnlyRole"> · {{ $t('run.readOnly') }}</template>
         <template v-if="run.tmuxSession">

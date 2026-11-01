@@ -10,7 +10,7 @@ import {
 import { computed, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { t } from '@/i18n'
-import { roleLabel } from '@/lib/labels'
+import { defaultModelText, roleLabel } from '@/lib/labels'
 import { useHarnessesStore } from '@/stores/harnesses'
 import { useRunsStore } from '@/stores/runs'
 import { useSettingsStore } from '@/stores/settings'
@@ -35,9 +35,11 @@ const starting = ref(false)
 const defaultLabel = computed(() => {
   const forRole =
     props.project.defaultAgents[role.value] === agent.value ? props.project.models[role.value] : ''
-  const resolved = forRole || settings.globalModel(agent.value)
-  const label = resolved ? settings.modelLabel(agent.value, resolved) : t('models.harness')
-  return `${t('common.default')} · ${label}`
+  return defaultModelText(
+    t('common.default'),
+    forRole || settings.globalModel(agent.value),
+    (value) => settings.modelLabel(agent.value, value),
+  )
 })
 
 /** The chosen model targets the previous agent or step: back to the default. */

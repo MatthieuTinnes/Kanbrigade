@@ -43,6 +43,23 @@ export function roleName(role: AgentRole): string {
   return t(`rolesLower.${role}`)
 }
 
+/** A run's model: its catalog label, else the raw value; empty or absent: the harness default. */
+export function modelText(
+  model: string | undefined,
+  label: (value: string) => string = (value) => value,
+): string {
+  return model ? label(model) : t('models.harnessDefault')
+}
+
+/** Empty option of a model select, with the model it resolves to: "Default · Sonnet". */
+export function defaultModelText(
+  prefix: string,
+  resolved: string,
+  label: (value: string) => string = (value) => value,
+): string {
+  return `${prefix} · ${resolved ? label(resolved) : t('models.harness')}`
+}
+
 /** Title of a column of the board, translated from its id. */
 export function columnTitle(id: ColumnId): string {
   return t(`columns.${id}`)

@@ -8,6 +8,7 @@ import ConfirmDialog from './ConfirmDialog.vue'
 import MentionTextarea from './MentionTextarea.vue'
 import { t } from '@/i18n'
 import { usd } from '@/lib/format'
+import { defaultModelText } from '@/lib/labels'
 import { useChatStore } from '@/stores/chat'
 import { useHarnessesStore } from '@/stores/harnesses'
 import { useProjectsStore } from '@/stores/projects'
@@ -61,9 +62,9 @@ const defaultModelLabel = computed(() => {
   const harness = currentAgent.value
   if (conversation.value || !harness) return t('chat.harnessDefault')
   const forSpec = project.value?.defaultAgents.spec === harness ? project.value.models.spec : ''
-  const resolved = forSpec || settings.globalModel(harness)
-  const label = resolved ? settings.modelLabel(harness, resolved) : t('models.harness')
-  return `${t('common.default')} · ${label}`
+  return defaultModelText(t('common.default'), forSpec || settings.globalModel(harness), (value) =>
+    settings.modelLabel(harness, value),
+  )
 })
 /** Free entry when the harness could not list its models. */
 const freeModel = computed(

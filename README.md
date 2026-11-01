@@ -122,6 +122,9 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    Au lancement manuel (dialogue « Lancer un agent »), on choisit l’étape, l’agent, le mode, le
    modèle (liste du harnais, ou saisie libre s’il n’en fournit pas) et une consigne ; sans choix,
    le modèle est celui de l’étape du projet, puis celui de l’application, puis le défaut du harnais.
+   Le dialogue affiche ce modèle par défaut avant le lancement. Le modèle de chaque exécution est
+   indiqué sur sa page et dans l’historique du ticket (« défaut du harnais » quand aucun n’a été
+   choisi).
 
 10. **Serveur MCP de la plateforme** (`/mcp/<jeton par exécution>`) : `get_ticket`,
     `get_attachment`, `update_ticket`, `ask_user` (asynchrone seulement), `set_pull_request`,

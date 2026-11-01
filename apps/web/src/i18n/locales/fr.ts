@@ -212,6 +212,7 @@ export const fr = {
     agent: 'Agent',
     model: 'Modèle',
     harness: 'harnais',
+    harnessDefault: 'défaut du harnais',
     appDefault: 'Défaut de l’application',
     appDefaultLower: 'défaut de l’application',
     notInstalled: 'non installé',

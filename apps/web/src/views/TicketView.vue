@@ -156,7 +156,11 @@ const localOnly = computed(
   () => !settings.settings?.publicUrl && /^(localhost|127\.|\[::1\])/.test(location.hostname),
 )
 
-onMounted(() => void settings.ensure().catch(() => undefined))
+onMounted(() => {
+  void settings.ensure().catch(() => undefined)
+  // Human labels of the runs' models.
+  void settings.loadModels()
+})
 
 watch(
   apkUrl,
@@ -694,7 +698,10 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
                 >{{ roleLabel(run.role) }} · {{ AGENT_LABELS[run.agent] }}</span
               >
               <span class="history-meta">
-                {{ clock(run.startedAt ?? run.createdAt) }} ·
+                <span class="mono" :title="$t('models.model')">{{
+                  settings.runModelLabel(run.agent, run.model)
+                }}</span>
+                · {{ clock(run.startedAt ?? run.createdAt) }} ·
                 {{
                   isActive(run)
                     ? runStatusLabel(run.status).toLowerCase()

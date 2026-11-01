@@ -9,7 +9,7 @@ import {
 } from '@kanbrigade/shared'
 import { onMounted } from 'vue'
 import { t } from '@/i18n'
-import { roleLabel } from '@/lib/labels'
+import { defaultModelText, roleLabel } from '@/lib/labels'
 import { useHarnessesStore } from '@/stores/harnesses'
 import { useSettingsStore } from '@/stores/settings'
 
@@ -39,9 +39,9 @@ function setModel(role: AgentRole, model: string) {
 
 function defaultLabel(role: AgentRole): string {
   const agent = agents.value[role]
-  const global = settings.globalModel(agent)
-  const model = global ? settings.modelLabel(agent, global) : t('models.harness')
-  return `${t('models.appDefault')} · ${model}`
+  return defaultModelText(t('models.appDefault'), settings.globalModel(agent), (value) =>
+    settings.modelLabel(agent, value),
+  )
 }
 
 const id = (role: AgentRole, field: string) => `${props.idPrefix}-${field}-${role}`
