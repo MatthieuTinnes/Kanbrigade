@@ -206,6 +206,7 @@ export const en: typeof fr = {
     agent: 'Agent',
     model: 'Model',
     harness: 'harness',
+    harnessDefault: 'harness default',
     appDefault: 'Application default',
     appDefaultLower: 'application default',
     notInstalled: 'not installed',
