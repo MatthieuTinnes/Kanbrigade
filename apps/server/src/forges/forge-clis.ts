@@ -1,10 +1,12 @@
-import { existsSync } from 'node:fs'
-import { chmod, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { chmod, rename, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { FORGE_CLIS, ForgeKind, type ForgeCli } from '@kanbrigade/shared'
 import type { FastifyBaseLogger } from 'fastify'
 import type { TmuxSessions } from '../agents/tmux.js'
+import { download } from '../dev-tools/download.js'
+import type { DevToolInstaller } from '../dev-tools/installer.js'
+import { ToolInstalls } from '../dev-tools/tool-installs.js'
 import type { EventBus } from '../events/event-bus.js'
 import { exec, tryExec } from '../lib/exec.js'
 import { conflict } from '../lib/http-error.js'
@@ -12,32 +14,86 @@ import type { SettingsService } from '../settings/settings-service.js'
 import { forgetCliTokens } from './credentials.js'
 import { gitlabInstance } from './forge-service.js'
 
-const DOWNLOAD_TIMEOUT_MS = 5 * 60_000
+type Arch = 'amd64' | 'arm64'
 
-/** Binaires officiels des releases, aux versions figées. `arch` : `amd64` ou `arm64`. */
+/**
+ * Binaires officiels des releases, aux versions figées, avec l'empreinte SHA-256 que publie
+ * chaque release (`checksums.txt`) : changer de version demande de reprendre les deux.
+ */
 const CLI_DEFINITIONS: Record<
   ForgeKind,
-  { version: string; archive(version: string, arch: string): string }
+  { version: string; archive(version: string, arch: Arch): string; sha256: Record<Arch, string> }
 > = {
   github: {
     version: '2.102.0',
     archive: (v, arch) =>
       `https://github.com/cli/cli/releases/download/v${v}/gh_${v}_linux_${arch}.tar.gz`,
+    sha256: {
+      amd64: 'bb766f710eef8ede859c18578c72c327597cd4c8a85b06001b1f3843c6019386',
+      arm64: '7862c86c72f43df3a2d93ddde6f473285b4e2af61b494849846827e513ef6484',
+    },
   },
   gitlab: {
     version: '1.123.0',
     archive: (v, arch) =>
       `https://gitlab.com/gitlab-org/cli/-/releases/v${v}/downloads/glab_${v}_linux_${arch}.tar.gz`,
+    sha256: {
+      amd64: '9c9ac4c2b74ec8709dec4819a4041050f3680c6aaa18f0ed30434081f4fe9bef',
+      arm64: '1f2d0a885b28d08de341a597b2eb7204ce03d4e67b008efecab9951e4b014f0c',
+    },
   },
 }
 
-const ARCHES: Partial<Record<NodeJS.Architecture, string>> = { x64: 'amd64', arm64: 'arm64' }
+const ARCHES: Partial<Record<NodeJS.Architecture, Arch>> = { x64: 'amd64', arm64: 'arm64' }
 
 /** Ajoute `tools/bin` en tête du PATH du serveur : agents, terminaux et lecture des jetons. */
 export function addToolsToPath(toolsDir: string) {
   const bin = join(toolsDir, 'bin')
   const path = process.env.PATH ?? ''
   if (!path.split(delimiter).includes(bin)) process.env.PATH = [bin, path].join(delimiter)
+}
+
+/** `gh` or `glab` from its release archive, in `tools/bin`. */
+function forgeCliInstaller(root: string, forge: ForgeKind): DevToolInstaller {
+  const { command } = FORGE_CLIS[forge]
+  const definition = CLI_DEFINITIONS[forge]
+  const binary = join(root, 'bin', command)
+  return {
+    name: command,
+    version: definition.version,
+    installedPath: binary,
+
+    async detect() {
+      const out = await tryExec(command, ['--version'], { timeoutMs: 10_000 })
+      return out ? /\d+\.\d+\.\d+/.exec(out)?.[0] : undefined
+    },
+
+    async install(work) {
+      const arch = ARCHES[process.arch]
+      if (process.platform !== 'linux' || !arch) {
+        throw new Error(`Installation de ${command} prévue pour Linux (x64 ou arm64) seulement`)
+      }
+      const archive = join(work, 'archive.tar.gz')
+      await download(definition.archive(definition.version, arch), archive, {
+        algorithm: 'sha256',
+        hex: definition.sha256[arch],
+      })
+      await exec('tar', ['-xzf', archive, '-C', work])
+      // `bin/glab` à la racine de l'archive, `gh_<version>_linux_<arch>/bin/gh` pour gh.
+      const out = await exec('find', [work, '-path', `*/bin/${command}`, '-type', 'f'])
+      const extracted = out.split('\n')[0]
+      if (!extracted) throw new Error(`${command} introuvable dans l'archive`)
+      await chmod(extracted, 0o755)
+      // Renommage atomique : les agents en cours gardent l'ancien binaire.
+      await rename(extracted, binary)
+      forgetCliTokens()
+    },
+
+    async uninstall() {
+      await rm(binary, { force: true })
+      forgetCliTokens()
+    },
+  }
 }
 
 /**
@@ -47,43 +103,29 @@ export function addToolsToPath(toolsDir: string) {
  * Un CLI déjà présent sur le serveur est utilisé tel quel.
  */
 export class ForgeCliService {
-  readonly #installing = new Map<ForgeKind, Promise<void>>()
-  readonly #errors = new Map<ForgeKind, string>()
-  readonly #installed = new Map<ForgeKind, string>()
-  readonly #system = new Map<ForgeKind, string>()
+  readonly #tools: ToolInstalls<ForgeKind>
 
   constructor(
-    private readonly root: string,
+    root: string,
     private readonly events: EventBus,
     private readonly tmux: TmuxSessions,
     private readonly settings: SettingsService,
-    private readonly log: FastifyBaseLogger,
-  ) {}
-
-  get #bin() {
-    return join(this.root, 'bin')
+    log: FastifyBaseLogger,
+  ) {
+    this.#tools = new ToolInstalls(
+      root,
+      { github: forgeCliInstaller(root, 'github'), gitlab: forgeCliInstaller(root, 'gitlab') },
+      {
+        label: 'forge CLI',
+        notInstalled: 'Ce CLI n’a pas été installé par Kanbrigade',
+        log,
+        publish: (forge) => this.events.publish({ type: 'forgeCli.updated', cli: this.get(forge) }),
+      },
+    )
   }
 
-  #binary(forge: ForgeKind) {
-    return join(this.#bin, FORGE_CLIS[forge].command)
-  }
-
-  #versionFile(forge: ForgeKind) {
-    return join(this.root, `${FORGE_CLIS[forge].command}.version`)
-  }
-
-  async load() {
-    await mkdir(this.#bin, { recursive: true })
-    for (const forge of ForgeKind.options) {
-      if (existsSync(this.#binary(forge))) {
-        const version = await readFile(this.#versionFile(forge), 'utf8').catch(() => '')
-        this.#installed.set(forge, version.trim())
-        continue
-      }
-      const out = await tryExec(FORGE_CLIS[forge].command, ['--version'], { timeoutMs: 10_000 })
-      const version = out && /\d+\.\d+\.\d+/.exec(out)?.[0]
-      if (version) this.#system.set(forge, version)
-    }
+  load() {
+    return this.#tools.load()
   }
 
   list(): ForgeCli[] {
@@ -91,84 +133,18 @@ export class ForgeCliService {
   }
 
   get(forge: ForgeKind): ForgeCli {
-    const installed = this.#installed.get(forge)
-    const system = installed === undefined ? this.#system.get(forge) : undefined
-    const error = this.#errors.get(forge)
-    return {
-      forge,
-      status: this.#installing.has(forge)
-        ? 'installing'
-        : installed !== undefined || system
-          ? 'ready'
-          : error
-            ? 'error'
-            : 'absent',
-      version: installed || system,
-      targetVersion: CLI_DEFINITIONS[forge].version,
-      system: Boolean(system),
-      error,
-    }
+    return { forge, ...this.#tools.get(forge) }
   }
 
   /** Lance l'installation (ou la mise à jour) en arrière-plan ; l'état suit par `forgeCli.updated`. */
   install(forge: ForgeKind): ForgeCli {
-    if (!this.#installing.has(forge)) {
-      const job = this.#install(forge).finally(() => {
-        this.#installing.delete(forge)
-        this.#publish(forge)
-      })
-      this.#installing.set(forge, job)
-      this.#publish(forge)
-    }
+    this.#tools.install(forge)
     return this.get(forge)
-  }
-
-  async #install(forge: ForgeKind) {
-    const { command } = FORGE_CLIS[forge]
-    const definition = CLI_DEFINITIONS[forge]
-    this.#errors.delete(forge)
-    const work = await mkdtemp(join(this.root, `.${command}-`))
-    try {
-      const arch = ARCHES[process.arch]
-      if (process.platform !== 'linux' || !arch) {
-        throw new Error(`Installation de ${command} prévue pour Linux (x64 ou arm64) seulement`)
-      }
-      const response = await fetch(definition.archive(definition.version, arch), {
-        signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
-      })
-      if (!response.ok) throw new Error(`Téléchargement de ${command} : HTTP ${response.status}`)
-      const archive = join(work, 'archive.tar.gz')
-      await writeFile(archive, Buffer.from(await response.arrayBuffer()))
-      await exec('tar', ['-xzf', archive, '-C', work])
-      // `bin/glab` à la racine de l'archive, `gh_<version>_linux_<arch>/bin/gh` pour gh.
-      const out = await exec('find', [work, '-path', `*/bin/${command}`, '-type', 'f'])
-      const extracted = out.split('\n')[0]
-      if (!extracted) throw new Error(`${command} introuvable dans l'archive`)
-      await chmod(extracted, 0o755)
-      // Renommage atomique : les agents en cours gardent l'ancien binaire.
-      await rename(extracted, this.#binary(forge))
-      await writeFile(this.#versionFile(forge), `${definition.version}\n`)
-      this.#installed.set(forge, definition.version)
-      forgetCliTokens()
-      this.log.info({ cli: command, version: definition.version }, 'forge CLI installed')
-    } catch (error) {
-      this.#errors.set(forge, (error as Error).message)
-      this.log.error({ err: error, cli: command }, `${command} installation failed`)
-    } finally {
-      await rm(work, { recursive: true, force: true })
-    }
   }
 
   /** Supprime le binaire installé par Kanbrigade. Sa connexion reste dans HOME. */
   async uninstall(forge: ForgeKind): Promise<ForgeCli> {
-    if (this.#installing.has(forge)) throw conflict('Installation en cours')
-    if (!this.#installed.has(forge)) throw conflict('Ce CLI n’a pas été installé par Kanbrigade')
-    await rm(this.#binary(forge), { force: true })
-    await rm(this.#versionFile(forge), { force: true })
-    this.#installed.delete(forge)
-    this.#errors.delete(forge)
-    forgetCliTokens()
-    this.#publish(forge)
+    await this.#tools.uninstall(forge)
     return this.get(forge)
   }
 
@@ -200,9 +176,5 @@ export class ForgeCliService {
 
   #host(forge: ForgeKind): string {
     return forge === 'github' ? 'github.com' : new URL(gitlabInstance(this.settings.get())).host
-  }
-
-  #publish(forge: ForgeKind) {
-    this.events.publish({ type: 'forgeCli.updated', cli: this.get(forge) })
   }
 }

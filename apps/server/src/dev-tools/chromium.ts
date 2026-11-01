@@ -39,6 +39,7 @@ export function chromiumInstaller(root: string): DevToolInstaller {
   const dir = join(root, 'chromium')
   const binary = chromiumBinary(root)
   return {
+    name: 'chromium',
     version: HEADLESS_SHELL.version,
     installedPath: binary,
     async detect() {

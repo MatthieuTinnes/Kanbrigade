@@ -14,9 +14,8 @@ import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, toRaw, useTemplateRef, watch } from 'vue'
 import AgentPromptsFields from '@/components/AgentPromptsFields.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import DevToolList from '@/components/DevToolList.vue'
-import ForgeCliList from '@/components/ForgeCliList.vue'
-import HarnessLoginDialog from '@/components/HarnessLoginDialog.vue'
+import TerminalLoginDialog from '@/components/TerminalLoginDialog.vue'
+import ToolInstallList from '@/components/ToolInstallList.vue'
 import {
   HARNESS_STATUS_CHIPS,
   HARNESS_STATUS_LABELS,
@@ -28,11 +27,16 @@ import { useForgeClisStore } from '@/stores/forgeClis'
 import { useHarnessesStore } from '@/stores/harnesses'
 import { useSettingsStore } from '@/stores/settings'
 import { useTheme } from '@/composables/useTheme'
+import {
+  harnessLogin,
+  useDevToolInstalls,
+  useForgeCliInstalls,
+} from '@/composables/useToolInstalls'
 
 const store = useSettingsStore()
 const theme = useTheme()
 const harnesses = useHarnessesStore()
-const login = useTemplateRef<InstanceType<typeof HarnessLoginDialog>>('login')
+const login = useTemplateRef<InstanceType<typeof TerminalLoginDialog>>('login')
 const confirmUninstall = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirmUninstall')
 const harnessErrors = ref<Partial<Record<HarnessId, string>>>({})
 const toUninstall = ref<HarnessId>()
@@ -42,6 +46,8 @@ const saving = ref(false)
 const saved = ref(false)
 const error = ref<string>()
 const forgeClis = useForgeClisStore()
+const forgeCliInstalls = useForgeCliInstalls()
+const devToolInstalls = useDevToolInstalls()
 const { tokens } = storeToRefs(forgeClis)
 
 onMounted(async () => {
@@ -252,7 +258,7 @@ const NOTIFY_LABELS = {
                 >
                   Mettre à jour
                 </button>
-                <button type="button" class="btn btn-sm" @click="login?.open(h.id)">
+                <button type="button" class="btn btn-sm" @click="login?.open(harnessLogin(h.id))">
                   Se connecter
                 </button>
                 <button
@@ -340,7 +346,7 @@ const NOTIFY_LABELS = {
 
         <section id="forges" class="card panel">
           <h2>Forges et CI</h2>
-          <ForgeCliList manage />
+          <ToolInstallList v-bind="forgeCliInstalls" manage />
           <div class="grid">
             <div class="field">
               <label for="gh">Jeton GitHub</label>
@@ -476,7 +482,7 @@ const NOTIFY_LABELS = {
             SDK Android, ici ou depuis un projet, vaut acceptation de ses
             <a :href="ANDROID_SDK_LICENSE_URL" target="_blank" rel="noopener">licences</a>.
           </p>
-          <DevToolList />
+          <ToolInstallList v-bind="devToolInstalls" manage />
         </section>
 
         <section id="mobile" class="card panel">
@@ -566,7 +572,7 @@ const NOTIFY_LABELS = {
     </form>
     <p v-else class="empty">Chargement…</p>
 
-    <HarnessLoginDialog ref="login" @connected="store.loadModels(true)" />
+    <TerminalLoginDialog ref="login" @connected="store.loadModels(true)" />
     <ConfirmDialog
       ref="confirmUninstall"
       :title="`Désinstaller ${toUninstall ? HARNESSES[toUninstall].name : ''} ?`"

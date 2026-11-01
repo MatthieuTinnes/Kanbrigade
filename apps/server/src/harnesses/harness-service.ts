@@ -21,6 +21,7 @@ import {
 } from '@kanbrigade/shared'
 import type { FastifyBaseLogger } from 'fastify'
 import type { TmuxSessions } from '../agents/tmux.js'
+import { InstallTracker } from '../dev-tools/install-tracker.js'
 import type { EventBus } from '../events/event-bus.js'
 import { exec, tryExec } from '../lib/exec.js'
 import { conflict } from '../lib/http-error.js'
@@ -46,17 +47,19 @@ export interface InstalledHarness {
  * une mise à jour s'installe à côté puis bascule le lien, sans gêner les agents en cours.
  */
 export class HarnessService {
-  readonly #installing = new Map<HarnessId, Promise<void>>()
-  readonly #errors = new Map<HarnessId, string>()
-  readonly #installed = new Map<HarnessId, InstalledHarness>()
+  readonly #tracker: InstallTracker<HarnessId, InstalledHarness>
   readonly #checks = new Map<HarnessId, { at: number; value: Promise<HarnessCheck> }>()
 
   constructor(
     private readonly root: string,
     private readonly events: EventBus,
     private readonly tmux: TmuxSessions,
-    private readonly log: FastifyBaseLogger,
-  ) {}
+    log: FastifyBaseLogger,
+  ) {
+    this.#tracker = new InstallTracker('harness', log, (id) =>
+      this.events.publish({ type: 'harness.updated', harness: this.get(id) }),
+    )
+  }
 
   /** Relit les installations et supprime les versions qui ne servent plus. */
   async load() {
@@ -67,7 +70,7 @@ export class HarnessService {
       if (current && existsSync(join(dir, current, MARKER))) {
         const version = (await readFile(join(dir, current, MARKER), 'utf8')).trim()
         const target = join(dir, current)
-        this.#installed.set(id, {
+        this.#tracker.setInstalled(id, {
           definition: HARNESS_DEFINITIONS[id],
           dir: target,
           version,
@@ -87,50 +90,34 @@ export class HarnessService {
   }
 
   get(id: HarnessId): Harness {
-    const definition = HARNESS_DEFINITIONS[id]
-    const installed = this.#installed.get(id)
-    const error = this.#errors.get(id)
+    const { status, version, error } = this.#tracker.state(id)
     return {
       id,
-      status: this.#installing.has(id)
-        ? 'installing'
-        : installed
-          ? 'ready'
-          : error
-            ? 'error'
-            : 'absent',
-      version: installed?.version,
-      targetVersion: definition.version,
-      sizeBytes: installed?.sizeBytes,
+      status,
+      version,
+      targetVersion: HARNESS_DEFINITIONS[id].version,
+      sizeBytes: this.#tracker.installed(id)?.sizeBytes,
       error,
     }
   }
 
   installed(id: HarnessId): InstalledHarness | undefined {
-    return this.#installed.get(id)
+    return this.#tracker.installed(id)
   }
 
   /** Harnais prêts, dans l'ordre du catalogue. */
   ready(): HarnessId[] {
-    return HarnessId.options.filter((id) => this.#installed.has(id))
+    return HarnessId.options.filter((id) => this.installed(id))
   }
 
   /** Lance l'installation (ou la mise à jour) en arrière-plan ; l'état suit par `harness.updated`. */
   install(id: HarnessId): Harness {
-    if (!this.#installing.has(id)) {
-      const job = this.#install(id).finally(() => {
-        this.#installing.delete(id)
-        this.#publish(id)
-      })
-      this.#installing.set(id, job)
-      this.#publish(id)
-    }
+    this.#tracker.start(id, () => this.#install(id))
     return this.get(id)
   }
 
-  async #install(id: HarnessId) {
+  async #install(id: HarnessId): Promise<InstalledHarness> {
     const definition = HARNESS_DEFINITIONS[id]
-    this.#errors.delete(id)
     const harnessDir = join(this.root, id)
     // Le nom du dossier change avec les paquets : une mise à jour ne touche pas la version en service.
     const versionDir = `${definition.version}-${Date.now().toString(36)}`
@@ -155,31 +142,24 @@ export class HarnessService {
       const link = join(harnessDir, `current-${versionDir}`)
       await symlink(versionDir, link)
       await rename(link, join(harnessDir, 'current'))
-      this.#installed.set(id, {
-        definition,
-        dir: target,
-        version: definition.version,
-        sizeBytes: await diskUsage(target),
-      })
+      const sizeBytes = await diskUsage(target)
       this.#checks.delete(id)
-      this.log.info({ harness: id, version: definition.version }, 'harness installed')
+      return { definition, dir: target, version: definition.version, sizeBytes }
     } catch (error) {
       await rm(target, { recursive: true, force: true })
+      // npm's output ends with the cause; the beginning repeats the command.
       const message = (error as Error).message.split('\n').slice(-6).join('\n')
-      this.#errors.set(id, message)
-      this.log.error({ err: error, harness: id }, 'harness installation failed')
+      throw new Error(message, { cause: error })
     }
   }
 
   /** Supprime le harnais. Ses identifiants (`~/.claude`, `~/.codex`…) restent dans HOME. */
   async uninstall(id: HarnessId, inUse: boolean): Promise<Harness> {
-    if (this.#installing.has(id)) throw conflict('Installation en cours')
+    this.#tracker.assertIdle(id)
     if (inUse) throw conflict('Un projet utilise encore ce harnais pour une étape')
-    this.#installed.delete(id)
-    this.#errors.delete(id)
     this.#checks.delete(id)
     await rm(join(this.root, id), { recursive: true, force: true })
-    this.#publish(id)
+    this.#tracker.uninstalled(id)
     return this.get(id)
   }
 
@@ -199,7 +179,7 @@ export class HarnessService {
   }
 
   async #check(id: HarnessId): Promise<HarnessCheck> {
-    const installed = this.#installed.get(id)
+    const installed = this.installed(id)
     if (!installed) return { authenticated: false, error: 'Harnais non installé', models: [] }
     const { definition, dir } = installed
     const cwd = await mkdtemp(join(tmpdir(), 'kanbrigade-check-'))
@@ -243,7 +223,7 @@ export class HarnessService {
 
   /** Lance la commande de connexion du harnais dans tmux ; l'interface s'y rattache. */
   async startLogin(id: HarnessId): Promise<string> {
-    const installed = this.#installed.get(id)
+    const installed = this.installed(id)
     if (!installed) throw conflict('Harnais non installé')
     const name = HarnessService.loginSession(id)
     await this.tmux.kill(name)
@@ -259,10 +239,6 @@ export class HarnessService {
 
   async loginAlive(id: HarnessId): Promise<boolean> {
     return this.tmux.has(HarnessService.loginSession(id))
-  }
-
-  #publish(id: HarnessId) {
-    this.events.publish({ type: 'harness.updated', harness: this.get(id) })
   }
 }
 

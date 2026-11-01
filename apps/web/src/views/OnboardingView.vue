@@ -2,8 +2,9 @@
 import { HARNESSES, HarnessId, type HarnessCheck } from '@kanbrigade/shared'
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import ForgeCliList from '@/components/ForgeCliList.vue'
-import HarnessLoginDialog from '@/components/HarnessLoginDialog.vue'
+import TerminalLoginDialog from '@/components/TerminalLoginDialog.vue'
+import ToolInstallList from '@/components/ToolInstallList.vue'
+import { harnessLogin, useForgeCliInstalls } from '@/composables/useToolInstalls'
 import { harnessDetails } from '@/lib/labels'
 import { useForgeClisStore } from '@/stores/forgeClis'
 import { useHarnessesStore } from '@/stores/harnesses'
@@ -19,7 +20,8 @@ const harnesses = useHarnessesStore()
 const projects = useProjectsStore()
 const settings = useSettingsStore()
 const forgeClis = useForgeClisStore()
-const login = useTemplateRef<InstanceType<typeof HarnessLoginDialog>>('login')
+const forgeCliInstalls = useForgeCliInstalls()
+const login = useTemplateRef<InstanceType<typeof TerminalLoginDialog>>('login')
 
 const choice = ref<HarnessId>('claude')
 const step = ref<'choose' | 'install' | 'connect' | 'forges' | 'done'>('choose')
@@ -198,7 +200,7 @@ const stepIndex = computed(() =>
           type="button"
           class="btn btn-primary"
           :disabled="checking"
-          @click="login?.open(choice)"
+          @click="login?.open(harnessLogin(choice))"
         >
           Se connecter
         </button>
@@ -217,7 +219,7 @@ const stepIndex = computed(() =>
         vos forges : il est téléchargé dans le volume de données, et sa connexion se fait dans un
         terminal. Vous pourrez y revenir dans les réglages.
       </p>
-      <ForgeCliList />
+      <ToolInstallList v-bind="forgeCliInstalls" />
       <div class="actions">
         <button
           type="button"
@@ -253,7 +255,7 @@ const stepIndex = computed(() =>
       </div>
     </section>
 
-    <HarnessLoginDialog ref="login" @connected="finish" />
+    <TerminalLoginDialog ref="login" @connected="finish" />
   </div>
 </template>
 
