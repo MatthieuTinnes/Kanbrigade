@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { clock, dateTime, duration, fileSize, timeAgo, usd } from './format'
+import {
+  clock,
+  dateTime,
+  duration,
+  fileSize,
+  timeAgo,
+  tokenCount,
+  tokenDetails,
+  tokens,
+  usd,
+} from './format'
 
 const now = Date.parse('2026-10-20T22:00:00Z')
 const nbsp = (s: string) => s.replace(/\s/g, ' ')
@@ -54,6 +64,24 @@ describe('usd', () => {
     expect(usd(0.25, 'en')).toBe('$0.25')
     expect(usd(1234.5, 'en')).toBe('$1,234.50')
     expect(usd(0.001, 'en')).toBe('< $0.01')
+  })
+})
+
+describe('tokens', () => {
+  it('compacts the counts in k and M', () => {
+    expect(tokenCount(950, 'en')).toBe('950')
+    expect(tokenCount(12_345, 'en')).toBe('12.3k')
+    expect(tokenCount(12_345, 'fr')).toBe('12,3k')
+    expect(tokenCount(1_250_000, 'en')).toBe('1.3M')
+    expect(tokens({ input: 12_345, output: 4_100 }, 'en')).toBe('12.3k ↓ / 4.1k ↑')
+    expect(tokens(undefined)).toBe('—')
+  })
+
+  it('details the known kinds only', () => {
+    expect(tokenDetails({ input: 12_345, output: 4_100, cacheRead: 50_000 }, 'en')).toBe(
+      'Input: 12,345\nOutput: 4,100\nCache read: 50,000',
+    )
+    expect(tokenDetails(undefined)).toBe('')
   })
 })
 

@@ -1,6 +1,7 @@
 import { basename } from 'node:path'
 import type * as acp from '@agentclientprotocol/sdk'
-import type { QuestionOption, RunEventKind } from '@kanbrigade/shared'
+import type { Usage } from '@agentclientprotocol/sdk/unstable'
+import type { QuestionOption, RunEventKind, TokenUsage } from '@kanbrigade/shared'
 import { AcpProcess } from '../harnesses/acp-process.js'
 import type { HarnessDefinition } from '../harnesses/catalog.js'
 import type { AskInput } from './agent-runner.js'
@@ -28,6 +29,8 @@ export interface AcpSessionContext {
   emit(kind: RunEventKind, text: string, tool?: string): void
   setSessionId(id: string): void
   setCost(usd: number): void
+  /** Tokens of one turn, when the harness reports them; absent: they are not recorded. */
+  addUsage?(usage: TokenUsage): void
   /** Asks the user a question; resolves with their answer. */
   ask(input: AskInput): Promise<string>
 }
@@ -60,6 +63,7 @@ export class AcpSession {
     private readonly process: AcpProcess,
     readonly sessionId: string,
     thread: Thread,
+    private readonly ctx: AcpSessionContext,
   ) {
     this.#thread = thread
   }
@@ -130,7 +134,7 @@ export class AcpSession {
         await setModel(agent, ctx, sessionId, configOptions, options.model)
       }
       signal.throwIfAborted()
-      return new AcpSession(agent, sessionId, thread)
+      return new AcpSession(agent, sessionId, thread, ctx)
     } catch (error) {
       agent.close()
       throw error
@@ -152,6 +156,9 @@ export class AcpSession {
         }),
       )
       this.#thread.flush()
+      // Unstable in ACP and not filled by every harness: tokens of this turn only.
+      const usage = (response as acp.PromptResponse & { usage?: Usage | null }).usage
+      if (usage) this.ctx.addUsage?.(tokenUsage(usage))
       signal.throwIfAborted()
       if (response.stopReason === 'cancelled') throw new Error('Tour annulé par le harnais')
       if (response.stopReason === 'refusal') throw new Error('Le modèle a refusé de poursuivre')
@@ -163,6 +170,16 @@ export class AcpSession {
 
   close() {
     this.process.close()
+  }
+}
+
+function tokenUsage(usage: Usage): TokenUsage {
+  return {
+    input: usage.inputTokens ?? 0,
+    output: usage.outputTokens ?? 0,
+    ...(usage.cachedReadTokens != null && { cacheRead: usage.cachedReadTokens }),
+    ...(usage.cachedWriteTokens != null && { cacheWrite: usage.cachedWriteTokens }),
+    ...(usage.thoughtTokens != null && { thought: usage.thoughtTokens }),
   }
 }
 
