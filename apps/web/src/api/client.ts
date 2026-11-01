@@ -13,6 +13,7 @@ import {
   Harness,
   Preview,
   HarnessCheck,
+  LoginSession,
   ProjectSummary,
   Project,
   PublicSettings,
@@ -198,7 +199,7 @@ export const api = {
   uninstallForgeCli: (forge: ForgeKind) =>
     request(ForgeCli, `/forge-clis/${forge}`, { method: 'DELETE' }),
   loginForgeCli: (forge: ForgeKind) =>
-    request(z.object({ session: z.string() }), `/forge-clis/${forge}/login`, { method: 'POST' }),
+    request(LoginSession, `/forge-clis/${forge}/login`, { method: 'POST' }),
 
   // Dev tools (mise, Android SDK, Chromium)
   listDevTools: () => request(z.array(DevTool), '/dev-tools'),
@@ -215,5 +216,5 @@ export const api = {
   checkHarness: (id: HarnessId, force = false) =>
     request(HarnessCheck, `/harnesses/${id}/check${force ? '?force=true' : ''}`),
   loginHarness: (id: HarnessId) =>
-    request(z.object({ session: z.string() }), `/harnesses/${id}/login`, { method: 'POST' }),
+    request(LoginSession, `/harnesses/${id}/login`, { method: 'POST' }),
 }

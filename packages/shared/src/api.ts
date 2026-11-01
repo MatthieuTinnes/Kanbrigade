@@ -24,6 +24,12 @@ export const ApiError = z.object({
 })
 export type ApiError = z.infer<typeof ApiError>
 
+/** Terminal session where the user logs a CLI in (forge CLI or harness). */
+export const LoginSession = z.object({
+  session: z.string(),
+})
+export type LoginSession = z.infer<typeof LoginSession>
+
 export const TicketDiff = z.object({
   branch: z.string(),
   base: z.string(),

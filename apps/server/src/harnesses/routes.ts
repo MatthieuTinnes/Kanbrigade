@@ -1,4 +1,4 @@
-import { AgentModels, Harness, HarnessCheck, HarnessId } from '@kanbrigade/shared'
+import { AgentModels, Harness, HarnessCheck, HarnessId, LoginSession } from '@kanbrigade/shared'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import type { ProjectService } from '../projects/project-service.js'
@@ -58,7 +58,7 @@ export const harnessRoutes: FastifyPluginAsyncZod<{
       schema: {
         tags: ['harnesses'],
         params: HarnessParams,
-        response: { 200: z.object({ session: z.string() }) },
+        response: { 200: LoginSession },
       },
     },
     async (request) => ({ session: await harnesses.startLogin(request.params.id) }),

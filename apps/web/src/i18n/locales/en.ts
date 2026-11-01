@@ -1,3 +1,4 @@
+import { PR_STATE_LABELS } from '@kanbrigade/shared'
 import type { fr } from './fr'
 
 /** English messages: typed on `fr`, so a missing key fails the typecheck. */
@@ -73,11 +74,7 @@ export const en: typeof fr = {
     async: 'asynchronous',
     sync: 'synchronous',
   },
-  prState: {
-    open: 'open',
-    merged: 'merged',
-    closed: 'closed',
-  },
+  prState: PR_STATE_LABELS.en,
   ci: {
     none: 'no CI',
     pending: 'CI running',

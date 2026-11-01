@@ -1,3 +1,5 @@
+import { PR_STATE_LABELS } from '@kanbrigade/shared'
+
 /**
  * French messages: the reference of the keys (`en` is typed on this object).
  * vue-i18n syntax: `{name}` interpolates, `|` separates plural forms, and `@`, `{`, `}`, `|`
@@ -76,11 +78,7 @@ export const fr = {
     async: 'asynchrone',
     sync: 'synchrone',
   },
-  prState: {
-    open: 'ouverte',
-    merged: 'fusionnée',
-    closed: 'fermée',
-  },
+  prState: PR_STATE_LABELS.fr,
   ci: {
     none: 'pas de CI',
     pending: 'CI en cours',

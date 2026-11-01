@@ -4,6 +4,7 @@ import {
   aggregateCi,
   CreateRepositoryBody,
   FORGE_CLIS,
+  PR_STATE_LABELS,
   prNumber,
   type ForgeCliState,
   type ForgeKind,
@@ -170,7 +171,7 @@ export class ForgeService {
   summary(projectId: string, ticketId: number): string | undefined {
     const status = this.get(projectId, ticketId)
     if (!status) return undefined
-    const state = { open: 'ouverte', merged: 'fusionnée', closed: 'fermée' }[status.state]
+    const state = PR_STATE_LABELS.fr[status.state]
     const failed = status.checks.filter((c) => c.state === 'failure').map((c) => c.name)
     const ci = {
       none: 'pas de CI',
