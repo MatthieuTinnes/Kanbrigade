@@ -1,4 +1,5 @@
 import {
+  ACTIVE_RUN_STATUSES,
   AGENT_LABELS,
   AnswerQuestionBody,
   DEV_TOOLS,
@@ -50,7 +51,6 @@ import type { TicketService } from '../tickets/ticket-service.js'
 type RunRow = typeof agentRuns.$inferSelect
 type QuestionRow = typeof questions.$inferSelect
 
-const ACTIVE: AgentRunStatus[] = ['queued', 'running', 'waiting_input']
 const SYNC_POLL_MS = 5_000
 
 interface PendingAnswer {
@@ -68,7 +68,7 @@ interface DeferredQuestion {
 export interface RunFilter {
   projectId?: string
   ticketId?: number
-  status?: AgentRunStatus[]
+  status?: readonly AgentRunStatus[]
   limit?: number
 }
 
@@ -100,7 +100,7 @@ export class RunService {
     private readonly harnesses: Pick<HarnessService, 'installed'>,
     private readonly devTools: Pick<
       DevToolService,
-      'ready' | 'ensure' | 'get' | 'installVersions' | 'androidSdk'
+      'ready' | 'ensure' | 'get' | 'installVersions' | 'packageManager' | 'androidSdk'
     >,
     private readonly devApks: Pick<DevApkService, 'publish'>,
     private readonly config: Pick<Config, 'internalUrl'>,
@@ -111,7 +111,7 @@ export class RunService {
     projects.setStats({
       runningCount: (projectId) => this.#count(projectId, ['queued', 'running']),
       questionCount: (projectId) => this.pendingQuestions(projectId).length,
-      activeCount: (projectId) => this.#count(projectId, ACTIVE),
+      activeCount: (projectId) => this.#count(projectId, ACTIVE_RUN_STATUSES),
     })
     tickets.onStatusChange((projectId, ticket) => void this.#autoStart(projectId, ticket))
   }
@@ -181,7 +181,7 @@ export class RunService {
     const body = StartRunBody.parse(input)
     const project = this.projects.get(projectId)
     const ticket = await this.tickets.get(projectId, ticketId)
-    const active = this.list({ projectId, ticketId, status: ACTIVE })
+    const active = this.list({ projectId, ticketId, status: ACTIVE_RUN_STATUSES })
     if (active.length) {
       throw conflict(`Une exécution est déjà en cours sur le ticket #${ticketId}`)
     }
@@ -284,7 +284,8 @@ export class RunService {
 
   async cancel(id: string): Promise<AgentRun> {
     const run = this.get(id)
-    if (!ACTIVE.includes(run.status)) throw conflict('Cette exécution est déjà terminée')
+    if (!ACTIVE_RUN_STATUSES.includes(run.status))
+      throw conflict('Cette exécution est déjà terminée')
     this.#rejectPending(id, new Error('Exécution arrêtée'))
     const controller = this.#controllers.get(id)
     if (controller) {
@@ -326,7 +327,7 @@ export class RunService {
       await this.start(projectId, ticket.id, { role })
     } catch (error) {
       if (!(error instanceof HttpError && error.statusCode === 409)) {
-        this.log.error({ err: error, ticket: ticket.id }, 'lancement automatique impossible')
+        this.log.error({ err: error, ticket: ticket.id }, 'auto-start failed')
       }
     }
   }
@@ -356,7 +357,7 @@ export class RunService {
         ticket,
         workdir,
         repoDir: this.workspaces.repoDir(project.id),
-        env: this.#agentEnv(project, git),
+        env: await this.#agentEnv(project, git, workdir),
         prompt:
           resume ??
           initialPrompt(
@@ -399,7 +400,7 @@ export class RunService {
       if (controller.signal.aborted) {
         this.#finish(run.id, 'cancelled', 'Arrêtée par l’utilisateur')
       } else {
-        this.log.error({ err: error, run: run.id }, 'échec de l’exécution')
+        this.log.error({ err: error, run: run.id }, 'run failed')
         this.#emit(run.id, 'error', (error as Error).message)
         this.#finish(run.id, 'failed', (error as Error).message)
       }
@@ -458,7 +459,8 @@ export class RunService {
       await step(label, async () => {
         await this.#require(run.id, 'mise')
         this.#emit(run.id, 'status', label)
-        await this.devTools.installVersions(workdir, signal)
+        const packageManager = await this.devTools.packageManager(workdir)
+        await this.devTools.installVersions(workdir, signal, packageManager)
       })
     }
     return failures.join('\n\n') || undefined
@@ -474,12 +476,20 @@ export class RunService {
     }
   }
 
-  /** Environnement des agents du projet, avec les outils qu'il active. */
-  #agentEnv(project: Project, git: GitSettings): Record<string, string> {
+  /**
+   * Environnement des agents du projet, avec les outils qu'il active, et la version du
+   * gestionnaire de paquets que mise prend dans le package.json du dossier de travail.
+   */
+  async #agentEnv(
+    project: Project,
+    git: GitSettings,
+    workdir: string,
+  ): Promise<Record<string, string>> {
     return agentEnv({
       mise: project.mise,
       android: project.android ? this.devTools.androidSdk() : undefined,
       git,
+      packageManager: project.mise ? await this.devTools.packageManager(workdir) : undefined,
     })
   }
 
@@ -506,7 +516,7 @@ export class RunService {
           : 'Aucun APK construit pendant l’exécution',
       )
     } catch (error) {
-      this.log.error({ err: error, run: run.id }, 'APK de l’agent dev non publié')
+      this.log.error({ err: error, run: run.id }, 'dev agent APK not published')
       this.#emit(run.id, 'error', `APK non publié : ${(error as Error).message}`)
     }
   }
@@ -558,7 +568,11 @@ export class RunService {
         name,
         cwd: workdir,
         command: [launch.command, ...launch.args],
-        env: { ...this.#agentEnv(project, git), ...launch.env, TERM: 'xterm-256color' },
+        env: {
+          ...(await this.#agentEnv(project, git, workdir)),
+          ...launch.env,
+          TERM: 'xterm-256color',
+        },
       })
       this.#update(run.id, { tmuxSession: name })
       this.#emit(run.id, 'status', `Session tmux ${name} ouverte dans ${workdir}`)
@@ -580,7 +594,7 @@ export class RunService {
         if (alive) return
         clearInterval(timer)
         this.#syncMonitors.delete(run.id)
-        if (ACTIVE.includes(this.get(run.id).status)) {
+        if (ACTIVE_RUN_STATUSES.includes(this.get(run.id).status)) {
           this.#rejectPending(run.id, new Error('Session terminée'))
           void this.#publishApk(this.get(run.id))
           this.#finish(run.id, 'succeeded', 'Session terminée')
@@ -841,7 +855,7 @@ export class RunService {
     this.events.publish({ type: 'run.event', event: { ...row, tool: row.tool ?? undefined } })
   }
 
-  #count(projectId: string, statuses: AgentRunStatus[]) {
+  #count(projectId: string, statuses: readonly AgentRunStatus[]) {
     return this.db
       .select({ n: sql<number>`count(*)` })
       .from(agentRuns)

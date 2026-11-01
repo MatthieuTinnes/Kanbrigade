@@ -70,4 +70,3 @@ export const ServerEvent = z.discriminatedUnion('type', [
   }),
 ])
 export type ServerEvent = z.infer<typeof ServerEvent>
-export type ServerEventType = ServerEvent['type']

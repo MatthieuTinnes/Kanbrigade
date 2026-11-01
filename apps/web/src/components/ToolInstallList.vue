@@ -1,0 +1,143 @@
+<script setup lang="ts">
+import { ref, useTemplateRef } from 'vue'
+import type { ToolItem } from '@/lib/tools'
+import TerminalLoginDialog from './TerminalLoginDialog.vue'
+
+/**
+ * Tools installed on demand (forge CLIs, dev tools): install and, once installed, login.
+ * `manage`: update and uninstall (settings).
+ */
+const props = defineProps<{
+  items: ToolItem[]
+  install: (key: string) => Promise<unknown>
+  uninstall: (key: string) => Promise<unknown>
+  manage?: boolean
+}>()
+
+const login = useTemplateRef<InstanceType<typeof TerminalLoginDialog>>('login')
+const errors = ref<Record<string, string>>({})
+
+async function action(key: string, run: (key: string) => Promise<unknown>) {
+  delete errors.value[key]
+  try {
+    await run(key)
+  } catch (e) {
+    errors.value[key] = (e as Error).message
+  }
+}
+</script>
+
+<template>
+  <div class="tools">
+    <div v-for="tool in items" :key="tool.key" class="tool">
+      <span class="avatar" aria-hidden="true">{{ tool.avatar }}</span>
+      <div class="tool-text">
+        <span class="tool-name">{{ tool.name }}</span>
+        <span class="hint">
+          {{ tool.details }}
+          <template v-if="manage && tool.updatable">
+            · {{ $t('devTools.available', { version: tool.targetVersion }) }}</template
+          >
+        </span>
+        <span v-if="tool.status === 'error'" class="bad">{{ tool.error }}</span>
+        <span v-if="errors[tool.key]" class="bad" role="alert">{{ errors[tool.key] }}</span>
+      </div>
+      <span class="chip" :class="tool.chip.class">{{ tool.chip.label }}</span>
+      <div class="tool-actions">
+        <button
+          v-if="tool.status === 'absent' || tool.status === 'error'"
+          type="button"
+          class="btn btn-sm btn-primary"
+          @click="action(tool.key, props.install)"
+        >
+          {{ $t('devTools.install') }}
+        </button>
+        <template v-else-if="tool.status === 'ready'">
+          <button
+            v-if="manage && tool.updatable"
+            type="button"
+            class="btn btn-sm"
+            @click="action(tool.key, props.install)"
+          >
+            {{ $t('devTools.update') }}
+          </button>
+          <button
+            v-if="tool.login"
+            type="button"
+            class="btn btn-sm"
+            :class="{ 'btn-primary': tool.login.primary }"
+            @click="login?.open(tool.login.dialog)"
+          >
+            {{ tool.login.label }}
+          </button>
+          <button
+            v-if="manage && tool.removable"
+            type="button"
+            class="btn btn-sm btn-ghost"
+            @click="action(tool.key, props.uninstall)"
+          >
+            {{ $t('devTools.uninstall') }}
+          </button>
+        </template>
+      </div>
+    </div>
+    <TerminalLoginDialog ref="login" />
+  </div>
+</template>
+
+<style scoped>
+.tools {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tool {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.tool-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tool-name {
+  font-weight: 600;
+}
+.tool-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.avatar {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--chip);
+  font-weight: 700;
+}
+.hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--subtle);
+}
+.bad {
+  font-size: 12px;
+  color: var(--danger);
+}
+@media (max-width: 560px) {
+  .tool {
+    flex-wrap: wrap;
+  }
+  .tool-text {
+    flex-basis: calc(100% - 44px);
+  }
+}
+</style>

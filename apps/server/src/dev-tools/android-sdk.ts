@@ -48,6 +48,7 @@ export function androidSdkInstaller(root: string): DevToolInstaller {
   const latest = join(home, 'cmdline-tools', 'latest')
   const license = join(home, 'licenses', 'android-sdk-license')
   return {
+    name: 'android-sdk',
     // Changer l'un ou l'autre propose la mise à jour.
     version: `${CMDLINE_TOOLS.version} · JDK ${JDK.release}`,
     // Sans licences acceptées, Gradle ne télécharge rien : l'installation est à refaire.

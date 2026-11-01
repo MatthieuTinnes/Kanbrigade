@@ -7,9 +7,8 @@ import {
 } from '@kanbrigade/shared'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
+import { ProjectParams } from '../lib/route-params.js'
 import type { ProjectService } from './project-service.js'
-
-export const ProjectParams = z.object({ projectId: z.string() })
 
 export const projectRoutes: FastifyPluginAsyncZod<{ projects: ProjectService }> = async (
   app,

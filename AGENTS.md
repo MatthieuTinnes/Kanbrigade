@@ -88,14 +88,18 @@ ticket enters Spec/Dev/Review, dev success moves the ticket to Review, and recov
 - Sync mode: the harness CLI in a tmux session (`agents/tmux.ts`), streamed to xterm.js through
   `terminal/routes.ts`.
 - Both modes talk back through the platform MCP server (`mcp/platform-mcp.ts`, `/mcp/<per-run
-token>`: `get_ticket`, `update_ticket`, `ask_user`, `set_pull_request`, `submit_review`). The
-  ticket is the single source of truth.
+token>`: `get_ticket`, `get_attachment`, `update_ticket`, `ask_user`, `set_pull_request`,
+  `submit_review`). The ticket is the single source of truth.
 - `agents/prompts.ts` builds the system prompts (including git conventions and language);
   `agents/agent-env.ts` builds the agents' environment (PATH, git credentials, git identity, mise
   shims, Android SDK and JDK); `RunService` passes it to the runner as `ctx.env` and to tmux.
 - Harnesses, `gh`/`glab`, `mise` and the Android SDK are installed on demand at pinned versions
   (`harnesses/catalog.ts`, `forges/forge-clis.ts`, one installer per tool in `dev-tools/`, behind
-  `dev-tools/dev-tool-service.ts`). Projects opt into mise and the Android SDK.
+  `dev-tools/dev-tool-service.ts`). Projects opt into mise and the Android SDK. All three share
+  the install state machine of `dev-tools/install-tracker.ts`; forge CLIs and dev tools also share
+  `dev-tools/tool-installs.ts` (version files, server-installed detection) and download through
+  `dev-tools/download.ts` (streamed, checksum verified). On the web, `ToolInstallList.vue` and
+  `TerminalLoginDialog.vue` serve them all.
 - `forges/forge-service.ts` polls GitHub/GitLab (no webhooks) for PR state, CI jobs and APK
   artifacts; a merged PR moves the ticket to Done.
 

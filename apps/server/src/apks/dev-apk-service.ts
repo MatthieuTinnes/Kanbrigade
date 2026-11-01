@@ -7,6 +7,7 @@ import type { Db } from '../db/client.js'
 import { devApks } from '../db/schema.js'
 import type { EventBus } from '../events/event-bus.js'
 import { git } from '../lib/git.js'
+import { apkDownloadPath } from '../forges/apk.js'
 import { secretToken } from '../lib/ids.js'
 
 type Row = typeof devApks.$inferSelect
@@ -87,7 +88,7 @@ export class DevApkService {
     const apk = toDevApk(row)
     this.log.info(
       { project: projectId, ticket: ticket.id, apk: row.fileName },
-      'APK de l’agent dev',
+      'dev agent APK published',
     )
     this.events.publish({ type: 'devApk.updated', apk })
     this.events.publish({
@@ -158,7 +159,7 @@ function toDevApk(row: Row): DevApk {
     fileName: row.fileName,
     size: row.size,
     sha: row.sha,
-    downloadPath: `/api/apks/${row.token}/${encodeURIComponent(row.fileName)}`,
+    downloadPath: apkDownloadPath(row.token, row.fileName),
     readyAt: row.readyAt,
   }
 }

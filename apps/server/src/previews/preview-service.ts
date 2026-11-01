@@ -13,6 +13,7 @@ import {
 } from '@kanbrigade/shared'
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify'
 import { agentEnv } from '../agents/agent-env.js'
+import type { PackageManager } from '../agents/package-manager.js'
 import type { BrowserService } from '../browser/browser-service.js'
 import type { BrowserTab, TabViewer } from '../browser/browser-tab.js'
 import type { DevToolService } from '../dev-tools/dev-tool-service.js'
@@ -21,7 +22,7 @@ import { conflict, notFound } from '../lib/http-error.js'
 import type { ProjectService } from '../projects/project-service.js'
 import type { Workspaces } from '../projects/workspaces.js'
 import type { TicketService } from '../tickets/ticket-service.js'
-import { planPreview } from './presets.js'
+import { planPreview, previewDir } from './presets.js'
 
 /** Previews running at once; starting one more stops the one left alone the longest. */
 const MAX_PREVIEWS = 3
@@ -83,7 +84,7 @@ export class PreviewService {
     private readonly workspaces: Pick<Workspaces, 'ensureWorktree'>,
     private readonly devTools: Pick<
       DevToolService,
-      'ensure' | 'ready' | 'get' | 'installVersions' | 'androidSdk'
+      'ensure' | 'ready' | 'get' | 'installVersions' | 'packageManager' | 'androidSdk'
     >,
     private readonly browser: Pick<BrowserService, 'openTab'>,
     private readonly events: EventBus,
@@ -189,15 +190,17 @@ export class PreviewService {
       const { dir: worktree } = await this.workspaces.ensureWorktree(project, ticket)
       const stateDir = join(this.previewsDir, project.id, `ticket-${ticket.id}`)
       await mkdir(stateDir, { recursive: true })
+      let packageManager: PackageManager | undefined
       if (project.mise) {
         this.#output(running, '$ mise install\n')
         if (!(await this.devTools.ensure('mise'))) {
           throw new Error(`Installation de mise impossible : ${this.devTools.get('mise').error}`)
         }
-        await this.devTools.installVersions(worktree, signal)
+        packageManager = await this.devTools.packageManager(previewDir(project.preview, worktree))
+        await this.devTools.installVersions(worktree, signal, packageManager)
       }
-      const env = this.#env(project)
-      const plan = await planPreview(project.preview, worktree, stateDir, env.PATH)
+      const env = this.#env(project, packageManager)
+      const plan = await planPreview(project.preview, worktree, stateDir, env)
       this.#update(running, { type: plan.type })
 
       let port: number
@@ -262,7 +265,10 @@ export class PreviewService {
   }
 
   /** Environment of the agents (mise shims, Android SDK), without Kanbrigade's variables. */
-  #env(project: Project): Record<string, string> & { PATH: string } {
+  #env(
+    project: Project,
+    packageManager?: PackageManager,
+  ): Record<string, string> & { PATH: string } {
     const base = Object.fromEntries(
       Object.entries(process.env).filter(
         (entry): entry is [string, string] =>
@@ -272,6 +278,7 @@ export class PreviewService {
     const tools = agentEnv({
       mise: project.mise,
       android: project.android ? this.devTools.androidSdk() : undefined,
+      packageManager,
     })
     return { ...base, ...tools, PATH: tools.PATH ?? '' }
   }

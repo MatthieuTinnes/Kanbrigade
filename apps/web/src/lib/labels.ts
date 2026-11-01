@@ -1,20 +1,21 @@
-import type {
-  AgentMode,
-  AgentRole,
-  AgentRun,
-  AgentRunStatus,
-  CiCheckState,
-  CiState,
-  ColumnId,
-  CommitFormat,
-  DevToolId,
-  Harness,
-  HarnessId,
-  HarnessStatus,
-  PreviewStatus,
-  PreviewType,
-  TicketForgeStatus,
-  TicketStoreKind,
+import {
+  ACTIVE_RUN_STATUSES,
+  type AgentMode,
+  type AgentRole,
+  type AgentRun,
+  type AgentRunStatus,
+  type CiCheckState,
+  type CiState,
+  type ColumnId,
+  type CommitFormat,
+  type DevToolId,
+  type Harness,
+  type HarnessId,
+  type HarnessStatus,
+  type PreviewStatus,
+  type PreviewType,
+  type TicketForgeStatus,
+  type TicketStoreKind,
 } from '@kanbrigade/shared'
 import { t } from '@/i18n'
 
@@ -56,7 +57,7 @@ export function ciLabel(state: CiState): string {
 }
 
 export function isActive(run: Pick<AgentRun, 'status'>): boolean {
-  return run.status === 'queued' || run.status === 'running' || run.status === 'waiting_input'
+  return ACTIVE_RUN_STATUSES.includes(run.status)
 }
 
 /** Chip class of a run status. */
@@ -152,7 +153,7 @@ export function harnessDescription(id: HarnessId): string {
 }
 
 /** What a harness logs in with. */
-export function harnessLogin(id: HarnessId): string {
+export function harnessLoginHint(id: HarnessId): string {
   return t(`harnesses.${id}.login`)
 }
 

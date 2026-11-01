@@ -1,7 +1,7 @@
 import type { Locale } from '@kanbrigade/shared'
 import { currentLocale, t } from '@/i18n'
 
-export const THEME_STORAGE_KEY = 'kanbrigade.theme'
+const THEME_STORAGE_KEY = 'kanbrigade.theme'
 export const DARK_QUERY = '(prefers-color-scheme: dark)'
 
 export type ThemePreference = 'system' | 'light' | 'dark'

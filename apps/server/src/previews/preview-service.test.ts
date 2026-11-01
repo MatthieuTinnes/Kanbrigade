@@ -47,6 +47,7 @@ const previews = new PreviewService(
     ready: () => true,
     get: () => ({ id: 'mise', status: 'ready', targetVersion: '', system: false }),
     installVersions: async () => {},
+    packageManager: async () => undefined,
     androidSdk: () => undefined,
   },
   {

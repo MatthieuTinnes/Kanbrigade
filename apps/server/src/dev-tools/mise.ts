@@ -13,6 +13,7 @@ const ARCHES: Partial<Record<NodeJS.Architecture, string>> = { x64: 'x64', arm64
 export function miseInstaller(root: string): DevToolInstaller {
   const binary = join(root, 'bin', 'mise')
   return {
+    name: 'mise',
     version: VERSION,
     installedPath: binary,
 

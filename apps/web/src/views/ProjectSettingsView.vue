@@ -183,7 +183,7 @@ const SECTIONS = computed(() => [
         <span class="spacer"></span>
         <template v-if="dirty">
           <span class="chip chip-warn" role="status">
-            <span class="dot" aria-hidden="true"></span>{{ $t('projectSettings.unsaved') }}
+            <span class="dot" aria-hidden="true"></span>{{ $t('common.unsaved') }}
           </span>
           <button type="button" class="btn" :disabled="saving" @click="discard">
             {{ $t('common.cancel') }}

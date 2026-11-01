@@ -8,7 +8,7 @@ import {
   type AgentRunner,
   type AgentRunResult,
 } from './agent-runner.js'
-import { resumePrompt } from './prompts.js'
+import { firstMessage, resumePrompt } from './prompts.js'
 
 /**
  * Agent piloté par l'Agent Client Protocol : un processus ACP par exécution, quel
@@ -45,7 +45,7 @@ export class AcpRunner implements AgentRunner {
     )
     try {
       // Le rôle est donné en tête du premier message ; une reprise l'a déjà dans son historique.
-      let prompt = ctx.resumeSessionId ? ctx.prompt : `${ctx.systemPrompt}\n\n---\n\n${ctx.prompt}`
+      let prompt = ctx.resumeSessionId ? ctx.prompt : firstMessage(ctx.systemPrompt, ctx.prompt)
       for (;;) {
         await session.prompt(prompt, ctx.signal)
         // Questions posées par `ask_user` pendant le tour : leurs réponses font le tour suivant.

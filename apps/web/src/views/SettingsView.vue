@@ -17,9 +17,8 @@ import { computed, onMounted, ref, toRaw, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AgentPromptsFields from '@/components/AgentPromptsFields.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import DevToolList from '@/components/DevToolList.vue'
-import ForgeCliList from '@/components/ForgeCliList.vue'
-import HarnessLoginDialog from '@/components/HarnessLoginDialog.vue'
+import TerminalLoginDialog from '@/components/TerminalLoginDialog.vue'
+import ToolInstallList from '@/components/ToolInstallList.vue'
 import { currentLocale } from '@/i18n'
 import {
   commitFormatLabel,
@@ -33,19 +32,28 @@ import { useForgeClisStore } from '@/stores/forgeClis'
 import { useHarnessesStore } from '@/stores/harnesses'
 import { useSettingsStore } from '@/stores/settings'
 import { useTheme } from '@/composables/useTheme'
+import {
+  harnessLogin,
+  useDevToolInstalls,
+  useForgeCliInstalls,
+} from '@/composables/useToolInstalls'
 
 const store = useSettingsStore()
 const { t } = useI18n()
 const theme = useTheme()
 const harnesses = useHarnessesStore()
-const login = useTemplateRef<InstanceType<typeof HarnessLoginDialog>>('login')
+const login = useTemplateRef<InstanceType<typeof TerminalLoginDialog>>('login')
 const confirmUninstall = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirmUninstall')
 const harnessErrors = ref<Partial<Record<HarnessId, string>>>({})
 const toUninstall = ref<HarnessId>()
 const form = ref<PublicSettings>()
+const original = ref<string>()
+const saving = ref(false)
 const saved = ref(false)
 const error = ref<string>()
 const forgeClis = useForgeClisStore()
+const forgeCliInstalls = useForgeCliInstalls()
+const devToolInstalls = useDevToolInstalls()
 const { tokens } = storeToRefs(forgeClis)
 
 onMounted(async () => {
@@ -61,7 +69,9 @@ let keepForm = false
 watch(
   () => store.settings,
   (settings) => {
-    if (settings && !keepForm) form.value = structuredClone(toRaw(settings))
+    if (!settings) return
+    original.value = JSON.stringify(settings)
+    if (!keepForm) form.value = structuredClone(toRaw(settings))
   },
   // Sync: runs while `keepForm` is still set.
   { immediate: true, flush: 'sync' },
@@ -79,6 +89,20 @@ async function changeLanguage(language: Locale) {
   } finally {
     keepForm = false
   }
+}
+
+// The theme, the language and the harness actions apply at once: they don't make `form` dirty.
+const dirty = computed(
+  () => original.value !== undefined && JSON.stringify(form.value) !== original.value,
+)
+
+watch(dirty, (value) => {
+  if (value) saved.value = false
+})
+
+function discard() {
+  if (store.settings) form.value = structuredClone(toRaw(store.settings))
+  error.value = undefined
 }
 
 async function harnessAction(id: HarnessId, action: () => Promise<unknown>) {
@@ -108,19 +132,28 @@ async function uninstall() {
 }
 
 function setModel(id: HarnessId, value: string) {
-  if (form.value) form.value.harnessModels = { ...form.value.harnessModels, [id]: value }
+  if (!form.value) return
+  // Drop the key for the default model, so that picking it back leaves the form unchanged.
+  const models = { ...form.value.harnessModels }
+  if (value) models[id] = value
+  else delete models[id]
+  form.value.harnessModels = models
 }
 
 async function save() {
-  if (!form.value) return
+  if (!form.value || saving.value) return
+  saving.value = true
   error.value = undefined
   try {
+    // The watch on store.settings copies the saved settings back and resets `original`.
     await store.save(form.value)
     void forgeClis.loadTokens()
     saved.value = true
     setTimeout(() => (saved.value = false), 2500)
   } catch (e) {
     error.value = (e as Error).message
+  } finally {
+    saving.value = false
   }
 }
 
@@ -143,10 +176,32 @@ const defaultPrompts = computed(() => DEFAULT_ROLE_PROMPTS[currentLocale()])
       <nav :aria-label="$t('common.breadcrumb')" class="breadcrumb">
         <span class="scope">{{ $t('sidebar.app') }}</span>
       </nav>
-      <h1>{{ $t('nav.settings') }}</h1>
+      <div class="row">
+        <h1>{{ $t('nav.settings') }}</h1>
+        <span class="spacer"></span>
+        <template v-if="dirty">
+          <span class="chip chip-warn" role="status">
+            <span class="dot" aria-hidden="true"></span>{{ $t('common.unsaved') }}
+          </span>
+          <button type="button" class="btn" :disabled="saving" @click="discard">
+            {{ $t('common.cancel') }}
+          </button>
+        </template>
+        <span v-else-if="saved" class="ok-text" role="status">{{ $t('settings.saved') }}</span>
+        <button
+          type="submit"
+          form="settings"
+          class="btn btn-primary"
+          :disabled="saving || !dirty"
+          :aria-busy="saving"
+        >
+          {{ $t('common.save') }}
+        </button>
+      </div>
+      <p v-if="error" class="error-text" role="alert">{{ error }}</p>
     </header>
 
-    <form v-if="form" class="page-body" @submit.prevent="save">
+    <form v-if="form" id="settings" class="page-body" @submit.prevent="save">
       <nav :aria-label="$t('settings.sections')" class="sections">
         <a href="#appearance">{{ $t('settings.appearance') }}</a>
         <a href="#harnesses">{{ $t('settings.harnesses') }}</a>
@@ -230,7 +285,7 @@ const defaultPrompts = computed(() => DEFAULT_ROLE_PROMPTS[currentLocale()])
                 >
                   {{ $t('devTools.update') }}
                 </button>
-                <button type="button" class="btn btn-sm" @click="login?.open(h.id)">
+                <button type="button" class="btn btn-sm" @click="login?.open(harnessLogin(h.id))">
                   {{ $t('forgeClis.connect') }}
                 </button>
                 <button
@@ -315,7 +370,7 @@ const defaultPrompts = computed(() => DEFAULT_ROLE_PROMPTS[currentLocale()])
 
         <section id="forges" class="card panel">
           <h2>{{ $t('settings.forges') }}</h2>
-          <ForgeCliList manage />
+          <ToolInstallList v-bind="forgeCliInstalls" manage />
           <div class="grid">
             <div class="field">
               <label for="gh">{{ $t('settings.githubToken') }}</label>
@@ -447,7 +502,7 @@ const defaultPrompts = computed(() => DEFAULT_ROLE_PROMPTS[currentLocale()])
               }}</a>
             </template>
           </i18n-t>
-          <DevToolList />
+          <ToolInstallList v-bind="devToolInstalls" manage />
         </section>
 
         <section id="mobile" class="card panel">
@@ -520,17 +575,11 @@ const defaultPrompts = computed(() => DEFAULT_ROLE_PROMPTS[currentLocale()])
           </fieldset>
           <p class="hint">{{ $t('settings.authHint') }}</p>
         </section>
-
-        <div class="save">
-          <button type="submit" class="btn btn-primary btn-lg">{{ $t('common.save') }}</button>
-          <span v-if="saved" class="ok-text" role="status">{{ $t('settings.saved') }}</span>
-          <span v-if="error" class="error-text" role="alert">{{ error }}</span>
-        </div>
       </div>
     </form>
     <p v-else class="empty">{{ $t('common.loading') }}</p>
 
-    <HarnessLoginDialog ref="login" @connected="store.loadModels(true)" />
+    <TerminalLoginDialog ref="login" @connected="store.loadModels(true)" />
     <ConfirmDialog
       ref="confirmUninstall"
       :title="
@@ -545,6 +594,9 @@ const defaultPrompts = computed(() => DEFAULT_ROLE_PROMPTS[currentLocale()])
 </template>
 
 <style scoped>
+.page-header .error-text {
+  margin: 0;
+}
 .agent {
   display: flex;
   align-items: center;
@@ -607,10 +659,5 @@ const defaultPrompts = computed(() => DEFAULT_ROLE_PROMPTS[currentLocale()])
 }
 .check {
   min-height: 32px;
-}
-.save {
-  display: flex;
-  align-items: center;
-  gap: 16px;
 }
 </style>

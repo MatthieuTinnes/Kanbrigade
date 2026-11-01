@@ -23,7 +23,7 @@ import { and, asc, desc, eq, inArray } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
 import { agentEnv } from '../agents/agent-env.js'
 import { firstLine, type AskInput } from '../agents/agent-runner.js'
-import { chatPrompt, chatSystemPrompt, type ChatCode } from '../agents/prompts.js'
+import { chatPrompt, chatSystemPrompt, firstMessage, type ChatCode } from '../agents/prompts.js'
 import type { Config } from '../config.js'
 import type { Db } from '../db/client.js'
 import { conversationEvents, conversations } from '../db/schema.js'
@@ -361,7 +361,7 @@ export class ChatService {
       let prompt = message
       if (!live) {
         const opened = await this.#open(id, controller.signal)
-        if (opened.fresh) prompt = `${opened.systemPrompt}\n\n---\n\n${message}`
+        if (opened.fresh) prompt = firstMessage(opened.systemPrompt, message)
         live = { projectId: this.#row(id).projectId, session: opened.session }
         this.#agents.set(id, live)
       }
@@ -373,7 +373,7 @@ export class ChatService {
       if (controller.signal.aborted) {
         this.#emit(id, 'status', 'Réponse arrêtée')
       } else {
-        this.log.error({ err: error, conversation: id }, 'échec de l’agent de discussion')
+        this.log.error({ err: error, conversation: id }, 'chat agent failed')
         this.#emit(id, 'error', (error as Error).message)
         // The next message starts a new process, which resumes the session.
         this.#stop(id)

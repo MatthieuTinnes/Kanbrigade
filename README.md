@@ -53,6 +53,12 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
      et un suffixe en cas de doublon (`capture-1.png`). Ils ne figurent pas dans le frontmatter.
      Les agents en voient la liste et le chemin absolu dans `get_ticket`, et en lisent le contenu
      avec `get_attachment` (image ou texte).
+   - _Diff_ : l’onglet Diff de la fiche montre les changements de la branche du ticket par rapport
+     à la branche principale (modifications non commitées du worktree comprises), avec le total
+     `+N −M` dans l’onglet et l’en-tête. Le sommaire des fichiers mène à leur bloc ; chaque fichier
+     a un en-tête collant (chemin, statut, `+x −y`) et se replie. Lignes colorées et numérotées,
+     vue unifiée ou côte à côte (grand écran) ; fichiers binaires et de plus de 1000 lignes
+     repliés par défaut.
 3. **Lancement automatique** : un ticket qui entre en Spec, Dev ou Review lance l’agent de la
    colonne, avec l’agent par défaut du projet. Un agent dev qui réussit fait passer le ticket en
    Review, ce qui lance la review. Le lancement automatique de la review se désactive dans les
@@ -67,14 +73,17 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    `apps/server/src/harnesses/catalog.ts`) s’installe dans `DATA_DIR/harnesses/<id>/`, et sa
    connexion au fournisseur se fait dans un terminal de l’interface. De même pour `gh` et
    `glab` (dernière étape de l’onboarding, ou Réglages › Forges et CI) : binaires officiels aux
-   versions figées (`apps/server/src/forges/forge-clis.ts`), installés dans
+   versions et empreintes SHA-256 figées (`apps/server/src/forges/forge-clis.ts`), installés dans
    `DATA_DIR/tools/bin/` et ajoutés au PATH du serveur et des agents. Un `gh` ou `glab` déjà
    présent sur le serveur est utilisé tel quel.
 6. **Outils des projets** : un projet peut activer [mise](https://mise.jdx.dev). Avant un agent
    dev ou review, Kanbrigade installe alors dans `DATA_DIR/tools/mise/` les versions de Node,
    Python, Java… que demande le dépôt (`.nvmrc`, `.python-version`, `.tool-versions`,
    `mise.toml`), et les shims de mise passent devant le PATH des agents de ce projet ; les harnais
-   écrits en JavaScript gardent le node du serveur. mise lui-même (binaire figé dans
+   écrits en JavaScript gardent le node du serveur. La version de pnpm, yarn ou bun déclarée par
+   le champ `packageManager` du `package.json` (que mise ne lit pas) lui est donnée par
+   `MISE_<OUTIL>_VERSION`, pour l'installation, les agents et la prévisualisation, sauf si le
+   dépôt la fixe déjà (`mise.toml`, `.tool-versions`). mise lui-même (binaire figé dans
    `apps/server/src/dev-tools/mise.ts`) s'installe dans `DATA_DIR/tools/bin/` au premier projet
    qui l'active, et se met à jour dans Réglages › Outils de développement.
    - _SDK Android_ (option du projet, serveur Linux x64) : command-line tools et JDK 17 Temurin,
@@ -181,8 +190,10 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
       PHP (`php -S`), ou commande libre. Dossier de l’application, commandes d’installation et de
       lancement et port se règlent par projet ; vide : la valeur du type. Le serveur reçoit un port
       libre dans `$PORT` ; s’il l’ignore (Vite), Kanbrigade prend la première adresse locale qu’il
-      affiche. Avec mise, les versions d’outils du dépôt sont installées avant ; Python et PHP en
-      ont besoin, l’image n’en contient pas.
+      affiche. Avec mise, les versions d’outils du dépôt sont installées avant, dont celle du
+      `packageManager` du `package.json` ; Python et PHP en ont besoin, l’image n’en contient pas.
+      Un shim de mise sans version pour le dossier de l’application est ignoré : pnpm ou yarn
+      passent alors par corepack, sinon par `npx`.
     - _Page_ : barre d’adresse, précédent, suivant, recharger ; mode Ordinateur ou Téléphone
       (émulation mobile : taille, user agent et événements tactiles ; toujours actif sur téléphone,
       avec un bouton Clavier) ; onglets Console (console et erreurs de la page) et Serveur (sortie

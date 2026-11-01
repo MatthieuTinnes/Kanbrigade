@@ -52,6 +52,14 @@ describe('agentEnv', () => {
     expect(env.GRADLE_OPTS).toContain('-Dorg.gradle.daemon.idletimeout=')
   })
 
+  it('gives mise the package manager’s version, for a project that uses mise', () => {
+    const packageManager = { name: 'pnpm', version: '10.19.0' }
+    expect(agentEnv({ mise: true, packageManager })).toMatchObject({
+      MISE_PNPM_VERSION: '10.19.0',
+    })
+    expect(agentEnv({ packageManager })).not.toHaveProperty('MISE_PNPM_VERSION')
+  })
+
   it('fixe l’auteur et le committer des commits quand l’identité est réglée', () => {
     const env = agentEnv({ git: { userName: 'Brigade', userEmail: 'bot@exemple.fr' } })
     expect(env).toMatchObject({

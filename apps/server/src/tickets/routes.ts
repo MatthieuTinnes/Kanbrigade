@@ -9,19 +9,17 @@ import {
   Ticket,
   TicketAttachment,
   TicketDiff,
-  TicketId,
   UpdateTicketBody,
 } from '@kanbrigade/shared'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { notFound } from '../lib/http-error.js'
+import { ProjectParams, TicketParams as Params } from '../lib/route-params.js'
 import type { ProjectService } from '../projects/project-service.js'
 import type { Workspaces } from '../projects/workspaces.js'
 import type { RunService } from '../runs/run-service.js'
 import { tooLarge, type TicketService } from './ticket-service.js'
 
-const ProjectParams = z.object({ projectId: z.string() })
-const Params = ProjectParams.extend({ id: TicketId })
 const AttachmentParams = Params.extend({ name: z.string() })
 
 export const ticketRoutes: FastifyPluginAsyncZod<{

@@ -80,6 +80,11 @@ function toolLines(
   return lines.length ? ['', ...lines] : []
 }
 
+/** First message of a fresh session: the role and its rules come before the request. */
+export function firstMessage(systemPrompt: string, prompt: string): string {
+  return `${systemPrompt}\n\n---\n\n${prompt}`
+}
+
 export function resumePrompt(question: string, answer: string, locale: Locale): string {
   return TEXTS[locale].resume(question, answer)
 }

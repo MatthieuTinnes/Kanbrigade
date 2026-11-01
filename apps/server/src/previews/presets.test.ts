@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 import { DEFAULT_PROJECT_PREVIEW, type ProjectPreview } from '@kanbrigade/shared'
 import { afterAll, describe, expect, it } from 'vitest'
 import { planPreview } from './presets.js'
@@ -21,7 +21,7 @@ function worktree(files: Record<string, string>): string {
 }
 
 const plan = (dir: string, settings: Partial<ProjectPreview> = {}, PATH = '') =>
-  planPreview({ ...DEFAULT_PROJECT_PREVIEW, ...settings }, dir, join(root, 'state'), PATH)
+  planPreview({ ...DEFAULT_PROJECT_PREVIEW, ...settings }, dir, join(root, 'state'), { PATH })
 
 describe('planPreview', () => {
   it('serves a plain HTML site itself', async () => {
@@ -45,6 +45,38 @@ describe('planPreview', () => {
       command: 'corepack pnpm run dev',
     })
     expect(await plan(dir)).toMatchObject({ install: 'npx --yes pnpm install' })
+  })
+
+  it('only keeps a mise shim when mise has a version of the tool for the app', async () => {
+    const dir = worktree({
+      'package.json': JSON.stringify({
+        scripts: { dev: 'vite' },
+        packageManager: 'pnpm@10.19.0+sha512.abc',
+      }),
+    })
+    const miseData = join(root, 'mise-data')
+    const shims = join(miseData, 'shims')
+    const bin = join(root, 'mise-bin')
+    mkdirSync(shims, { recursive: true })
+    mkdirSync(bin, { recursive: true })
+    writeFileSync(join(shims, 'pnpm'), '#!/bin/sh\nexit 1\n')
+    chmodSync(join(shims, 'pnpm'), 0o755)
+    // `mise which pnpm` finds a version when `$FAKE_MISE_WHICH` is set.
+    writeFileSync(join(bin, 'mise'), '#!/bin/sh\n[ -n "$FAKE_MISE_WHICH" ]\n')
+    chmodSync(join(bin, 'mise'), 0o755)
+    const PATH = [shims, bin].join(delimiter)
+
+    const previous = process.env.MISE_DATA_DIR
+    process.env.MISE_DATA_DIR = miseData
+    try {
+      const run = (env: Record<string, string>) =>
+        planPreview(DEFAULT_PROJECT_PREVIEW, dir, join(root, 'state'), env)
+      expect(await run({ PATH })).toMatchObject({ install: 'npx --yes pnpm@10.19.0 install' })
+      expect(await run({ PATH, FAKE_MISE_WHICH: '1' })).toMatchObject({ install: 'pnpm install' })
+    } finally {
+      if (previous === undefined) delete process.env.MISE_DATA_DIR
+      else process.env.MISE_DATA_DIR = previous
+    }
   })
 
   it('falls back on npm and the start script, and keeps the project’s commands', async () => {

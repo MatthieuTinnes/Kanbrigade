@@ -9,16 +9,15 @@ import {
   ForgeTokenStatus,
   Project,
   TicketForgeStatus,
-  TicketId,
 } from '@kanbrigade/shared'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { notFound } from '../lib/http-error.js'
+import { TicketParams } from '../lib/route-params.js'
 import type { DevApkService } from '../apks/dev-apk-service.js'
 import type { ForgeCliService } from './forge-clis.js'
 import type { ForgeService } from './forge-service.js'
 
-const TicketParams = z.object({ projectId: z.string(), id: TicketId })
 const CliParams = z.object({ forge: ForgeKind })
 
 export const forgeRoutes: FastifyPluginAsyncZod<{
