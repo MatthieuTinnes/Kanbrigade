@@ -5,8 +5,8 @@ with code in this repository.
 
 Kanbrigade is a self-hosted kanban board that hands each ticket to coding agents (Claude Code, Codex,
 OpenCode, Copilot): a **spec** agent writes the spec, a **dev** agent implements it and opens the
-PR, a **review** agent reviews it. The README (in French) is the functional reference; keep it up
-to date when behavior changes.
+PR, a **review** agent reviews it. The README is the functional reference; keep it up to date
+when behavior changes.
 
 ## Commands
 
@@ -146,9 +146,9 @@ MCP server.
 
 ## Conventions
 
-- Code, code comments and log messages are in **English**, CI workflows included (comments, step
-  names, error messages). The README stays in French for now. Older code still has French
-  comments: write new ones in English.
+- Code, code comments, log messages and the README are in **English**, CI workflows included
+  (comments, step names, error messages). Older code still has French comments: write new ones in
+  English.
 - The UI is translated with vue-i18n (French and English, picked by the `language` setting): every
   UI string goes through `t()` / `$t()` (or `<i18n-t>` around links), with its key in both
   `apps/web/src/i18n/locales/fr.ts` and `en.ts` (`en` is typed on `fr`, and

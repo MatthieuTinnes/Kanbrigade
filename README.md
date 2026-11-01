@@ -1,357 +1,344 @@
 # Kanbrigade
 
-Kanban self-hosted qui confie chaque ticket à des agents de code (Claude Code, Codex, OpenCode,
-GitHub Copilot) :
-un agent **spec** rédige la spec, un agent **dev** l’implémente et ouvre la PR, un agent **review** la relit.
+Self-hosted kanban board that hands each ticket to coding agents (Claude Code, Codex, OpenCode,
+GitHub Copilot):
+a **spec** agent writes the spec, a **dev** agent implements it and opens the PR, a **review** agent reviews it.
 
 ## Structure
 
 ```
 apps/
-  web/        Vue 3 + Vite + Pinia + Vue Router, PWA (design « Atelier », direction A)
-  server/     Fastify : API REST/OpenAPI, WebSocket, SQLite (Drizzle), agents, serveur MCP
+  web/        Vue 3 + Vite + Pinia + Vue Router, PWA (“Atelier” design, direction A)
+  server/     Fastify: REST/OpenAPI API, WebSocket, SQLite (Drizzle), agents, MCP server
 packages/
-  shared/     Schémas zod partagés : projet, ticket, exécution, question, événements, réglages
+  shared/     Shared zod schemas: project, ticket, run, question, events, settings
 ```
 
-## Démarrer
+## Getting started
 
 ```sh
 pnpm install
 cp .env.example .env
-pnpm dev            # web sur http://localhost:5173, API sur http://localhost:3000
+pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
 ```
 
-- Documentation de l’API : http://localhost:3000/api/docs (OpenAPI généré depuis les schémas zod)
-- Flux d’événements : WebSocket `/ws`
+- API documentation: http://localhost:3000/api/docs (OpenAPI generated from the zod schemas)
+- Event stream: WebSocket `/ws`
 
-## Fonctionnement
+## How it works
 
-1. **Projets** : un projet = un dépôt git, cloné dans `DATA_DIR/repos/<projet>`.
-   Il se crée depuis Projets › Nouveau projet (dépôt, tickets, agents, options : seul le dépôt
-   est requis) et se règle dans ses Paramètres, sous le projet dans le menu latéral. Le menu
-   range ses entrées par portée (projet courant, tous les projets, application) et se replie en
-   icônes avec la touche `[`.
-2. **Tickets** : un fichier markdown par ticket (`<id>-<slug>.md`, métadonnées en frontmatter),
-   dans le volume de données ou dans le dossier `.kanban/` du dépôt (interface `TicketStore`).
-   - _Création_ : le bouton « Nouveau ticket » du tableau ouvre une petite modale (titre,
-     description, colonne) pour les créations rapides. Son bouton « Ouvrir en plein écran » passe,
-     sans perdre la saisie, à la page « Nouveau ticket » (`/p/<projet>/tickets/new`, colonne
-     présélectionnée avec `?status=<colonne>`), mise en page comme la fiche du ticket : éditeur
-     markdown complet et pièces jointes dès la création. Ces fichiers restent dans le navigateur
-     (aperçu local) jusqu’à « Créer le ticket » : le ticket est alors créé en Backlog, ses fichiers
-     envoyés et les liens de la description pointés vers eux, puis il rejoint la colonne choisie.
-     L’agent d’une colonne à lancement automatique voit donc les pièces jointes dès le départ.
-   - _Renommage_ : le crayon à côté du titre, sur la fiche du ticket, le rend modifiable (Entrée
-     enregistre, Échap annule). Le slug suit le titre tant que le ticket n’a pas de branche ; dès
-     qu’un agent ou un aperçu a créé sa branche et son worktree, il est figé : seul le titre change.
-   - _Pièces jointes_ : la section « Pièces jointes » de la fiche du ticket ajoute des fichiers
-     (bouton ou glisser-déposer), les affiche (vignette pour les images) et les supprime. Coller ou
-     déposer une image dans l’éditeur de la description l’ajoute aussi et insère son lien au
-     curseur (une image collée sans nom devient `collage-<horodatage>.png`). Sont acceptés les
-     images png, jpg, gif et webp (pas de SVG) et les fichiers texte (txt, md, json, yaml, log, csv,
-     xml, html, css, sql, sources de code courantes…), 10 Mo maximum par fichier ; le type se lit à
-     l’extension. Les fichiers vivent à côté des tickets, dans `attachments/<id>/` (indexé par
-     l’id : renommer le ticket ne déplace rien, le supprimer les efface), avec des noms assainis
-     et un suffixe en cas de doublon (`capture-1.png`). Ils ne figurent pas dans le frontmatter.
-     Les agents en voient la liste et le chemin absolu dans `get_ticket`, et en lisent le contenu
-     avec `get_attachment` (image ou texte).
-   - _Diff_ : l’onglet Diff de la fiche montre les changements de la branche du ticket par rapport
-     à la branche principale (modifications non commitées du worktree comprises), avec le total
-     `+N −M` dans l’onglet et l’en-tête. Le sommaire des fichiers mène à leur bloc ; chaque fichier
-     a un en-tête collant (chemin, statut, `+x −y`) et se replie. Lignes colorées et numérotées,
-     vue unifiée ou côte à côte (grand écran) ; fichiers binaires et de plus de 1000 lignes
-     repliés par défaut.
-3. **Lancement automatique** : un ticket qui entre en Spec, Dev ou Review lance l’agent de la
-   colonne, avec l’agent par défaut du projet. Un agent dev qui réussit fait passer le ticket en
-   Review, ce qui lance la review. Le lancement automatique de la review se désactive dans les
-   réglages (Harnais) ou par projet, qui peut aussi reprendre le réglage de l’application : le
-   ticket attend alors en Review qu’on lance l’agent à la main.
-   - _Cycle de vie_ : sur la fiche du ticket, une frise des étapes (Backlog, Spec, Prêt, Dev,
-     Review, Fait) est le seul endroit où l’on change d’étape et lance les agents. Elle montre
-     l’étape actuelle et l’état de son agent (en cours, question, terminé, échec). Un bouton
-     propose l’étape suivante : « Valider la spec », « Lancer le dev », « Renvoyer au dev » (review
-     bloquante ou CI en échec), « Valider »… ; pendant une exécution, « Voir l’exécution » (ou
-     « Répondre ») et « Arrêter l’agent ». Cliquer une étape avec un agent ouvre le panneau de
-     lancement (agent, modèle et mode repliés sur les réglages du projet, consigne, ou « Déplacer
-     seulement ») ; cliquer l’étape actuelle relance son agent ; une étape sans agent déplace le
-     ticket tout de suite, avec « Annuler ». Un agent qui tourne encore sur le ticket est arrêté
-     avant (le panneau le signale). Depuis une spec terminée, cliquer Dev valide et lance le dev
-     en un clic. Côté API, une seule route : `POST …/tickets/:id/transition`.
-   - _Retouches_ : depuis l’onglet Review, « Ajouter aux instructions du dev » reprend une
-     remarque de l’agent dans le panneau Dev ; « Renvoyer au dev » préremplit les remarques
-     bloquantes ou les jobs de CI en échec. L’agent dev corrige sur la même branche et met à jour
-     la PR existante.
-   - Sur le tableau, le glisser-déposer garde son comportement : il déplace le ticket, et l’agent
-     de la colonne ne démarre que si le projet a le lancement automatique.
-4. **Isolation** : un `git worktree` par ticket, sur la branche `ticket/<id>-<slug>` (slug figé à
-   la création de la branche, voir _Renommage_).
-5. **Harnais installés à la demande** : l’image n’embarque aucun agent. Au premier lancement,
-   l’onboarding fait choisir, installer et connecter un harnais ; d’autres s’ajoutent dans les
-   réglages. Chaque harnais (paquets npm aux versions figées, voir
-   `apps/server/src/harnesses/catalog.ts`) s’installe dans `DATA_DIR/harnesses/<id>/`, et sa
-   connexion au fournisseur se fait dans un terminal de l’interface. De même pour `gh` et
-   `glab` (dernière étape de l’onboarding, ou Réglages › Forges et CI) : binaires officiels aux
-   versions et empreintes SHA-256 figées (`apps/server/src/forges/forge-clis.ts`), installés dans
-   `DATA_DIR/tools/bin/` et ajoutés au PATH du serveur et des agents. Un `gh` ou `glab` déjà
-   présent sur le serveur est utilisé tel quel.
-6. **Outils des projets** : un projet peut activer [mise](https://mise.jdx.dev). Avant un agent
-   dev ou review, Kanbrigade installe alors dans `DATA_DIR/tools/mise/` les versions de Node,
-   Python, Java… que demande le dépôt (`.nvmrc`, `.python-version`, `.tool-versions`,
-   `mise.toml`), et les shims de mise passent devant le PATH des agents de ce projet ; les harnais
-   écrits en JavaScript gardent le node du serveur. La version de pnpm, yarn ou bun déclarée par
-   le champ `packageManager` du `package.json` (que mise ne lit pas) lui est donnée par
-   `MISE_<OUTIL>_VERSION`, pour l'installation, les agents et la prévisualisation, sauf si le
-   dépôt la fixe déjà (`mise.toml`, `.tool-versions`). mise lui-même (binaire figé dans
-   `apps/server/src/dev-tools/mise.ts`) s'installe dans `DATA_DIR/tools/bin/` au premier projet
-   qui l'active, et se met à jour dans Réglages › Outils de développement.
-   - _SDK Android_ (option du projet, serveur Linux x64) : command-line tools et JDK 17 Temurin,
-     aux versions et empreintes figées dans `apps/server/src/dev-tools/android-sdk.ts`, installés
-     dans `DATA_DIR/tools/android/`, licences acceptées. Les agents du projet reçoivent
-     `ANDROID_HOME` et `JAVA_HOME`, et Gradle télécharge dans le SDK les plateformes et
-     build-tools du projet. Pas d'émulateur : construction et tests unitaires seulement. Gradle
-     demande de la mémoire : prévoir `MEMORY_LIMIT=6g` ou plus en déploiement.
-   - _APK de l'agent dev_ : l'agent dev construit l'APK de debug avant de terminer. Quand il
-     réussit (ou que sa session synchrone se ferme), Kanbrigade prend l'APK construit pendant
-     l'exécution dans `build/outputs/apk/` du worktree (debug ou universel d'abord), le copie dans
-     `DATA_DIR/apks/` et le sert sous un lien aléatoire, en QR code sur la fiche du ticket, comme
-     ceux de la CI (le plus récent des deux l'emporte). Sans PR ni CI, donc. La fiche (avec la date
-     de build) et la carte du ticket gardent le dernier APK quel que soit l'état du ticket, même
-     terminé ou sa PR fusionnée.
-7. **Commits et PR** (Réglages › Commits et PR, modifiables par projet) : auteur des commits des
-   agents (`GIT_AUTHOR_*` et `GIT_COMMITTER_*` dans leur environnement ; vide : la configuration
-   git du serveur), format des messages (Conventional Commits, gitmoji, les deux, ou celui du
-   dépôt) et langue des commits, du titre et de la description des PR (anglais par défaut).
-   L'agent dev reçoit le format et la langue dans son prompt système.
-8. **Prompts des agents** (Réglages › Agents, modifiables par projet) : les consignes propres à
-   chaque agent (spec, dev, review), c'est-à-dire son rôle et ses étapes. Un champ vide reprend le
-   réglage de l'application, puis le prompt par défaut (affiché en grisé) ; « Rétablir le défaut »
-   vide le champ. Kanbrigade ajoute toujours au prompt système les outils MCP du ticket, la manière
-   de poser les questions selon le mode, la langue et, pour l'agent dev, les conventions de commit.
-   Le prompt est lu au lancement : le modifier ne change pas les exécutions en cours.
-9. **Deux modes** :
-   - _asynchrone_ : le harnais piloté par l’[Agent Client Protocol](https://agentclientprotocol.com)
-     (un processus ACP par exécution). Les permissions sont accordées selon le rôle (spec et
-     review ne modifient pas le dépôt), les questions arrivent par `elicitation/create` (outil
-     natif du harnais) ou par `ask_user`, dont la réponse est envoyée au tour suivant ;
-   - _synchrone_ : le CLI du harnais dans une session tmux, diffusée vers xterm.js
-     (on peut fermer l’onglet et se rattacher ; sur téléphone, journal en lecture seule).
-     L’agent pose ses questions dans la conversation et l’utilisateur y répond dans le CLI.
+1. **Projects**: one project = one git repository, cloned into `DATA_DIR/repos/<project>`.
+   It is created from Projects › New project (repository, tickets, agents, options: only the
+   repository is required) and configured in its Settings, under the project in the side menu. The
+   menu groups its entries by scope (current project, all projects, application) and collapses to
+   icons with the `[` key.
+2. **Tickets**: one markdown file per ticket (`<id>-<slug>.md`, metadata in frontmatter), in the
+   data volume or in the repository’s `.kanban/` folder (`TicketStore` interface).
+   - _Creation_: the board’s “New ticket” button opens a small dialog (title, description, column)
+     for quick creation. Its “Open full page” button switches, without losing what was typed, to
+     the “New ticket” page (`/p/<project>/tickets/new`, column preselected with
+     `?status=<column>`), laid out like the ticket page: full markdown editor and attachments from
+     the start. These files stay in the browser (local preview) until “Create the ticket”: the
+     ticket is then created in Backlog, its files uploaded and the description’s links pointed to
+     them, then it moves to the chosen column. The agent of an auto-start column therefore sees the
+     attachments from the start.
+   - _Renaming_: the pencil next to the title, on the ticket page, makes it editable (Enter saves,
+     Escape cancels). The slug follows the title as long as the ticket has no branch; once an agent
+     or a preview has created its branch and worktree, it is frozen: only the title changes.
+   - _Attachments_: the “Attachments” section of the ticket page adds files (button or drag and
+     drop), shows them (thumbnail for images) and deletes them. Pasting or dropping an image into
+     the description editor adds it too and inserts its link at the cursor (a pasted image without
+     a name becomes `collage-<timestamp>.png`). Accepted: png, jpg, gif and webp images (no SVG)
+     and text files (txt, md, json, yaml, log, csv, xml, html, css, sql, common source code…),
+     10 MB maximum per file; the type is read from the extension. The files live next to the
+     tickets, in `attachments/<id>/` (indexed by id: renaming the ticket moves nothing, deleting it
+     erases them), with sanitized names and a suffix for duplicates (`capture-1.png`). They are not
+     listed in the frontmatter. Agents see their list and absolute path in `get_ticket`, and read
+     their content with `get_attachment` (image or text).
+   - _Diff_: the Diff tab of the ticket page shows the changes of the ticket’s branch against the
+     main branch (uncommitted changes of the worktree included), with the `+N −M` total in the tab
+     and the header. The file summary links to each file’s block; each file has a sticky header
+     (path, status, `+x −y`) and collapses. Colored, numbered lines, unified or side-by-side view
+     (large screens); binary files and files over 1000 lines collapsed by default.
+3. **Auto-start**: a ticket entering Spec, Dev or Review starts the column’s agent, with the
+   project’s default agent. A successful dev agent moves the ticket to Review, which starts the
+   review. Auto-start of the review can be turned off in the settings (Harnesses) or per project,
+   which can also follow the application setting: the ticket then waits in Review until the agent
+   is started by hand.
+   - _Lifecycle_: on the ticket page, a timeline of the stages (Backlog, Spec, Ready, Dev, Review,
+     Done) is the only place where the stage changes and agents start. It shows the current stage
+     and the state of its agent (running, question, finished, failed). A button offers the next
+     step: “Approve the spec”, “Start the dev”, “Send back to dev” (blocking review or failed CI),
+     “Approve”…; during a run, “See the run” (or “Answer”) and “Stop the agent”. Clicking a stage
+     with an agent opens the start panel (agent, model and mode collapsed to the project settings,
+     instructions, or “Only move it”); clicking the current stage restarts its agent; a stage
+     without an agent moves the ticket right away, with “Undo”. An agent still running on the
+     ticket is stopped first (the panel says so). From a finished spec, clicking Dev approves and
+     starts the dev in one click. On the API side, a single route: `POST …/tickets/:id/transition`.
+   - _Rework_: from the Review tab, “Add to the dev instructions” copies a remark of the agent into
+     the Dev panel; “Send back to dev” prefills the blocking remarks or the failed CI jobs. The dev
+     agent fixes them on the same branch and updates the existing PR.
+   - On the board, drag and drop keeps its behavior: it moves the ticket, and the column’s agent
+     only starts if the project has auto-start.
+4. **Isolation**: one `git worktree` per ticket, on the `ticket/<id>-<slug>` branch (slug frozen
+   when the branch is created, see _Renaming_).
+5. **Harnesses installed on demand**: the image ships no agent. On first launch, the onboarding
+   has you choose, install and log in to a harness; others are added in the settings. Each harness
+   (npm packages at pinned versions, see `apps/server/src/harnesses/catalog.ts`) is installed into
+   `DATA_DIR/harnesses/<id>/`, and its login to the provider happens in a terminal of the UI. Same
+   for `gh` and `glab` (last onboarding step, or Settings › Forges and CI): official binaries at
+   pinned versions and SHA-256 checksums (`apps/server/src/forges/forge-clis.ts`), installed into
+   `DATA_DIR/tools/bin/` and added to the PATH of the server and the agents. A `gh` or `glab`
+   already on the server is used as is.
+6. **Project tools**: a project can enable [mise](https://mise.jdx.dev). Before a dev or review
+   agent, Kanbrigade then installs into `DATA_DIR/tools/mise/` the versions of Node, Python,
+   Java… the repository asks for (`.nvmrc`, `.python-version`, `.tool-versions`, `mise.toml`), and
+   mise’s shims go in front of the PATH of this project’s agents; harnesses written in JavaScript
+   keep the server’s node. The pnpm, yarn or bun version declared by the `packageManager` field of
+   `package.json` (which mise does not read) is given to it through `MISE_<TOOL>_VERSION`, for the
+   install, the agents and the preview, unless the repository already pins it (`mise.toml`,
+   `.tool-versions`). mise itself (binary pinned in `apps/server/src/dev-tools/mise.ts`) is
+   installed into `DATA_DIR/tools/bin/` with the first project that enables it, and is updated in
+   Settings › Development tools.
+   - _Android SDK_ (project option, Linux x64 server): command-line tools and Temurin JDK 17, at
+     the versions and checksums pinned in `apps/server/src/dev-tools/android-sdk.ts`, installed
+     into `DATA_DIR/tools/android/`, licenses accepted. The project’s agents get `ANDROID_HOME` and
+     `JAVA_HOME`, and Gradle downloads the project’s platforms and build-tools into the SDK. No
+     emulator: build and unit tests only. Gradle needs memory: plan for `MEMORY_LIMIT=6g` or more
+     in deployment.
+   - _Dev agent APK_: the dev agent builds the debug APK before finishing. When it succeeds (or its
+     synchronous session closes), Kanbrigade takes the APK built during the run in the worktree’s
+     `build/outputs/apk/` (debug or universal first), copies it into `DATA_DIR/apks/` and serves it
+     under a random link, as a QR code on the ticket page, like the CI ones (the most recent of the
+     two wins). So no PR or CI is needed. The ticket page (with the build date) and the ticket card
+     keep the latest APK whatever the ticket’s state, even done or with its PR merged.
+7. **Commits and PRs** (Settings › Commits and PRs, overridable per project): author of the agents’
+   commits (`GIT_AUTHOR_*` and `GIT_COMMITTER_*` in their environment; empty: the server’s git
+   configuration), message format (Conventional Commits, gitmoji, both, or the repository’s) and
+   language of the commits and of the PR title and description (English by default). The dev agent
+   gets the format and the language in its system prompt.
+8. **Agent prompts** (Settings › Agents, overridable per project): the instructions specific to
+   each agent (spec, dev, review), that is its role and its steps. An empty field falls back to the
+   application setting, then to the default prompt (shown in grey); “Restore the default” empties
+   the field. Kanbrigade always adds to the system prompt the ticket’s MCP tools, how to ask
+   questions depending on the mode, the language and, for the dev agent, the commit conventions.
+   The prompt is read at start: editing it does not change running runs.
+9. **Two modes**:
+   - _asynchronous_: the harness driven over the [Agent Client Protocol](https://agentclientprotocol.com)
+     (one ACP process per run). Permissions are granted by role (spec and review do not modify
+     the repository), questions come through `elicitation/create` (the harness’s native tool) or
+     through `ask_user`, whose answer is sent on the next turn;
+   - _synchronous_: the harness CLI in a tmux session, streamed to xterm.js (you can close the tab
+     and reattach; on a phone, read-only log). The agent asks its questions in the conversation and
+     the user answers them in the CLI.
 
-   Au lancement depuis la frise du ticket, le panneau permet de changer l’agent, le mode, le
-   modèle (liste du harnais, ou saisie libre s’il n’en fournit pas) et d’ajouter une consigne ;
-   sans choix, le modèle est celui de l’étape du projet, puis celui de l’application, puis le
-   défaut du harnais. Le panneau affiche ce modèle par défaut avant le lancement. Le modèle de chaque exécution est
-   indiqué sur sa page et dans l’historique du ticket (« défaut du harnais » quand aucun n’a été
-   choisi).
+   When starting from the ticket’s timeline, the panel lets you change the agent, the mode, the
+   model (the harness’s list, or free input if it provides none) and add instructions; without a
+   choice, the model is the project stage’s, then the application’s, then the harness default.
+   The panel shows this default model before the start. The model of each run is shown on its page
+   and in the ticket’s history (“harness default” when none was chosen).
 
-10. **Serveur MCP de la plateforme** (`/mcp/<jeton par exécution>`) : `get_ticket`,
-    `get_attachment`, `update_ticket`, `ask_user` (asynchrone seulement), `set_pull_request`,
-    `submit_review`. Tous
-    les harnais et les deux modes passent par lui : le ticket reste la seule source de vérité.
-    - _Serveurs MCP externes_ (Réglages › Serveurs MCP, activés par projet) : un catalogue de
-      serveurs (Jira, Sentry, docs, bases de données, Playwright…) en `http`, `sse` ou `stdio`
-      (une commande locale comme `npx …` ou `uvx …`, lancée avec les mêmes droits que le shell
-      des agents), avec leurs en-têtes ou leurs variables d’environnement. Ces valeurs sont des
-      secrets : l’API les renvoie masquées et le masque renvoyé les garde inchangées. Le nom d’un
-      serveur (pas `kanbrigade…`, réservé) ne change plus une fois enregistré. Chaque projet
-      choisit dans ses paramètres les rôles qui reçoivent chaque serveur (spec, dev, review,
-      discussion ; aucun par défaut) ; un serveur retiré du catalogue disparaît des projets.
-    - _Injection_ : en asynchrone, les serveurs s’ajoutent à `session/new` comme à
-      `session/resume` / `session/load` (une exécution reprise après un redémarrage les
-      retrouve) ; un transport que le harnais n’annonce pas (`mcpCapabilities`) est ignoré avec
-      un message dans le fil, sans faire échouer l’exécution. En synchrone, chaque CLI les reçoit
-      dans son format : `--mcp-config` (Claude), `-c mcp_servers.<nom>.*` (Codex, qui ne gère pas
-      `sse`), `OPENCODE_CONFIG_CONTENT` (OpenCode), `--additional-mcp-config` (Copilot). L’agent
-      de discussion reçoit un changement à sa prochaine session.
-    - _Permissions_ : l’agent dev reçoit tous les outils. Les agents spec, review et de
-      discussion n’appellent les outils d’un serveur externe (reconnus à leur nom,
-      `mcp__<serveur>__<outil>` ou équivalent) que si ce serveur est marqué « de confiance pour
-      les rôles en lecture seule » ; sinon l’appel est refusé et le fil l’indique.
-11. **File d’attente** : les exécutions `queued` dans SQLite, avec une limite d’agents en parallèle.
-    Au redémarrage, une exécution en pause reprend sa session quand on répond à sa question.
-    L’onglet Exécutions et la page d’une exécution affichent son coût estimé et ses tokens
-    (entrée ↓ / sortie ↑, détail du cache et de la réflexion en infobulle), cumulés sur tous ses
-    tours, reprises comprises. Ils viennent du harnais en mode asynchrone (`usage` d’ACP) ; « — »
-    en mode synchrone ou quand le harnais ne les fournit pas.
-12. **Suivi des forges** (Octokit, `@gitbeaker/rest`) : par interrogation régulière, pas de
-    webhooks. Pour chaque ticket en Dev ou en Review, le serveur lit la PR/MR (retrouvée par sa
-    branche si l’agent ne l’a pas transmise), l’état des jobs de CI et les artefacts. Le premier
-    APK trouvé dans un artefact est extrait et servi par Kanbrigade sous un lien aléatoire
-    (`/api/apks/<jeton>/<fichier>.apk`), affiché en QR code sur la fiche du ticket. Une PR
-    fusionnée fait passer le ticket en Fait.
-    - Jetons : réglages, sinon `GITHUB_TOKEN`/`GH_TOKEN` ou `gh auth token` ; `GITLAB_TOKEN` ou
-      la configuration de `glab`. Il faut la lecture des PR, des checks et des artefacts.
-    - GitLab auto-hébergé : renseigner l’instance dans les réglages si son nom ne contient pas
-      « gitlab ».
-    - QR code : renseigner l’adresse du serveur vue depuis le téléphone (Réglages › Appareils
-      mobiles), sinon il pointe vers l’adresse du navigateur.
-13. **Agent de discussion** : pour préparer les nouvelles fonctionnalités avec un agent, avant le
-    tableau. Il s’ouvre dans un panneau à droite de n’importe quelle page (touche `c`, entrée
-    Discussion du menu, bouton Discuter du tableau), en pleine page (`/p/<projet>/chat`, et sur
-    téléphone par l’onglet Discuter), ou depuis la fiche d’un ticket (Discuter), qui joint alors le
-    ticket au message.
-    - _Ce qu’il peut faire_ : lire le code (sans rien modifier ni exécuter, comme l’agent spec) et
-      tous les tickets du projet, créer des tickets et en réécrire le titre ou le corps.
-      Il ne range un ticket qu’en Backlog ou en Prêt, où aucun agent ne démarre : c’est vous qui
-      l’envoyez en Spec ou en Dev depuis le tableau.
-    - _Code à jour_ : l’agent lit sa propre copie de la branche principale du dépôt distant
-      (`worktrees/<projet>/.chat`, un worktree détaché sur `origin/<branche>`), remise à jour par un
-      `git fetch` avant chacun de ses tours. Le fil indique le commit lu quand il change, et l’agent
-      est prévenu que le code a bougé. Le clone lui-même n’est pas touché : sa branche extraite
-      reste celle du clonage, et il porte les tickets rangés dans `.kanban/`.
-    - _Écriture directe, avec Annuler_ : chaque création ou modification s’affiche dans le fil en
-      carte (colonne, changements de la description), et le ticket concerné s’illumine sur le
-      tableau. « Annuler » supprime le ticket créé ou remet le titre, le corps et la colonne
-      d’avant ; c’est refusé si le ticket a changé depuis (annulez d’abord les changements plus
-      récents). L’agent apprend les annulations avec votre message suivant.
-    - _Conversations_ : une par sujet, gardées dans SQLite et listées dans l’en-tête du panneau
-      (le titre est votre premier message). Une nouvelle discussion prend l’agent et le modèle de
-      l’étape Spec du projet (ou un autre harnais installé, au choix). Le modèle se choisit sous
-      la zone de saisie (liste du harnais, ou saisie libre s’il n’en fournit pas) et se change en
-      cours de discussion : l’agent redémarre et reprend sa session avec le nouveau modèle. Le processus de l’agent
-      reste ouvert entre deux messages et s’arrête après 15 minutes sans message ; le message
-      suivant reprend sa session. Ses questions s’affichent dans le fil, avec leurs options.
-    - _Citer un ticket ou un projet_ : dans la saisie, `#` propose les tickets du projet et `@`
-      les autres projets (flèches et Entrée ou Tab pour choisir, Échap pour fermer). Les tickets
-      cités sont joints au message. Un projet cité le reste pour toute la discussion : l’agent lit
-      aussi son code (sa propre copie, `worktrees/<projet>/.chat`, mise à jour à chaque tour) et
-      ses tickets, et peut y créer ou modifier des tickets (toujours en Backlog ou en Prêt, avec
-      Annuler). L’en-tête du panneau liste les projets de la discussion, et les cartes de ticket
-      indiquent leur projet quand ce n’est pas celui de la discussion. L’agent peut aussi lire un
-      projet que vous n’avez pas cité (`project_code`) : il rejoint alors la discussion.
-    - _Serveur MCP_ : `/mcp/chat/<jeton par conversation>`, avec `list_projects`, `project_code`,
-      `list_tickets`, `get_ticket`, `get_attachment`, `create_ticket` et `update_ticket` (les
-      outils de tickets prennent un paramètre `project` pour viser un autre projet).
-14. **Prévisualisation** : le bouton « Prévisualiser » de la fiche d’un ticket lance son
-    application sur le serveur, depuis son worktree, et l’affiche dans la page « Prévisualisation »
-    (`/p/<projet>/tickets/<id>/preview`). Ni conteneur ni domaine : l’application écoute sur un port
-    local du serveur, un Chromium headless l’ouvre, et la page en reçoit l’écran (images JPEG par
-    WebSocket, `Page.startScreencast` du protocole DevTools) et lui renvoie souris, tactile et
-    clavier.
-    - _Types_ (Paramètres du projet › Prévisualisation) : détection automatique, site statique
-      (servi par Kanbrigade), Node.js (installation et script `dev`, `start` ou `serve` avec le
-      gestionnaire du lockfile), Python (virtualenv hors du worktree, puis Django, Flask ou FastAPI),
-      PHP (`php -S`), ou commande libre. Dossier de l’application, commandes d’installation et de
-      lancement et port se règlent par projet ; vide : la valeur du type. Le serveur reçoit un port
-      libre dans `$PORT` ; s’il l’ignore (Vite), Kanbrigade prend la première adresse locale qu’il
-      affiche. Avec mise, les versions d’outils du dépôt sont installées avant, dont celle du
-      `packageManager` du `package.json` ; Python et PHP en ont besoin, l’image n’en contient pas.
-      Un shim de mise sans version pour le dossier de l’application est ignoré : pnpm ou yarn
-      passent alors par corepack, sinon par `npx`. Si le worktree existe déjà, un dossier
-      d’application absent ou un type non reconnu est refusé tout de suite, avec son motif ;
-      sinon l’erreur s’affiche dans l’état de la prévisualisation.
-    - _Page_ : barre d’adresse, précédent, suivant, recharger ; mode Ordinateur ou Téléphone
-      (émulation mobile : taille, user agent et événements tactiles ; toujours actif sur téléphone,
-      avec un bouton Clavier) ; onglets Console (console et erreurs de la page) et Serveur (sortie
-      des commandes). Une seule page affiche une prévisualisation : l’ouvrir ailleurs la reprend.
-    - _Navigateur_ : `chrome-headless-shell` de Chrome for Testing (version et empreinte figées dans
-      `apps/server/src/dev-tools/chromium.ts`), installé dans `DATA_DIR/tools/chromium/` à la
-      première prévisualisation, ou un Chrome du serveur (`CHROME_PATH`, sinon `chromium` du PATH).
-      Un seul processus, piloté par `--remote-debugging-pipe` (pas de port), avec un contexte par
-      prévisualisation ; il s’arrête deux minutes après la dernière. Il ne joint ni le port de
-      Kanbrigade ni les adresses privées (autres conteneurs) : pages et requêtes des scripts vers
-      elles sont bloquées et signalées dans la console.
-    - _Limites_ : trois prévisualisations à la fois (la plus ancienne s’arrête), arrêt après 30 min
-      sans personne pour regarder, au passage du ticket en Fait et au redémarrage du serveur. Le
-      rendu suit le débit (images de 5 à 15 par seconde) : bien pour tester une interface, pas pour
-      juger une animation. Ni son, ni envoi de fichiers, ni DevTools.
-15. **Notifications** : via un serveur [Apprise API](https://github.com/caronc/apprise-api)
-    (ntfy, Telegram, Gotify, e-mail…) pour les questions, PR créées ou fusionnées, CI en échec,
-    APK prêts et reviews.
-16. **Mode sombre** : Réglages › Langue et apparence, au choix Système (par défaut, suit
-    l’appareil), Clair ou Sombre. Le choix est mémorisé par navigateur (`localStorage`), sans
-    réglage serveur.
-17. **Langue** (Réglages › Langue et apparence) : français ou anglais (par défaut). Un seul réglage,
-    enregistré sur le serveur (`language` de `/api/settings`), pour l’interface et les agents :
-    il s’applique tout de suite à toute l’interface (libellés, dates, durées, montants, tailles de
-    fichiers) et aux exécutions et tours de discussion suivants (prompts système, prompt initial,
-    consignes de reprise, de rework et de correction de CI), sans changer une exécution en cours.
-    Les agents rédigent la spec, leurs questions et leurs résumés dans cette langue ; la langue
-    des commits et des PR reste celle de Réglages › Commits et PR. Avant le chargement des
-    réglages, l’interface prend la dernière langue connue de ce navigateur, sinon la sienne
-    (`fr*` : français, sinon anglais). Les messages d’erreur du serveur, les notifications et
-    les descriptions des outils MCP restent en français pour l’instant.
-18. **Bibliothèque de skills** (Réglages › Skills) : des skills au format
-    [Agent Skills](https://agentskills.io), un dossier avec un `SKILL.md` (frontmatter `name` et
-    `description`) et ses scripts ou ressources, rangés dans `DATA_DIR/skills/<name>/`. Le nom
-    (lettres minuscules, chiffres et tirets, 64 caractères maximum) est unique ; nom et description
-    ne sont lus que dans le `SKILL.md`, SQLite (table `skills`) garde l’origine et les dates. Les
-    skills commités dans un dépôt marchent déjà, l’agent tournant dans le worktree.
-    - _Activation_ (Paramètres du projet › Skills) : pour chaque skill de la bibliothèque, les
-      rôles qui le reçoivent (spec, dev, review, discussion), aucun par défaut. Un skill supprimé de
-      la bibliothèque disparaît des projets.
-    - _Installation_ : avant chaque exécution (asynchrone ou synchrone), Kanbrigade retire du
-      worktree les skills du rôle précédent puis copie ceux du rôle, dans le dossier que lit le
-      harnais de l’exécution : `.claude/skills/` (Claude Code), `.agents/skills/` (Codex),
-      `.opencode/skills/` (OpenCode), `.github/skills/` (Copilot). Pour l’agent de discussion, ils
-      vont dans sa copie du code après chaque synchronisation (les dossiers des autres harnais y
-      restent, la copie étant partagée par les discussions). Les quatre harnais découvrent ces
-      dossiers d’eux-mêmes : rien n’est ajouté au prompt système.
-    - _Hors de git_ : les chemins installés vont dans `info/exclude` du clone (partagé par ses
-      worktrees, d’où des chemins exacts), et la liste des skills installés dans le dossier git
-      propre au worktree : ils n’apparaissent ni dans `git status`, ni dans les commits de l’agent
-      dev, ni dans le diff du ticket.
-    - Un skill du même nom déjà présent dans un dossier que lit le harnais (committé dans le dépôt)
-      n’est jamais écrasé : celui du dépôt l’emporte, et le fil de l’exécution le signale.
-    - _Git_ : URL, ref (branche, tag ou commit ; vide : branche par défaut) et dossier optionnel
-      (par exemple `https://github.com/anthropics/skills`, dossier `skills/pdf`). Kanbrigade
-      récupère le dépôt (`git fetch --depth 1`), liste les `SKILL.md` trouvés sous le dossier et
-      importe ceux qu’on coche. « Mettre à jour » récupère à nouveau le même dossier à la même ref.
-      Les dépôts privés de GitHub et GitLab passent par les jetons de Réglages › Forges et CI (puis
-      l’environnement, puis `gh`/`glab`). Les liens symboliques ne sont pas copiés.
-    - _Zip_ : une archive de 20 Mo au plus (50 Mo et 2 000 fichiers une fois extraite), dont
-      chaque dossier avec un `SKILL.md` devient un skill. Une archive avec un chemin absolu, un
-      segment `..` ou un lien symbolique est refusée en entier.
-    - _Éditeur_ : créer un skill ou modifier son `SKILL.md` (les autres fichiers restent). Le `name`
-      ne change pas (supprimer et recréer pour renommer). Un skill importé de git devient local une
-      fois modifié : il ne se met plus à jour depuis le dépôt.
-    - Un `SKILL.md` sans frontmatter, sans `name` ou `description` valides est refusé avec son
-      motif ; un nom déjà pris aussi. API : `/api/skills` (liste, détail, `POST` éditeur, `PUT`,
-      `DELETE`, `git/scan`, `git`, `zip`, `<name>/update`), événements `skill.updated` et
-      `skill.deleted`.
+10. **Platform MCP server** (`/mcp/<per-run token>`): `get_ticket`, `get_attachment`,
+    `update_ticket`, `ask_user` (asynchronous only), `set_pull_request`, `submit_review`. All
+    harnesses and both modes go through it: the ticket stays the single source of truth.
+    - _External MCP servers_ (Settings › MCP servers, enabled per project): a catalog of servers
+      (Jira, Sentry, docs, databases, Playwright…) over `http`, `sse` or `stdio` (a local command
+      such as `npx …` or `uvx …`, run with the same rights as the agents’ shell), with their
+      headers or environment variables. These values are secrets: the API returns them masked and
+      sending the mask back keeps them unchanged. A server’s name (not `kanbrigade…`, reserved)
+      can no longer change once saved. Each project chooses in its settings the roles that get each
+      server (spec, dev, review, chat; none by default); a server removed from the catalog
+      disappears from the projects.
+    - _Injection_: in asynchronous mode, the servers are added to `session/new` as well as to
+      `session/resume` / `session/load` (a run resumed after a restart gets them back); a
+      transport the harness does not advertise (`mcpCapabilities`) is skipped with a message in the
+      thread, without failing the run. In synchronous mode, each CLI gets them in its own format:
+      `--mcp-config` (Claude), `-c mcp_servers.<name>.*` (Codex, which does not support `sse`),
+      `OPENCODE_CONFIG_CONTENT` (OpenCode), `--additional-mcp-config` (Copilot). The chat agent
+      gets a change at its next session.
+    - _Permissions_: the dev agent gets every tool. The spec, review and chat agents only call the
+      tools of an external server (recognized by their name, `mcp__<server>__<tool>` or
+      equivalent) if that server is flagged “Trusted for the read-only roles”; otherwise the call
+      is denied and the thread says so.
+11. **Queue**: `queued` runs in SQLite, with a limit of parallel agents. After a restart, a paused
+    run resumes its session when its question is answered. The Runs tab and a run’s page show its
+    estimated cost and its tokens (input ↓ / output ↑, cache and reasoning breakdown in a tooltip),
+    summed over all its turns, resumes included. They come from the harness in asynchronous mode
+    (ACP `usage`); “—” in synchronous mode or when the harness does not provide them.
+12. **Forge tracking** (Octokit, `@gitbeaker/rest`): by regular polling, no webhooks. For each
+    ticket in Dev or Review, the server reads the PR/MR (found by its branch if the agent did not
+    pass it), the state of the CI jobs and the artifacts. The first APK found in an artifact is
+    extracted and served by Kanbrigade under a random link (`/api/apks/<token>/<file>.apk`), shown
+    as a QR code on the ticket page. A merged PR moves the ticket to Done.
+    - Tokens: settings, otherwise `GITHUB_TOKEN`/`GH_TOKEN` or `gh auth token`; `GITLAB_TOKEN` or
+      the `glab` configuration. They need read access to PRs, checks and artifacts.
+    - Self-hosted GitLab: enter the instance in the settings if its name does not contain
+      “gitlab”.
+    - QR code: enter the server address as seen from the phone (Settings › Mobile devices),
+      otherwise it points to the browser’s address.
+13. **Chat agent**: to prepare new features with an agent, before the board. It opens in a panel
+    on the right of any page (`c` key, Chat entry of the menu, Chat button of the board), full page
+    (`/p/<project>/chat`, and on a phone through the Chat tab), or from a ticket page (Chat), which
+    then attaches the ticket to the message.
+    - _What it can do_: read the code (without modifying or running anything, like the spec agent)
+      and all the project’s tickets, create tickets and rewrite their title or body. It only puts a
+      ticket in Backlog or Ready, where no agent starts: you are the one who sends it to Spec or
+      Dev from the board.
+    - _Up-to-date code_: the agent reads its own copy of the remote repository’s main branch
+      (`worktrees/<project>/.chat`, a detached worktree on `origin/<branch>`), refreshed by a
+      `git fetch` before each of its turns. The thread shows the commit read when it changes, and
+      the agent is told that the code moved. The clone itself is not touched: its checked-out
+      branch stays the cloned one, and it holds the tickets stored in `.kanban/`.
+    - _Direct writes, with Undo_: each creation or change shows up in the thread as a card (column,
+      changes of the description), and the ticket lights up on the board. “Undo” deletes the
+      created ticket or puts back the previous title, body and column; it is refused if the ticket
+      changed since (undo the more recent changes first). The agent learns about the undos with
+      your next message.
+    - _Conversations_: one per topic, kept in SQLite and listed in the panel’s header (the title is
+      your first message). A new chat takes the agent and the model of the project’s Spec stage (or
+      another installed harness, as you choose). The model is chosen under the input box (the
+      harness’s list, or free input if it provides none) and can change during the chat: the agent
+      restarts and resumes its session with the new model. The agent’s process stays open between
+      two messages and stops after 15 minutes without a message; the next message resumes its
+      session. Its questions show up in the thread, with their options.
+    - _Citing a ticket or a project_: in the input, `#` suggests the project’s tickets and `@` the
+      other projects (arrows and Enter or Tab to pick, Escape to close). Cited tickets are attached
+      to the message. A cited project stays in for the whole chat: the agent also reads its code
+      (its own copy, `worktrees/<project>/.chat`, updated at every turn) and its tickets, and can
+      create or change tickets there (always in Backlog or Ready, with Undo). The panel’s header
+      lists the chat’s projects, and ticket cards show their project when it is not the chat’s.
+      The agent can also read a project you did not cite (`project_code`): it then joins the chat.
+    - _MCP server_: `/mcp/chat/<per-conversation token>`, with `list_projects`, `project_code`,
+      `list_tickets`, `get_ticket`, `get_attachment`, `create_ticket` and `update_ticket` (the
+      ticket tools take a `project` parameter to target another project).
+14. **Preview**: the “Preview” button of a ticket page runs its application on the server, from its
+    worktree, and shows it in the “Preview” page (`/p/<project>/tickets/<id>/preview`). No
+    container and no domain: the application listens on a local port of the server, a headless
+    Chromium opens it, and the page receives its screen (JPEG frames over WebSocket, DevTools
+    protocol `Page.startScreencast`) and sends back mouse, touch and keyboard input.
+    - _Types_ (Project settings › Preview): automatic detection, static site (served by
+      Kanbrigade), Node.js (install and `dev`, `start` or `serve` script with the lockfile’s package
+      manager), Python (virtualenv outside the worktree, then Django, Flask or FastAPI), PHP
+      (`php -S`), or custom command. Application folder, install and start commands and port are
+      set per project; empty: the type’s value. The server gets a free port in `$PORT`; if it
+      ignores it (Vite), Kanbrigade takes the first local address it prints. With mise, the
+      repository’s tool versions are installed first, including the `packageManager` one of
+      `package.json`; Python and PHP need it, the image contains neither. A mise shim with no
+      version for the application folder is ignored: pnpm or yarn then go through corepack,
+      otherwise through `npx`. If the worktree already exists, a missing application folder or an
+      unrecognized type is refused right away, with its reason; otherwise the error shows in the
+      preview’s state.
+    - _Page_: address bar, back, forward, reload; Computer or Phone mode (mobile emulation: size,
+      user agent and touch events; always on on a phone, with a Keyboard button); Console (the
+      page’s console and errors) and Server (commands’ output) tabs. A single page shows a preview:
+      opening it elsewhere takes it over.
+    - _Browser_: `chrome-headless-shell` from Chrome for Testing (version and checksum pinned in
+      `apps/server/src/dev-tools/chromium.ts`), installed into `DATA_DIR/tools/chromium/` with the
+      first preview, or a Chrome on the server (`CHROME_PATH`, otherwise `chromium` from the PATH).
+      A single process, driven over `--remote-debugging-pipe` (no port), with one context per
+      preview; it stops two minutes after the last one. It reaches neither Kanbrigade’s port nor
+      private addresses (other containers): pages and script requests to them are blocked and
+      reported in the console.
+    - _Limits_: three previews at a time (the oldest one stops), stopped after 30 min with nobody
+      watching, when the ticket moves to Done and when the server restarts. Rendering follows the
+      bandwidth (5 to 15 frames per second): fine to test a UI, not to judge an animation. No
+      sound, no file upload, no DevTools.
+15. **Notifications**: through an [Apprise API](https://github.com/caronc/apprise-api) server
+    (ntfy, Telegram, Gotify, email…) for questions, PRs created or merged, failed CI, ready APKs
+    and reviews.
+16. **Dark mode**: Settings › Language and appearance, either System (default, follows the
+    device), Light or Dark. The choice is stored per browser (`localStorage`), with no server
+    setting.
+17. **Language** (Settings › Language and appearance): French or English (default). A single
+    setting, stored on the server (`language` of `/api/settings`), for the UI and the agents: it
+    applies right away to the whole UI (labels, dates, durations, amounts, file sizes) and to the
+    next runs and chat turns (system prompts, initial prompt, resume, rework and CI fix
+    instructions), without changing a running run. The agents write the spec, their questions and
+    their summaries in this language; the language of commits and PRs stays the one of Settings ›
+    Commits and PRs. Before the settings are loaded, the UI uses the last language known to this
+    browser, otherwise the browser’s own (`fr*`: French, otherwise English). Server error
+    messages, notifications and MCP tool descriptions stay in French for now.
+18. **Skill library** (Settings › Skills): skills in the [Agent Skills](https://agentskills.io)
+    format, a folder with a `SKILL.md` (`name` and `description` frontmatter) and its scripts or
+    resources, stored in `DATA_DIR/skills/<name>/`. The name (lowercase letters, digits and
+    hyphens, 64 characters maximum) is unique; name and description are only read from the
+    `SKILL.md`, SQLite (`skills` table) keeps the origin and the dates. Skills committed to a
+    repository already work, since the agent runs in the worktree.
+    - _Enabling_ (Project settings › Skills): for each skill of the library, the roles that get it
+      (spec, dev, review, chat), none by default. A skill deleted from the library disappears from
+      the projects.
+    - _Installation_: before each run (asynchronous or synchronous), Kanbrigade removes from the
+      worktree the previous role’s skills then copies the role’s, into the folder the run’s harness
+      reads: `.claude/skills/` (Claude Code), `.agents/skills/` (Codex), `.opencode/skills/`
+      (OpenCode), `.github/skills/` (Copilot). For the chat agent, they go into its copy of the
+      code after each sync (the other harnesses’ folders stay there, since the copy is shared by
+      the chats). The four harnesses discover these folders on their own: nothing is added to the
+      system prompt.
+    - _Out of git_: the installed paths go into the clone’s `info/exclude` (shared by its
+      worktrees, hence exact paths), and the list of installed skills into the worktree’s own git
+      folder: they show up neither in `git status`, nor in the dev agent’s commits, nor in the
+      ticket’s diff.
+    - A skill of the same name already present in a folder the harness reads (committed to the
+      repository) is never overwritten: the repository’s one wins, and the run’s thread says so.
+    - _Git_: URL, ref (branch, tag or commit; empty: default branch) and optional folder (for
+      example `https://github.com/anthropics/skills`, folder `skills/pdf`). Kanbrigade fetches the
+      repository (`git fetch --depth 1`), lists the `SKILL.md` files found under the folder and
+      imports the checked ones. “Update” fetches the same folder at the same ref again. Private
+      GitHub and GitLab repositories go through the tokens of Settings › Forges and CI (then the
+      environment, then `gh`/`glab`). Symbolic links are not copied.
+    - _Zip_: an archive of 20 MB at most (50 MB and 2,000 files once extracted), in which each
+      folder with a `SKILL.md` becomes a skill. An archive with an absolute path, a `..` segment
+      or a symbolic link is refused entirely.
+    - _Editor_: create a skill or edit its `SKILL.md` (the other files stay). The `name` does not
+      change (delete and recreate to rename). A skill imported from git becomes local once edited:
+      it no longer updates from the repository.
+    - A `SKILL.md` without frontmatter, or without a valid `name` or `description`, is refused with
+      its reason; so is a name already taken. API: `/api/skills` (list, detail, editor `POST`,
+      `PUT`, `DELETE`, `git/scan`, `git`, `zip`, `<name>/update`), `skill.updated` and
+      `skill.deleted` events.
 
-## Prérequis sur le serveur
+## Server requirements
 
-Les agents utilisent les identifiants et outils de l’utilisateur qui fait tourner le serveur :
+The agents use the credentials and tools of the user running the server:
 
-- `npm` et un accès au registre npm, pour installer les harnais ;
-- une identité git : Réglages › Commits et PR, sinon `git config --global user.name/user.email` ;
-- `gh` ou `glab` connecté (Réglages › Forges et CI) : l’agent dev ouvre les PR avec, et git
-  s’en sert pour cloner et pousser. Il n’y a pas de clé SSH : les URL SSH de github.com et de
-  l’instance GitLab passent en HTTPS ;
-- `tmux` pour le mode synchrone ;
-- pour la prévisualisation hors Docker, les bibliothèques de Chrome (l’image les contient). Sur
-  Ubuntu 24.04 : `sudo apt install libnss3 libasound2t64` ; sur Debian 12 ou une installation
-  minimale, la liste complète est dans le `Dockerfile` ;
-- avec mise, `libatomic1` (l’image la contient) : pnpm installé par mise en a besoin.
+- `npm` and access to the npm registry, to install the harnesses;
+- a git identity: Settings › Commits and PRs, otherwise `git config --global user.name/user.email`;
+- `gh` or `glab` logged in (Settings › Forges and CI): the dev agent opens the PRs with it, and
+  git uses it to clone and push. There is no SSH key: SSH URLs of github.com and of the GitLab
+  instance are switched to HTTPS;
+- `tmux` for the synchronous mode;
+- for the preview outside Docker, Chrome’s libraries (the image contains them). On Ubuntu 24.04:
+  `sudo apt install libnss3 libasound2t64`; on Debian 12 or a minimal install, the full list is in
+  the `Dockerfile`;
+- with mise, `libatomic1` (the image contains it): pnpm installed by mise needs it.
 
-En Docker, `HOME` pointe vers `/data/home` : tout cela vit dans le volume, avec les harnais,
-`gh`, `glab` et leurs identifiants. Ils s’installent et se connectent depuis l’interface
-(onboarding, Réglages › Harnais, Réglages › Forges et CI, Réglages › Commits et PR). Pour le
-reste : `docker compose exec kanbrigade …`.
+In Docker, `HOME` points to `/data/home`: all of this lives in the volume, with the harnesses,
+`gh`, `glab` and their credentials. They are installed and logged in from the UI (onboarding,
+Settings › Harnesses, Settings › Forges and CI, Settings › Commits and PRs). For the rest:
+`docker compose exec kanbrigade …`.
 
 ## Scripts
 
-| Commande                                       | Rôle                                                               |
-| ---------------------------------------------- | ------------------------------------------------------------------ |
-| `pnpm dev`                                     | front et back en mode watch                                        |
-| `pnpm build`                                   | build de tous les paquets                                          |
-| `pnpm typecheck`                               | vérification TypeScript (dont `vue-tsc`)                           |
-| `pnpm test`                                    | tests Vitest (dont un test d’intégration du cycle d’une exécution) |
-| `pnpm lint` / `pnpm format`                    | ESLint / Prettier                                                  |
-| `pnpm --filter @kanbrigade/server db:generate` | migration Drizzle après modification de `src/db/schema.ts`         |
+| Command                                        | Purpose                                                       |
+| ---------------------------------------------- | ------------------------------------------------------------- |
+| `pnpm dev`                                     | front and back in watch mode                                  |
+| `pnpm build`                                   | build of every package                                        |
+| `pnpm typecheck`                               | TypeScript check (including `vue-tsc`)                        |
+| `pnpm test`                                    | Vitest tests (including an integration test of a run's cycle) |
+| `pnpm lint` / `pnpm format`                    | ESLint / Prettier                                             |
+| `pnpm --filter @kanbrigade/server db:generate` | Drizzle migration after editing `src/db/schema.ts`            |
 
-## Données
+## Data
 
-Tout vit dans `DATA_DIR` (`./data` en dev, volume `/data` en Docker) : `kanbrigade.db` (SQLite),
-`projects/<projet>/tickets/` (et leurs pièces jointes dans `attachments/<id>/`), `repos/<projet>/`, `worktrees/<projet>/ticket-<id>-<slug>/`
-(et `worktrees/<projet>/.chat/`, la copie du code de l’agent de discussion),
-`apks/<projet>/` (dernier APK de chaque ticket), `skills/<name>/` (bibliothèque de skills), `harnesses/`, `tools/bin/` (`gh`, `glab`, `mise`),
-`tools/mise/` (versions d’outils installées par mise et leurs shims), `tools/android/` (SDK
-Android et JDK), `tools/chromium/` (navigateur des prévisualisations), `previews/` (virtualenvs
-Python des prévisualisations). En déploiement, `tools/` peut être un volume à part (`TOOLS_DIR` dans
-`deploy/.env.example`). Le cache de Gradle est dans `HOME` (`~/.gradle`).
+Everything lives in `DATA_DIR` (`./data` in dev, `/data` volume in Docker): `kanbrigade.db`
+(SQLite), `projects/<project>/tickets/` (and their attachments in `attachments/<id>/`),
+`repos/<project>/`, `worktrees/<project>/ticket-<id>-<slug>/` (and `worktrees/<project>/.chat/`,
+the chat agent’s copy of the code), `apks/<project>/` (latest APK of each ticket), `skills/<name>/`
+(skill library), `harnesses/`, `tools/bin/` (`gh`, `glab`, `mise`), `tools/mise/` (tool versions
+installed by mise and their shims), `tools/android/` (Android SDK and JDK), `tools/chromium/`
+(preview browser), `previews/` (Python virtualenvs of the previews). In deployment, `tools/` can be
+a separate volume (`TOOLS_DIR` in `deploy/.env.example`). Gradle’s cache is in `HOME`
+(`~/.gradle`).
 
 ## Docker
 
@@ -359,16 +346,16 @@ Python des prévisualisations). En déploiement, `tools/` peut être un volume �
 docker compose up -d --build
 ```
 
-Une seule image : Fastify sert le build Vue ; les migrations sont appliquées au démarrage.
-L’image contient les bibliothèques système et les polices de Chromium (environ 40 Mo) ; le
-navigateur lui-même s’installe à la première prévisualisation.
+A single image: Fastify serves the Vue build; migrations are applied at startup. The image contains
+Chromium’s system libraries and fonts (about 40 MB); the browser itself is installed with the first
+preview.
 
-## Pas encore fait
+## Not done yet
 
-- Fusion de la PR depuis Kanbrigade (« Valider et fusionner ») : on fusionne sur la forge.
-- Authentification (mot de passe ou reverse proxy), appairage mobile par QR et jetons.
-  **D’ici là, n’exposez Kanbrigade que derrière un reverse proxy authentifié ou sur le réseau local** :
-  l’interface permet de lancer des agents qui exécutent du code.
-- Isolation par conteneur (dockerode + proxy de socket).
-- Commit automatique des tickets rangés dans `.kanban/`.
-- Web Push dans le navigateur (Apprise couvre le téléphone).
+- Merging the PR from Kanbrigade (“Approve and merge”): merge on the forge.
+- Authentication (password or reverse proxy), mobile pairing by QR code and tokens.
+  **Until then, only expose Kanbrigade behind an authenticated reverse proxy or on the local
+  network**: the UI can start agents that run code.
+- Container isolation (dockerode + socket proxy).
+- Automatic commit of the tickets stored in `.kanban/`.
+- Web Push in the browser (Apprise covers the phone).
