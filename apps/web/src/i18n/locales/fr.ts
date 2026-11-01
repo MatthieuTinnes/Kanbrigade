@@ -808,6 +808,10 @@ export const fr = {
   skills: {
     title: 'Skills',
     hint: 'Savoir-faire réutilisable des agents, au format Agent Skills : un dossier avec un fichier {file} (name et description en frontmatter) et ses scripts ou ressources. Importez-les d’un dépôt git ou d’une archive zip, ou écrivez-les ici.',
+    projectHint:
+      'Les rôles qui reçoivent chaque skill de la bibliothèque. Kanbrigade les installe dans le dossier de travail de l’agent, là où son harnais les lit, sans jamais les committer ; un skill du même nom committé dans le dépôt reste prioritaire.',
+    noLibrary: 'Aucun skill pour l’instant : ajoutez-les dans {settings}.',
+    settingsLink: 'Paramètres › Skills',
     empty: 'Aucun skill dans la bibliothèque.',
     create: 'Créer un skill',
     importGit: 'Importer depuis git',

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { McpRole } from './mcp-server.js'
 
 /**
  * Agent Skills (https://agentskills.io): a folder holding a `SKILL.md` whose frontmatter gives
@@ -11,6 +12,23 @@ export const SkillName = z.string().min(1).max(64).regex(SKILL_NAME_PATTERN)
 export type SkillName = z.infer<typeof SkillName>
 
 export const MAX_SKILL_DESCRIPTION_LENGTH = 1024
+
+/** Who a library skill is given to: the three steps and the chat agent, like the MCP servers. */
+export const SkillRole = McpRole
+export type SkillRole = McpRole
+
+/** Roles of a project that get each library skill, by skill name. Absent: none. */
+export const SkillActivations = z.record(z.string(), z.array(SkillRole))
+export type SkillActivations = z.infer<typeof SkillActivations>
+
+/** Library skills a project enables for a role. */
+export function enabledSkills(
+  library: readonly string[],
+  activations: SkillActivations,
+  role: SkillRole,
+): string[] {
+  return library.filter((name) => activations[name]?.includes(role))
+}
 
 /** Size limit of an uploaded zip archive. */
 export const MAX_SKILL_ARCHIVE_SIZE = 20 * 1024 * 1024

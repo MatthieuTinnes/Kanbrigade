@@ -44,6 +44,12 @@ export interface HarnessDefinition {
   /** CLI arguments to log in to the provider. */
   login: string[]
   sync(cli: string, ctx: SyncContext): Launch
+  /**
+   * Project-level skill folders the harness discovers, relative to its working folder. The
+   * library skills get installed in the first one; a skill of the same name in any of them comes
+   * from the repository and wins.
+   */
+  skillDirs: string[]
   /** MCP transports the CLI can be given; the others are skipped. */
   syncTransports: McpTransport[]
   /** The model is picked at launch: the list comes from the CLI, not from ACP. */
@@ -87,6 +93,7 @@ const claude: HarnessDefinition = {
       ctx.prompt,
     ],
   }),
+  skillDirs: ['.claude/skills'],
   syncTransports: ['http', 'sse', 'stdio'],
 }
 
@@ -106,6 +113,7 @@ const codex: HarnessDefinition = {
       firstMessage(ctx.systemPrompt, ctx.prompt),
     ],
   }),
+  skillDirs: ['.agents/skills'],
   // Codex only speaks streamable HTTP and stdio.
   syncTransports: ['http', 'stdio'],
 }
@@ -146,6 +154,8 @@ const opencode: HarnessDefinition = {
       }),
     },
   }),
+  // Also reads the folders of Claude Code and Codex.
+  skillDirs: ['.opencode/skills', '.opencode/skill', '.claude/skills', '.agents/skills'],
   syncTransports: ['http', 'sse', 'stdio'],
 }
 
@@ -171,6 +181,7 @@ const copilot: HarnessDefinition = {
       firstMessage(ctx.systemPrompt, ctx.prompt),
     ],
   }),
+  skillDirs: ['.github/skills', '.claude/skills', '.agents/skills'],
   syncTransports: ['http', 'sse', 'stdio'],
   cliModels: copilotModels,
 }

@@ -114,6 +114,11 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
   )
   // A server deleted from the MCP catalog disappears from the projects.
   settings.onUpdate((s) => void projects.pruneMcpServers(s.mcpServers.map((server) => server.name)))
+  const skills = new SkillService(db, events, config.skillsDir, () => settings.get())
+  // A skill deleted from the library disappears from the projects.
+  events.subscribe((event) => {
+    if (event.type === 'skill.deleted') void projects.pruneSkill(event.name)
+  })
   const tickets = new TicketService(projects, events)
   const forge = new ForgeService(
     db,
@@ -138,6 +143,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     harnesses,
     devTools,
     devApks,
+    skills,
     config,
     options.runners ?? HarnessId.options.map((id) => new AcpRunner(id, harnesses)),
     app.log,
@@ -151,6 +157,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     workspaces,
     settings,
     options.chatRunner ?? new AcpChatRunner(harnesses),
+    skills,
     config,
     app.log,
   )
@@ -175,7 +182,6 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     config.port,
     app.log,
   )
-  const skills = new SkillService(db, events, config.skillsDir, () => settings.get())
   new AppriseNotifier(events, settings, app.log)
   app.addHook('onClose', async () => {
     await previews.shutdown()

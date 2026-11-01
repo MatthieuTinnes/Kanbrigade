@@ -277,8 +277,23 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
     `description`) et ses scripts ou ressources, rangés dans `DATA_DIR/skills/<name>/`. Le nom
     (lettres minuscules, chiffres et tirets, 64 caractères maximum) est unique ; nom et description
     ne sont lus que dans le `SKILL.md`, SQLite (table `skills`) garde l’origine et les dates. Les
-    skills commités dans un dépôt marchent déjà, l’agent tournant dans le worktree ; leur activation
-    par projet et par rôle viendra dans un ticket à part.
+    skills commités dans un dépôt marchent déjà, l’agent tournant dans le worktree.
+    - _Activation_ (Paramètres du projet › Skills) : pour chaque skill de la bibliothèque, les
+      rôles qui le reçoivent (spec, dev, review, discussion), aucun par défaut. Un skill supprimé de
+      la bibliothèque disparaît des projets.
+    - _Installation_ : avant chaque exécution (asynchrone ou synchrone), Kanbrigade retire du
+      worktree les skills du rôle précédent puis copie ceux du rôle, dans le dossier que lit le
+      harnais de l’exécution : `.claude/skills/` (Claude Code), `.agents/skills/` (Codex),
+      `.opencode/skills/` (OpenCode), `.github/skills/` (Copilot). Pour l’agent de discussion, ils
+      vont dans sa copie du code après chaque synchronisation (les dossiers des autres harnais y
+      restent, la copie étant partagée par les discussions). Les quatre harnais découvrent ces
+      dossiers d’eux-mêmes : rien n’est ajouté au prompt système.
+    - _Hors de git_ : les chemins installés vont dans `info/exclude` du clone (partagé par ses
+      worktrees, d’où des chemins exacts), et la liste des skills installés dans le dossier git
+      propre au worktree : ils n’apparaissent ni dans `git status`, ni dans les commits de l’agent
+      dev, ni dans le diff du ticket.
+    - Un skill du même nom déjà présent dans un dossier que lit le harnais (committé dans le dépôt)
+      n’est jamais écrasé : celui du dépôt l’emporte, et le fil de l’exécution le signale.
     - _Git_ : URL, ref (branche, tag ou commit ; vide : branche par défaut) et dossier optionnel
       (par exemple `https://github.com/anthropics/skills`, dossier `skills/pdf`). Kanbrigade
       récupère le dépôt (`git fetch --depth 1`), liste les `SKILL.md` trouvés sous le dossier et

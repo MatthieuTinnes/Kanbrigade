@@ -138,6 +138,7 @@ beforeAll(async () => {
       worktreesDir: join(dataDir, 'worktrees'),
       harnessesDir: join(dataDir, 'harnesses'),
       toolsDir: join(dataDir, 'tools'),
+      skillsDir: join(dataDir, 'skills'),
       migrationsDir: resolve(import.meta.dirname, '../../drizzle'),
       webDistDir: undefined,
     },
@@ -427,5 +428,47 @@ describe('MCP servers of the chat agent', () => {
     const conversation = (await post('/api/projects/carnet/conversations', {})).json<Conversation>()
     await say(conversation.id, 'Bonjour')
     expect(runner.opened.at(-1)!.mcpServers.map((s) => s.name)).toEqual(['docs'])
+  })
+})
+
+describe('skills of the chat agent', () => {
+  it('installs the chat skills in the checkout, out of git, again after every sync', async () => {
+    for (const name of ['triage', 'tdd']) {
+      await post('/api/skills', {
+        content: `---\nname: ${name}\ndescription: Skill ${name}\n---\n\nSteps.\n`,
+      })
+    }
+    await app.inject({
+      method: 'PATCH',
+      url: '/api/projects/carnet',
+      payload: { skills: { triage: ['chat'], tdd: ['dev'] } },
+    })
+    const conversation = (await post('/api/projects/carnet/conversations', {})).json<Conversation>()
+    await say(conversation.id, 'Bonjour')
+    const cwd = runner.opened.at(-1)!.cwd
+    const status = () =>
+      execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd }).toString()
+    expect(existsSync(join(cwd, '.claude/skills/triage/SKILL.md'))).toBe(true)
+    expect(existsSync(join(cwd, '.claude/skills/tdd'))).toBe(false)
+    expect(status()).toBe('')
+    expect((await thread(conversation.id)).map((e) => e.text)).toContain(
+      'Skills installés : .claude/skills/triage',
+    )
+
+    // A new commit: the checkout moves, the skill stays.
+    const repo = join(dir, 'repo')
+    writeFileSync(join(repo, 'notes.md'), '# Notes\n')
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: repo })
+    git('add', 'notes.md')
+    git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '-m', 'notes')
+    await say(conversation.id, 'Et maintenant ?')
+    expect(existsSync(join(cwd, 'notes.md'))).toBe(true)
+    expect(existsSync(join(cwd, '.claude/skills/triage/SKILL.md'))).toBe(true)
+    expect(status()).toBe('')
+    // Reported once, not at every turn.
+    const reports = (await thread(conversation.id)).filter((e) =>
+      e.text.startsWith('Skills installés'),
+    )
+    expect(reports).toHaveLength(1)
   })
 })

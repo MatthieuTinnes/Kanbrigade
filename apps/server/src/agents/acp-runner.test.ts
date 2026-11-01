@@ -24,6 +24,7 @@ const definition: HarnessDefinition = {
   cli: () => 'fake',
   login: [],
   sync: () => ({ command: 'fake', args: [] }),
+  skillDirs: [],
   syncTransports: [],
 }
 const harnesses = {

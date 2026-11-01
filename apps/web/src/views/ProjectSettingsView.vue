@@ -8,6 +8,7 @@ import {
   DEFAULT_ROLE_PROMPTS,
   type AgentPrompts,
   type McpActivations,
+  type SkillActivations,
   type AutoReview,
   type DefaultAgents,
   type ProjectSummary,
@@ -23,11 +24,13 @@ import McpActivationFields from '@/components/McpActivationFields.vue'
 import ProjectGitFields from '@/components/ProjectGitFields.vue'
 import ProjectPreviewFields from '@/components/ProjectPreviewFields.vue'
 import ProjectToolsFields from '@/components/ProjectToolsFields.vue'
+import SkillActivationFields from '@/components/SkillActivationFields.vue'
 import StepAgentsFields from '@/components/StepAgentsFields.vue'
 import { currentLocale } from '@/i18n'
 import { ticketStoreLabel } from '@/lib/labels'
 import { useProjectsStore } from '@/stores/projects'
 import { useSettingsStore } from '@/stores/settings'
+import { useSkillsStore } from '@/stores/skills'
 
 const props = defineProps<{ projectId: string }>()
 
@@ -36,9 +39,13 @@ const projects = useProjectsStore()
 const confirmDelete = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirmDelete')
 
 const settings = useSettingsStore()
+const skills = useSkillsStore()
 const { t } = useI18n()
 
-onMounted(() => void settings.ensure())
+onMounted(() => {
+  void settings.ensure()
+  if (!skills.loaded) void skills.load()
+})
 
 const project = computed(() => projects.byId(props.projectId))
 
@@ -73,6 +80,7 @@ const edit = reactive({
   git: { ...DEFAULT_PROJECT_GIT },
   agentPrompts: { ...DEFAULT_AGENT_PROMPTS },
   mcpServers: {} as McpActivations,
+  skills: {} as SkillActivations,
   android: false,
   preview: { ...DEFAULT_PROJECT_PREVIEW },
   autoRun: false,
@@ -94,6 +102,7 @@ function reset(p: ProjectSummary) {
     git: { ...p.git },
     agentPrompts: { ...p.agentPrompts },
     mcpServers: structuredClone(toRaw(p.mcpServers)),
+    skills: structuredClone(toRaw(p.skills)),
     android: p.android,
     preview: { ...p.preview },
     autoRun: p.autoRun,
@@ -167,6 +176,7 @@ const SECTIONS = computed(() => [
   { id: 'general', label: t('projectSettings.general') },
   { id: 'agents', label: t('projectSettings.agents') },
   { id: 'mcp', label: t('mcpServers.title') },
+  { id: 'skills', label: t('skills.title') },
   { id: 'tools', label: t('projectForm.tools') },
   { id: 'preview', label: t('preview.title') },
   { id: 'git', label: t('projectForm.commits') },
@@ -303,6 +313,14 @@ const SECTIONS = computed(() => [
             id-prefix="edit"
             :catalog="settings.settings?.mcpServers ?? []"
           />
+        </section>
+
+        <section id="skills" class="card panel" aria-labelledby="skills-title">
+          <div class="panel-head">
+            <h2 id="skills-title">{{ $t('skills.title') }}</h2>
+            <p class="hint">{{ $t('skills.projectHint') }}</p>
+          </div>
+          <SkillActivationFields v-model="edit.skills" id-prefix="edit" :library="skills.list" />
         </section>
 
         <section id="tools" class="card panel" aria-labelledby="tools-title">

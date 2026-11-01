@@ -36,6 +36,7 @@ import { attachmentContent, ticketText, type AttachmentContent } from '../mcp/ti
 import type { ProjectService } from '../projects/project-service.js'
 import type { ChatCheckout, Workspaces } from '../projects/workspaces.js'
 import type { SettingsService } from '../settings/settings-service.js'
+import type { SkillService } from '../skills/skill-service.js'
 import type { TicketService } from '../tickets/ticket-service.js'
 import type { ChatAgentContext, ChatAgentSession, ChatRunner } from './chat-runner.js'
 
@@ -82,6 +83,8 @@ export class ChatService {
   readonly #syncs = new Map<string, Promise<ChatCheckout>>()
   /** Commit each conversation's agent last read of each project (`conversation:projet`). */
   readonly #commits = new Map<string, string>()
+  /** Skills last reported in each conversation's thread. */
+  readonly #skillSummaries = new Map<string, string>()
   #closing = false
 
   constructor(
@@ -93,6 +96,7 @@ export class ChatService {
     private readonly workspaces: Workspaces,
     private readonly settings: SettingsService,
     private readonly runner: ChatRunner,
+    private readonly skills: Pick<SkillService, 'installFor'>,
     private readonly config: Pick<Config, 'internalUrl'>,
     private readonly log: FastifyBaseLogger,
   ) {
@@ -443,7 +447,42 @@ export class ChatService {
     } else if (this.#commits.get(`${id}:${projectId}`) !== checkout.commit) {
       this.#emit(id, 'status', `Code lu${label} : ${at}`)
     }
+    if (own) await this.#installSkills(id, project, checkout.dir)
     return { projectId, name: project.name, ...pickCode(checkout) }
+  }
+
+  /**
+   * Installs the chat skills of the project in its checkout after the sync, in the folder of the
+   * conversation's harness. The checkout is shared: the other harnesses' folders stay. A
+   * failure does not stop the turn.
+   */
+  async #installSkills(id: string, project: Project, dir: string) {
+    try {
+      const { installed, shadowed } = await this.skills.installFor(
+        dir,
+        project.skills,
+        'chat',
+        this.#row(id).agent,
+        { keepOtherDirs: true },
+      )
+      const summary = JSON.stringify({ installed, shadowed })
+      // Said once, and again when it changes: the skills are reinstalled at every turn.
+      if (this.#skillSummaries.get(id) === summary) return
+      this.#skillSummaries.set(id, summary)
+      for (const skill of shadowed) {
+        this.#emit(
+          id,
+          'status',
+          `Skill ${skill.name} non installé : le dépôt a déjà le sien (${skill.path})`,
+        )
+      }
+      if (installed.length) {
+        this.#emit(id, 'status', `Skills installés : ${installed.join(', ')}`)
+      }
+    } catch (error) {
+      this.log.error({ err: error, conversation: id }, 'chat skills not installed')
+      this.#emit(id, 'error', `Skills non installés : ${(error as Error).message}`)
+    }
   }
 
   /** Projects cited in the conversation that still exist. */
