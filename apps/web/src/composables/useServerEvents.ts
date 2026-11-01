@@ -10,6 +10,7 @@ import { usePreviewsStore } from '@/stores/previews'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
 import { useRunsStore } from '@/stores/runs'
+import { useSkillsStore } from '@/stores/skills'
 import { useTicketsStore } from '@/stores/tickets'
 
 /** WebSocket connection to the event stream, with automatic reconnection. */
@@ -26,6 +27,7 @@ export function useServerEvents() {
   const devTools = useDevToolsStore()
   const previews = usePreviewsStore()
   const chat = useChatStore()
+  const skills = useSkillsStore()
   let socket: WebSocket | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
   let closed = false
@@ -72,6 +74,10 @@ export function useServerEvents() {
         return devTools.upsert(event.tool)
       case 'preview.updated':
         return previews.upsert(event.preview)
+      case 'skill.updated':
+        return skills.upsert(event.skill)
+      case 'skill.deleted':
+        return skills.remove(event.name)
     }
   }
 
@@ -86,6 +92,7 @@ export function useServerEvents() {
       forgeClis.load(),
       devTools.load(),
       previews.load(),
+      ...(skills.loaded ? [skills.load()] : []),
     ])
     await Promise.all([
       ...Object.keys(tickets.byProject).map((id) => tickets.load(id)),

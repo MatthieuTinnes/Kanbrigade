@@ -18,6 +18,7 @@ import { useI18n } from 'vue-i18n'
 import AgentPromptsFields from '@/components/AgentPromptsFields.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import McpServersFields from '@/components/McpServersFields.vue'
+import SkillLibrary from '@/components/SkillLibrary.vue'
 import TerminalLoginDialog from '@/components/TerminalLoginDialog.vue'
 import ToolInstallList from '@/components/ToolInstallList.vue'
 import { currentLocale } from '@/i18n'
@@ -210,6 +211,7 @@ const defaultPrompts = computed(() => DEFAULT_ROLE_PROMPTS[currentLocale()])
         <a href="#appearance">{{ $t('settings.appearance') }}</a>
         <a href="#harnesses">{{ $t('settings.harnesses') }}</a>
         <a href="#agents">{{ $t('projectSettings.agents') }}</a>
+        <a href="#skills">{{ $t('skills.title') }}</a>
         <a href="#mcp">{{ $t('mcpServers.title') }}</a>
         <a href="#forges">{{ $t('settings.forges') }}</a>
         <a href="#git">{{ $t('projectForm.commits') }}</a>
@@ -371,6 +373,14 @@ const defaultPrompts = computed(() => DEFAULT_ROLE_PROMPTS[currentLocale()])
             id-prefix="settings"
             :placeholders="defaultPrompts"
           />
+        </section>
+
+        <section id="skills" class="card panel">
+          <h2>{{ $t('skills.title') }}</h2>
+          <i18n-t keypath="skills.hint" tag="p" class="hint" scope="global">
+            <template #file><code>SKILL.md</code></template>
+          </i18n-t>
+          <SkillLibrary />
         </section>
 
         <section id="mcp" class="card panel">

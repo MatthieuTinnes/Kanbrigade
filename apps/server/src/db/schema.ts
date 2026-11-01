@@ -7,6 +7,7 @@ import type {
   McpActivations,
   ProjectGitSettings,
   ProjectPreview,
+  SkillSource,
 } from '@kanbrigade/shared'
 import { sql } from 'drizzle-orm'
 import {
@@ -282,6 +283,17 @@ export const conversationEvents = sqliteTable(
   },
   (t) => [index('conversation_events_conversation_idx').on(t.conversationId)],
 )
+
+/**
+ * Skills of the library: their files live in `DATA_DIR/skills/<name>/`, and the frontmatter of
+ * `SKILL.md` holds the name and the description. The row records where the skill comes from.
+ */
+export const skills = sqliteTable('skills', {
+  name: text('name').primaryKey(),
+  source: text('source', { mode: 'json' }).$type<SkillSource>().notNull(),
+  createdAt: createdAt(),
+  updatedAt: text('updated_at').notNull().default(now),
+})
 
 export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),

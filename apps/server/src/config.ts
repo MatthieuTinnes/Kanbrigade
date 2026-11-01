@@ -22,6 +22,8 @@ export const config = {
   previewsDir: resolve(dataDir, 'previews'),
   /** Coding harnesses installed on demand (npm packages). */
   harnessesDir: resolve(dataDir, 'harnesses'),
+  /** Library of agent skills, one folder per skill. */
+  skillsDir: resolve(dataDir, 'skills'),
   /** Forge CLIs (`gh`, `glab`) installed on demand, in `tools/bin`. */
   toolsDir: resolve(dataDir, 'tools'),
   migrationsDir: resolve(process.env.MIGRATIONS_DIR ?? './drizzle'),

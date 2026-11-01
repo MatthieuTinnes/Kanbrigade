@@ -13,6 +13,9 @@ import {
   Harness,
   Preview,
   HarnessCheck,
+  GitSkillScan,
+  Skill,
+  SkillDetail,
   LoginSession,
   ProjectSummary,
   Project,
@@ -33,6 +36,8 @@ import {
   type CreateTicketBody,
   type DevToolId,
   type ForgeKind,
+  type GitSkillsBody,
+  type ImportGitSkillsBody,
   type HarnessId,
   type SendChatMessageBody,
   type UpdateConversationBody,
@@ -218,4 +223,24 @@ export const api = {
     request(HarnessCheck, `/harnesses/${id}/check${force ? '?force=true' : ''}`),
   loginHarness: (id: HarnessId) =>
     request(LoginSession, `/harnesses/${id}/login`, { method: 'POST' }),
+
+  // Skills library
+  listSkills: () => request(z.array(Skill), '/skills'),
+  getSkill: (name: string) => request(SkillDetail, `/skills/${encodeURIComponent(name)}`),
+  createSkill: (content: string) => request(Skill, '/skills', json('POST', { content })),
+  editSkill: (name: string, content: string) =>
+    request(Skill, `/skills/${encodeURIComponent(name)}`, json('PUT', { content })),
+  deleteSkill: (name: string) =>
+    request(z.null(), `/skills/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  updateSkill: (name: string) =>
+    request(Skill, `/skills/${encodeURIComponent(name)}/update`, { method: 'POST' }),
+  scanGitSkills: (body: GitSkillsBody) =>
+    request(GitSkillScan, '/skills/git/scan', json('POST', body)),
+  importGitSkills: (body: ImportGitSkillsBody) =>
+    request(z.array(Skill), '/skills/git', json('POST', body)),
+  importZipSkills: (file: File) => {
+    const body = new FormData()
+    body.append('file', file, file.name)
+    return request(z.array(Skill), '/skills/zip', { method: 'POST', body })
+  },
 }
