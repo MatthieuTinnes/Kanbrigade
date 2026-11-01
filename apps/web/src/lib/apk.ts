@@ -1,14 +1,14 @@
 import type { Apk, DevApk, TicketForgeStatus } from '@kanbrigade/shared'
 
-/** APK à tester et sa provenance : la CI de la PR, ou l'agent dev dans le worktree. */
+/** APK to test and where it comes from: the PR's CI, or the dev agent in the worktree. */
 export interface TestApk {
   apk: Apk
   source: 'ci' | 'dev'
 }
 
 /**
- * Dernier APK d'un ticket, quel que soit son état (même terminé ou sa PR fusionnée) : le plus
- * récent de la CI et de l'agent dev.
+ * Latest APK of a ticket, whatever its state (even done or with its PR merged): the most
+ * recent from the CI and the dev agent.
  */
 export function latestApk(forge?: TicketForgeStatus, dev?: DevApk): TestApk | undefined {
   const ci = forge?.apk

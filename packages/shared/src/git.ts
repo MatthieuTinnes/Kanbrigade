@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { Locale } from './locale.js'
 
-/** Format des messages de commit des agents ; `repo` : celui des commits du dépôt. */
+/** Format of the agents' commit messages; `repo`: the one of the repository's commits. */
 export const CommitFormat = z.enum(['conventional', 'gitmoji', 'conventional-gitmoji', 'repo'])
 export type CommitFormat = z.infer<typeof CommitFormat>
 
@@ -11,18 +11,18 @@ export const GIT_LANGUAGE_SUGGESTIONS: Record<Locale, string[]> = {
   en: ['English', 'French', 'Spanish', 'German', 'Italian', 'Portuguese'],
 }
 
-/** Langue des messages de commit, du titre et de la description des PR, en toutes lettres. */
+/** Language of the commit messages and of the PR title and description, spelled out. */
 const Language = z.string().trim().max(60)
 
 const Email = z.union([z.literal(''), z.email('Adresse e-mail invalide')])
 
 export const GitSettings = z.object({
-  /** Auteur des commits des agents ; vide : `user.name` de la configuration git du serveur. */
+  /** Author of the agents' commits; empty: `user.name` from the server's git configuration. */
   userName: z.string().trim(),
-  /** Vide : `user.email` de la configuration git du serveur. */
+  /** Empty: `user.email` from the server's git configuration. */
   userEmail: Email,
   commitFormat: CommitFormat,
-  /** Vide : l'anglais. */
+  /** Empty: English. */
   language: Language,
 })
 export type GitSettings = z.infer<typeof GitSettings>
@@ -34,7 +34,7 @@ export const DEFAULT_GIT_SETTINGS: GitSettings = {
   language: 'anglais',
 }
 
-/** Réglages git d'un projet : un champ vide reprend celui de l'application. */
+/** Git settings of a project: an empty field falls back to the application's one. */
 export const ProjectGitSettings = z.object({
   userName: z.string().trim(),
   userEmail: Email,
@@ -50,7 +50,7 @@ export const DEFAULT_PROJECT_GIT: ProjectGitSettings = {
   language: '',
 }
 
-/** Réglages git d'un projet, complétés par ceux de l'application. */
+/** Git settings of a project, completed by the application's ones. */
 export function resolveGitSettings(app: GitSettings, project: ProjectGitSettings): GitSettings {
   return {
     userName: project.userName || app.userName,

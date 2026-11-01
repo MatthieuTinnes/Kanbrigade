@@ -10,10 +10,10 @@ import { miseInstaller } from './mise.js'
 import { ToolInstalls } from './tool-installs.js'
 
 /**
- * Outils de développement installés à la demande dans `DATA_DIR/tools` : mise dans `tools/bin`,
- * déjà dans le PATH du serveur et des agents, le SDK Android dans `tools/android` et le Chromium
- * des prévisualisations dans `tools/chromium`. Un outil déjà présent sur le serveur est utilisé
- * tel quel.
+ * Development tools installed on demand in `DATA_DIR/tools`: mise in `tools/bin`, already
+ * in the PATH of the server and of the agents, the Android SDK in `tools/android` and the
+ * previews' Chromium in `tools/chromium`. A tool already present on the server is used
+ * as is.
  */
 export class DevToolService {
   readonly #tools: ToolInstalls<DevToolId>
@@ -55,24 +55,24 @@ export class DevToolService {
     return this.#tools.ready(id)
   }
 
-  /** Installe l'outil s'il manque (un projet en a besoin), puis attend la fin de l'installation. */
+  /** Installs the tool if missing (a project needs it), then waits for the install to finish. */
   ensure(id: DevToolId): Promise<boolean> {
     return this.#tools.ensure(id)
   }
 
-  /** Lance l'installation (ou la mise à jour) en arrière-plan ; l'état suit par `devTool.updated`. */
+  /** Starts the install (or the update) in the background; state follows via `devTool.updated`. */
   install(id: DevToolId): DevTool {
     this.#tools.install(id)
     return this.get(id)
   }
 
-  /** Supprime ce que Kanbrigade a installé. Les versions d'outils de mise restent. */
+  /** Removes what Kanbrigade installed. mise's tool versions stay. */
   async uninstall(id: DevToolId): Promise<DevTool> {
     await this.#tools.uninstall(id)
     return this.get(id)
   }
 
-  /** SDK Android et JDK à donner aux agents, une fois installés. */
+  /** Android SDK and JDK to give the agents, once installed. */
   androidSdk(): AndroidSdk | undefined {
     if (this.#tools.installed('android-sdk')) return androidPaths(this.root)
     return this.#tools.system('android-sdk') ? systemAndroidSdk() : undefined
@@ -93,8 +93,8 @@ export class DevToolService {
   }
 
   /**
-   * Installe les versions d'outils que demande le dossier (`.nvmrc`, `mise.toml`…), plus celle
-   * du gestionnaire de paquets donné.
+   * Installs the tool versions the folder requires (`.nvmrc`, `mise.toml`…), plus the one
+   * of the given package manager.
    */
   async installVersions(
     cwd: string,

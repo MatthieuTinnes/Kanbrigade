@@ -161,7 +161,7 @@ export const forgeRoutes: FastifyPluginAsyncZod<{
     (request) => clis.uninstall(request.params.forge),
   )
 
-  /** Ouvre `gh auth login` ou `glab auth login` dans tmux ; le terminal est `/ws/forges/:forge/login`. */
+  /** Opens `gh auth login` or `glab auth login` in tmux; terminal at `/ws/forges/:forge/login`. */
   app.post(
     '/forge-clis/:forge/login',
     {

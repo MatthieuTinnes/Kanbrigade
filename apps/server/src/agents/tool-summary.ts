@@ -3,7 +3,7 @@ import { basename } from 'node:path'
 export const MCP_SERVER_NAME = 'kanbrigade'
 
 /**
- * Outil de la plateforme, quel que soit le nommage du harnais : `mcp__kanbrigade__update_ticket`
+ * Platform tool, whatever the harness's naming: `mcp__kanbrigade__update_ticket`
  * (Claude), `kanbrigade_update_ticket` (OpenCode), `kanbrigade-update_ticket` (Copilot)…
  */
 export function platformToolName(name: string): string | undefined {
@@ -11,7 +11,7 @@ export function platformToolName(name: string): string | undefined {
   return match?.[1]
 }
 
-/** Résumé d'un appel d'outil pour le fil d'une exécution. */
+/** Summary of a tool call for the thread of a run. */
 export function summarizeToolInput(tool: string, input: unknown): string {
   const args = (input ?? {}) as Record<string, unknown>
   const str = (key: string) => (typeof args[key] === 'string' ? (args[key] as string) : undefined)

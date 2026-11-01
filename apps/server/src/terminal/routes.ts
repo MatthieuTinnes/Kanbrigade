@@ -17,9 +17,9 @@ const ClientMessage = z.discriminatedUnion('type', [
 ])
 
 /**
- * Terminaux tmux : le mode synchrone d'une exécution, la connexion d'un harnais ou de `gh`/`glab`.
- * Chaque onglet ouvre son propre client `tmux attach` dans un PTY. Fermer l'onglet
- * détache le client, la session continue.
+ * tmux terminals: the sync mode of a run, the login of a harness or of `gh`/`glab`.
+ * Each tab opens its own `tmux attach` client in a PTY. Closing the tab
+ * detaches the client, the session goes on.
  */
 export const terminalRoutes: FastifyPluginAsync<{
   runs: RunService

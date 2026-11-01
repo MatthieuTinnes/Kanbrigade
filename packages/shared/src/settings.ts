@@ -18,28 +18,28 @@ export const Settings = z.object({
   /** Language of the interface and of the agents (not of the commits: see `git.language`). */
   language: Locale,
   parallelism: z.number().int().min(1).max(16),
-  /** Modèle de chaque harnais au niveau de l'application ; absent ou vide : le défaut du harnais. */
+  /** Model of each harness at the application level; absent or empty: the harness's default. */
   harnessModels: z.partialRecord(HarnessId, z.string()),
   githubToken: z.string(),
   gitlabUrl: z.string(),
   gitlabToken: z.string(),
   ciPollMinutes: z.number().int().min(1),
-  /** Lance l'agent review quand un ticket entre en Review (projets en lancement auto), modifiable par projet. */
+  /** Starts the review agent when a ticket enters Review (auto-run projects); set per project. */
   autoReview: z.boolean(),
-  /** Identité et conventions des commits et des PR des agents, modifiables par projet. */
+  /** Identity and conventions of the agents' commits and PRs, can be changed per project. */
   git: GitSettings,
   /** Role block of each agent's system prompt; empty: the default prompt. Overridable per project. */
   agentPrompts: AgentPrompts,
-  /** Serveur Apprise API, ex. http://apprise:8000. */
+  /** Apprise API server, e.g. http://apprise:8000. */
   appriseUrl: z.string(),
-  /** URLs Apprise (ntfy://, tgram://…) : si renseignées, envoi sans état. */
+  /** Apprise URLs (ntfy://, tgram://…): if set, stateless sending. */
   appriseUrls: z.string(),
-  /** Sinon, clé d'une configuration enregistrée sur le serveur Apprise. */
+  /** Otherwise, key of a configuration stored on the Apprise server. */
   appriseKey: z.string(),
   notifyOn: NotifyOn,
   /**
-   * Adresse du serveur vue depuis le téléphone (réseau local, Tailscale…) :
-   * lien du QR code de l'APK et des notifications. Vide : l'adresse du navigateur.
+   * Server address as seen from the phone (local network, Tailscale…):
+   * link of the APK QR code and of the notifications. Empty: the browser's address.
    */
   publicUrl: z.string(),
   authMode: z.enum(['password', 'proxy']),
@@ -72,7 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
   authMode: 'password',
 }
 
-/** Réglages renvoyés au navigateur : les jetons ne sont jamais renvoyés en clair. */
+/** Settings sent back to the browser: tokens are never sent back in clear. */
 export const PublicSettings = Settings.extend({
   githubToken: z.string(),
   gitlabToken: z.string(),
@@ -83,5 +83,5 @@ export type PublicSettings = z.infer<typeof PublicSettings>
 export const UpdateSettingsBody = Settings.partial()
 export type UpdateSettingsBody = z.infer<typeof UpdateSettingsBody>
 
-/** Valeur affichée à la place d'un secret déjà enregistré. */
+/** Value shown in place of an already stored secret. */
 export const SECRET_MASK = '••••••••'

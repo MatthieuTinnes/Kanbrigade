@@ -3,12 +3,12 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api } from '@/api/client'
 
-/** `gh` et `glab` sur le serveur : installation et connexion, avec l'état des jetons des forges. */
+/** `gh` and `glab` on the server: install and login, with the state of the forge tokens. */
 export const useForgeClisStore = defineStore('forgeClis', () => {
   const clis = ref<Partial<Record<ForgeKind, ForgeCli>>>({})
   const tokens = ref<Partial<Record<ForgeKind, ForgeTokenStatus>>>({})
 
-  /** Dans l'ordre : GitHub, GitLab. */
+  /** In order: GitHub, GitLab. */
   const list = computed(() =>
     ForgeKind.options.map((f) => clis.value[f]).filter((c): c is ForgeCli => Boolean(c)),
   )
@@ -20,11 +20,11 @@ export const useForgeClisStore = defineStore('forgeClis', () => {
   function upsert(cli: ForgeCli) {
     const previous = clis.value[cli.forge]
     clis.value[cli.forge] = cli
-    // Fraîchement installé ou désinstallé : son état de connexion a changé.
+    // Freshly installed or uninstalled: its login state has changed.
     if (previous && previous.status !== cli.status) void loadTokens(true)
   }
 
-  /** `force` : relit les jetons de gh et glab, après une connexion. */
+  /** `force`: reloads the gh and glab tokens, after a login. */
   async function loadTokens(force = false) {
     setTokens(await api.forgeTokens(force).catch(() => []))
   }

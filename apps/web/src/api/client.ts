@@ -78,7 +78,7 @@ const attachmentPath = (projectId: string, id: number, name: string) =>
   `${ticketPath(projectId, id)}/attachments/${encodeURIComponent(name)}`
 
 export const api = {
-  // Projets
+  // Projects
   listProjects: () => request(z.array(ProjectSummary), '/projects'),
   createProject: (body: CreateProjectBody) => request(Project, '/projects', json('POST', body)),
   createRepository: (body: CreateRepositoryBody) =>
@@ -121,7 +121,7 @@ export const api = {
   attachmentUrl: (projectId: string, id: number, name: string) =>
     `/api${attachmentPath(projectId, id, name)}`,
 
-  // Forges : PR, CI et APK
+  // Forges: PRs, CI and APKs
   forgeStatuses: (projectId?: string) =>
     request(
       z.array(TicketForgeStatus),
@@ -136,14 +136,14 @@ export const api = {
   refreshForge: (projectId: string, id: number) =>
     request(TicketForgeStatus, `${ticketPath(projectId, id)}/forge/refresh`, { method: 'POST' }),
 
-  // Prévisualisations
+  // Previews
   listPreviews: () => request(z.array(Preview), '/previews'),
   startPreview: (projectId: string, id: number) =>
     request(Preview, `${ticketPath(projectId, id)}/preview`, { method: 'POST' }),
   stopPreview: (projectId: string, id: number) =>
     request(Preview, `${ticketPath(projectId, id)}/preview`, { method: 'DELETE' }),
 
-  // Exécutions
+  // Runs
   listRuns: (filter: { projectId?: string; status?: AgentRunStatus[] } = {}) => {
     const params = new URLSearchParams()
     if (filter.projectId) params.set('projectId', filter.projectId)
@@ -158,7 +158,7 @@ export const api = {
   sendInput: (id: string, text: string) =>
     request(z.null(), `/runs/${id}/input`, json('POST', { text })),
 
-  // Agent de discussion
+  // Chat agent
   listConversations: (projectId: string) =>
     request(z.array(Conversation), `/projects/${encodeURIComponent(projectId)}/conversations`),
   createConversation: (projectId: string, body: CreateConversationBody = {}) =>
@@ -186,14 +186,14 @@ export const api = {
   answerQuestion: (id: string, body: AnswerQuestionBody) =>
     request(AgentQuestion, `/questions/${id}/answer`, json('POST', body)),
 
-  // Réglages
+  // Settings
   getSettings: () => request(PublicSettings, '/settings'),
   updateSettings: (body: UpdateSettingsBody) =>
     request(PublicSettings, '/settings', json('PATCH', body)),
   forgeTokens: (force = false) =>
     request(z.array(ForgeTokenStatus), `/settings/forges${force ? '?force=true' : ''}`),
 
-  // CLI des forges (gh, glab)
+  // Forge CLIs (gh, glab)
   listForgeClis: () => request(z.array(ForgeCli), '/forge-clis'),
   installForgeCli: (forge: ForgeKind) =>
     request(ForgeCli, `/forge-clis/${forge}/install`, { method: 'POST' }),
@@ -208,7 +208,7 @@ export const api = {
     request(DevTool, `/dev-tools/${id}/install`, { method: 'POST' }),
   uninstallDevTool: (id: DevToolId) => request(DevTool, `/dev-tools/${id}`, { method: 'DELETE' }),
 
-  // Harnais de code
+  // Coding harnesses
   listHarnesses: () => request(z.array(Harness), '/harnesses'),
   harnessModels: () => request(AgentModels, '/harnesses/models'),
   installHarness: (id: HarnessId) =>

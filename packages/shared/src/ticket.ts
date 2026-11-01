@@ -4,12 +4,12 @@ import { ColumnId } from './column.js'
 export const TicketId = z.coerce.number().int().positive()
 export type TicketId = z.infer<typeof TicketId>
 
-/** Métadonnées stockées dans le frontmatter YAML du fichier markdown. */
+/** Metadata stored in the YAML frontmatter of the markdown file. */
 export const TicketMeta = z.object({
   id: TicketId,
   title: z.string().min(1),
   status: ColumnId,
-  /** Ordre du ticket dans sa colonne. */
+  /** Order of the ticket in its column. */
   position: z.number(),
   branch: z.string().optional(),
   prUrl: z.url().optional(),
@@ -33,7 +33,7 @@ export type TicketAttachment = z.infer<typeof TicketAttachment>
 
 export const Ticket = TicketMeta.extend({
   slug: z.string(),
-  /** Corps markdown du ticket. */
+  /** Markdown body of the ticket. */
   body: z.string(),
   /** Computed when reading the ticket, never written to the frontmatter. */
   attachments: z.array(TicketAttachment),
@@ -150,12 +150,12 @@ export function slugify(title: string): string {
     .slice(0, 60)
 }
 
-/** Nom de la branche Git associée à un ticket : `ticket/42-slug`. */
+/** Name of the git branch associated with a ticket: `ticket/42-slug`. */
 export function ticketBranch(ticket: Pick<Ticket, 'id' | 'slug'>): string {
   return `ticket/${ticket.id}-${ticket.slug}`
 }
 
-/** Numéro de PR/MR extrait de son URL (`…/pull/87`, `…/merge_requests/12`). */
+/** PR/MR number extracted from its URL (`…/pull/87`, `…/merge_requests/12`). */
 export function prNumber(url: string | undefined): number | undefined {
   const match = url?.match(/\/(?:pull|pulls|merge_requests)\/(\d+)/)
   return match ? Number(match[1]) : undefined
@@ -166,7 +166,7 @@ export interface Checkbox {
   checked: boolean
 }
 
-/** Cases à cocher markdown (`- [x] …`) du corps d'un ticket. */
+/** Markdown checkboxes (`- [x] …`) of a ticket's body. */
 export function ticketCheckboxes(body: string): Checkbox[] {
   return [...body.matchAll(/^\s*[-*] \[([ xX])\] (.+)$/gm)].map((m) => ({
     checked: m[1] !== ' ',

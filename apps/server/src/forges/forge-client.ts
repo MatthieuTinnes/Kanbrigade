@@ -10,25 +10,25 @@ export interface PullRequestInfo {
   headSha: string
 }
 
-/** Archive d'artefacts produite par la CI (artefact GitHub Actions, job GitLab). */
+/** Artifact archive produced by the CI (GitHub Actions artifact, GitLab job). */
 export interface ArtifactRef {
   id: string
   name: string
   size?: number
 }
 
-/** Lecture des PR/MR, de la CI et des artefacts d'un dépôt, par l'API de sa forge. */
+/** Reads the PRs/MRs, CI and artifacts of a repository, through its forge's API. */
 export interface ForgeClient {
   findPullRequest(branch: string): Promise<PullRequestInfo | undefined>
   getPullRequest(number: number): Promise<PullRequestInfo>
   checks(pr: PullRequestInfo): Promise<CiCheck[]>
-  /** Archives produites par les jobs terminés sur le dernier commit de la PR. */
+  /** Archives produced by the finished jobs on the PR's latest commit. */
   artifacts(pr: PullRequestInfo): Promise<ArtifactRef[]>
-  /** Contenu de l'archive (zip). */
+  /** Content of the archive (zip). */
   downloadArtifact(artifact: ArtifactRef): Promise<Uint8Array>
 }
 
-/** Dépôt sur une forge : `github.com` + `moi/carnet`, `gitlab.exemple.fr` + `groupe/sous/projet`. */
+/** Repository on a forge: `github.com` + `me/notebook`, `gitlab.example.com` + `group/sub/proj`. */
 export interface RepoTarget {
   forge: Exclude<Forge, 'other'>
   host: string
@@ -43,8 +43,8 @@ export class ForgeError extends HttpError {
 }
 
 /**
- * Hôte et chemin d'une URL de dépôt : `git@host:moi/carnet.git`,
- * `ssh://git@host:2222/moi/carnet.git` ou `https://host/moi/carnet`.
+ * Host and path of a repository URL: `git@host:me/notebook.git`,
+ * `ssh://git@host:2222/me/notebook.git` or `https://host/me/notebook`.
  */
 export function parseRepoUrl(url: string): { host: string; path: string } | undefined {
   const clean = (path: string) => path.replace(/^\/+|\/+$/g, '').replace(/\.git$/, '')
@@ -62,8 +62,8 @@ export function parseRepoUrl(url: string): { host: string; path: string } | unde
 }
 
 /**
- * Forge et dépôt d'un projet. Une instance GitLab auto-hébergée sans « gitlab » dans
- * son nom est reconnue grâce à l'instance renseignée dans les réglages, ou à l'URL de la MR.
+ * Forge and repository of a project. A self-hosted GitLab instance without "gitlab" in its
+ * name is recognized thanks to the instance set in the settings, or to the MR's URL.
  */
 export function resolveRepoTarget(
   project: { repoUrl: string; forge: Forge },

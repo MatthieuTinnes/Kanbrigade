@@ -11,8 +11,8 @@ import { Ticket, TicketId } from './ticket.js'
 const ProjectScoped = { projectId: z.string() }
 
 /**
- * Flux d'événements unique de la plateforme, consommé par le WebSocket
- * et par le module de notifications (Apprise).
+ * Single event stream of the platform, consumed by the WebSocket
+ * and by the notifications module (Apprise).
  */
 export const ServerEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('project.updated'), project: ProjectSummary }),
@@ -58,7 +58,7 @@ export const ServerEvent = z.discriminatedUnion('type', [
     ticketId: TicketId,
     ticketTitle: z.string(),
     url: z.string(),
-    /** Jobs en échec. */
+    /** Failed jobs. */
     checks: z.array(z.string()),
   }),
   z.object({

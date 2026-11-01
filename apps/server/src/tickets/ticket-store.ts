@@ -7,8 +7,8 @@ import type {
 } from '@kanbrigade/shared'
 
 /**
- * Stockage des tickets. Première implémentation : un dossier markdown dans le
- * volume de données ; la seconde vivra dans le dépôt du projet (`.kanban/`).
+ * Ticket storage. First implementation: a markdown folder in the data volume;
+ * the second one will live in the project's repository (`.kanban/`).
  */
 export interface TicketStore {
   list(): Promise<Ticket[]>

@@ -54,12 +54,12 @@ import {
 
 type Row = typeof ticketForge.$inferSelect
 
-/** Ouvre un client pour un dépôt ; remplacé par un faux dans les tests. */
+/** Opens a client for a repository; replaced by a fake in tests. */
 export type ForgeConnector = (target: RepoTarget, settings: Settings) => Promise<ForgeClient>
 
-/** Artefacts ouverts au plus par vérification, pour ne pas saturer la forge. */
+/** Maximum artifacts opened per check, so as not to overload the forge. */
 const MAX_DOWNLOADS_PER_CHECK = 3
-/** Premier passage peu après le démarrage. */
+/** First pass shortly after startup. */
 const FIRST_POLL_MS = 15_000
 
 const connectForge: ForgeConnector = async (target, settings) => {
@@ -78,7 +78,7 @@ const connectForge: ForgeConnector = async (target, settings) => {
   return new GitLabClient(target, credentials.token, host)
 }
 
-/** L'instance des réglages si c'est celle du dépôt (elle peut préciser port ou préfixe). */
+/** The settings' instance if it is the repository's one (it may specify a port or a prefix). */
 function gitlabHost(settings: Pick<Settings, 'gitlabUrl'>, repoHost: string): string {
   return URL.canParse(settings.gitlabUrl) && new URL(settings.gitlabUrl).hostname === repoHost
     ? settings.gitlabUrl
@@ -86,10 +86,10 @@ function gitlabHost(settings: Pick<Settings, 'gitlabUrl'>, repoHost: string): st
 }
 
 /**
- * Suivi des PR/MR par l'API des forges, par interrogation régulière : un serveur
- * self-hosted n'est souvent pas joignable par des webhooks. Pour chaque ticket en Dev
- * ou en Review, retrouve la PR (URL du ticket ou branche), l'état de la CI et l'APK
- * produit par la CI, que la plateforme sert elle-même.
+ * Tracking of PRs/MRs through the forges' API, by regular polling: a self-hosted server
+ * is often not reachable by webhooks. For each ticket in Dev or in Review, finds the PR
+ * (ticket URL or branch), the CI state and the APK produced by the CI, which the platform
+ * serves itself.
  */
 export class ForgeService {
   readonly #inflight = new Map<string, Promise<TicketForgeStatus | undefined>>()
@@ -112,7 +112,7 @@ export class ForgeService {
         void this.refresh(event.projectId, event.ticketId).catch(() => undefined)
       }
       if (event.type === 'ticket.deleted') void this.#forget(event.projectId, event.ticketId)
-      // Les lignes de suivi partent avec le projet (cascade) ; restent les APK.
+      // The tracking rows go with the project (cascade); the APKs remain.
       if (event.type === 'project.deleted') {
         void rm(join(this.apksDir, event.projectId), { recursive: true, force: true })
       }
@@ -144,7 +144,7 @@ export class ForgeService {
     return row && toStatus(row)
   }
 
-  /** Vérifie tout de suite la PR d'un ticket (un seul appel à la fois par ticket). */
+  /** Checks a ticket's PR right away (a single call at a time per ticket). */
   refresh(projectId: string, ticketId: number): Promise<TicketForgeStatus | undefined> {
     const key = `${projectId}:${ticketId}`
     let pending = this.#inflight.get(key)
@@ -155,7 +155,7 @@ export class ForgeService {
     return pending
   }
 
-  /** Fichier de l'APK derrière un lien de téléchargement. */
+  /** APK file behind a download link. */
   apkFile(token: string): { path: string; fileName: string } | undefined {
     const row = this.db.select().from(ticketForge).where(eq(ticketForge.apkToken, token)).get()
     return row?.apk
@@ -163,7 +163,7 @@ export class ForgeService {
       : undefined
   }
 
-  /** Une ligne pour les agents (outil MCP `get_ticket`). */
+  /** One line for the agents (`get_ticket` MCP tool). */
   summary(projectId: string, ticketId: number): string | undefined {
     const status = this.get(projectId, ticketId)
     if (!status) return undefined
@@ -178,10 +178,10 @@ export class ForgeService {
     return `PR #${status.number} ${state} · CI ${ci}`
   }
 
-  /** Crée le dépôt sur la forge (avec un README pour qu'il soit clonable), puis son projet. */
+  /** Creates the repository on the forge (with a README so it can be cloned), then its project. */
   async createRepository(input: CreateRepositoryBody): Promise<Project> {
     const body = CreateRepositoryBody.parse(input)
-    // Vérifié avant de créer le dépôt, pour ne pas laisser un dépôt orphelin.
+    // Checked before creating the repository, so as not to leave an orphan repository.
     this.projects.availableId(body.name)
     const settings = this.settings.get()
     const repo = await (async () => {
@@ -199,7 +199,7 @@ export class ForgeService {
       throw new HttpError(422, creationError(error))
     })
     this.log.info({ url: repo.webUrl }, 'repository created')
-    // Tous les réglages du projet suivent ; `CreateProjectBody` écarte ceux du dépôt (forge, visibilité…).
+    // All project settings follow; `CreateProjectBody` drops the repo ones (forge, visibility…).
     return this.projects.create({
       ...body,
       repoUrl: repo.repoUrl,
@@ -207,7 +207,7 @@ export class ForgeService {
     })
   }
 
-  /** Dépôts lisibles avec les jetons des forges, les plus récemment actifs d'abord. */
+  /** Repositories readable with the forge tokens, most recently active first. */
   async listRepositories(): Promise<ForgeRepositories> {
     const settings = this.settings.get()
     const gitlabUrl = gitlabInstance(settings)
@@ -245,7 +245,7 @@ export class ForgeService {
     return { repositories, errors }
   }
 
-  /** `force` : relit les jetons de `gh`/`glab` au lieu de ceux gardés quelques minutes. */
+  /** `force`: reloads the `gh`/`glab` tokens instead of the ones kept for a few minutes. */
   async tokenStatus(force = false): Promise<ForgeTokenStatus[]> {
     if (force) forgetCliTokens()
     const settings = this.settings.get()
@@ -283,7 +283,7 @@ export class ForgeService {
     ])
   }
 
-  // ── Interrogation régulière ─────────────────────────────────────────────
+  // ── Regular polling ─────────────────────────────────────────────────────
 
   #schedule(delayMs: number) {
     if (this.#closing) return
@@ -315,7 +315,7 @@ export class ForgeService {
     }
   }
 
-  /** Une PR fusionnée ou fermée n'est plus interrogée (sauf actualisation manuelle). */
+  /** A merged or closed PR is no longer polled (except on manual refresh). */
   #shouldPoll(projectId: string, ticket: Ticket): boolean {
     const row = this.#row(projectId, ticket.id)
     if (row && row.state !== 'open' && row.number === prNumber(ticket.prUrl)) return false
@@ -323,7 +323,7 @@ export class ForgeService {
     return Boolean(ticket.branch) && (ticket.status === 'dev' || ticket.status === 'review')
   }
 
-  // ── Vérification d'un ticket ────────────────────────────────────────────
+  // ── Checking a ticket ───────────────────────────────────────────────────
 
   async #check(projectId: string, ticketId: number): Promise<TicketForgeStatus | undefined> {
     const project = this.projects.get(projectId)
@@ -355,7 +355,7 @@ export class ForgeService {
       let scanned = sameCommit ? previous.scannedArtifacts : []
       let apk = previous?.apk ?? null
       let apkToken = previous?.apkToken ?? null
-      // Les artefacts n'existent qu'une fois les jobs terminés.
+      // Artifacts only exist once the jobs are finished.
       if (
         pr.state === 'open' &&
         (ci === 'success' || ci === 'failure') &&
@@ -410,7 +410,7 @@ export class ForgeService {
       }
     }
 
-    // La PR trouvée par sa branche est rattachée au ticket.
+    // The PR found by its branch is attached to the ticket.
     if (pr && !ticket.prUrl) {
       await this.tickets.update(projectId, ticketId, { prUrl: pr.url })
       this.events.publish({ type: 'pr.created', projectId, ticketId, url: pr.url })
@@ -476,7 +476,7 @@ export class ForgeService {
     return { scanned }
   }
 
-  /** Une PR fusionnée termine le ticket. */
+  /** A merged PR finishes the ticket. */
   async #moveToDone(projectId: string, ticket: Ticket) {
     if (ticket.status === 'done') return
     const done = (await this.tickets.list(projectId)).filter((t) => t.status === 'done')
@@ -559,18 +559,18 @@ function toStatus(row: Row): TicketForgeStatus {
   }
 }
 
-/** Même dépôt quelle que soit la forme de l'URL : SSH ou HTTPS, avec ou sans `.git`. */
+/** Same repository whatever the URL's form: SSH or HTTPS, with or without `.git`. */
 function repoKey(url: string): string {
   const repo = parseRepoUrl(url)
   return repo ? `${repo.host}/${repo.path.toLowerCase()}` : url
 }
 
-/** Changement visible, en ignorant l'heure de la vérification. */
+/** Visible change, ignoring the time of the check. */
 function changed(a: TicketForgeStatus, b: TicketForgeStatus): boolean {
   return JSON.stringify({ ...a, checkedAt: '' }) !== JSON.stringify({ ...b, checkedAt: '' })
 }
 
-/** Motif du refus de la forge : nom déjà pris, droits insuffisants sur le groupe… */
+/** Reason of the forge's refusal: name already taken, insufficient rights on the group… */
 function creationError(error: unknown): string {
   if (error instanceof HttpError) return error.message
   const e = error as {
@@ -595,7 +595,7 @@ function creationError(error: unknown): string {
   return `La forge a refusé la création du dépôt : ${detail ?? describe(error)}`
 }
 
-/** Message d'erreur lisible (les erreurs HTTP d'Octokit et de gitbeaker sont verbeuses). */
+/** Readable error message (the HTTP errors of Octokit and gitbeaker are verbose). */
 function describe(error: unknown): string {
   const status =
     (error as { status?: number }).status ??

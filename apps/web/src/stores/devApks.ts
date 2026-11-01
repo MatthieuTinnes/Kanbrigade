@@ -3,9 +3,9 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api } from '@/api/client'
 
-/** APK construits par l'agent dev dans le worktree des tickets (projets Android). */
+/** APKs built by the dev agent in the tickets' worktrees (Android projects). */
 export const useDevApksStore = defineStore('devApks', () => {
-  /** Clé `projet:ticket`. */
+  /** Key `project:ticket`. */
   const apks = ref<Record<string, DevApk>>({})
 
   function forTicket(projectId: string, ticketId: number): DevApk | undefined {

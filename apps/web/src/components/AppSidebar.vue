@@ -368,7 +368,7 @@ const groups = computed<NavGroup[]>(() => {
   letter-spacing: -0.01em;
 }
 
-/* ── Groupes ── */
+/* ── Groups ── */
 .group {
   display: flex;
   flex-direction: column;
@@ -390,7 +390,7 @@ const groups = computed<NavGroup[]>(() => {
 .collapsed .group.app {
   margin-top: auto;
 }
-/* Replié, un trait remplace le titre du groupe. */
+/* Collapsed, a line replaces the group title. */
 .collapsed .group + .group::before {
   content: '';
   width: 28px;
@@ -408,7 +408,7 @@ const groups = computed<NavGroup[]>(() => {
   color: var(--rail-muted);
 }
 
-/* ── Sélecteur de projet ── */
+/* ── Project picker ── */
 .avatar {
   flex: 0 0 32px;
   height: 32px;
@@ -525,7 +525,7 @@ const groups = computed<NavGroup[]>(() => {
   color: var(--rail-accent-text);
 }
 
-/* ── Liens ── */
+/* ── Links ── */
 .link {
   position: relative;
   display: flex;

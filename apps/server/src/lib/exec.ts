@@ -10,7 +10,7 @@ export class CommandError extends Error {
   }
 }
 
-/** Lance une commande sans shell et renvoie sa sortie standard. */
+/** Runs a command without a shell and returns its standard output. */
 export function exec(
   command: string,
   args: string[],
@@ -19,7 +19,7 @@ export function exec(
     env?: NodeJS.ProcessEnv
     timeoutMs?: number
     signal?: AbortSignal
-    /** Codes de sortie acceptés en plus de 0 (`git diff --no-index` sort en 1). */
+    /** Exit codes accepted besides 0 (`git diff --no-index` exits with 1). */
     okCodes?: number[]
   } = {},
 ): Promise<string> {
@@ -46,7 +46,7 @@ export function exec(
   })
 }
 
-/** Comme `exec`, mais renvoie `undefined` au lieu d'échouer. */
+/** Like `exec`, but returns `undefined` instead of failing. */
 export async function tryExec(
   command: string,
   args: string[],

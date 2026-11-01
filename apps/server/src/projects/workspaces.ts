@@ -17,7 +17,7 @@ export interface ChatCheckout {
   fetchError?: string
 }
 
-/** Clones des dépôts et worktrees Git, un par ticket. */
+/** Repository clones and git worktrees, one per ticket. */
 export class Workspaces {
   constructor(
     private readonly reposDir: string,
@@ -36,13 +36,13 @@ export class Workspaces {
     return join(this.worktreesDir, projectId, CHAT_CHECKOUT)
   }
 
-  /** Clone la branche principale du projet, sinon celle du dépôt ; renvoie la branche extraite. */
+  /** Clones the project's main branch, else the repository's; returns the checked-out branch. */
   async clone(project: Pick<Project, 'id' | 'repoUrl' | 'defaultBranch'>): Promise<string> {
     await mkdir(this.reposDir, { recursive: true })
     return clone(project.repoUrl, this.repoDir(project.id), project.defaultBranch || undefined)
   }
 
-  /** Efface le clone et les worktrees du projet. */
+  /** Erases the project's clone and worktrees. */
   async remove(projectId: string): Promise<void> {
     await Promise.all([
       rm(join(this.worktreesDir, projectId), { recursive: true, force: true }),
@@ -56,8 +56,8 @@ export class Workspaces {
   }
 
   /**
-   * Crée (ou réutilise) le worktree du ticket, sur la branche `ticket/<id>-<slug>`
-   * partie de la branche principale à jour.
+   * Creates (or reuses) the ticket's worktree, on the branch `ticket/<id>-<slug>`
+   * started from the up-to-date main branch.
    */
   async ensureWorktree(
     project: Pick<Project, 'id' | 'defaultBranch'>,
@@ -111,7 +111,7 @@ export class Workspaces {
     return { dir, base, commit, fetchError }
   }
 
-  /** Différences entre la branche principale et le worktree (ou la branche) du ticket. */
+  /** Differences between the main branch and the ticket's worktree (or branch). */
   async diff(
     project: Pick<Project, 'id' | 'defaultBranch'>,
     ticket: Pick<Ticket, 'id' | 'slug' | 'branch'>,
@@ -125,7 +125,7 @@ export class Workspaces {
     let cwd: string
     let range: string[]
     if (existsSync(worktree)) {
-      // Depuis le worktree : inclut les modifications non commitées.
+      // From the worktree: includes the uncommitted changes.
       cwd = worktree
       range = [(await git(worktree, ['merge-base', base, 'HEAD'])).trim()]
     } else if (ticket.branch && (await branchExists(repo, `refs/heads/${ticket.branch}`))) {
@@ -140,7 +140,7 @@ export class Workspaces {
       git(cwd, ['diff', ...range]),
     ])
     if (cwd === worktree) {
-      // Les fichiers créés mais pas encore ajoutés n'apparaissent pas dans `git diff`.
+      // Files created but not yet added do not show up in `git diff`.
       const untracked = (await git(cwd, ['ls-files', '--others', '--exclude-standard']))
         .split('\n')
         .filter(Boolean)

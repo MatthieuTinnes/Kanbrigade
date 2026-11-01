@@ -2,8 +2,8 @@ import { exec, tryExec } from '../lib/exec.js'
 import { agentEnv, withServerNode } from './agent-env.js'
 
 /**
- * Sessions tmux du mode synchrone : le CLI de l'agent tourne dans tmux, si bien
- * qu'on peut fermer l'onglet et se rattacher plus tard, même après un redémarrage du serveur.
+ * tmux sessions of the sync mode: the agent's CLI runs in tmux, so the tab can be
+ * closed and reattached later, even after a server restart.
  */
 export class TmuxSessions {
   static sessionName(projectId: string, ticketId: number): string {
@@ -16,7 +16,7 @@ export class TmuxSessions {
     command: [string, ...string[]]
     env?: Record<string, string>
   }): Promise<void> {
-    // L'environnement des agents, même si tmux tournait déjà avec un autre.
+    // The agents' environment, even if tmux was already running with another one.
     const env = Object.entries({ ...agentEnv(), ...options.env }).flatMap(([k, v]) => [
       '-e',
       `${k}=${v}`,
@@ -42,12 +42,12 @@ export class TmuxSessions {
     return (await tryExec('tmux', ['has-session', '-t', `=${name}`])) !== undefined
   }
 
-  /** Contenu visible et historique récent du panneau, en texte brut. */
+  /** Visible content and recent history of the pane, as plain text. */
   async capture(name: string, lines = 2000): Promise<string> {
     return exec('tmux', ['capture-pane', '-p', '-J', '-S', `-${lines}`, '-t', `=${name}:`])
   }
 
-  /** Tape un texte dans la session puis valide avec Entrée. */
+  /** Types a text into the session then submits it with Enter. */
   async send(name: string, text: string): Promise<void> {
     await exec('tmux', ['send-keys', '-t', `=${name}:`, '-l', text])
     await exec('tmux', ['send-keys', '-t', `=${name}:`, 'Enter'])

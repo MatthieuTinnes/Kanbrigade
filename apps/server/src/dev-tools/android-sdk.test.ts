@@ -9,8 +9,8 @@ const dir = mkdtempSync(join(tmpdir(), 'kanbrigade-android-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 /**
- * Faux sdkmanager : pose une question par licence, comme le vrai, et n'écrit la licence que
- * si toutes sont acceptées. `head -c` lit un bloc par question, comme un lecteur tamponné.
+ * Fake sdkmanager: asks one question per license, like the real one, and only writes the
+ * license if all are accepted. `head -c` reads one block per question, like a buffered reader.
  */
 function fakeSdkmanager(licenses: number): string {
   const file = join(dir, `sdkmanager-${licenses}`)

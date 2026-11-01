@@ -10,20 +10,20 @@ export interface NewRepositoryRequest {
   visibility: RepoVisibility
 }
 
-/** Dépôt tout juste créé, initialisé avec un README pour pouvoir être cloné. */
+/** Freshly created repository, initialized with a README so that it can be cloned. */
 export interface NewRepository {
-  /** URL HTTPS : le clone s'authentifie avec `gh`/`glab`, qui ont servi à créer le dépôt. */
+  /** HTTPS URL: the clone authenticates with `gh`/`glab`, which created the repository. */
   repoUrl: string
   defaultBranch: string
   webUrl: string
 }
 
-/** Plafond de dépôts lus par forge, les plus récemment actifs d'abord. */
+/** Cap on repositories read per forge, most recently active first. */
 const MAX_REPOSITORIES = 500
 
 export type RepositoryInfo = Omit<ForgeRepository, 'projectId'>
 
-/** Dépôts du compte du jeton, de ses organisations et ceux où il collabore ; sans les archivés. */
+/** Unarchived repositories of the token's account, of its organizations and those it joins. */
 export async function listGithubRepositories(
   token: string,
   options: { fetch?: typeof fetch } = {},
@@ -57,7 +57,7 @@ export async function listGithubRepositories(
     }))
 }
 
-/** Projets GitLab dont le jeton est membre ; sans les archivés. */
+/** GitLab projects the token is a member of; without the archived ones. */
 export async function listGitlabRepositories(
   host: string,
   token: string,
@@ -82,7 +82,7 @@ export async function listGitlabRepositories(
   }))
 }
 
-/** Dépôt GitHub, sur le compte du jeton ou dans une organisation. */
+/** GitHub repository, on the token's account or in an organization. */
 export async function createGithubRepository(
   token: string,
   request: NewRepositoryRequest,
@@ -103,7 +103,7 @@ export async function createGithubRepository(
     ? await octokit.rest.repos.createInOrg({
         ...params,
         org: request.namespace!,
-        // `internal` est accepté par les organisations d'une entreprise, absent des types d'Octokit.
+        // `internal` is accepted by enterprise organizations, missing from Octokit's types.
         visibility: request.visibility as 'private' | 'public',
       })
     : await octokit.rest.repos.createForAuthenticatedUser({
@@ -117,7 +117,7 @@ export async function createGithubRepository(
   }
 }
 
-/** Projet GitLab, dans l'espace personnel du jeton ou dans un groupe. */
+/** GitLab project, in the token's personal namespace or in a group. */
 export async function createGitlabRepository(
   host: string,
   token: string,

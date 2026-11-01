@@ -12,14 +12,14 @@ export const PR_STATE_LABELS: Record<Locale, Record<PullRequestState, string>> =
   en: { open: 'open', merged: 'merged', closed: 'closed' },
 }
 
-/** État agrégé de la CI sur le dernier commit de la PR. */
+/** Aggregated CI state on the PR's latest commit. */
 export const CiState = z.enum(['none', 'pending', 'success', 'failure'])
 export type CiState = z.infer<typeof CiState>
 
 export const CiCheckState = z.enum(['pending', 'success', 'failure', 'skipped'])
 export type CiCheckState = z.infer<typeof CiCheckState>
 
-/** Un job de CI (check run GitHub, statut de commit ou job GitLab). */
+/** A CI job (GitHub check run, commit status or GitLab job). */
 export const CiCheck = z.object({
   name: z.string(),
   state: CiCheckState,
@@ -27,27 +27,27 @@ export const CiCheck = z.object({
 })
 export type CiCheck = z.infer<typeof CiCheck>
 
-/** APK extrait d'un artefact de CI, servi par la plateforme. */
+/** APK extracted from a CI artifact, served by the platform. */
 export const Apk = z.object({
-  /** Nom du fichier dans l'artefact (`app-debug.apk`). */
+  /** File name in the artifact (`app-debug.apk`). */
   fileName: z.string(),
   size: z.number(),
-  /** Commit de la PR qui a produit l'APK. */
+  /** PR commit that produced the APK. */
   sha: z.string(),
-  /** Chemin de téléchargement, relatif à l'origine du serveur. */
+  /** Download path, relative to the server's origin. */
   downloadPath: z.string(),
   readyAt: z.string(),
 })
 export type Apk = z.infer<typeof Apk>
 
 /**
- * APK construit par l'agent dev dans le worktree du ticket (projet Android avec le SDK), servi
- * par la plateforme comme ceux de la CI. `sha` : le commit du worktree au moment du build.
+ * APK built by the dev agent in the ticket's worktree (Android project with the SDK), served
+ * by the platform like the CI ones. `sha`: the worktree commit at build time.
  */
 export const DevApk = Apk.extend({ projectId: z.string(), ticketId: TicketId })
 export type DevApk = z.infer<typeof DevApk>
 
-/** Suivi d'une PR/MR par l'API de la forge : état, CI et APK. */
+/** Tracking of a PR/MR through the forge API: state, CI and APKs. */
 export const TicketForgeStatus = z.object({
   projectId: z.string(),
   ticketId: TicketId,
@@ -61,7 +61,7 @@ export const TicketForgeStatus = z.object({
   checks: z.array(CiCheck),
   apk: Apk.optional(),
   checkedAt: z.string(),
-  /** Dernière erreur de l'API de la forge (jeton manquant, dépôt introuvable…). */
+  /** Last error of the forge API (missing token, repository not found…). */
   error: z.string().optional(),
 })
 export type TicketForgeStatus = z.infer<typeof TicketForgeStatus>
@@ -69,72 +69,72 @@ export type TicketForgeStatus = z.infer<typeof TicketForgeStatus>
 export const ForgeKind = z.enum(['github', 'gitlab'])
 export type ForgeKind = z.infer<typeof ForgeKind>
 
-/** CLI de chaque forge : les agents s'en servent pour ouvrir les PR/MR. */
+/** CLI of each forge: the agents use it to open PRs/MRs. */
 export const FORGE_CLIS: Record<ForgeKind, { command: 'gh' | 'glab'; name: string }> = {
   github: { command: 'gh', name: 'GitHub CLI' },
   gitlab: { command: 'glab', name: 'GitLab CLI' },
 }
 
-/** CLI d'une forge sur le serveur : installé à la demande, comme les harnais. */
+/** CLI of a forge on the server: installed on demand, like the harnesses. */
 export const ForgeCli = z.object({
   forge: ForgeKind,
   status: HarnessStatus,
-  /** Version installée. */
+  /** Installed version. */
   version: z.string().optional(),
-  /** Version qu'installe cette version de Kanbrigade. */
+  /** Version this version of Kanbrigade installs. */
   targetVersion: z.string(),
-  /** Déjà présent sur le serveur, hors de Kanbrigade : rien à installer. */
+  /** Already present on the server, outside Kanbrigade: nothing to install. */
   system: z.boolean(),
-  /** Échec de la dernière installation. */
+  /** Failure of the last install. */
   error: z.string().optional(),
 })
 export type ForgeCli = z.infer<typeof ForgeCli>
 
-/** État du CLI d'une forge sur le serveur. */
+/** State of a forge's CLI on the server. */
 export const ForgeCliState = z.enum(['absent', 'disconnected', 'connected'])
 export type ForgeCliState = z.infer<typeof ForgeCliState>
 
-/** État d'un jeton de forge, affiché dans les réglages. */
+/** State of a forge token, shown in the settings. */
 export const ForgeTokenStatus = z.object({
   forge: ForgeKind,
-  /** D'où vient le jeton : réglages, variable d'environnement ou `gh auth token`. */
+  /** Where the token comes from: settings, environment variable or `gh auth token`. */
   source: z.enum(['settings', 'env', 'cli']).optional(),
   ok: z.boolean(),
   login: z.string().optional(),
   error: z.string().optional(),
-  /** `gh` ou `glab` : installé, et connecté à la forge (jeton lisible). */
+  /** `gh` or `glab`: installed, and logged in to the forge (readable token). */
   cli: ForgeCliState,
-  /** Hôte auquel le CLI se connecte (`github.com`, ou l'instance GitLab des réglages). */
+  /** Host the CLI logs in to (`github.com`, or the settings' GitLab instance). */
   cliHost: z.string(),
 })
 export type ForgeTokenStatus = z.infer<typeof ForgeTokenStatus>
 
-/** Dépôt accessible avec le jeton d'une forge, proposé à l'ajout d'un projet. */
+/** Repository reachable with a forge's token, offered when adding a project. */
 export const ForgeRepository = z.object({
   forge: ForgeKind,
-  /** `moi/carnet`, `groupe/sous-groupe/projet`. */
+  /** `me/notebook`, `group/subgroup/project`. */
   fullName: z.string(),
-  /** URL HTTPS de clone. */
+  /** HTTPS clone URL. */
   repoUrl: z.string(),
   defaultBranch: z.string().optional(),
   description: z.string().optional(),
   private: z.boolean(),
-  /** Dernière activité. */
+  /** Last activity. */
   updatedAt: z.string().optional(),
-  /** Projet Kanbrigade qui clone déjà ce dépôt. */
+  /** Kanbrigade project that already clones this repository. */
   projectId: z.string().optional(),
 })
 export type ForgeRepository = z.infer<typeof ForgeRepository>
 
-/** Dépôts des forges connectées ; une forge sans jeton n'est pas listée. */
+/** Repositories of the connected forges; a forge without a token is not listed. */
 export const ForgeRepositories = z.object({
   repositories: z.array(ForgeRepository),
-  /** Forges connectées dont la liste n'a pas pu être lue. */
+  /** Connected forges whose list could not be read. */
   errors: z.array(z.object({ forge: ForgeKind, error: z.string() })),
 })
 export type ForgeRepositories = z.infer<typeof ForgeRepositories>
 
-/** Agrège l'état des jobs : un échec l'emporte, puis un job en cours. */
+/** Aggregates the state of the jobs: a failure wins, then a running job. */
 export function aggregateCi(checks: readonly CiCheck[]): CiState {
   const states = checks.map((c) => c.state).filter((s) => s !== 'skipped')
   if (states.includes('failure')) return 'failure'

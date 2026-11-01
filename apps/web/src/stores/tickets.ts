@@ -20,7 +20,7 @@ export interface PendingAttachment {
 }
 
 export const useTicketsStore = defineStore('tickets', () => {
-  /** Tickets par projet. */
+  /** Tickets per project. */
   const byProject = ref<Record<string, Ticket[]>>({})
   /** Draft of the quick dialog, read then cleared by the creation page. */
   const draft = ref<TicketDraft>()
@@ -35,7 +35,7 @@ export const useTicketsStore = defineStore('tickets', () => {
     return list(projectId).find((t) => t.id === id)
   }
 
-  /** Tickets d'une colonne, dans l'ordre. */
+  /** Tickets of a column, in order. */
   function column(projectId: string, status: ColumnId): Ticket[] {
     return list(projectId)
       .filter((t) => t.status === status)

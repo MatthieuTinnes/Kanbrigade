@@ -10,7 +10,7 @@ export const Column = z.object({
   id: ColumnId,
   /** French title, used in the agents' tool results; the interface translates the id. */
   title: z.string(),
-  /** Agent lancé quand un ticket entre dans la colonne. */
+  /** Agent started when a ticket enters the column. */
   role: AgentRole.optional(),
 })
 export type Column = z.infer<typeof Column>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createGithubRepository, listGithubRepositories } from './repositories.js'
 
-/** Fausse API GitHub : enregistre les créations demandées. */
+/** Fake GitHub API: records the requested creations. */
 function fakeGithub() {
   const calls: { path: string; body: Record<string, unknown> }[] = []
   const fetch = async (input: string | URL | Request, init?: RequestInit) => {

@@ -7,9 +7,9 @@ import { useTicketsStore } from './tickets'
 
 export const useRunsStore = defineStore('runs', () => {
   const runs = ref<Record<string, AgentRun>>({})
-  /** Fil des exécutions ouvertes (chargé à la demande). */
+  /** Threads of the open runs (loaded on demand). */
   const events = ref<Record<string, RunEvent[]>>({})
-  /** Reviews par ticket : clé `projet:ticket`. */
+  /** Reviews per ticket: key `project:ticket`. */
   const reviews = ref<Record<string, Review[]>>({})
 
   const all = computed(() =>
@@ -24,7 +24,7 @@ export const useRunsStore = defineStore('runs', () => {
     return all.value.filter((r) => r.projectId === projectId && r.ticketId === ticketId)
   }
 
-  /** Dernière exécution du ticket (la plus récente). */
+  /** Latest run of the ticket (the most recent one). */
   function latest(projectId: string, ticketId: number): AgentRun | undefined {
     return forTicket(projectId, ticketId)[0]
   }

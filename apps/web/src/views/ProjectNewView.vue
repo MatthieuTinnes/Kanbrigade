@@ -457,7 +457,7 @@ const ctaLabel = computed(() => {
   color: var(--subtle);
 }
 
-/* ── Étapes ── */
+/* ── Steps ── */
 .stepper {
   flex: 1 1 200px;
   max-width: 240px;
@@ -528,7 +528,7 @@ const ctaLabel = computed(() => {
   color: var(--subtle);
 }
 
-/* ── Étape courante ── */
+/* ── Current step ── */
 .main {
   flex: 999 1 480px;
   min-width: 0;
@@ -591,7 +591,7 @@ const ctaLabel = computed(() => {
   font-weight: 600;
 }
 
-/* ── Récapitulatif ── */
+/* ── Summary ── */
 .summary {
   flex: 1 1 280px;
   min-width: 0;

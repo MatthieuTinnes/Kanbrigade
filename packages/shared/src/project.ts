@@ -21,8 +21,8 @@ export const DefaultAgents = z.object({
 export type DefaultAgents = z.infer<typeof DefaultAgents>
 
 /**
- * Modèle de chaque étape, pour l'agent par défaut de l'étape. Vide : le modèle
- * réglé pour cet agent au niveau de l'application.
+ * Model of each step, for the step's default agent. Empty: the model
+ * set for that agent at the application level.
  */
 export const RoleModels = z.object({
   spec: z.string(),
@@ -33,11 +33,11 @@ export type RoleModels = z.infer<typeof RoleModels>
 
 export const DEFAULT_ROLE_MODELS: RoleModels = { spec: '', dev: '', review: '' }
 
-/** Lancement automatique de la review dans un projet ; vide : le réglage de l'application. */
+/** Automatic start of the review in a project; empty: the application setting. */
 export const AutoReview = z.enum(['', 'on', 'off'])
 export type AutoReview = z.infer<typeof AutoReview>
 
-/** La review se lance-t-elle d'elle-même quand un ticket entre en Review ? */
+/** Does the review start by itself when a ticket enters Review? */
 export function resolveAutoReview(app: boolean, project: AutoReview): boolean {
   return project === '' ? app : project === 'on'
 }
@@ -55,24 +55,24 @@ export const Project = z.object({
   defaultAgents: DefaultAgents,
   models: RoleModels,
   /**
-   * Installe mise si besoin, puis les versions de Node, Python, Java… que demande le dépôt
-   * (`.nvmrc`, `.python-version`, `mise.toml`) avant les agents dev et review.
+   * Installs mise if needed, then the Node, Python, Java… versions the repository requires
+   * (`.nvmrc`, `.python-version`, `mise.toml`) before the dev and review agents.
    */
   mise: z.boolean(),
-  /** Identité et conventions git des agents ; un champ vide reprend le réglage de l'application. */
+  /** Git identity and conventions of the agents; an empty field falls back to the app setting. */
   git: ProjectGitSettings,
   /** Role block of each agent's system prompt; empty: the application's setting. */
   agentPrompts: AgentPrompts,
   /**
-   * Installe le SDK Android (command-line tools, JDK 17) si besoin, et le donne aux agents
-   * (`ANDROID_HOME`, `JAVA_HOME`) : Gradle y télécharge les plateformes et build-tools du projet.
+   * Installs the Android SDK (command-line tools, JDK 17) if needed, and gives it to the agents
+   * (`ANDROID_HOME`, `JAVA_HOME`): Gradle downloads the project's platforms and build-tools there.
    */
   android: z.boolean(),
   /** How the tickets' app runs for a preview in the server's browser. */
   preview: ProjectPreview,
-  /** Lance l'agent de la colonne quand un ticket y entre. */
+  /** Starts the column's agent when a ticket enters it. */
   autoRun: z.boolean(),
-  /** Avec `autoRun`, lance aussi l'agent review ; sinon la colonne Review attend un lancement manuel. */
+  /** With `autoRun`, also starts the review agent; otherwise Review waits for a manual start. */
   autoReview: AutoReview,
   status: ProjectStatus,
   error: z.string().optional(),
@@ -91,10 +91,10 @@ export type ProjectSummary = z.infer<typeof ProjectSummary>
 export const CreateProjectBody = z.object({
   repoUrl: z.string().min(1),
   name: z.string().min(1).optional(),
-  /** Absente : la branche par défaut du dépôt, lue après le clone. */
+  /** Absent: the repository's default branch, read after the clone. */
   defaultBranch: z.string().trim().min(1).optional(),
   ticketStore: TicketStoreKind.default('kanbrigade'),
-  /** Absent : le premier harnais installé pour chaque étape. */
+  /** Absent: the first installed harness for each step. */
   defaultAgents: DefaultAgents.optional(),
   models: RoleModels.default(DEFAULT_ROLE_MODELS),
   mise: z.boolean().default(false),
@@ -107,11 +107,11 @@ export const CreateProjectBody = z.object({
 })
 export type CreateProjectBody = z.input<typeof CreateProjectBody>
 
-/** Visibilité d'un dépôt créé depuis Kanbrigade ; « interne » : GitLab ou organisation GitHub Enterprise. */
+/** Visibility of a repository created from Kanbrigade; "internal": GitLab or GitHub Enterprise. */
 export const RepoVisibility = z.enum(['private', 'internal', 'public'])
 export type RepoVisibility = z.infer<typeof RepoVisibility>
 
-/** Crée le dépôt sur la forge, puis le projet qui le clone. */
+/** Creates the repository on the forge, then the project that clones it. */
 export const CreateRepositoryBody = CreateProjectBody.omit({
   repoUrl: true,
   name: true,
@@ -119,7 +119,7 @@ export const CreateRepositoryBody = CreateProjectBody.omit({
 }).extend({
   forge: z.enum(['github', 'gitlab']),
   name: z.string().regex(/^[\w.-]{1,100}$/, 'Nom de dépôt invalide (lettres, chiffres, . _ -)'),
-  /** Organisation GitHub ou groupe GitLab (`groupe/sous-groupe`) ; vide : le compte du jeton. */
+  /** GitHub organization or GitLab group (`group/subgroup`); empty: the token's account. */
   namespace: z.string().trim().optional(),
   description: z.string().trim().optional(),
   visibility: RepoVisibility.default('private'),
@@ -147,7 +147,7 @@ export function detectForge(repoUrl: string): Forge {
   return 'other'
 }
 
-/** Nom du dépôt déduit de son URL : `git@github.com:moi/carnet.git` → `carnet`. */
+/** Repository name derived from its URL: `git@github.com:me/notebook.git` → `notebook`. */
 export function repoName(repoUrl: string): string {
   return (
     repoUrl

@@ -8,7 +8,7 @@ const apiTarget = process.env.API_URL ?? 'http://127.0.0.1:3000'
 export default defineConfig({
   plugins: [
     vue(),
-    // PWA installable : répondre aux agents et suivre le tableau depuis le téléphone.
+    // Installable PWA: answer the agents and follow the board from the phone.
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
@@ -27,7 +27,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // L'API, le WebSocket et le serveur MCP ne passent jamais par le cache.
+        // The API, the WebSocket and the MCP server never go through the cache.
         navigateFallbackDenylist: [/^\/api/, /^\/ws/, /^\/mcp/],
       },
     }),

@@ -21,7 +21,7 @@ function apply() {
     ?.setAttribute('content', THEME_COLORS[effective.value])
 }
 
-/** Thème clair / sombre / système, mémorisé dans ce navigateur. Écouteurs installés une seule fois. */
+/** Light / dark / system theme, remembered in this browser. Listeners installed only once. */
 export function useTheme() {
   if (!installed) {
     installed = true

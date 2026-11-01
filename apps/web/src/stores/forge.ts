@@ -3,9 +3,9 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api } from '@/api/client'
 
-/** PR, CI et APK des tickets, lus par le serveur dans l'API des forges. */
+/** PRs, CI and APKs of the tickets, read by the server from the forges' API. */
 export const useForgeStore = defineStore('forge', () => {
-  /** Clé `projet:ticket`. */
+  /** Key `project:ticket`. */
   const statuses = ref<Record<string, TicketForgeStatus>>({})
 
   const all = computed(() => Object.values(statuses.value))

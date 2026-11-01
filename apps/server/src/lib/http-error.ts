@@ -1,4 +1,4 @@
-/** Erreur métier traduite en réponse HTTP par le gestionnaire d'erreurs de l'app. */
+/** Business error turned into an HTTP response by the app's error handler. */
 export class HttpError extends Error {
   constructor(
     readonly statusCode: number,

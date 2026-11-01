@@ -11,9 +11,9 @@ import {
 import { firstMessage, resumePrompt } from './prompts.js'
 
 /**
- * Agent piloté par l'Agent Client Protocol : un processus ACP par exécution, quel
- * que soit le harnais. Les questions arrivent par `elicitation/create` (outil natif
- * du harnais) ou par l'outil MCP `ask_user`, dont la réponse est envoyée au tour suivant.
+ * Agent driven over the Agent Client Protocol: one ACP process per run, whatever the
+ * harness. Questions come through `elicitation/create` (the harness's native tool) or
+ * through the `ask_user` MCP tool, whose answer is sent on the next turn.
  */
 export class AcpRunner implements AgentRunner {
   constructor(
@@ -44,11 +44,11 @@ export class AcpRunner implements AgentRunner {
       ctx.signal,
     )
     try {
-      // Le rôle est donné en tête du premier message ; une reprise l'a déjà dans son historique.
+      // The role heads the first message; a resumed session already has it in its history.
       let prompt = ctx.resumeSessionId ? ctx.prompt : firstMessage(ctx.systemPrompt, ctx.prompt)
       for (;;) {
         await session.prompt(prompt, ctx.signal)
-        // Questions posées par `ask_user` pendant le tour : leurs réponses font le tour suivant.
+        // Questions asked through `ask_user` during the turn: their answers make the next turn.
         const answers = await ctx.deferredAnswers()
         if (!answers.length) break
         prompt = answers.map((a) => resumePrompt(a.question, a.answer, ctx.locale)).join('\n\n')
@@ -60,11 +60,11 @@ export class AcpRunner implements AgentRunner {
   }
 }
 
-/** Tout est accordé au dev ; spec et review ne modifient pas le dépôt. */
+/** Everything is granted to dev; spec and review do not modify the repository. */
 function isAllowed(role: AgentRole, toolCall: acp.ToolCallUpdate): boolean {
   if (role === 'dev') return true
   const kind = toolCall.kind ?? 'other'
-  // La review lance les tests ; seule la spec n'exécute rien.
+  // The review runs the tests; only the spec runs nothing.
   if (role === 'review' && kind === 'execute') return true
   return READ_KINDS.has(kind)
 }

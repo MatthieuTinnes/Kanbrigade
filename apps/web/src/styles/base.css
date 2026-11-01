@@ -60,7 +60,7 @@ code,
   white-space: nowrap;
 }
 
-/* ── Boutons ─────────────────────────────────────────── */
+/* ── Buttons ─────────────────────────────────────────── */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -142,7 +142,7 @@ code,
   color: var(--text);
 }
 
-/* ── Pastilles ───────────────────────────────────────── */
+/* ── Badges ──────────────────────────────────────────── */
 .chip {
   display: inline-flex;
   align-items: center;
@@ -192,7 +192,7 @@ code,
   background: currentColor;
 }
 
-/* ── Cartes et sections ──────────────────────────────── */
+/* ── Cards and sections ──────────────────────────────── */
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -220,7 +220,7 @@ code,
   color: var(--muted);
   text-decoration: none;
 }
-/* Portée de la page, en tête du fil d’Ariane : comme les groupes du menu. */
+/* Page scope, at the head of the breadcrumb: like the menu groups. */
 .scope {
   margin-right: 2px;
   padding: 2px 8px;
@@ -280,7 +280,7 @@ code,
   flex: 1 1 20px;
 }
 
-/* Page à sections : sommaire à gauche, cartes à droite (réglages, paramètres du projet). */
+/* Page with sections: contents on the left, cards on the right (settings, project settings). */
 .sections {
   position: sticky;
   top: 24px;
@@ -323,7 +323,7 @@ code,
   font-size: 17px;
 }
 
-/* Liste clé / valeur sur deux colonnes. */
+/* Key / value list on two columns. */
 .facts {
   margin: 0;
   display: grid;
@@ -339,7 +339,7 @@ code,
   overflow-wrap: anywhere;
 }
 
-/* ── Formulaires ─────────────────────────────────────── */
+/* ── Forms ───────────────────────────────────────────── */
 .field {
   display: flex;
   flex-direction: column;

@@ -10,23 +10,23 @@ export const config = {
   isProduction: process.env.NODE_ENV === 'production',
   dataDir,
   dbFile: resolve(dataDir, 'kanbrigade.db'),
-  /** Tickets des projets rangés « dans Kanbrigade ». */
+  /** Tickets of the projects stored "in Kanbrigade". */
   projectsDir: resolve(dataDir, 'projects'),
-  /** Clones des dépôts. */
+  /** Repository clones. */
   reposDir: resolve(dataDir, 'repos'),
-  /** Un worktree Git par ticket. */
+  /** One git worktree per ticket. */
   worktreesDir: resolve(dataDir, 'worktrees'),
-  /** APK récupérés dans les artefacts de CI. */
+  /** APKs fetched from CI artifacts. */
   apksDir: resolve(dataDir, 'apks'),
   /** State of the tickets' previews (Python virtualenvs). */
   previewsDir: resolve(dataDir, 'previews'),
-  /** Harnais de code installés à la demande (paquets npm). */
+  /** Coding harnesses installed on demand (npm packages). */
   harnessesDir: resolve(dataDir, 'harnesses'),
-  /** CLI des forges (`gh`, `glab`) installés à la demande, dans `tools/bin`. */
+  /** Forge CLIs (`gh`, `glab`) installed on demand, in `tools/bin`. */
   toolsDir: resolve(dataDir, 'tools'),
   migrationsDir: resolve(process.env.MIGRATIONS_DIR ?? './drizzle'),
   webDistDir: process.env.WEB_DIST_DIR ? resolve(process.env.WEB_DIST_DIR) : undefined,
-  /** Adresse à laquelle les agents joignent le serveur MCP de la plateforme. */
+  /** Address at which the agents reach the platform MCP server. */
   internalUrl: process.env.INTERNAL_URL ?? `http://127.0.0.1:${port}`,
 }
 

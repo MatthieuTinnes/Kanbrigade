@@ -14,7 +14,7 @@ import type { ProjectService } from '../projects/project-service.js'
 
 type StatusListener = (projectId: string, ticket: Ticket, previous: Ticket | undefined) => void
 
-/** Accès aux tickets d'un projet, avec publication des événements. */
+/** Access to a project's tickets, publishing the events. */
 export class TicketService {
   readonly #statusListeners: StatusListener[] = []
 
@@ -23,7 +23,7 @@ export class TicketService {
     private readonly events: EventBus,
   ) {}
 
-  /** Prévenu quand un ticket arrive dans une colonne (création ou déplacement). */
+  /** Notified when a ticket arrives in a column (creation or move). */
   onStatusChange(listener: StatusListener) {
     this.#statusListeners.push(listener)
   }

@@ -10,8 +10,8 @@ interface Notification {
 }
 
 /**
- * Notifications via un serveur Apprise API self-hosted : soit des URLs Apprise
- * envoyées à chaque appel (sans état), soit une configuration enregistrée sous une clé.
+ * Notifications through a self-hosted Apprise API server: either Apprise URLs
+ * sent with each call (stateless), or a configuration stored under a key.
  */
 export class AppriseNotifier {
   constructor(

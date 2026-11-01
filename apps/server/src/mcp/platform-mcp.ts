@@ -6,10 +6,10 @@ import { z } from 'zod'
 import type { RunService } from '../runs/run-service.js'
 
 /**
- * Serveur MCP exposé par la plateforme. Les harnais l'appellent en mode synchrone
- * comme asynchrone : le ticket reste la seule source de vérité. En synchrone, il
- * n'expose pas `ask_user` : l'utilisateur répond aux questions dans le CLI de l'agent.
- * Chaque exécution a son URL `/mcp/<jeton>`, qui identifie le ticket concerné.
+ * MCP server exposed by the platform. The harnesses call it in sync mode as in async
+ * mode: the ticket remains the single source of truth. In sync mode, it does not expose
+ * `ask_user`: the user answers the questions in the agent's CLI.
+ * Each run has its own `/mcp/<token>` URL, which identifies the ticket concerned.
  */
 export const platformMcpRoutes: FastifyPluginAsync<{ runs: RunService }> = async (
   app,
@@ -20,7 +20,7 @@ export const platformMcpRoutes: FastifyPluginAsync<{ runs: RunService }> = async
     if (!run) return reply.code(401).send({ error: 'Jeton MCP inconnu' })
 
     const server = buildServer(runs, run)
-    // Mode sans état : un serveur et un transport par requête.
+    // Stateless mode: one server and one transport per request.
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
     reply.hijack()
     reply.raw.on('close', () => {

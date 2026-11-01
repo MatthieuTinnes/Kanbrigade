@@ -28,10 +28,10 @@ import { conflict } from '../lib/http-error.js'
 import { AcpProcess, isAuthError } from './acp-process.js'
 import { HARNESS_DEFINITIONS, type HarnessDefinition } from './catalog.js'
 
-/** Durée pendant laquelle la vérification d'un harnais (connexion, modèles) est gardée. */
+/** How long the check of a harness (login, models) is kept. */
 const CHECK_TTL_MS = 3600_000
 const INSTALL_TIMEOUT_MS = 15 * 60_000
-/** Fichier écrit à la fin d'une installation réussie : un dossier sans lui est à jeter. */
+/** File written at the end of a successful install: a folder without it is to be thrown away. */
 const MARKER = '.kanbrigade-installed'
 
 export interface InstalledHarness {
@@ -42,9 +42,9 @@ export interface InstalledHarness {
 }
 
 /**
- * Harnais installés à la demande dans `DATA_DIR/harnesses/<id>/<version>` (le volume) :
- * l'image n'embarque aucun agent. Le lien `current` désigne la version utilisée ;
- * une mise à jour s'installe à côté puis bascule le lien, sans gêner les agents en cours.
+ * Harnesses installed on demand in `DATA_DIR/harnesses/<id>/<version>` (the volume):
+ * the image ships no agent. The `current` link points to the version in use;
+ * an update installs alongside then switches the link, without disturbing the running agents.
  */
 export class HarnessService {
   readonly #tracker: InstallTracker<HarnessId, InstalledHarness>
@@ -61,7 +61,7 @@ export class HarnessService {
     )
   }
 
-  /** Relit les installations et supprime les versions qui ne servent plus. */
+  /** Reloads the installs and removes the versions no longer in use. */
   async load() {
     await mkdir(this.root, { recursive: true })
     for (const id of HarnessId.options) {
@@ -105,12 +105,12 @@ export class HarnessService {
     return this.#tracker.installed(id)
   }
 
-  /** Harnais prêts, dans l'ordre du catalogue. */
+  /** Ready harnesses, in catalog order. */
   ready(): HarnessId[] {
     return HarnessId.options.filter((id) => this.installed(id))
   }
 
-  /** Lance l'installation (ou la mise à jour) en arrière-plan ; l'état suit par `harness.updated`. */
+  /** Starts the install (or the update) in the background; state follows via `harness.updated`. */
   install(id: HarnessId): Harness {
     this.#tracker.start(id, () => this.#install(id))
     return this.get(id)
@@ -119,7 +119,7 @@ export class HarnessService {
   async #install(id: HarnessId): Promise<InstalledHarness> {
     const definition = HARNESS_DEFINITIONS[id]
     const harnessDir = join(this.root, id)
-    // Le nom du dossier change avec les paquets : une mise à jour ne touche pas la version en service.
+    // The folder name changes with the packages: an update does not touch the version in use.
     const versionDir = `${definition.version}-${Date.now().toString(36)}`
     const target = join(harnessDir, versionDir)
     try {
@@ -138,7 +138,7 @@ export class HarnessService {
         { cwd: target, timeoutMs: INSTALL_TIMEOUT_MS },
       )
       await writeFile(join(target, MARKER), `${definition.version}\n`)
-      // Bascule atomique du lien `current`.
+      // Atomic switch of the `current` link.
       const link = join(harnessDir, `current-${versionDir}`)
       await symlink(versionDir, link)
       await rename(link, join(harnessDir, 'current'))
@@ -153,7 +153,7 @@ export class HarnessService {
     }
   }
 
-  /** Supprime le harnais. Ses identifiants (`~/.claude`, `~/.codex`…) restent dans HOME. */
+  /** Removes the harness. Its credentials (`~/.claude`, `~/.codex`…) stay in HOME. */
   async uninstall(id: HarnessId, inUse: boolean): Promise<Harness> {
     this.#tracker.assertIdle(id)
     if (inUse) throw conflict('Un projet utilise encore ce harnais pour une étape')
@@ -164,8 +164,8 @@ export class HarnessService {
   }
 
   /**
-   * Ouvre une session ACP sans envoyer de message : le harnais dit s'il est connecté et
-   * propose ses modèles. Gardé une heure si la connexion est bonne.
+   * Opens an ACP session without sending a message: the harness says whether it is logged in
+   * and offers its models. Kept for an hour if the login is good.
    */
   check(id: HarnessId, force = false): Promise<HarnessCheck> {
     const cached = this.#checks.get(id)
@@ -207,7 +207,7 @@ export class HarnessService {
     }
   }
 
-  /** Modèles des harnais prêts (listes vides pour ceux qui ne répondent pas). */
+  /** Models of the ready harnesses (empty lists for those that do not answer). */
   async models(): Promise<AgentModels> {
     const entries = await Promise.all(
       this.ready().map(async (id) => [id, (await this.check(id)).models] as const),
@@ -215,13 +215,13 @@ export class HarnessService {
     return Object.fromEntries(entries)
   }
 
-  // ── Connexion au fournisseur (terminal) ──────────────────────────────────
+  // ── Provider login (terminal) ────────────────────────────────────────────
 
   static loginSession(id: HarnessId): string {
     return `kb-login-${id}`
   }
 
-  /** Lance la commande de connexion du harnais dans tmux ; l'interface s'y rattache. */
+  /** Starts the harness's login command in tmux; the UI attaches to it. */
   async startLogin(id: HarnessId): Promise<string> {
     const installed = this.installed(id)
     if (!installed) throw conflict('Harnais non installé')
@@ -242,7 +242,7 @@ export class HarnessService {
   }
 }
 
-/** Modèles annoncés dans les options de session (catégorie `model`), sans le défaut. */
+/** Models announced in the session options (category `model`), without the default. */
 function sessionModels(options: unknown): AgentModel[] {
   const list = (options ?? []) as {
     category?: string

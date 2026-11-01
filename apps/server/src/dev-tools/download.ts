@@ -6,13 +6,13 @@ import type { ReadableStream } from 'node:stream/web'
 
 const DOWNLOAD_TIMEOUT_MS = 15 * 60_000
 
-/** Empreinte publiée avec l'archive, vérifiée pendant le téléchargement. */
+/** Checksum published with the archive, verified during the download. */
 export interface Checksum {
   algorithm: 'sha1' | 'sha256'
   hex: string
 }
 
-/** Télécharge `url` dans `file`, en flux : les archives du JDK et du SDK Android font 150 à 200 Mo. */
+/** Downloads `url` into `file`, streamed: the JDK and Android SDK archives weigh 150 to 200 MB. */
 export async function download(url: string, file: string, checksum?: Checksum): Promise<void> {
   const response = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) })
   if (!response.ok || !response.body) {

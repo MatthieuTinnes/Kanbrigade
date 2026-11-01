@@ -19,7 +19,7 @@ defineProps<{ projectId: string }>()
   height: 100vh;
   min-height: 0;
 }
-/* Mobile : la navigation du bas reste visible. */
+/* Mobile: the bottom navigation stays visible. */
 @media (max-width: 720px) {
   .chat-page {
     height: calc(100dvh - 64px - env(safe-area-inset-bottom));

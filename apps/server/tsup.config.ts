@@ -7,6 +7,6 @@ export default defineConfig({
   platform: 'node',
   clean: true,
   sourcemap: true,
-  // Le paquet partagé est publié en source TypeScript : on l'embarque dans le bundle.
+  // The shared package is published as TypeScript source: bundle it.
   noExternal: [/^@kanbrigade\//],
 })

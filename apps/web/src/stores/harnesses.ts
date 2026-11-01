@@ -3,19 +3,19 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api } from '@/api/client'
 
-/** Harnais de code du serveur : installation, connexion et modèles. */
+/** Coding harnesses of the server: install, login and models. */
 export const useHarnessesStore = defineStore('harnesses', () => {
   const harnesses = ref<Partial<Record<HarnessId, Harness>>>({})
   const checks = ref<Partial<Record<HarnessId, HarnessCheck>>>({})
   const loaded = ref(false)
 
-  /** Dans l'ordre du catalogue. */
+  /** In catalog order. */
   const list = computed(() =>
     HarnessId.options.map((id) => harnesses.value[id]).filter((h): h is Harness => Boolean(h)),
   )
   const ready = computed(() => list.value.filter((h) => h.status === 'ready').map((h) => h.id))
 
-  /** Harnais proposés dans un sélecteur : les installés, plus `current` s'il ne l'est plus. */
+  /** Harnesses offered in a picker: the installed ones, plus `current` if it no longer is. */
   function options(current?: HarnessId): HarnessId[] {
     return HarnessId.options.filter((id) => ready.value.includes(id) || id === current)
   }
@@ -32,7 +32,7 @@ export const useHarnessesStore = defineStore('harnesses', () => {
   function upsert(harness: Harness) {
     const previous = harnesses.value[harness.id]
     harnesses.value[harness.id] = harness
-    // Nouvelle version installée : connexion et modèles à revérifier.
+    // New version installed: login and models to check again.
     if (previous?.version !== harness.version) delete checks.value[harness.id]
   }
 

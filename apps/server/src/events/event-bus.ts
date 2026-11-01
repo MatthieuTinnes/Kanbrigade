@@ -3,7 +3,7 @@ import type { ServerEvent } from '@kanbrigade/shared'
 
 type Listener = (event: ServerEvent) => void
 
-/** Bus d'événements en mémoire ; tous les modules publient ici. */
+/** In-memory event bus; every module publishes here. */
 export class EventBus {
   readonly #emitter = new EventEmitter().setMaxListeners(0)
 

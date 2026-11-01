@@ -27,7 +27,7 @@ let bus: EventBus
 let service: DevApkService
 let events: ServerEvent[]
 
-/** Fichier du worktree, daté d'avant ou d'après le début de l'agent. */
+/** Worktree file, dated before or after the start of the agent. */
 function file(path: string, content: string, after = true) {
   const full = join(workdir, path)
   mkdirSync(dirname(full), { recursive: true })

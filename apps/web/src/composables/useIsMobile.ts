@@ -2,7 +2,7 @@ import { onScopeDispose, ref } from 'vue'
 
 const MOBILE_QUERY = '(max-width: 720px)'
 
-/** Vrai sous 720 px de large : navigation du bas et vues mobiles. */
+/** True under 720 px wide: bottom navigation and mobile views. */
 export function useIsMobile() {
   const query = window.matchMedia(MOBILE_QUERY)
   const isMobile = ref(query.matches)

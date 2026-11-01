@@ -8,7 +8,7 @@ import type { AgentRunContext, AgentRunner } from '../agents/agent-runner.js'
 import { buildApp, type App } from '../app.js'
 import { config } from '../config.js'
 
-/** Faux agent : pose une question, écrit la réponse dans le ticket, puis termine. */
+/** Fake agent: asks a question, writes the answer into the ticket, then finishes. */
 class FakeRunner implements AgentRunner {
   readonly kind = 'claude' as const
   contexts: AgentRunContext[] = []
@@ -115,18 +115,18 @@ describe('cycle d’une exécution', () => {
       role: 'dev',
       question: 'Le lien doit-il expirer ?',
     })
-    // Le coût est enregistré avant la fin de l'exécution.
+    // The cost is recorded before the end of the run.
     expect(await get<AgentRun>(`/api/runs/${question!.runId}`)).toMatchObject({
       status: 'waiting_input',
       costUsd: 0.12,
     })
 
-    // Le worktree et la branche du ticket existent.
+    // The ticket's worktree and branch exist.
     const ctx = runner.contexts[0]!
     expect(ctx.workdir).toContain('ticket-1-partage-par-lien')
-    // Modèle fixé par le projet pour l'étape Dev.
+    // Model set by the project for the Dev step.
     expect(ctx.model).toBe('sonnet')
-    // Réglages git du projet, complétés par ceux de l'application.
+    // Git settings of the project, completed by the application's ones.
     expect(ctx.git).toEqual({
       userName: '',
       userEmail: 'dev@carnet.fr',
@@ -157,7 +157,7 @@ describe('cycle d’une exécution', () => {
     const events = await get<{ kind: string }[]>(`/api/runs/${run.id}/events`)
     expect(events.map((e) => e.kind)).toEqual(['status', 'text', 'user', 'mcp'])
 
-    // Fin de l'agent dev : le ticket passe en Review, ce qui lance l'agent review.
+    // End of the dev agent: the ticket moves to Review, which starts the review agent.
     await until(
       () => get<Ticket>('/api/projects/carnet/tickets/1'),
       (t) => t.status === 'review',
@@ -167,7 +167,7 @@ describe('cycle d’une exécution', () => {
       (r) => r.some((x) => x.role === 'review'),
     )
     expect(runs.find((r) => r.role === 'review')?.agent).toBe('claude')
-    // Pas de modèle pour la Review dans le projet : celui de l'application.
+    // No model for Review in the project: the application's one.
     await until(
       async () => runner.contexts.length,
       (n) => n === 2,
@@ -242,7 +242,7 @@ describe('cycle d’une exécution', () => {
       await moveTo('backlog')
     }
 
-    // Le projet l'emporte sur l'application.
+    // The project wins over the application.
     await setProject('on')
     await moveTo('review')
     await until(reviewRuns, (r) => r.length === 1)
@@ -290,7 +290,7 @@ describe('cycle d’une exécution', () => {
     expect(ctx!.systemPrompt).toContain('Reply and write in English.')
     // The language of the commits stays the one of the git settings.
     expect(ctx!.systemPrompt).toContain('the pull request in this language: français')
-    // Le lancement automatique de la colonne Dev n'a pas lancé un second agent.
+    // The automatic start of the Dev column did not start a second agent.
     const devRuns = (await get<AgentRun[]>('/api/runs?projectId=carnet')).filter(
       (r) => r.ticketId === 5 && r.role === 'dev',
     )
@@ -367,7 +367,7 @@ describe('cycle d’une exécution', () => {
       )
     }
 
-    // Modèle choisi : stocké sur l'exécution et transmis à l'agent (au trim près).
+    // Chosen model: stored on the run and passed to the agent (trimmed).
     const chosen = await start('  opus  ')
     expect(chosen.statusCode).toBe(201)
     expect(chosen.json<AgentRun>().model).toBe('opus')
@@ -378,10 +378,10 @@ describe('cycle d’une exécution', () => {
     expect(ctx!.model).toBe('opus')
     await stop(chosen.json<AgentRun>())
 
-    // Un nom de modèle avec des caractères inattendus est refusé.
+    // A model name with unexpected characters is refused.
     expect((await start('opus; rm -rf /')).statusCode).toBe(400)
 
-    // Sans choix (absent ou vide) : modèle de l'étape du projet.
+    // Without a choice (absent or empty): the model of the project's step.
     for (const model of [undefined, '  ']) {
       const run = await start(model)
       expect(run.json<AgentRun>().model).toBe('sonnet')
