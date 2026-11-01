@@ -1,9 +1,16 @@
 import { z } from 'zod'
 import { HarnessStatus } from './harness.js'
+import type { Locale } from './locale.js'
 import { TicketId } from './ticket.js'
 
 export const PullRequestState = z.enum(['open', 'merged', 'closed'])
 export type PullRequestState = z.infer<typeof PullRequestState>
+
+/** State of a PR in each language: used by the interface and by the agents' ticket summary. */
+export const PR_STATE_LABELS: Record<Locale, Record<PullRequestState, string>> = {
+  fr: { open: 'ouverte', merged: 'fusionnée', closed: 'fermée' },
+  en: { open: 'open', merged: 'merged', closed: 'closed' },
+}
 
 /** État agrégé de la CI sur le dernier commit de la PR. */
 export const CiState = z.enum(['none', 'pending', 'success', 'failure'])

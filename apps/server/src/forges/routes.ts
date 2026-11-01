@@ -7,6 +7,7 @@ import {
   ForgeKind,
   ForgeRepositories,
   ForgeTokenStatus,
+  LoginSession,
   Project,
   TicketForgeStatus,
 } from '@kanbrigade/shared'
@@ -167,7 +168,7 @@ export const forgeRoutes: FastifyPluginAsyncZod<{
       schema: {
         tags: ['forges'],
         params: CliParams,
-        response: { 200: z.object({ session: z.string() }), 409: ApiError },
+        response: { 200: LoginSession, 409: ApiError },
       },
     },
     async (request) => ({ session: await clis.startLogin(request.params.forge) }),
