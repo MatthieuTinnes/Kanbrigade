@@ -4,6 +4,7 @@ import {
   AnswerQuestionBody,
   DEV_TOOLS,
   columnRole,
+  enabledMcpServers,
   prNumber,
   resolveAutoReview,
   resolveGitSettings,
@@ -18,6 +19,7 @@ import {
   type DevToolId,
   type GitSettings,
   type Locale,
+  type McpServerConfig,
   type Project,
   type Review,
   type ReviewRemark,
@@ -33,6 +35,7 @@ import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import type { FastifyBaseLogger } from 'fastify'
 import { agentEnv } from '../agents/agent-env.js'
 import type { AgentRunContext, AgentRunner, AskInput } from '../agents/agent-runner.js'
+import { platformMcpServer } from '../agents/mcp-servers.js'
 import { initialPrompt, resumePrompt, reworkInstructions, systemPrompt } from '../agents/prompts.js'
 import { TmuxSessions } from '../agents/tmux.js'
 import type { Config } from '../config.js'
@@ -422,6 +425,7 @@ export class RunService {
           this.#rolePrompt(project, run.role, locale),
         ),
         mcpUrl: this.#mcpUrl(run.id),
+        mcpServers: this.#mcpServers(project, run.role),
         model: run.model ?? this.#model(project, run.role, run.agent),
         git,
         locale,
@@ -601,9 +605,20 @@ export class RunService {
       if (!installed) throw new Error(`Le harnais ${AGENT_LABELS[run.agent]} n’est pas installé`)
       const { definition, dir } = installed
       const git = this.#git(project)
+      const external = this.#mcpServers(project, run.role).filter((server) => {
+        const supported = definition.syncTransports.includes(server.transport)
+        if (!supported) {
+          this.#emit(
+            run.id,
+            'status',
+            `Serveur MCP ${server.name} ignoré : ${AGENT_LABELS[run.agent]} ne gère pas le transport ${server.transport}`,
+          )
+        }
+        return supported
+      })
       const launch = definition.sync(definition.cli(dir), {
         role: run.role,
-        mcpUrl: this.#mcpUrl(run.id),
+        mcpServers: [platformMcpServer(this.#mcpUrl(run.id)), ...external],
         systemPrompt: systemPrompt(
           run.role,
           'sync',
@@ -868,6 +883,11 @@ export class RunService {
   /** Language of the agents, read when a run starts: a running run keeps its own. */
   #locale(): Locale {
     return this.settings.get().language
+  }
+
+  /** External MCP servers of the catalog the project enables for the role. */
+  #mcpServers(project: Project, role: AgentRole): McpServerConfig[] {
+    return enabledMcpServers(this.settings.get().mcpServers, project.mcpServers, role)
   }
 
   #mcpUrl(runId: string) {

@@ -7,17 +7,19 @@ import {
   DEFAULT_ROLE_MODELS,
   DEFAULT_ROLE_PROMPTS,
   type AgentPrompts,
+  type McpActivations,
   type AutoReview,
   type DefaultAgents,
   type ProjectSummary,
 } from '@kanbrigade/shared'
-import { computed, onMounted, reactive, ref, useTemplateRef, watch } from 'vue'
+import { computed, onMounted, reactive, ref, toRaw, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AgentPromptsFields from '@/components/AgentPromptsFields.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import AutoReviewField from '@/components/AutoReviewField.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import McpActivationFields from '@/components/McpActivationFields.vue'
 import ProjectGitFields from '@/components/ProjectGitFields.vue'
 import ProjectPreviewFields from '@/components/ProjectPreviewFields.vue'
 import ProjectToolsFields from '@/components/ProjectToolsFields.vue'
@@ -70,6 +72,7 @@ const edit = reactive({
   mise: false,
   git: { ...DEFAULT_PROJECT_GIT },
   agentPrompts: { ...DEFAULT_AGENT_PROMPTS },
+  mcpServers: {} as McpActivations,
   android: false,
   preview: { ...DEFAULT_PROJECT_PREVIEW },
   autoRun: false,
@@ -90,6 +93,7 @@ function reset(p: ProjectSummary) {
     mise: p.mise,
     git: { ...p.git },
     agentPrompts: { ...p.agentPrompts },
+    mcpServers: structuredClone(toRaw(p.mcpServers)),
     android: p.android,
     preview: { ...p.preview },
     autoRun: p.autoRun,
@@ -162,6 +166,7 @@ async function remove() {
 const SECTIONS = computed(() => [
   { id: 'general', label: t('projectSettings.general') },
   { id: 'agents', label: t('projectSettings.agents') },
+  { id: 'mcp', label: t('mcpServers.title') },
   { id: 'tools', label: t('projectForm.tools') },
   { id: 'preview', label: t('preview.title') },
   { id: 'git', label: t('projectForm.commits') },
@@ -285,6 +290,18 @@ const SECTIONS = computed(() => [
             v-model="edit.agentPrompts"
             id-prefix="edit"
             :placeholders="promptPlaceholders"
+          />
+        </section>
+
+        <section id="mcp" class="card panel" aria-labelledby="mcp-title">
+          <div class="panel-head">
+            <h2 id="mcp-title">{{ $t('mcpServers.title') }}</h2>
+            <p class="hint">{{ $t('mcpServers.projectHint') }}</p>
+          </div>
+          <McpActivationFields
+            v-model="edit.mcpServers"
+            id-prefix="edit"
+            :catalog="settings.settings?.mcpServers ?? []"
           />
         </section>
 

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2f6d2e2e-e391-47ad-ad46-6922876c54ac",
+  "id": "ff9a9872-cde8-441c-bf13-bddb82872c1b",
   "prevId": "0c15f852-35eb-4a1a-8dc5-c9183e9d5a52",
   "tables": {
     "agent_runs": {
@@ -115,41 +115,6 @@
         "cost_usd": {
           "name": "cost_usd",
           "type": "real",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "input_tokens": {
-          "name": "input_tokens",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "output_tokens": {
-          "name": "output_tokens",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "cache_read_tokens": {
-          "name": "cache_read_tokens",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "cache_write_tokens": {
-          "name": "cache_write_tokens",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "thought_tokens": {
-          "name": "thought_tokens",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -611,6 +576,14 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'{\"spec\":\"\",\"dev\":\"\",\"review\":\"\"}'"
+        },
+        "mcp_servers": {
+          "name": "mcp_servers",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'{}'"
         },
         "android": {
           "name": "android",

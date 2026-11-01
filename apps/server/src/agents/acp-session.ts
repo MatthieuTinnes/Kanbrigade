@@ -1,11 +1,12 @@
 import { basename } from 'node:path'
 import type * as acp from '@agentclientprotocol/sdk'
 import type { Usage } from '@agentclientprotocol/sdk/unstable'
-import type { QuestionOption, RunEventKind, TokenUsage } from '@kanbrigade/shared'
+import type { McpServerConfig, QuestionOption, RunEventKind, TokenUsage } from '@kanbrigade/shared'
 import { AcpProcess } from '../harnesses/acp-process.js'
 import type { HarnessDefinition } from '../harnesses/catalog.js'
 import type { AskInput } from './agent-runner.js'
-import { MCP_SERVER_NAME, platformToolName, summarizeToolInput } from './tool-summary.js'
+import { acpSupports, platformMcpServer, toAcpMcpServer, toolServer } from './mcp-servers.js'
+import { platformToolName, summarizeToolInput } from './tool-summary.js'
 
 /** Tool kinds granted to agents that do not modify the repository. */
 export const READ_KINDS = new Set<acp.ToolKind>(['read', 'search', 'think', 'fetch', 'other'])
@@ -43,11 +44,16 @@ export interface AcpSessionOptions {
   env: Record<string, string>
   /** URL of the platform MCP server, specific to this run or this conversation. */
   mcpUrl: string
+  /** External MCP servers the project enables for this role. */
+  mcpServers: McpServerConfig[]
   model?: string
   /** ACP session of the agent to resume. */
   resumeSessionId?: string
-  /** Tool policy: platform tools are always allowed. */
-  allow(toolCall: acp.ToolCallUpdate): boolean
+  /**
+   * Tool policy: platform tools are always allowed. `server`: the external MCP server the
+   * tool comes from.
+   */
+  allow(toolCall: acp.ToolCallUpdate, server?: McpServerConfig): boolean
   /** Who a refusal is reported for: « Refusé à l’agent spec : … ». */
   agentLabel: string
 }
@@ -84,7 +90,10 @@ export class AcpSession {
   ): Promise<AcpSession> {
     const { definition, dir } = options.harness
     const thread = new Thread(ctx)
-    const launch = definition.acp(dir, { model: options.model })
+    const launch = definition.acp(dir, {
+      model: options.model,
+      mcpServers: options.mcpServers.map((server) => server.name),
+    })
     const env = { ...options.env, ...launch.env }
     const agent = new AcpProcess({ ...launch, env }, options.cwd, {
       update: ({ update }) => thread.update(update),
@@ -94,11 +103,19 @@ export class AcpSession {
     try {
       const info = await agent.initialize(true)
       const caps = info.agentCapabilities
+      const external = options.mcpServers.filter((server) => {
+        const supported = acpSupports(server, caps?.mcpCapabilities)
+        if (!supported) {
+          ctx.emit(
+            'status',
+            `Serveur MCP ${server.name} ignoré : ce harnais ne gère pas le transport ${server.transport}`,
+          )
+        }
+        return supported
+      })
       const session: acp.NewSessionRequest = {
         cwd: options.cwd,
-        mcpServers: [
-          { type: 'http' as const, name: MCP_SERVER_NAME, url: options.mcpUrl, headers: [] },
-        ],
+        mcpServers: [platformMcpServer(options.mcpUrl), ...external].map(toAcpMcpServer),
         ...(caps?.sessionCapabilities?.additionalDirectories &&
           options.additionalDirectories?.length && {
             additionalDirectories: options.additionalDirectories,
@@ -215,7 +232,10 @@ function permission(
   ctx: AcpSessionContext,
   { toolCall, options: choices }: acp.RequestPermissionRequest,
 ): acp.RequestPermissionResponse {
-  const allowed = Boolean(platformToolName(toolName(toolCall) ?? '')) || options.allow(toolCall)
+  const server = toolServer(toolCall, options.mcpServers)
+  const allowed = server
+    ? options.allow(toolCall, server)
+    : Boolean(platformToolName(toolName(toolCall) ?? '')) || options.allow(toolCall)
   // "Once": "always" would make the harness write settings into the worktree.
   const order: acp.PermissionOptionKind[] = allowed
     ? ['allow_once', 'allow_always']

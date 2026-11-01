@@ -110,6 +110,8 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     () => harnesses.ready()[0] ?? 'claude',
     devTools,
   )
+  // A server deleted from the MCP catalog disappears from the projects.
+  settings.onUpdate((s) => void projects.pruneMcpServers(s.mcpServers.map((server) => server.name)))
   const tickets = new TicketService(projects, events)
   const forge = new ForgeService(
     db,

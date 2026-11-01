@@ -1,0 +1,1 @@
+ALTER TABLE `projects` ADD `mcp_servers` text DEFAULT '{}' NOT NULL;

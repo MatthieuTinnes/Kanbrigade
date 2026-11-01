@@ -30,6 +30,7 @@ const project: Project = {
   mise: true,
   git: DEFAULT_PROJECT_GIT,
   agentPrompts: DEFAULT_AGENT_PROMPTS,
+  mcpServers: {},
   android: false,
   preview: DEFAULT_PROJECT_PREVIEW,
   autoRun: false,
