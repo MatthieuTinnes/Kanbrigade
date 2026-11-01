@@ -758,6 +758,41 @@ export const fr = {
     },
     deleteRemote: 'Le dépôt distant et ses PR ne sont pas touchés.',
   },
+  skills: {
+    title: 'Skills',
+    hint: 'Savoir-faire réutilisable des agents, au format Agent Skills : un dossier avec un fichier {file} (name et description en frontmatter) et ses scripts ou ressources. Importez-les d’un dépôt git ou d’une archive zip, ou écrivez-les ici.',
+    empty: 'Aucun skill dans la bibliothèque.',
+    create: 'Créer un skill',
+    importGit: 'Importer depuis git',
+    importZip: 'Importer un zip',
+    imported: 'Importé : {names}',
+    update: 'Mettre à jour',
+    source: {
+      git: 'Git',
+      zip: 'Archive zip',
+      editor: 'Écrit dans Kanbrigade',
+    },
+    createTitle: 'Nouveau skill',
+    editTitle: 'Modifier {name}',
+    editorHint:
+      'Le frontmatter doit contenir name (lettres minuscules, chiffres et tirets) et description : l’agent lit la description pour savoir quand utiliser le skill.',
+    gitBecomesLocal:
+      'Ce skill vient d’un dépôt git : une fois modifié ici, il devient local et ne se met plus à jour depuis le dépôt.',
+    otherFiles: 'Autres fichiers du skill : {files}',
+    gitTitle: 'Importer depuis un dépôt git',
+    gitUrl: 'URL du dépôt',
+    gitRef: 'Branche, tag ou commit',
+    gitRefPlaceholder: 'branche par défaut',
+    gitPath: 'Dossier',
+    gitHint:
+      'Les dépôts privés de GitHub et GitLab utilisent les jetons de Forges et CI. Kanbrigade cherche les SKILL.md sous le dossier (tout le dépôt s’il est vide).',
+    scan: 'Chercher les skills',
+    found: 'Aucun skill trouvé | {n} skill trouvé | {n} skills trouvés',
+    exists: 'Déjà dans la bibliothèque',
+    importN: 'Importer | Importer {n} skill | Importer {n} skills',
+    deleteTitle: 'Supprimer {name} ?',
+    deleteBody: 'Le dossier du skill et tous ses fichiers sont supprimés.',
+  },
   settings: {
     tokenSource: {
       settings: 'ce réglage',

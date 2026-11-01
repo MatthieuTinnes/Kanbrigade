@@ -249,6 +249,29 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
     réglages, l’interface prend la dernière langue connue de ce navigateur, sinon la sienne
     (`fr*` : français, sinon anglais). Les messages d’erreur du serveur, les notifications et
     les descriptions des outils MCP restent en français pour l’instant.
+18. **Bibliothèque de skills** (Réglages › Skills) : des skills au format
+    [Agent Skills](https://agentskills.io), un dossier avec un `SKILL.md` (frontmatter `name` et
+    `description`) et ses scripts ou ressources, rangés dans `DATA_DIR/skills/<name>/`. Le nom
+    (lettres minuscules, chiffres et tirets, 64 caractères maximum) est unique ; nom et description
+    ne sont lus que dans le `SKILL.md`, SQLite (table `skills`) garde l’origine et les dates. Les
+    skills commités dans un dépôt marchent déjà, l’agent tournant dans le worktree ; leur activation
+    par projet et par rôle viendra dans un ticket à part.
+    - _Git_ : URL, ref (branche, tag ou commit ; vide : branche par défaut) et dossier optionnel
+      (par exemple `https://github.com/anthropics/skills`, dossier `skills/pdf`). Kanbrigade
+      récupère le dépôt (`git fetch --depth 1`), liste les `SKILL.md` trouvés sous le dossier et
+      importe ceux qu’on coche. « Mettre à jour » récupère à nouveau le même dossier à la même ref.
+      Les dépôts privés de GitHub et GitLab passent par les jetons de Réglages › Forges et CI (puis
+      l’environnement, puis `gh`/`glab`). Les liens symboliques ne sont pas copiés.
+    - _Zip_ : une archive de 20 Mo au plus (50 Mo et 2 000 fichiers une fois extraite), dont
+      chaque dossier avec un `SKILL.md` devient un skill. Une archive avec un chemin absolu, un
+      segment `..` ou un lien symbolique est refusée en entier.
+    - _Éditeur_ : créer un skill ou modifier son `SKILL.md` (les autres fichiers restent). Le `name`
+      ne change pas (supprimer et recréer pour renommer). Un skill importé de git devient local une
+      fois modifié : il ne se met plus à jour depuis le dépôt.
+    - Un `SKILL.md` sans frontmatter, sans `name` ou `description` valides est refusé avec son
+      motif ; un nom déjà pris aussi. API : `/api/skills` (liste, détail, `POST` éditeur, `PUT`,
+      `DELETE`, `git/scan`, `git`, `zip`, `<name>/update`), événements `skill.updated` et
+      `skill.deleted`.
 
 ## Prérequis sur le serveur
 
@@ -286,7 +309,7 @@ reste : `docker compose exec kanbrigade …`.
 Tout vit dans `DATA_DIR` (`./data` en dev, volume `/data` en Docker) : `kanbrigade.db` (SQLite),
 `projects/<projet>/tickets/` (et leurs pièces jointes dans `attachments/<id>/`), `repos/<projet>/`, `worktrees/<projet>/ticket-<id>-<slug>/`
 (et `worktrees/<projet>/.chat/`, la copie du code de l’agent de discussion),
-`apks/<projet>/` (dernier APK de chaque ticket), `harnesses/`, `tools/bin/` (`gh`, `glab`, `mise`),
+`apks/<projet>/` (dernier APK de chaque ticket), `skills/<name>/` (bibliothèque de skills), `harnesses/`, `tools/bin/` (`gh`, `glab`, `mise`),
 `tools/mise/` (versions d’outils installées par mise et leurs shims), `tools/android/` (SDK
 Android et JDK), `tools/chromium/` (navigateur des prévisualisations), `previews/` (virtualenvs
 Python des prévisualisations). En déploiement, `tools/` peut être un volume à part (`TOOLS_DIR` dans

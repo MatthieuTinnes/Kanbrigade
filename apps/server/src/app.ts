@@ -49,6 +49,8 @@ import { RunService } from './runs/run-service.js'
 import { runRoutes } from './runs/routes.js'
 import { settingsRoutes } from './settings/routes.js'
 import { SettingsService } from './settings/settings-service.js'
+import { skillRoutes } from './skills/routes.js'
+import { SkillService } from './skills/skill-service.js'
 import { terminalRoutes } from './terminal/routes.js'
 import { ticketRoutes } from './tickets/routes.js'
 import { TicketService } from './tickets/ticket-service.js'
@@ -171,6 +173,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     config.port,
     app.log,
   )
+  const skills = new SkillService(db, events, config.skillsDir, () => settings.get())
   new AppriseNotifier(events, settings, app.log)
   app.addHook('onClose', async () => {
     await previews.shutdown()
@@ -203,6 +206,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       await api.register(devApkRoutes, { devApks })
       await api.register(devToolRoutes, { tools: devTools })
       await api.register(previewRoutes, { previews })
+      await api.register(skillRoutes, { skills })
     },
     { prefix: '/api' },
   )

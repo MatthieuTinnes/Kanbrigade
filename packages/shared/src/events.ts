@@ -6,6 +6,7 @@ import { DevApk, ForgeCli, TicketForgeStatus } from './forge.js'
 import { Harness } from './harness.js'
 import { Preview } from './preview.js'
 import { ProjectSummary } from './project.js'
+import { Skill } from './skill.js'
 import { Ticket, TicketId } from './ticket.js'
 
 const ProjectScoped = { projectId: z.string() }
@@ -45,6 +46,8 @@ export const ServerEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('forgeCli.updated'), cli: ForgeCli }),
   z.object({ type: z.literal('devTool.updated'), tool: DevTool }),
   z.object({ type: z.literal('preview.updated'), preview: Preview }),
+  z.object({ type: z.literal('skill.updated'), skill: Skill }),
+  z.object({ type: z.literal('skill.deleted'), name: z.string() }),
   z.object({
     type: z.literal('pr.merged'),
     ...ProjectScoped,

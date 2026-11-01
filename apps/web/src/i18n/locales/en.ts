@@ -744,6 +744,41 @@ export const en: typeof fr = {
     },
     deleteRemote: 'The remote repository and its PRs are not touched.',
   },
+  skills: {
+    title: 'Skills',
+    hint: 'Reusable know-how for the agents, in the Agent Skills format: a folder with a {file} file (name and description in its frontmatter) and its scripts or resources. Import them from a git repository or a zip archive, or write them here.',
+    empty: 'No skill in the library.',
+    create: 'Create a skill',
+    importGit: 'Import from git',
+    importZip: 'Import a zip',
+    imported: 'Imported: {names}',
+    update: 'Update',
+    source: {
+      git: 'Git',
+      zip: 'Zip archive',
+      editor: 'Written in Kanbrigade',
+    },
+    createTitle: 'New skill',
+    editTitle: 'Edit {name}',
+    editorHint:
+      'The frontmatter must hold name (lowercase letters, digits and hyphens) and description: the agent reads the description to know when to use the skill.',
+    gitBecomesLocal:
+      'This skill comes from a git repository: once edited here, it becomes local and no longer updates from the repository.',
+    otherFiles: 'Other files of the skill: {files}',
+    gitTitle: 'Import from a git repository',
+    gitUrl: 'Repository URL',
+    gitRef: 'Branch, tag or commit',
+    gitRefPlaceholder: 'default branch',
+    gitPath: 'Folder',
+    gitHint:
+      'Private GitHub and GitLab repositories use the tokens of Forges and CI. Kanbrigade looks for SKILL.md files under the folder (the whole repository when empty).',
+    scan: 'Find the skills',
+    found: 'No skill found | {n} skill found | {n} skills found',
+    exists: 'Already in the library',
+    importN: 'Import | Import {n} skill | Import {n} skills',
+    deleteTitle: 'Delete {name}?',
+    deleteBody: 'The skill folder and all its files are deleted.',
+  },
   settings: {
     tokenSource: {
       settings: 'this setting',
