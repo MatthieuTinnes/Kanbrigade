@@ -11,7 +11,7 @@ import {
   type PublicSettings,
 } from '@kanbrigade/shared'
 import { storeToRefs } from 'pinia'
-import { onMounted, ref, toRaw, useTemplateRef, watch } from 'vue'
+import { computed, onMounted, ref, toRaw, useTemplateRef, watch } from 'vue'
 import AgentPromptsFields from '@/components/AgentPromptsFields.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import DevToolList from '@/components/DevToolList.vue'
@@ -37,6 +37,8 @@ const confirmUninstall = useTemplateRef<InstanceType<typeof ConfirmDialog>>('con
 const harnessErrors = ref<Partial<Record<HarnessId, string>>>({})
 const toUninstall = ref<HarnessId>()
 const form = ref<PublicSettings>()
+const original = ref<string>()
+const saving = ref(false)
 const saved = ref(false)
 const error = ref<string>()
 const forgeClis = useForgeClisStore()
@@ -53,10 +55,26 @@ onMounted(async () => {
 watch(
   () => store.settings,
   (settings) => {
-    if (settings) form.value = structuredClone(toRaw(settings))
+    if (!settings) return
+    form.value = structuredClone(toRaw(settings))
+    original.value = JSON.stringify(form.value)
   },
   { immediate: true },
 )
+
+// The theme and the harness actions apply at once: they stay out of `form`.
+const dirty = computed(
+  () => original.value !== undefined && JSON.stringify(form.value) !== original.value,
+)
+
+watch(dirty, (value) => {
+  if (value) saved.value = false
+})
+
+function discard() {
+  if (store.settings) form.value = structuredClone(toRaw(store.settings))
+  error.value = undefined
+}
 
 async function harnessAction(id: HarnessId, action: () => Promise<unknown>) {
   delete harnessErrors.value[id]
@@ -84,19 +102,28 @@ async function uninstall() {
 }
 
 function setModel(id: HarnessId, value: string) {
-  if (form.value) form.value.harnessModels = { ...form.value.harnessModels, [id]: value }
+  if (!form.value) return
+  // Drop the key for the default model, so that picking it back leaves the form unchanged.
+  const models = { ...form.value.harnessModels }
+  if (value) models[id] = value
+  else delete models[id]
+  form.value.harnessModels = models
 }
 
 async function save() {
-  if (!form.value) return
+  if (!form.value || saving.value) return
+  saving.value = true
   error.value = undefined
   try {
+    // The watch on store.settings copies the saved settings back and resets `original`.
     await store.save(form.value)
     void forgeClis.loadTokens()
     saved.value = true
     setTimeout(() => (saved.value = false), 2500)
   } catch (e) {
     error.value = (e as Error).message
+  } finally {
+    saving.value = false
   }
 }
 
@@ -129,10 +156,30 @@ const NOTIFY_LABELS = {
       <nav aria-label="Fil d’Ariane" class="breadcrumb">
         <span class="scope">Application</span>
       </nav>
-      <h1>Réglages</h1>
+      <div class="row">
+        <h1>Réglages</h1>
+        <span class="spacer"></span>
+        <template v-if="dirty">
+          <span class="chip chip-warn" role="status">
+            <span class="dot" aria-hidden="true"></span>Modifications non enregistrées
+          </span>
+          <button type="button" class="btn" :disabled="saving" @click="discard">Annuler</button>
+        </template>
+        <span v-else-if="saved" class="ok-text" role="status">Réglages enregistrés</span>
+        <button
+          type="submit"
+          form="settings"
+          class="btn btn-primary"
+          :disabled="saving || !dirty"
+          :aria-busy="saving"
+        >
+          Enregistrer
+        </button>
+      </div>
+      <p v-if="error" class="error-text" role="alert">{{ error }}</p>
     </header>
 
-    <form v-if="form" class="page-body" @submit.prevent="save">
+    <form v-if="form" id="settings" class="page-body" @submit.prevent="save">
       <nav aria-label="Sections des réglages" class="sections">
         <a href="#appearance">Apparence</a>
         <a href="#harnesses">Harnais</a>
@@ -515,12 +562,6 @@ const NOTIFY_LABELS = {
             proxy authentifié ou sur le réseau local.
           </p>
         </section>
-
-        <div class="save">
-          <button type="submit" class="btn btn-primary btn-lg">Enregistrer</button>
-          <span v-if="saved" class="ok-text" role="status">Réglages enregistrés</span>
-          <span v-if="error" class="error-text" role="alert">{{ error }}</span>
-        </div>
       </div>
     </form>
     <p v-else class="empty">Chargement…</p>
@@ -541,6 +582,9 @@ const NOTIFY_LABELS = {
 </template>
 
 <style scoped>
+.page-header .error-text {
+  margin: 0;
+}
 .agent {
   display: flex;
   align-items: center;
@@ -603,10 +647,5 @@ const NOTIFY_LABELS = {
 }
 .check {
   min-height: 32px;
-}
-.save {
-  display: flex;
-  align-items: center;
-  gap: 16px;
 }
 </style>
