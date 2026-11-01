@@ -1,14 +1,21 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AgentModel, AgentRole, HarnessId } from '@kanbrigade/shared'
+import type {
+  AgentModel,
+  AgentRole,
+  HarnessId,
+  McpServerConfig,
+  McpTransport,
+} from '@kanbrigade/shared'
+import { keyValues } from '../agents/mcp-servers.js'
 import { firstMessage } from '../agents/prompts.js'
-import { MCP_SERVER_NAME } from '../agents/tool-summary.js'
 import { tryExec } from '../lib/exec.js'
 
 /** What it takes to open the interactive CLI of a sync run. */
-interface SyncContext {
+export interface SyncContext {
   role: AgentRole
-  mcpUrl: string
+  /** The platform MCP server first, then the external ones the project enables for the role. */
+  mcpServers: McpServerConfig[]
   systemPrompt: string
   prompt: string
   model?: string
@@ -31,12 +38,14 @@ export interface HarnessDefinition {
   /** Version of the harness itself, shown in the settings. */
   version: string
   /** ACP server of the async mode. The model only appears there if it does not go through ACP. */
-  acp(dir: string, options: { model?: string }): Launch
+  acp(dir: string, options: { model?: string; mcpServers?: string[] }): Launch
   /** Interactive CLI: sync mode and login. */
   cli(dir: string): string
   /** CLI arguments to log in to the provider. */
   login: string[]
   sync(cli: string, ctx: SyncContext): Launch
+  /** MCP transports the CLI can be given; the others are skipped. */
+  syncTransports: McpTransport[]
   /** The model is picked at launch: the list comes from the CLI, not from ACP. */
   cliModels?(cli: string): Promise<AgentModel[]>
 }
@@ -70,7 +79,7 @@ const claude: HarnessDefinition = {
     command: cli,
     args: [
       '--mcp-config',
-      JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: { type: 'http', url: ctx.mcpUrl } } }),
+      JSON.stringify({ mcpServers: servers(ctx, claudeServer) }),
       '--append-system-prompt',
       ctx.systemPrompt,
       ...(ctx.role === 'spec' ? ['--permission-mode', 'plan'] : []),
@@ -78,6 +87,7 @@ const claude: HarnessDefinition = {
       ctx.prompt,
     ],
   }),
+  syncTransports: ['http', 'sse', 'stdio'],
 }
 
 const codex: HarnessDefinition = {
@@ -90,26 +100,33 @@ const codex: HarnessDefinition = {
   sync: (cli, ctx) => ({
     command: cli,
     args: [
-      '-c',
-      `mcp_servers.${MCP_SERVER_NAME}.url="${ctx.mcpUrl}"`,
+      ...ctx.mcpServers.flatMap(codexServer),
       ...(ctx.role === 'spec' ? ['--sandbox', 'read-only'] : []),
       ...(ctx.model ? ['--model', ctx.model] : []),
       firstMessage(ctx.systemPrompt, ctx.prompt),
     ],
   }),
+  // Codex only speaks streamable HTTP and stdio.
+  syncTransports: ['http', 'stdio'],
 }
 
 const opencode: HarnessDefinition = {
   id: 'opencode',
   packages: ['opencode-ai@1.19.3'],
   version: '1.19.3',
-  acp: (dir) => ({
+  acp: (dir, { mcpServers = [] }) => ({
     command: bin(dir, 'opencode'),
     args: ['acp'],
-    // OpenCode allows everything by default: it asks, and Kanbrigade decides according to the role.
+    // OpenCode allows everything by default: it asks, and Kanbrigade decides according to the
+    // role. The tools of the external MCP servers too.
     env: {
       OPENCODE_CONFIG_CONTENT: JSON.stringify({
-        permission: { edit: 'ask', bash: 'ask', webfetch: 'ask' },
+        permission: {
+          edit: 'ask',
+          bash: 'ask',
+          webfetch: 'ask',
+          ...Object.fromEntries(mcpServers.map((name) => [`${name}_*`, 'ask'])),
+        },
       }),
     },
   }),
@@ -125,10 +142,11 @@ const opencode: HarnessDefinition = {
     ],
     env: {
       OPENCODE_CONFIG_CONTENT: JSON.stringify({
-        mcp: { [MCP_SERVER_NAME]: { type: 'remote', url: ctx.mcpUrl, enabled: true } },
+        mcp: servers(ctx, opencodeServer),
       }),
     },
   }),
+  syncTransports: ['http', 'sse', 'stdio'],
 }
 
 const copilot: HarnessDefinition = {
@@ -146,16 +164,72 @@ const copilot: HarnessDefinition = {
     command: cli,
     args: [
       '--additional-mcp-config',
-      JSON.stringify({
-        mcpServers: { [MCP_SERVER_NAME]: { type: 'http', url: ctx.mcpUrl, tools: ['*'] } },
-      }),
+      JSON.stringify({ mcpServers: servers(ctx, copilotServer) }),
       ...(ctx.role === 'spec' ? ['--deny-tool', 'write'] : []),
       ...(ctx.model ? ['--model', ctx.model] : []),
       '--interactive',
       firstMessage(ctx.systemPrompt, ctx.prompt),
     ],
   }),
+  syncTransports: ['http', 'sse', 'stdio'],
   cliModels: copilotModels,
+}
+
+/** MCP servers of a CLI's config file, by name. */
+function servers(ctx: SyncContext, shape: (server: McpServerConfig) => object) {
+  return Object.fromEntries(ctx.mcpServers.map((server) => [server.name, shape(server)]))
+}
+
+function claudeServer(server: McpServerConfig): object {
+  return server.transport === 'stdio'
+    ? { type: 'stdio', command: server.command, args: server.args, env: keyValues(server.env) }
+    : { type: server.transport, url: server.url, headers: keyValues(server.headers) }
+}
+
+/** `-c` overrides of Codex: TOML values, of which JSON strings and arrays are valid. */
+function codexServer(server: McpServerConfig): string[] {
+  const key = `mcp_servers.${server.name}`
+  const table = (entries: Record<string, string>) =>
+    `{${Object.entries(entries)
+      .map(([k, v]) => `${JSON.stringify(k)} = ${JSON.stringify(v)}`)
+      .join(', ')}}`
+  const values =
+    server.transport === 'stdio'
+      ? [
+          `${key}.command=${JSON.stringify(server.command)}`,
+          `${key}.args=${JSON.stringify(server.args)}`,
+          ...(server.env.length ? [`${key}.env=${table(keyValues(server.env))}`] : []),
+        ]
+      : [
+          `${key}.url=${JSON.stringify(server.url)}`,
+          ...(server.headers.length
+            ? [`${key}.http_headers=${table(keyValues(server.headers))}`]
+            : []),
+        ]
+  return values.flatMap((value) => ['-c', value])
+}
+
+function opencodeServer(server: McpServerConfig): object {
+  return server.transport === 'stdio'
+    ? {
+        type: 'local',
+        command: [server.command, ...server.args],
+        environment: keyValues(server.env),
+        enabled: true,
+      }
+    : { type: 'remote', url: server.url, headers: keyValues(server.headers), enabled: true }
+}
+
+function copilotServer(server: McpServerConfig): object {
+  return server.transport === 'stdio'
+    ? {
+        type: 'local',
+        command: server.command,
+        args: server.args,
+        env: keyValues(server.env),
+        tools: ['*'],
+      }
+    : { type: server.transport, url: server.url, headers: keyValues(server.headers), tools: ['*'] }
 }
 
 /** Models listed by `copilot help config`, under the `model` key. */

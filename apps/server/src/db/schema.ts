@@ -4,6 +4,7 @@ import type {
   ChatTicketAction,
   DefaultAgents,
   HarnessId,
+  McpActivations,
   ProjectGitSettings,
   ProjectPreview,
 } from '@kanbrigade/shared'
@@ -47,6 +48,8 @@ export const projects = sqliteTable('projects', {
     .$type<AgentPrompts>()
     .notNull()
     .default({ spec: '', dev: '', review: '' }),
+  /** Roles that get each server of the MCP catalog, by server name. */
+  mcpServers: text('mcp_servers', { mode: 'json' }).$type<McpActivations>().notNull().default({}),
   /** Android SDK and JDK 17 for the agents. */
   android: integer('android', { mode: 'boolean' }).notNull().default(false),
   /** How the tickets' app runs for a preview in the server's browser. */

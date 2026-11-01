@@ -1,5 +1,10 @@
 import type * as acp from '@agentclientprotocol/sdk'
-import { AGENT_LABELS, type AgentRole, type HarnessId } from '@kanbrigade/shared'
+import {
+  AGENT_LABELS,
+  type AgentRole,
+  type HarnessId,
+  type McpServerConfig,
+} from '@kanbrigade/shared'
 import type { HarnessService } from '../harnesses/harness-service.js'
 import { AcpSession, READ_KINDS } from './acp-session.js'
 import {
@@ -35,9 +40,10 @@ export class AcpRunner implements AgentRunner {
         additionalDirectories: [ctx.repoDir],
         env: ctx.env,
         mcpUrl: ctx.mcpUrl,
+        mcpServers: ctx.mcpServers,
         model: ctx.model,
         resumeSessionId: ctx.resumeSessionId,
-        allow: (toolCall) => isAllowed(ctx.run.role, toolCall),
+        allow: (toolCall, server) => isAllowed(ctx.run.role, toolCall, server),
         agentLabel: ctx.run.role,
       },
       ctx,
@@ -60,9 +66,17 @@ export class AcpRunner implements AgentRunner {
   }
 }
 
-/** Everything is granted to dev; spec and review do not modify the repository. */
-function isAllowed(role: AgentRole, toolCall: acp.ToolCallUpdate): boolean {
+/**
+ * Everything is granted to dev; spec and review do not modify the repository, and only get
+ * the tools of the external MCP servers trusted for the read-only roles.
+ */
+export function isAllowed(
+  role: AgentRole,
+  toolCall: acp.ToolCallUpdate,
+  server?: McpServerConfig,
+): boolean {
   if (role === 'dev') return true
+  if (server) return server.trustedReadOnly
   const kind = toolCall.kind ?? 'other'
   // The review runs the tests; only the spec runs nothing.
   if (role === 'review' && kind === 'execute') return true

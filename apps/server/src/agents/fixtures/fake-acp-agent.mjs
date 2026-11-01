@@ -4,6 +4,8 @@ import * as acp from '@agentclientprotocol/sdk'
 
 const cancelled = new Set()
 let waitCancel
+/** MCP servers of the last `session/new` or `session/resume`. */
+let mcpServers = []
 
 const say = (client, sessionId, text) =>
   client.notify('session/update', {
@@ -15,25 +17,31 @@ acp
   .agent({ name: 'fake' })
   .onRequest('initialize', () => ({
     protocolVersion: acp.PROTOCOL_VERSION,
-    agentCapabilities: { sessionCapabilities: { resume: {} } },
+    agentCapabilities: { sessionCapabilities: { resume: {} }, mcpCapabilities: { http: true } },
   }))
-  .onRequest('session/new', () => ({
-    sessionId: 'fake-session',
-    configOptions: [
-      {
-        type: 'select',
-        id: 'model',
-        name: 'Modèle',
-        category: 'model',
-        currentValue: 'petit',
-        options: [
-          { value: 'petit', name: 'Petit' },
-          { value: 'grand', name: 'Grand' },
-        ],
-      },
-    ],
-  }))
-  .onRequest('session/resume', () => ({}))
+  .onRequest('session/new', ({ params }) => {
+    mcpServers = params.mcpServers
+    return {
+      sessionId: 'fake-session',
+      configOptions: [
+        {
+          type: 'select',
+          id: 'model',
+          name: 'Modèle',
+          category: 'model',
+          currentValue: 'petit',
+          options: [
+            { value: 'petit', name: 'Petit' },
+            { value: 'grand', name: 'Grand' },
+          ],
+        },
+      ],
+    }
+  })
+  .onRequest('session/resume', ({ params }) => {
+    mcpServers = params.mcpServers
+    return {}
+  })
   .onRequest('session/set_config_option', ({ params }) => ({
     configOptions: [],
     _meta: { model: params.value },
@@ -49,6 +57,24 @@ acp
       await say(client, sessionId, 'Je réfléchis longuement.')
       await new Promise((resolve) => (waitCancel = resolve))
       return { stopReason: 'cancelled' }
+    }
+    if (text.includes('SCENARIO:mcp')) {
+      await say(client, sessionId, `MCP ${JSON.stringify(mcpServers)}`)
+      return { stopReason: 'end_turn' }
+    }
+    if (text.includes('SCENARIO:external')) {
+      const permission = await client.request('session/request_permission', {
+        sessionId,
+        toolCall: { toolCallId: 't3', title: 'mcp__jira__create_issue', kind: 'other' },
+        options: [
+          { optionId: 'yes', name: 'Autoriser', kind: 'allow_once' },
+          { optionId: 'no', name: 'Refuser', kind: 'reject_once' },
+        ],
+      })
+      const allowed =
+        permission.outcome.outcome === 'selected' && permission.outcome.optionId === 'yes'
+      await say(client, sessionId, `Jira ${allowed ? 'accordé' : 'refusé'}`)
+      return { stopReason: 'end_turn' }
     }
     if (!text.includes('SCENARIO:')) {
       await say(client, sessionId, `Reçu : ${text}`)

@@ -3,6 +3,7 @@ import type {
   AgentRun,
   GitSettings,
   Locale,
+  McpServerConfig,
   Project,
   QuestionOption,
   RunEventKind,
@@ -31,6 +32,8 @@ export interface AgentRunContext {
   systemPrompt: string
   /** URL of the platform MCP server, specific to this run. */
   mcpUrl: string
+  /** External MCP servers the project enables for the run's role. */
+  mcpServers: McpServerConfig[]
   model?: string
   /** Git identity and conventions of the project, completed by the application settings. */
   git: GitSettings

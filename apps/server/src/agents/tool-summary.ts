@@ -1,6 +1,7 @@
 import { basename } from 'node:path'
+import { PLATFORM_MCP_SERVER } from '@kanbrigade/shared'
 
-export const MCP_SERVER_NAME = 'kanbrigade'
+export const MCP_SERVER_NAME = PLATFORM_MCP_SERVER
 
 /**
  * Platform tool, whatever the harness's naming: `mcp__kanbrigade__update_ticket`
