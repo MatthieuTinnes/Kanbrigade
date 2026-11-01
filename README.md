@@ -42,6 +42,9 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
      (aperçu local) jusqu’à « Créer le ticket » : le ticket est alors créé en Backlog, ses fichiers
      envoyés et les liens de la description pointés vers eux, puis il rejoint la colonne choisie.
      L’agent d’une colonne à lancement automatique voit donc les pièces jointes dès le départ.
+   - _Renommage_ : le crayon à côté du titre, sur la fiche du ticket, le rend modifiable (Entrée
+     enregistre, Échap annule). Le slug suit le titre tant que le ticket n’a pas de branche ; dès
+     qu’un agent ou un aperçu a créé sa branche et son worktree, il est figé : seul le titre change.
    - _Pièces jointes_ : la section « Pièces jointes » de la fiche du ticket ajoute des fichiers
      (bouton ou glisser-déposer), les affiche (vignette pour les images) et les supprime. Coller ou
      déposer une image dans l’éditeur de la description l’ajoute aussi et insère son lien au
@@ -66,7 +69,8 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    ticket attend alors en Review qu’on lance l’agent à la main. Depuis l’onglet Review du ticket,
    vos remarques (écrites à la main ou reprises de la review de l’agent) renvoient le ticket en
    Dev : l’agent dev les corrige sur la même branche et met à jour la PR existante.
-4. **Isolation** : un `git worktree` par ticket, sur la branche `ticket/<id>-<slug>`.
+4. **Isolation** : un `git worktree` par ticket, sur la branche `ticket/<id>-<slug>` (slug figé à
+   la création de la branche, voir _Renommage_).
 5. **Harnais installés à la demande** : l’image n’embarque aucun agent. Au premier lancement,
    l’onboarding fait choisir, installer et connecter un harnais ; d’autres s’ajoutent dans les
    réglages. Chaque harnais (paquets npm aux versions figées, voir

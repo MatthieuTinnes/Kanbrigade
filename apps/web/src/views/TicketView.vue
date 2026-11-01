@@ -8,7 +8,7 @@ import {
   type TicketDiff,
 } from '@kanbrigade/shared'
 import QRCode from 'qrcode'
-import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
@@ -92,6 +92,9 @@ const commentInput = useTemplateRef<HTMLTextAreaElement>('commentInput')
 const startMenu = useTemplateRef<InstanceType<typeof StartRunMenu>>('startMenu')
 const confirmDelete = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirmDelete')
 const editor = useTemplateRef<InstanceType<typeof MarkdownEditor>>('editor')
+const titleInput = useTemplateRef<HTMLInputElement>('titleInput')
+/** Title being edited, `undefined` outside renaming. */
+const titleDraft = ref<string>()
 
 const project = computed(() => projects.byId(props.projectId))
 const ticket = computed(() => tickets.find(props.projectId, props.ticketId))
@@ -233,6 +236,24 @@ async function saveBody(body: string) {
   }
 }
 
+async function startRename() {
+  titleDraft.value = ticket.value?.title
+  await nextTick()
+  titleInput.value?.select()
+}
+
+async function saveTitle() {
+  const title = titleDraft.value?.trim()
+  titleDraft.value = undefined
+  if (!title || title === ticket.value?.title) return
+  error.value = undefined
+  try {
+    await tickets.update(props.projectId, props.ticketId, { title })
+  } catch (e) {
+    error.value = (e as Error).message
+  }
+}
+
 /** Image pasted or file dropped in the editor: attach it, then link it at the cursor. */
 async function attachFromEditor(files: File[]) {
   error.value = undefined
@@ -335,7 +356,28 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
       </nav>
       <div class="row">
         <span class="mono ticket-id">#{{ ticket.id }}</span>
-        <h1>{{ ticket.title }}</h1>
+        <input
+          v-if="titleDraft !== undefined"
+          ref="titleInput"
+          v-model="titleDraft"
+          class="input title-input"
+          :aria-label="$t('ticket.titleLabel')"
+          @keydown.enter.prevent="saveTitle"
+          @keydown.esc="titleDraft = undefined"
+          @blur="saveTitle"
+        />
+        <template v-else>
+          <h1>{{ ticket.title }}</h1>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm rename"
+            :title="$t('ticket.rename')"
+            :aria-label="$t('ticket.rename')"
+            @click="startRename"
+          >
+            <AppIcon name="pencil" :size="16" :stroke-width="2" />
+          </button>
+        </template>
         <StatusPill :model-value="ticket.status" @update:model-value="setStatus" />
         <span class="spacer"></span>
         <button type="button" class="btn" @click="discuss">
@@ -725,6 +767,16 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
 <style scoped>
 .ticket-id {
   font-size: 15px;
+  color: var(--subtle);
+}
+.title-input {
+  flex: 1 1 320px;
+  font-size: 20px;
+  font-weight: 700;
+}
+.rename {
+  margin-left: -10px;
+  padding: 0 8px;
   color: var(--subtle);
 }
 .file-meta {

@@ -30,6 +30,7 @@ export type IconName =
   | 'monitor'
   | 'phone'
   | 'play'
+  | 'pencil'
 
 withDefaults(defineProps<{ name: IconName; size?: number; strokeWidth?: number }>(), {
   size: 22,
@@ -139,5 +140,6 @@ withDefaults(defineProps<{ name: IconName; size?: number; strokeWidth?: number }
       <path d="M11 18h2" />
     </template>
     <path v-else-if="name === 'play'" d="M8 5v14l11-7z" />
+    <path v-else-if="name === 'pencil'" d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4" />
   </svg>
 </template>

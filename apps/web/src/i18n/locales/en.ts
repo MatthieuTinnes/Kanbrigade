@@ -844,6 +844,8 @@ export const en: typeof fr = {
     restartAgent: 'Restart the {role} agent',
     approve: 'Approve',
     approveSpec: 'Approve the spec',
+    rename: 'Rename the ticket',
+    titleLabel: 'Ticket title',
     updated: 'updated {ago}',
     tabs: 'Ticket content',
     agentReview: 'Agent review',

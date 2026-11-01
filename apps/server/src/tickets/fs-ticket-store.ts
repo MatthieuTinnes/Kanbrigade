@@ -61,7 +61,10 @@ export class FsTicketStore implements TicketStore {
     if (!file) return undefined
     const current = await this.#read(file)
     const next: Ticket = { ...current, ...patch, updatedAt: new Date().toISOString() }
-    if (patch.title && patch.title !== current.title) next.slug = slugify(patch.title)
+    // The slug names the branch and the worktree: it stops following the title once they exist.
+    if (patch.title && patch.title !== current.title && !current.branch) {
+      next.slug = slugify(patch.title)
+    }
     await this.#write(next)
     if (this.#fileName(next) !== file) await rm(join(this.dir, file))
     return next
