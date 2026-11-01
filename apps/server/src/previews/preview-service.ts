@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { connect, createServer } from 'node:net'
 import { delimiter, join } from 'node:path'
@@ -22,7 +23,7 @@ import { conflict, notFound } from '../lib/http-error.js'
 import type { ProjectService } from '../projects/project-service.js'
 import type { Workspaces } from '../projects/workspaces.js'
 import type { TicketService } from '../tickets/ticket-service.js'
-import { planPreview, previewDir } from './presets.js'
+import { checkPreview, planPreview, previewDir } from './presets.js'
 
 /** Previews running at once; starting one more stops the one left alone the longest. */
 const MAX_PREVIEWS = 3
@@ -81,7 +82,7 @@ export class PreviewService {
   constructor(
     private readonly projects: Pick<ProjectService, 'get'>,
     private readonly tickets: Pick<TicketService, 'get' | 'update'>,
-    private readonly workspaces: Pick<Workspaces, 'ensureWorktree'>,
+    private readonly workspaces: Pick<Workspaces, 'ensureWorktree' | 'worktreeDir'>,
     private readonly devTools: Pick<
       DevToolService,
       'ensure' | 'ready' | 'get' | 'installVersions' | 'packageManager' | 'androidSdk'
@@ -125,6 +126,9 @@ export class PreviewService {
     const project = this.projects.get(projectId)
     if (project.status !== 'ready') throw conflict('Le dépôt n’est pas encore cloné')
     const ticket = await this.tickets.get(projectId, ticketId)
+    // A misconfigured preview answers a 422 right away when the worktree is already there.
+    const worktree = this.workspaces.worktreeDir(projectId, ticket)
+    if (existsSync(worktree)) checkPreview(project.preview, worktree)
     await this.#makeRoom()
 
     const running: Running = {
