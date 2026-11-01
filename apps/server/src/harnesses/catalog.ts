@@ -5,7 +5,7 @@ import { firstMessage } from '../agents/prompts.js'
 import { MCP_SERVER_NAME } from '../agents/tool-summary.js'
 import { tryExec } from '../lib/exec.js'
 
-/** Ce qu'il faut pour ouvrir le CLI interactif d'une exécution synchrone. */
+/** What it takes to open the interactive CLI of a sync run. */
 interface SyncContext {
   role: AgentRole
   mcpUrl: string
@@ -21,29 +21,29 @@ export interface Launch {
 }
 
 /**
- * Ce que Kanbrigade sait d'un harnais : ses paquets npm (versions figées, celles
- * que cette version sait piloter) et comment lancer son serveur ACP et son CLI.
- * `dir` est le dossier d'installation du harnais.
+ * What Kanbrigade knows about a harness: its npm packages (pinned versions, the ones
+ * this version knows how to drive) and how to start its ACP server and its CLI.
+ * `dir` is the harness's install folder.
  */
 export interface HarnessDefinition {
   id: HarnessId
   packages: string[]
-  /** Version du harnais lui-même, affichée dans les réglages. */
+  /** Version of the harness itself, shown in the settings. */
   version: string
-  /** Serveur ACP du mode asynchrone. Le modèle n'y figure que s'il ne passe pas par ACP. */
+  /** ACP server of the async mode. The model only appears there if it does not go through ACP. */
   acp(dir: string, options: { model?: string }): Launch
-  /** CLI interactif : mode synchrone et connexion. */
+  /** Interactive CLI: sync mode and login. */
   cli(dir: string): string
-  /** Arguments du CLI pour se connecter au fournisseur. */
+  /** CLI arguments to log in to the provider. */
   login: string[]
   sync(cli: string, ctx: SyncContext): Launch
-  /** Le modèle se choisit au lancement : la liste vient du CLI, pas d'ACP. */
+  /** The model is picked at launch: the list comes from the CLI, not from ACP. */
   cliModels?(cli: string): Promise<AgentModel[]>
 }
 
 const bin = (dir: string, name: string) => join(dir, 'node_modules', '.bin', name)
 
-/** Le SDK Claude embarque le CLI natif dans un paquet propre à la plateforme. */
+/** The Claude SDK ships the native CLI in a platform-specific package. */
 function claudeCli(dir: string): string {
   const scope = join(dir, 'node_modules', '@anthropic-ai')
   const pkg = existsSync(scope)
@@ -61,7 +61,7 @@ const claude: HarnessDefinition = {
   acp: (dir) => ({
     command: bin(dir, 'claude-agent-acp'),
     args: [],
-    // Les questions passent par `elicitation/create`, mais `ask_user` peut attendre aussi.
+    // Questions go through `elicitation/create`, but `ask_user` can wait too.
     env: { MCP_TOOL_TIMEOUT: String(24 * 3600_000) },
   }),
   cli: claudeCli,
@@ -106,7 +106,7 @@ const opencode: HarnessDefinition = {
   acp: (dir) => ({
     command: bin(dir, 'opencode'),
     args: ['acp'],
-    // OpenCode accorde tout par défaut : il demande, et Kanbrigade décide selon le rôle.
+    // OpenCode allows everything by default: it asks, and Kanbrigade decides according to the role.
     env: {
       OPENCODE_CONFIG_CONTENT: JSON.stringify({
         permission: { edit: 'ask', bash: 'ask', webfetch: 'ask' },
@@ -135,7 +135,7 @@ const copilot: HarnessDefinition = {
   id: 'copilot',
   packages: ['@github/copilot@1.0.102'],
   version: '1.0.102',
-  // Copilot n'expose pas ses modèles par ACP : le modèle se choisit au lancement.
+  // Copilot does not expose its models over ACP: the model is picked at launch.
   acp: (dir, { model }) => ({
     command: bin(dir, 'copilot'),
     args: ['--acp', '--stdio', ...(model ? ['--model', model] : [])],
@@ -158,7 +158,7 @@ const copilot: HarnessDefinition = {
   cliModels: copilotModels,
 }
 
-/** Modèles listés par `copilot help config`, sous la clé `model`. */
+/** Models listed by `copilot help config`, under the `model` key. */
 async function copilotModels(cli: string): Promise<AgentModel[]> {
   const out = await tryExec(cli, ['help', 'config'], { timeoutMs: 30_000 })
   if (!out) return []

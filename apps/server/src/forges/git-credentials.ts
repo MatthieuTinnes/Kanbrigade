@@ -1,13 +1,13 @@
 import type { Settings } from '@kanbrigade/shared'
 import { gitlabInstance } from './gitlab-instance.js'
 
-/** Entrées `GIT_CONFIG_*` déjà présentes au démarrage : les nôtres viennent après. */
+/** `GIT_CONFIG_*` entries already present at startup: ours come after. */
 const INHERITED = Number(process.env.GIT_CONFIG_COUNT) || 0
 
 /**
- * Le serveur n'a pas de clé SSH : git passe en HTTPS, y compris pour les URL SSH de
- * github.com et de l'instance GitLab des réglages, et demande le jeton à `gh` ou `glab`.
- * Les aides aux identifiants déjà configurées passent avant.
+ * The server has no SSH key: git switches to HTTPS, including for the SSH URLs of
+ * github.com and of the settings' GitLab instance, and asks `gh` or `glab` for the token.
+ * Credential helpers already configured come first.
  */
 export function gitCredentialConfig(gitlabUrl: string): [string, string][] {
   const gitlab = new URL(gitlabUrl)
@@ -23,9 +23,9 @@ export function gitCredentialConfig(gitlabUrl: string): [string, string][] {
 }
 
 /**
- * Configure git par `GIT_CONFIG_*` dans l'environnement du serveur plutôt que dans
- * `~/.gitconfig` : le clone, les agents et les sessions tmux en héritent, et l'hôte GitLab
- * suit les réglages.
+ * Configures git through `GIT_CONFIG_*` in the server's environment rather than in
+ * `~/.gitconfig`: the clone, the agents and the tmux sessions inherit it, and the GitLab host
+ * follows the settings.
  */
 export function applyGitCredentials(settings: Pick<Settings, 'gitlabUrl'>) {
   const entries = gitCredentialConfig(gitlabInstance(settings))
@@ -36,7 +36,7 @@ export function applyGitCredentials(settings: Pick<Settings, 'gitlabUrl'>) {
   process.env.GIT_CONFIG_COUNT = String(INHERITED + entries.length)
 }
 
-/** Variables `GIT_CONFIG_*` du serveur, à transmettre là où l'environnement n'est pas hérité. */
+/** The server's `GIT_CONFIG_*` variables, to pass on where the environment is not inherited. */
 export function gitConfigEnv(): Record<string, string> {
   return Object.fromEntries(
     Object.entries(process.env).filter(

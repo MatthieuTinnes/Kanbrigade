@@ -30,7 +30,7 @@ vi.mock('./repositories.js', async (importOriginal) => ({
   }),
 }))
 
-/** Fausse forge : l'état de la PR et de la CI est piloté par le test. */
+/** Fake forge: the state of the PR and of the CI is driven by the test. */
 class FakeForge implements ForgeClient {
   pr: PullRequestInfo = {
     number: 7,
@@ -179,7 +179,7 @@ describe('ForgeService', () => {
     expect(file?.fileName).toBe('app-debug.apk')
     expect([...readFileSync(file!.path)]).toEqual([42])
 
-    // Même commit : l'APK n'est pas retéléchargé.
+    // Same commit: the APK is not downloaded again.
     await service.refresh('carnet', 41)
     expect(forge.downloads).toHaveLength(2)
 

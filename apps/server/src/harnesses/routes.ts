@@ -51,7 +51,7 @@ export const harnessRoutes: FastifyPluginAsyncZod<{
     (request) => harnesses.check(request.params.id, request.query.force),
   )
 
-  /** Ouvre la connexion au fournisseur dans tmux ; le terminal est `/ws/harnesses/:id/login`. */
+  /** Opens the provider login in tmux; the terminal is `/ws/harnesses/:id/login`. */
   app.post(
     '/harnesses/:id/login',
     {

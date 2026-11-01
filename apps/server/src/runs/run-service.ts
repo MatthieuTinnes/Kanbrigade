@@ -60,7 +60,7 @@ interface PendingAnswer {
   reject(error: Error): void
 }
 
-/** Question de l'outil MCP `ask_user` dont la réponse partira au tour suivant de l'agent. */
+/** Question from the `ask_user` MCP tool whose answer will go out on the agent's next turn. */
 interface DeferredQuestion {
   question: string
   answer: Promise<string>
@@ -74,13 +74,13 @@ export interface RunFilter {
 }
 
 /**
- * Exécutions d'agents : file persistante dans SQLite, exécution asynchrone par ACP
- * ou synchrone dans tmux, questions à l'utilisateur et reprise de session.
+ * Agent runs: persistent queue in SQLite, async run over ACP or sync run in tmux,
+ * questions to the user and session resumption.
  */
 export class RunService {
   readonly #controllers = new Map<string, AbortController>()
   readonly #pendingAnswers = new Map<string, PendingAnswer>()
-  /** Réponse à transmettre à une session reprise après un redémarrage du serveur. */
+  /** Answer to pass on to a session resumed after a server restart. */
   readonly #resumePrompts = new Map<string, string>()
   readonly #deferred = new Map<string, DeferredQuestion[]>()
   readonly #syncMonitors = new Map<string, NodeJS.Timeout>()
@@ -90,7 +90,7 @@ export class RunService {
   /** Tickets moved by a transition, whose column must not auto-start its agent. */
   readonly #manualMoves = new Set<string>()
   readonly #runners: Map<string, AgentRunner>
-  /** Arrêt du serveur en cours : plus rien ne démarre ni n'écrit en base. */
+  /** Server shutting down: nothing starts or writes to the database anymore. */
   #closing = false
 
   constructor(
@@ -121,7 +121,7 @@ export class RunService {
     tickets.onStatusChange((projectId, ticket) => void this.#autoStart(projectId, ticket))
   }
 
-  // ── Lecture ──────────────────────────────────────────────────────────────
+  // ── Reading ──────────────────────────────────────────────────────────────
 
   list(filter: RunFilter = {}): AgentRun[] {
     const where: SQL[] = []
@@ -158,7 +158,7 @@ export class RunService {
       .map((e) => ({ ...e, tool: e.tool ?? undefined }))
   }
 
-  /** Questions sans réponse des exécutions en pause. */
+  /** Unanswered questions of the paused runs. */
   pendingQuestions(projectId?: string): AgentQuestion[] {
     const where = [isNull(questions.answer), eq(agentRuns.status, 'waiting_input')]
     if (projectId) where.push(eq(agentRuns.projectId, projectId))
@@ -180,7 +180,7 @@ export class RunService {
       .map(({ review, run }) => toReview(review, run))
   }
 
-  // ── Démarrage et file ────────────────────────────────────────────────────
+  // ── Start and queue ──────────────────────────────────────────────────────
 
   async start(projectId: string, ticketId: TicketId, input: StartRunBody): Promise<AgentRun> {
     const body = StartRunBody.parse(input)
@@ -263,7 +263,7 @@ export class RunService {
     return { ticket, run: started }
   }
 
-  /** Démarre les exécutions en attente, dans la limite d'agents en parallèle. */
+  /** Starts the pending runs, within the limit of parallel agents. */
   schedule() {
     if (this.#closing) return
     const limit = this.settings.get().parallelism
@@ -280,7 +280,7 @@ export class RunService {
       .all()
 
     for (const row of queued) {
-      // Le mode synchrone est interactif : il ne fait pas la queue.
+      // The sync mode is interactive: it does not queue.
       if (row.mode === 'async' && running >= limit) continue
       if (row.mode === 'async') running++
       this.#update(row.id, { status: 'running', startedAt: row.startedAt ?? now() })
@@ -296,8 +296,8 @@ export class RunService {
   }
 
   /**
-   * Arrête les agents en cours sans changer leur statut : au redémarrage, `recover`
-   * les marque interrompus, et une exécution en pause reprendra sa session.
+   * Stops the running agents without changing their status: on restart, `recover`
+   * marks them interrupted, and a paused run will resume its session.
    */
   async shutdown() {
     this.#closing = true
@@ -307,7 +307,7 @@ export class RunService {
     await Promise.allSettled(this.#executions)
   }
 
-  /** Remet les exécutions dans un état cohérent après un redémarrage du serveur. */
+  /** Puts the runs back into a consistent state after a server restart. */
   async recover() {
     for (const run of this.list({ status: ['running', 'waiting_input'] })) {
       if (run.mode === 'sync') {
@@ -319,7 +319,7 @@ export class RunService {
       } else if (run.status === 'running') {
         this.#finish(run.id, 'interrupted', 'Interrompue par le redémarrage du serveur')
       }
-      // Une exécution asynchrone en pause reprendra sa session à la réponse.
+      // A paused async run will resume its session on the answer.
     }
     this.schedule()
   }
@@ -331,7 +331,7 @@ export class RunService {
     this.#rejectPending(id, new Error('Exécution arrêtée'))
     const controller = this.#controllers.get(id)
     if (controller) {
-      // `#execute` enregistre l'arrêt quand le runner rend la main.
+      // `#execute` records the stop when the runner returns.
       controller.abort()
     } else {
       if (run.tmuxSession) await this.tmux.kill(run.tmuxSession)
@@ -340,14 +340,14 @@ export class RunService {
     return this.get(id)
   }
 
-  /** Le harnais doit être installé : un projet peut viser un harnais désinstallé depuis. */
+  /** The harness must be installed: a project may target a harness uninstalled since. */
   #assertReady(agent: AgentKind, mode: AgentRun['mode']) {
     const ready =
       mode === 'sync'
         ? this.harnesses.installed(agent) !== undefined
         : (this.#runners.get(agent)?.isReady?.() ?? this.#runners.has(agent))
     if (!ready) {
-      // 422 et non 409 : le lancement automatique ne doit pas l'ignorer comme un ticket occupé.
+      // 422 and not 409: the automatic start must not ignore it like a busy ticket.
       throw new HttpError(
         422,
         `Le harnais ${AGENT_LABELS[agent]} n’est pas installé (Réglages › Harnais)`,
@@ -376,7 +376,7 @@ export class RunService {
     }
   }
 
-  // ── Exécution asynchrone ─────────────────────────────────────────────────
+  // ── Async run ────────────────────────────────────────────────────────────
 
   async #execute(run: AgentRun) {
     const controller = new AbortController()
@@ -459,7 +459,7 @@ export class RunService {
     }
   }
 
-  /** Worktree du ticket, et branche enregistrée dans le ticket. */
+  /** Worktree of the ticket, and branch recorded in the ticket. */
   async #prepare(run: AgentRun) {
     const project = this.projects.get(run.projectId)
     let ticket = await this.tickets.get(run.projectId, run.ticketId)
@@ -472,10 +472,10 @@ export class RunService {
   }
 
   /**
-   * Avant un agent dev ou review : les outils qu'active le projet. mise et le SDK Android
-   * s'installent s'ils manquent, puis mise installe les versions d'outils du dépôt. Un échec
-   * n'arrête pas l'agent : il l'apprend dans son premier message. Renvoie la fin de la sortie
-   * des échecs.
+   * Before a dev or review agent: the tools the project enables. mise and the Android SDK
+   * get installed if missing, then mise installs the repository's tool versions. A failure
+   * does not stop the agent: it learns about it in its first message. Returns the end of the
+   * output of the failures.
    */
   async #setup(
     run: AgentRun,
@@ -510,7 +510,7 @@ export class RunService {
     return failures.join('\n\n') || undefined
   }
 
-  /** Installe l'outil s'il manque encore, en le disant dans le fil de l'exécution. */
+  /** Installs the tool if still missing, saying so in the thread of the run. */
   async #require(runId: string, id: DevToolId) {
     if (this.devTools.ready(id)) return
     const { name } = DEV_TOOLS[id]
@@ -521,8 +521,8 @@ export class RunService {
   }
 
   /**
-   * Environnement des agents du projet, avec les outils qu'il active, et la version du
-   * gestionnaire de paquets que mise prend dans le package.json du dossier de travail.
+   * Environment of the project's agents, with the tools it enables, and the version of the
+   * package manager mise takes from the package.json of the working folder.
    */
   async #agentEnv(
     project: Project,
@@ -538,8 +538,8 @@ export class RunService {
   }
 
   /**
-   * Fin d'un agent dev sur un projet Android avec le SDK : l'APK qu'il a construit pendant
-   * l'exécution est mis à disposition par QR code sur la fiche du ticket.
+   * End of a dev agent on an Android project with the SDK: the APK it built during the
+   * run is made available through a QR code on the ticket's page.
    */
   async #publishApk(run: AgentRun) {
     const project = this.projects.get(run.projectId)
@@ -565,7 +565,7 @@ export class RunService {
     }
   }
 
-  /** Une fois le code écrit, le ticket passe en review (ce qui lance l'agent review). */
+  /** Once the code is written, the ticket moves to review (which starts the review agent). */
   async #afterSuccess(run: AgentRun) {
     if (run.role !== 'dev') return
     const ticket = await this.tickets.get(run.projectId, run.ticketId)
@@ -574,7 +574,7 @@ export class RunService {
     }
   }
 
-  // ── Mode synchrone (tmux) ────────────────────────────────────────────────
+  // ── Sync mode (tmux) ─────────────────────────────────────────────────────
 
   async #startSync(run: AgentRun) {
     try {
@@ -629,7 +629,7 @@ export class RunService {
     }
   }
 
-  /** La session synchrone se termine quand le CLI de l'agent quitte. */
+  /** The sync session ends when the agent's CLI quits. */
   #monitorSync(run: AgentRun) {
     const name = run.tmuxSession
     if (!name || this.#syncMonitors.has(run.id)) return
@@ -667,7 +667,7 @@ export class RunService {
 
   // ── Questions ────────────────────────────────────────────────────────────
 
-  /** Enregistre la question, met l'exécution en pause et attend la réponse. */
+  /** Records the question, pauses the run and waits for the answer. */
   ask(runId: string, input: AskInput, signal?: AbortSignal): Promise<string> {
     if (signal?.aborted) return Promise.reject(new Error('Question abandonnée'))
     const run = this.get(runId)
@@ -731,7 +731,7 @@ export class RunService {
       }
       pending.resolve(answer)
     } else if (run.status === 'waiting_input' && run.mode === 'async' && run.sessionId) {
-      // Le processus de l'agent n'existe plus (redémarrage) : on reprend sa session.
+      // The agent's process no longer exists (restart): resume its session.
       this.#resumePrompts.set(run.id, resumePrompt(row.question, answer, this.#locale()))
       this.#update(run.id, { status: 'queued' })
       this.#publishRun(run.id)
@@ -753,7 +753,7 @@ export class RunService {
     }
   }
 
-  // ── Outils MCP de la plateforme ──────────────────────────────────────────
+  // ── Platform MCP tools ───────────────────────────────────────────────────
 
   async mcpGetTicket(runId: string, otherId?: number): Promise<string> {
     const run = this.get(runId)
@@ -774,9 +774,9 @@ export class RunService {
   }
 
   /**
-   * La question est différée : l'outil rend la main tout de suite et la réponse part au
-   * tour suivant de l'agent, si bien qu'aucun délai d'appel MCP du harnais ne limite
-   * l'attente. Le mode synchrone n'expose pas cet outil : l'utilisateur répond dans le CLI.
+   * The question is deferred: the tool returns right away and the answer goes out on the
+   * agent's next turn, so no MCP call timeout of the harness limits the wait. The sync
+   * mode does not expose this tool: the user answers in the CLI.
    */
   mcpAskUser(
     runId: string,
@@ -837,11 +837,11 @@ export class RunService {
     return `Review enregistrée (${input.remarks.length} remarque(s)).`
   }
 
-  // ── Interne ──────────────────────────────────────────────────────────────
+  // ── Internal ─────────────────────────────────────────────────────────────
 
   /**
-   * Modèle choisi pour l'étape dans le projet, s'il vise bien cet agent ;
-   * sinon celui de l'application pour le harnais. Vide : le défaut du harnais.
+   * Model picked for the step in the project, if it does target this agent;
+   * otherwise the application's one for the harness. Empty: the harness's default.
    */
   #model(project: Project, role: AgentRole, agent: AgentKind): string {
     const forRole = project.defaultAgents[role] === agent ? project.models[role] : ''
@@ -849,7 +849,7 @@ export class RunService {
     return this.settings.get().harnessModels[agent] ?? ''
   }
 
-  /** Identité et conventions git du projet, complétées par celles de l'application. */
+  /** Git identity and conventions of the project, completed by the application's ones. */
   #git(project: Project): GitSettings {
     return resolveGitSettings(this.settings.get().git, project.git)
   }
@@ -978,7 +978,7 @@ function toReview(row: typeof reviews.$inferSelect, run: RunRow): Review {
   }
 }
 
-/** Fin de la sortie d'une commande en échec : ses dernières lignes expliquent l'erreur. */
+/** End of the output of a failed command: its last lines explain the error. */
 function tail(output: string, lines = 30): string {
   return output.trim().split('\n').slice(-lines).join('\n').slice(-4000)
 }

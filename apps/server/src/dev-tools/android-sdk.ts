@@ -7,10 +7,10 @@ import { download } from './download.js'
 import type { DevToolInstaller } from './installer.js'
 
 /**
- * Command-line tools du dépôt de Google (`repository2-3.xml`), avec leur empreinte. Pas la 23 :
- * son sdkmanager passe la main au nouveau CLI `android`, ignore `--licenses` et n'écrit aucune
- * licence ; ce CLI télécharge 250 Mo de plus dans HOME et n'écrit que celles des paquets qu'il
- * installe. Celui de la 22, déjà déclaré obsolète, les accepte encore toutes.
+ * Command-line tools from Google's repository (`repository2-3.xml`), with their checksum. Not 23:
+ * its sdkmanager hands over to the new `android` CLI, ignores `--licenses` and writes no
+ * license; that CLI downloads 250 MB more into HOME and only writes those of the packages it
+ * installs. The one from 22, already deprecated, still accepts them all.
  */
 const CMDLINE_TOOLS = {
   version: '22.0',
@@ -18,7 +18,7 @@ const CMDLINE_TOOLS = {
   sha1: '040d3996a65543d22ec4bf73e4c37aa37a8d4af4',
 }
 
-/** JDK 17 : celui que demandent sdkmanager et les versions d'Android Gradle Plugin courantes. */
+/** JDK 17: the one sdkmanager and the current Android Gradle Plugin versions require. */
 const JDK = {
   release: '17.0.20.1+1',
   url: 'https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.20.1%2B1/OpenJDK17U-jdk_x64_linux_hotspot_17.0.20.1_1.tar.gz',
@@ -27,12 +27,12 @@ const JDK = {
 
 const STEP_TIMEOUT_MS = 10 * 60_000
 
-/** SDK (`ANDROID_HOME`) et JDK installés par Kanbrigade, dans `tools/android`. */
+/** SDK (`ANDROID_HOME`) and JDK installed by Kanbrigade, in `tools/android`. */
 export function androidPaths(root: string): Required<AndroidSdk> {
   return { home: join(root, 'android', 'sdk'), javaHome: join(root, 'android', 'jdk') }
 }
 
-/** SDK déjà présent sur le serveur, désigné par `ANDROID_HOME` (ou `ANDROID_SDK_ROOT`). */
+/** SDK already present on the server, pointed to by `ANDROID_HOME` (or `ANDROID_SDK_ROOT`). */
 export function systemAndroidSdk(): AndroidSdk | undefined {
   const home = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT
   if (!home || !existsSync(home)) return undefined
@@ -40,8 +40,8 @@ export function systemAndroidSdk(): AndroidSdk | undefined {
 }
 
 /**
- * Command-line tools et JDK 17. Seules les licences sont acceptées à l'installation : Gradle
- * télécharge lui-même dans le SDK les plateformes et build-tools que demande chaque projet.
+ * Command-line tools and JDK 17. Only the licenses are accepted at install time: Gradle
+ * itself downloads into the SDK the platforms and build-tools each project requires.
  */
 export function androidSdkInstaller(root: string): DevToolInstaller {
   const { home, javaHome } = androidPaths(root)
@@ -49,9 +49,9 @@ export function androidSdkInstaller(root: string): DevToolInstaller {
   const license = join(home, 'licenses', 'android-sdk-license')
   return {
     name: 'android-sdk',
-    // Changer l'un ou l'autre propose la mise à jour.
+    // Changing either one offers the update.
     version: `${CMDLINE_TOOLS.version} · JDK ${JDK.release}`,
-    // Sans licences acceptées, Gradle ne télécharge rien : l'installation est à refaire.
+    // Without accepted licenses, Gradle downloads nothing: the install has to be redone.
     installedPath: license,
 
     async detect() {
@@ -63,7 +63,7 @@ export function androidSdkInstaller(root: string): DevToolInstaller {
     },
 
     async install(work) {
-      // Gradle télécharge aapt2 depuis Maven, qui ne le publie pas pour Linux arm64.
+      // Gradle downloads aapt2 from Maven, which does not publish it for Linux arm64.
       if (process.platform !== 'linux' || process.arch !== 'x64') {
         throw new Error('SDK Android prévu pour Linux x64 seulement (pas d’aapt2 pour arm64)')
       }
@@ -75,14 +75,14 @@ export function androidSdkInstaller(root: string): DevToolInstaller {
         timeoutMs: STEP_TIMEOUT_MS,
       })
 
-      // L'image n'a pas `unzip` : le `jar` du JDK extrait l'archive, sans les droits d'exécution.
+      // The image has no `unzip`: the JDK's `jar` extracts it, without execute permissions.
       const zip = join(work, 'cmdline-tools.zip')
       await download(CMDLINE_TOOLS.url, zip, { algorithm: 'sha1', hex: CMDLINE_TOOLS.sha1 })
       await exec(join(jdk, 'bin', 'jar'), ['xf', zip], { cwd: work, timeoutMs: STEP_TIMEOUT_MS })
       const bin = join(work, 'cmdline-tools', 'bin')
       for (const file of await readdir(bin)) await chmod(join(bin, file), 0o755)
 
-      // Le reste du SDK (plateformes, build-tools téléchargés par Gradle) est gardé.
+      // The rest of the SDK (platforms, build-tools downloaded by Gradle) is kept.
       await mkdir(join(home, 'cmdline-tools'), { recursive: true })
       await rm(javaHome, { recursive: true, force: true })
       await rename(jdk, javaHome)
@@ -99,14 +99,14 @@ export function androidSdkInstaller(root: string): DevToolInstaller {
 }
 
 /**
- * Accepte les licences du SDK par `yes |`, et non par une réponse écrite d'avance : une entrée
- * qui s'épuise fait refuser les licences suivantes, sans que sdkmanager échoue. Échoue si la
- * licence du SDK n'est pas écrite dans `<home>/licenses`.
+ * Accepts the SDK licenses through `yes |`, not through an answer written in advance: an input
+ * that runs out makes the following licenses refused, without sdkmanager failing. Fails if the
+ * SDK license is not written in `<home>/licenses`.
  */
 export async function acceptLicenses(sdkmanager: string, home: string, javaHome: string) {
   const out = await exec(
     'sh',
-    // Avec sa sortie d'erreur : c'est là que sdkmanager explique pourquoi il n'a rien fait.
+    // With its error output: that is where sdkmanager explains why it did nothing.
     ['-c', 'yes | "$0" "$@" 2>&1', sdkmanager, `--sdk_root=${home}`, '--licenses'],
     {
       env: { ...process.env, JAVA_HOME: javaHome },

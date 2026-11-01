@@ -12,14 +12,14 @@ import { secretToken } from '../lib/ids.js'
 
 type Row = typeof devApks.$inferSelect
 
-/** Dossiers où Gradle ne range pas ses APK, parcourus pour rien. */
+/** Folders where Gradle does not put its APKs, walked for nothing. */
 const SKIPPED_DIRS = new Set(['.git', '.gradle', '.idea', 'node_modules', 'intermediates'])
 const MAX_DEPTH = 8
 
 /**
- * APK construits par l'agent dev dans le worktree du ticket (projets Android avec le SDK) :
- * à la fin de l'agent, le dernier est copié dans le dossier des APK et servi sous un lien
- * aléatoire, comme ceux de la CI. Un par ticket : le suivant remplace le précédent.
+ * APKs built by the dev agent in the ticket's worktree (Android projects with the SDK):
+ * when the agent ends, the latest one is copied to the APK folder and served under a random
+ * link, like the CI ones. One per ticket: the next one replaces the previous one.
  */
 export class DevApkService {
   constructor(
@@ -28,7 +28,7 @@ export class DevApkService {
     private readonly apksDir: string,
     private readonly log: FastifyBaseLogger,
   ) {
-    // Les lignes partent avec le projet (cascade), et ses APK avec son dossier (ForgeService).
+    // The rows go with the project (cascade), and its APKs with its folder (ForgeService).
     events.subscribe((event) => {
       if (event.type === 'ticket.deleted') void this.#forget(event.projectId, event.ticketId)
     })
@@ -43,15 +43,15 @@ export class DevApkService {
       .map(toDevApk)
   }
 
-  /** Fichier de l'APK derrière un lien de téléchargement. */
+  /** APK file behind a download link. */
   file(token: string): { path: string; fileName: string } | undefined {
     const row = this.db.select().from(devApks).where(eq(devApks.token, token)).get()
     return row && { path: join(this.apksDir, row.file), fileName: row.fileName }
   }
 
   /**
-   * Met à disposition l'APK construit dans le worktree depuis `since` (le début de l'agent) ;
-   * `undefined` si l'agent n'en a pas construit.
+   * Makes available the APK built in the worktree since `since` (the start of the agent);
+   * `undefined` if the agent did not build one.
    */
   async publish(
     projectId: string,
@@ -121,8 +121,8 @@ export class DevApkService {
 }
 
 /**
- * APK rangé par Gradle (`…/build/outputs/apk/<variante>/*.apk`) et modifié depuis `since` :
- * un build debug ou universel d'abord, un APK non signé en dernier, puis le plus récent.
+ * APK put by Gradle (`…/build/outputs/apk/<variant>/*.apk`) and modified since `since`:
+ * a debug or universal build first, an unsigned APK last, then the most recent one.
  */
 export async function findBuiltApk(
   workdir: string,

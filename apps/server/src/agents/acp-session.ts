@@ -6,10 +6,10 @@ import type { HarnessDefinition } from '../harnesses/catalog.js'
 import type { AskInput } from './agent-runner.js'
 import { MCP_SERVER_NAME, platformToolName, summarizeToolInput } from './tool-summary.js'
 
-/** Genres d'outils accordés aux agents qui ne modifient pas le dépôt. */
+/** Tool kinds granted to agents that do not modify the repository. */
 export const READ_KINDS = new Set<acp.ToolKind>(['read', 'search', 'think', 'fetch', 'other'])
 
-/** Nom d'outil affiché pour un genre ACP, quand le harnais ne nomme pas l'outil. */
+/** Tool name shown for an ACP kind, when the harness does not name the tool. */
 const KIND_TOOLS: Partial<Record<acp.ToolKind, string>> = {
   read: 'Read',
   edit: 'Edit',
@@ -20,7 +20,7 @@ const KIND_TOOLS: Partial<Record<acp.ToolKind, string>> = {
   fetch: 'WebFetch',
 }
 
-/** Outils dont le fil n'a pas besoin : la question s'affiche à part. */
+/** Tools the thread does not need: the question is shown separately. */
 const HIDDEN_TOOLS = new Set(['AskUserQuestion'])
 
 /** What a session reports back: its thread, its cost, and the questions it asks. */
@@ -28,7 +28,7 @@ export interface AcpSessionContext {
   emit(kind: RunEventKind, text: string, tool?: string): void
   setSessionId(id: string): void
   setCost(usd: number): void
-  /** Pose une question à l'utilisateur ; se résout avec sa réponse. */
+  /** Asks the user a question; resolves with their answer. */
   ask(input: AskInput): Promise<string>
 }
 
@@ -38,10 +38,10 @@ export interface AcpSessionOptions {
   /** Other directories the agent may read, when the harness supports it. */
   additionalDirectories?: string[]
   env: Record<string, string>
-  /** URL du serveur MCP de la plateforme, propre à cette exécution ou à cette conversation. */
+  /** URL of the platform MCP server, specific to this run or this conversation. */
   mcpUrl: string
   model?: string
-  /** Session ACP de l'agent à reprendre. */
+  /** ACP session of the agent to resume. */
   resumeSessionId?: string
   /** Tool policy: platform tools are always allowed. */
   allow(toolCall: acp.ToolCallUpdate): boolean
@@ -50,8 +50,8 @@ export interface AcpSessionOptions {
 }
 
 /**
- * Session ACP d'un harnais : un processus, une session (nouvelle ou reprise), puis autant de
- * tours que nécessaire. Les questions arrivent par `elicitation/create` (outil natif du harnais).
+ * ACP session of a harness: one process, one session (new or resumed), then as many turns
+ * as needed. Questions come through `elicitation/create` (the harness's native tool).
  */
 export class AcpSession {
   readonly #thread: Thread
@@ -64,7 +64,7 @@ export class AcpSession {
     this.#thread = thread
   }
 
-  /** Dernier message de l'agent. */
+  /** Last message of the agent. */
   get lastMessage(): string {
     return this.#thread.lastMessage
   }
@@ -110,7 +110,7 @@ export class AcpSession {
           )
           configOptions = resumed.configOptions
         } else if (caps?.loadSession) {
-          // Le harnais rejoue l'historique : déjà dans le fil.
+          // The harness replays the history: already in the thread.
           thread.muted = true
           const loaded = await agent.request(
             agent.agent.request('session/load', { ...session, sessionId }),
@@ -137,7 +137,7 @@ export class AcpSession {
     }
   }
 
-  /** Un tour : envoie le message et attend la fin de la réponse ; l'arrêt annule le tour. */
+  /** One turn: sends the message and waits for the full response; stopping cancels the turn. */
   async prompt(text: string, signal: AbortSignal): Promise<acp.PromptResponse> {
     signal.throwIfAborted()
     const { sessionId } = this
@@ -166,7 +166,7 @@ export class AcpSession {
   }
 }
 
-/** Choisit le modèle par l'option de session de catégorie `model`, si le harnais en a une. */
+/** Picks the model through the session option of category `model`, if the harness has one. */
 async function setModel(
   agent: AcpProcess,
   ctx: AcpSessionContext,
@@ -192,14 +192,14 @@ async function setModel(
   }
 }
 
-/** Comme `canUseTool` : les outils de la plateforme sont toujours accordés, le reste selon la politique. */
+/** Like `canUseTool`: the platform tools are always allowed, the rest according to the policy. */
 function permission(
   options: AcpSessionOptions,
   ctx: AcpSessionContext,
   { toolCall, options: choices }: acp.RequestPermissionRequest,
 ): acp.RequestPermissionResponse {
   const allowed = Boolean(platformToolName(toolName(toolCall) ?? '')) || options.allow(toolCall)
-  // « Une fois » : « toujours » ferait écrire au harnais des réglages dans le worktree.
+  // "Once": "always" would make the harness write settings into the worktree.
   const order: acp.PermissionOptionKind[] = allowed
     ? ['allow_once', 'allow_always']
     : ['reject_once', 'reject_always']
@@ -218,7 +218,7 @@ function permission(
 const toolName = (toolCall: Pick<acp.ToolCallUpdate, 'title'> & { name?: string | null }) =>
   toolCall.name || toolCall.title || undefined
 
-// ── Questions natives ──────────────────────────────────────────────────────
+// ── Native questions ───────────────────────────────────────────────────────
 
 interface SchemaProperty {
   type?: string
@@ -249,9 +249,9 @@ function choices(property: SchemaProperty): Choice[] {
 }
 
 /**
- * Formulaire `elicitation/create` (l'`AskUserQuestion` de Claude) : une question
- * Kanbrigade par champ à choix. Une réponse hors des options va dans le champ libre
- * `<champ>_custom` quand le formulaire en propose un.
+ * `elicitation/create` form (Claude's `AskUserQuestion`): one Kanbrigade question per
+ * choice field. An answer outside the options goes into the free field
+ * `<field>_custom` when the form offers one.
  */
 async function elicit(
   ctx: AcpSessionContext,
@@ -291,13 +291,13 @@ async function elicit(
       }
     }
   } catch {
-    // Question abandonnée : l'exécution s'arrête.
+    // Question abandoned: the run stops.
     return { action: 'cancel' }
   }
   return { action: 'accept', content }
 }
 
-// ── Fil de la session ──────────────────────────────────────────────────────
+// ── Session thread ─────────────────────────────────────────────────────────
 
 interface ToolState {
   title?: string | null
@@ -309,8 +309,8 @@ interface ToolState {
 }
 
 /**
- * Transforme les `session/update` en entrées du fil : un texte par message de
- * l'agent, un outil quand son appel est terminé (son titre est alors définitif).
+ * Turns the `session/update`s into thread entries: one text per agent message,
+ * one tool when its call is finished (its title is then final).
  */
 class Thread {
   muted = false
@@ -365,7 +365,7 @@ class Thread {
     }
   }
 
-  /** Fin du tour : le texte en cours et les outils restés sans statut final. */
+  /** End of the turn: the current text and the tools left without a final status. */
   flush() {
     this.#flushText()
     for (const id of this.#tools.keys()) this.#emitTool(id)

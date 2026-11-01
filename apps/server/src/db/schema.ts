@@ -35,9 +35,9 @@ export const projects = sqliteTable('projects', {
     .$type<{ spec: string; dev: string; review: string }>()
     .notNull()
     .default({ spec: '', dev: '', review: '' }),
-  /** Versions d'outils du projet par mise. */
+  /** Tool versions of the project through mise. */
   mise: integer('mise', { mode: 'boolean' }).notNull().default(false),
-  /** Identité et conventions git des agents ; champ vide : le réglage de l'application. */
+  /** Git identity and conventions of the agents; empty field: the application setting. */
   git: text('git', { mode: 'json' })
     .$type<ProjectGitSettings>()
     .notNull()
@@ -47,7 +47,7 @@ export const projects = sqliteTable('projects', {
     .$type<AgentPrompts>()
     .notNull()
     .default({ spec: '', dev: '', review: '' }),
-  /** SDK Android et JDK 17 pour les agents. */
+  /** Android SDK and JDK 17 for the agents. */
   android: integer('android', { mode: 'boolean' }).notNull().default(false),
   /** How the tickets' app runs for a preview in the server's browser. */
   preview: text('preview', { mode: 'json' })
@@ -55,7 +55,7 @@ export const projects = sqliteTable('projects', {
     .notNull()
     .default({ type: 'auto', root: '', install: '', command: '', port: 0 }),
   autoRun: integer('auto_run', { mode: 'boolean' }).notNull().default(true),
-  /** Lancement automatique de la review ; vide : le réglage de l'application. */
+  /** Automatic start of the review; empty: the application setting. */
   autoReview: text('auto_review', { enum: ['', 'on', 'off'] })
     .notNull()
     .default(''),
@@ -64,7 +64,7 @@ export const projects = sqliteTable('projects', {
   createdAt: createdAt(),
 })
 
-/** Exécutions d'agents. Les lignes `queued` forment la file : pas de Redis. */
+/** Agent runs. The `queued` rows form the queue: no Redis. */
 export const agentRuns = sqliteTable(
   'agent_runs',
   {
@@ -89,14 +89,14 @@ export const agentRuns = sqliteTable(
       ],
     }).notNull(),
     instructions: text('instructions'),
-    /** Modèle demandé au lancement (vide : le défaut du harnais ; null : non enregistré). */
+    /** Model requested at launch (empty: the harness's default; null: not recorded). */
     model: text('model'),
     result: text('result'),
-    /** Session de l'agent, pour reprendre une exécution après une pause ou un redémarrage. */
+    /** Agent session, to resume a run after a pause or a restart. */
     sessionId: text('session_id'),
     tmuxSession: text('tmux_session'),
     workdir: text('workdir'),
-    /** Jeton qui authentifie l'agent auprès du serveur MCP de la plateforme. */
+    /** Token that authenticates the agent with the platform MCP server. */
     mcpToken: text('mcp_token').notNull(),
     costUsd: real('cost_usd'),
     createdAt: createdAt(),
@@ -155,7 +155,7 @@ export const reviews = sqliteTable('reviews', {
   createdAt: createdAt(),
 })
 
-/** Suivi de la PR/MR d'un ticket par l'API de la forge (interrogée régulièrement). */
+/** Tracking of a ticket's PR/MR through the forge API (polled regularly). */
 export const ticketForge = sqliteTable(
   'ticket_forge',
   {
@@ -175,7 +175,7 @@ export const ticketForge = sqliteTable(
         { name: string; state: 'pending' | 'success' | 'failure' | 'skipped'; url?: string }[]
       >()
       .notNull(),
-    /** Jeton aléatoire de l'URL de téléchargement de l'APK (lien du QR code). */
+    /** Random token of the APK download URL (QR code link). */
     apkToken: text('apk_token'),
     apk: text('apk', { mode: 'json' }).$type<{
       fileName: string
@@ -184,9 +184,9 @@ export const ticketForge = sqliteTable(
       file: string
       readyAt: string
     }>(),
-    /** Artefacts déjà ouverts sans y trouver d'APK, pour le commit `headSha`. */
+    /** Artifacts already opened without finding an APK, for the `headSha` commit. */
     scannedArtifacts: text('scanned_artifacts', { mode: 'json' }).$type<string[]>().notNull(),
-    /** Commit pour lequel l'échec de la CI a déjà été signalé. */
+    /** Commit for which the CI failure has already been reported. */
     ciFailedSha: text('ci_failed_sha'),
     error: text('error'),
     checkedAt: text('checked_at').notNull(),
@@ -197,7 +197,7 @@ export const ticketForge = sqliteTable(
   ],
 )
 
-/** Dernier APK construit par l'agent dev dans le worktree de chaque ticket (projets Android). */
+/** Latest APK built by the dev agent in each ticket's worktree (Android projects). */
 export const devApks = sqliteTable(
   'dev_apks',
   {
@@ -205,13 +205,13 @@ export const devApks = sqliteTable(
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
     ticketId: integer('ticket_id').notNull(),
-    /** Jeton aléatoire de l'URL de téléchargement (lien du QR code). */
+    /** Random token of the download URL (QR code link). */
     token: text('token').notNull(),
     fileName: text('file_name').notNull(),
     size: integer('size').notNull(),
-    /** Commit du worktree au moment du build. */
+    /** Worktree commit at build time. */
     sha: text('sha').notNull(),
-    /** Chemin dans le dossier des APK. */
+    /** Path in the APK folder. */
     file: text('file').notNull(),
     readyAt: text('ready_at').notNull(),
   },

@@ -1,4 +1,4 @@
-// Faux harnais ACP pour les tests d'AcpRunner : rejoue un tour typique selon le prompt.
+// Fake ACP harness for the AcpRunner tests: replays a typical turn depending on the prompt.
 import { Readable, Writable } from 'node:stream'
 import * as acp from '@agentclientprotocol/sdk'
 

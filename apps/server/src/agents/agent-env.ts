@@ -5,20 +5,20 @@ import type { GitSettings } from '@kanbrigade/shared'
 import { gitConfigEnv } from '../forges/git-credentials.js'
 import { packageManagerVariable, type PackageManager } from './package-manager.js'
 
-/** Outils dont mise lit les fichiers de version habituels (`.nvmrc`, `.python-version`…). */
+/** Tools whose usual version files mise reads (`.nvmrc`, `.python-version`…). */
 const IDIOMATIC_TOOLS = 'node,python,java,ruby,go'
 
-/** Dossier des shims de mise : chaque commande y prend la version d'outil du dossier courant. */
+/** Folder of mise's shims: each command there takes the tool version of the current folder. */
 export function miseShimsDir(): string {
   const share = process.env.XDG_DATA_HOME ?? join(homedir(), '.local', 'share')
   return join(process.env.MISE_DATA_DIR ?? join(share, 'mise'), 'shims')
 }
 
 /**
- * Règle mise par l'environnement du serveur, comme git : versions d'outils dans `dataDir`
- * (à côté du binaire, dans `DATA_DIR/tools`), sans question, avec les fichiers de version
- * habituels, et en faisant confiance aux `mise.toml` des clones et des worktrees (les agents
- * exécutent de toute façon le code du dépôt). Les réglages déjà présents passent avant.
+ * Sets mise up through the server's environment, like git: tool versions in `dataDir`
+ * (next to the binary, in `DATA_DIR/tools`), without prompting, with the usual version
+ * files, and trusting the `mise.toml` of clones and worktrees (the agents run the
+ * repository's code anyway). Settings already present take precedence.
  */
 export function applyMiseSettings(dataDir: string, trustedDirs: string[]) {
   process.env.MISE_DATA_DIR ??= dataDir
@@ -29,21 +29,21 @@ export function applyMiseSettings(dataDir: string, trustedDirs: string[]) {
     .join(delimiter)
 }
 
-/** SDK Android à donner aux agents : `ANDROID_HOME`, et le JDK qui va avec. */
+/** Android SDK to give the agents: `ANDROID_HOME`, and the matching JDK. */
 export interface AndroidSdk {
   home: string
   javaHome?: string
 }
 
-/** Un démon Gradle inactif s'arrête au bout de 15 min (3 h par défaut) : il garde 1 à 2 Go. */
+/** An idle Gradle daemon stops after 15 min (3 h by default): it holds 1 to 2 GB. */
 const GRADLE_DAEMON_IDLE_MS = 15 * 60_000
 
 /**
- * Environnement des agents, en mode asynchrone comme dans tmux : le PATH du serveur (avec
- * `gh`/`glab` installés à la demande) et la configuration de git et de mise, plus les outils
- * qu'active le projet. `mise` : ses shims passent devant le PATH. `android` : le SDK Android et
- * son JDK, derrière les shims de mise. `git` : l'auteur des commits, s'il est réglé (sinon
- * celui de la configuration git du serveur). `packageManager`: the version mise gives the
+ * Environment of the agents, in async mode as in tmux: the server's PATH (with `gh`/`glab`
+ * installed on demand) and the git and mise configuration, plus the tools the project
+ * enables. `mise`: its shims go in front of the PATH. `android`: the Android SDK and its
+ * JDK, behind mise's shims. `git`: the commit author, if set (otherwise the one from the
+ * server's git configuration). `packageManager`: the version mise gives the
  * package manager's shim (see `misePackageManager`), with `mise` only.
  */
 export function agentEnv({
@@ -94,7 +94,7 @@ export function agentEnv({
   }
 }
 
-/** L'auteur et le committer passent avant `user.name` et `user.email` de toute configuration. */
+/** The author and committer override `user.name` and `user.email` of any configuration. */
 function gitIdentityEnv(git?: Pick<GitSettings, 'userName' | 'userEmail'>): Record<string, string> {
   return {
     ...(git?.userName && { GIT_AUTHOR_NAME: git.userName, GIT_COMMITTER_NAME: git.userName }),
@@ -103,8 +103,8 @@ function gitIdentityEnv(git?: Pick<GitSettings, 'userName' | 'userEmail'>): Reco
 }
 
 /**
- * Un harnais écrit en JavaScript (`#!/usr/bin/env node`) tourne avec le node du serveur :
- * dans le PATH des agents, `node` est celui du projet, peut-être trop ancien pour le harnais.
+ * A harness written in JavaScript (`#!/usr/bin/env node`) runs with the server's node:
+ * in the agents' PATH, `node` is the project's one, possibly too old for the harness.
  */
 export function withServerNode([command, ...args]: [string, ...string[]]): [string, ...string[]] {
   return isNodeScript(command) ? [process.execPath, command, ...args] : [command, ...args]
@@ -119,7 +119,7 @@ function isNodeScript(file: string): boolean {
     const shebang = head.subarray(0, length).toString('utf8').split('\n')[0] ?? ''
     return /^#!.*\bnode\b/.test(shebang)
   } catch {
-    // Commande cherchée dans le PATH, ou fichier illisible : lancée telle quelle.
+    // Command looked up in the PATH, or unreadable file: run as is.
     return false
   } finally {
     if (fd !== undefined) closeSync(fd)

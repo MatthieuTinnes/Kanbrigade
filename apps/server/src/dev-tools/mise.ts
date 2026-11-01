@@ -9,7 +9,7 @@ const VERSION = '2026.10.0'
 
 const ARCHES: Partial<Record<NodeJS.Architecture, string>> = { x64: 'x64', arm64: 'arm64' }
 
-/** Binaire officiel de mise, à une version figée, dans `tools/bin`. */
+/** Official mise binary, at a pinned version, in `tools/bin`. */
 export function miseInstaller(root: string): DevToolInstaller {
   const binary = join(root, 'bin', 'mise')
   return {
@@ -33,13 +33,13 @@ export function miseInstaller(root: string): DevToolInstaller {
         file,
       )
       await chmod(file, 0o755)
-      // Renommage atomique : les agents en cours gardent l'ancien binaire.
+      // Atomic rename: the running agents keep the old binary.
       await rename(file, binary)
     },
 
     async uninstall() {
       await rm(binary, { force: true })
-      // Les shims pointent vers le binaire supprimé. Les versions d'outils restent.
+      // The shims point to the removed binary. The tool versions stay.
       await rm(miseShimsDir(), { recursive: true, force: true })
     },
   }

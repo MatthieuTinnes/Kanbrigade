@@ -1,15 +1,15 @@
-/** Installation d'un outil de développement par Kanbrigade, dans `DATA_DIR/tools`. */
+/** Install of a development tool by Kanbrigade, in `DATA_DIR/tools`. */
 export interface DevToolInstaller {
   /** Base name of the tool's version file (`<name>.version`) and work folder in `tools/`. */
   name: string
-  /** Version qu'installe cette version de Kanbrigade. */
+  /** Version this version of Kanbrigade installs. */
   version: string
-  /** Présent quand Kanbrigade a installé l'outil. */
+  /** Present when Kanbrigade installed the tool. */
   installedPath: string
-  /** Version déjà présente sur le serveur, hors de Kanbrigade. */
+  /** Version already present on the server, outside Kanbrigade. */
   detect(): Promise<string | undefined>
-  /** Télécharge dans `work` (dossier temporaire, effacé ensuite), puis met l'outil en place. */
+  /** Downloads into `work` (temporary folder, deleted afterwards), then puts the tool in place. */
   install(work: string): Promise<void>
-  /** Supprime ce que Kanbrigade a installé. */
+  /** Removes what Kanbrigade installed. */
   uninstall(): Promise<void>
 }

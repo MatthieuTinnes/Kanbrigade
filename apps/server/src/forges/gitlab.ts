@@ -5,11 +5,11 @@ import type { ArtifactRef, ForgeClient, PullRequestInfo, RepoTarget } from './fo
 type GitlabApi = InstanceType<typeof Gitlab<false>>
 type Job = JobSchema
 
-/** GitLab (gitlab.com ou instance auto-hébergée) par `@gitbeaker/rest`. */
+/** GitLab (gitlab.com or a self-hosted instance) through `@gitbeaker/rest`. */
 export class GitLabClient implements ForgeClient {
   readonly #api: GitlabApi
   readonly #project: string
-  /** Jobs du dernier pipeline lu, réutilisés pour les artefacts. */
+  /** Jobs of the last pipeline read, reused for the artifacts. */
   #jobs = new Map<string, Job[]>()
 
   constructor(target: RepoTarget, token: string, host?: string) {
@@ -86,7 +86,7 @@ export class GitLabClient implements ForgeClient {
   }
 }
 
-/** Compte du jeton : valide le jeton. */
+/** Account of the token: validates the token. */
 export async function gitlabLogin(host: string, token: string): Promise<string> {
   const api = new Gitlab({ host: host.replace(/\/+$/, ''), token, queryTimeout: 15_000 })
   return (await api.Users.showCurrentUser()).username

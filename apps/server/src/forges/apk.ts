@@ -11,8 +11,8 @@ export function apkDownloadPath(token: string, fileName: string): string {
 const MAX_ARTIFACT_BYTES = 512 * 1024 * 1024
 
 /**
- * Artefacts susceptibles de contenir un APK, les plus probables d'abord. Les autres
- * (rapports de tests, journaux…) ne sont pas téléchargés.
+ * Artifacts likely to contain an APK, the most likely first. The others
+ * (test reports, logs…) are not downloaded.
  */
 export function apkCandidates(artifacts: readonly ArtifactRef[]): ArtifactRef[] {
   const score = (a: ArtifactRef) =>
@@ -23,7 +23,7 @@ export function apkCandidates(artifacts: readonly ArtifactRef[]): ArtifactRef[] 
     .sort((a, b) => score(a) - score(b))
 }
 
-/** Premier APK de l'archive (on préfère un build debug ou universel). */
+/** First APK of the archive (a debug or universal build is preferred). */
 export function extractApk(zip: Uint8Array): { fileName: string; data: Uint8Array } | undefined {
   const files = unzipSync(zip, { filter: (file) => file.name.toLowerCase().endsWith('.apk') })
   const names = Object.keys(files).sort(

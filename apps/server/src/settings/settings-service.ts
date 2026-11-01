@@ -10,7 +10,7 @@ import { settings as settingsTable } from '../db/schema.js'
 
 const SECRET_KEYS = ['githubToken', 'gitlabToken', 'appriseUrls'] as const
 
-/** Réglages d'avant les harnais installés à la demande, repris dans `harnessModels`. */
+/** Settings from before the on-demand harnesses, carried over into `harnessModels`. */
 const LEGACY_MODEL_KEYS = { claudeModel: 'claude', codexModel: 'codex' } as const
 
 export class SettingsService {
@@ -18,7 +18,7 @@ export class SettingsService {
 
   constructor(private readonly db: Db) {}
 
-  /** Appelé après chaque modification des réglages. */
+  /** Called after each change of the settings. */
   onUpdate(listener: (settings: Settings) => void) {
     this.#listeners.push(listener)
   }
@@ -49,7 +49,7 @@ export class SettingsService {
     return parsed.success ? parsed.data : DEFAULT_SETTINGS
   }
 
-  /** Réglages pour le navigateur : les secrets enregistrés sont masqués. */
+  /** Settings for the browser: the stored secrets are masked. */
   getPublic(): PublicSettings {
     const current = this.get()
     for (const key of SECRET_KEYS) if (current[key]) current[key] = SECRET_MASK
@@ -59,7 +59,7 @@ export class SettingsService {
   update(patch: UpdateSettingsBody): PublicSettings {
     for (const [key, value] of Object.entries(patch)) {
       if (value === undefined) continue
-      // Le masque renvoyé par le navigateur signifie « inchangé ».
+      // The mask sent back by the browser means "unchanged".
       if ((SECRET_KEYS as readonly string[]).includes(key) && value === SECRET_MASK) continue
       this.db
         .insert(settingsTable)

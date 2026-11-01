@@ -8,7 +8,7 @@ import {
   type RepoTarget,
 } from './forge-client.js'
 
-/** GitHub (github.com) par Octokit. */
+/** GitHub (github.com) through Octokit. */
 export class GitHubClient implements ForgeClient {
   readonly #octokit: Octokit
   readonly #owner: string
@@ -112,7 +112,7 @@ export class GitHubClient implements ForgeClient {
   }
 }
 
-/** Compte du jeton : valide le jeton. */
+/** Account of the token: validates the token. */
 export async function githubLogin(token: string): Promise<string> {
   const octokit = new Octokit({
     auth: token,

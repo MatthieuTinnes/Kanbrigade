@@ -1,15 +1,15 @@
 import { CommandError, exec, tryExec } from './exec.js'
 
 /**
- * Les commandes git ne doivent jamais attendre une saisie (mot de passe, clé SSH…).
- * Environnement lu à chaque appel : PATH (`gh`, `glab`) et aides aux identifiants sont
- * complétés au démarrage du serveur.
+ * Git commands must never wait for input (password, SSH key…).
+ * Environment read on every call: PATH (`gh`, `glab`) and credential helpers are
+ * completed at server startup.
  */
 function gitEnv(): NodeJS.ProcessEnv {
   return { ...process.env, GIT_TERMINAL_PROMPT: '0' }
 }
 
-/** Pistes pour les échecs d'authentification les plus courants du clone. */
+/** Hints for the most common authentication failures of the clone. */
 const CLONE_HINTS: [RegExp, string][] = [
   [
     /could not read Username|Authentication failed/i,
@@ -30,7 +30,7 @@ export function git(
   return exec('git', args, { cwd, env: gitEnv(), timeoutMs, okCodes })
 }
 
-/** Clone `branch`, sinon la branche par défaut du dépôt ; renvoie la branche extraite. */
+/** Clones `branch`, otherwise the repository's default branch; returns the checked-out branch. */
 export async function clone(url: string, dir: string, branch?: string): Promise<string> {
   try {
     await exec('git', ['clone', ...(branch ? ['--branch', branch] : []), url, dir], {
@@ -57,7 +57,7 @@ export interface DiffFile {
   deletions: number
 }
 
-/** Fichiers modifiés par rapport à `base`, d'après `git diff --numstat`. */
+/** Files changed relative to `base`, according to `git diff --numstat`. */
 export function parseNumstat(output: string): DiffFile[] {
   return output
     .split('\n')

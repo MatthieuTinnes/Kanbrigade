@@ -10,13 +10,13 @@ export interface AcpHandlers {
   elicitation?(request: acp.CreateElicitationRequest): Promise<acp.CreateElicitationResponse>
 }
 
-/** Serveur ACP d'un harnais, lancé comme processus enfant et parlé sur stdio. */
+/** ACP server of a harness, started as a child process and spoken to over stdio. */
 export class AcpProcess {
   readonly #proc: ChildProcess
   readonly #conn: acp.ClientConnection
   #stderr = ''
   info?: acp.InitializeResponse
-  /** Rejetée quand le processus s'arrête : à mettre en course avec chaque requête. */
+  /** Rejected when the process stops: to race against every request. */
   readonly exited: Promise<never>
 
   constructor(launch: Launch, cwd: string, handlers: AcpHandlers = {}) {
@@ -26,7 +26,7 @@ export class AcpProcess {
       stdio: ['pipe', 'pipe', 'pipe'],
       env: { ...process.env, ...agentEnv(), ...launch.env },
     })
-    // Les dernières lignes d'erreur expliquent un harnais qui s'arrête.
+    // The last error lines explain a harness that stops.
     this.#proc.stderr!.on('data', (chunk: Buffer) => {
       this.#stderr = (this.#stderr + chunk.toString()).slice(-4000)
     })
@@ -63,7 +63,7 @@ export class AcpProcess {
     return this.#conn.agent
   }
 
-  /** Requête au harnais, qui échoue aussi si son processus s'arrête entre-temps. */
+  /** Request to the harness, which also fails if its process stops in the meantime. */
   request<T>(promise: Promise<T>): Promise<T> {
     return Promise.race([promise, this.exited])
   }
@@ -92,7 +92,7 @@ export class AcpProcess {
   }
 }
 
-/** Erreur ACP « authentification requise » (code -32000) ou équivalent d'un harnais. */
+/** ACP "authentication required" error (code -32000) or a harness's equivalent. */
 export function isAuthError(error: unknown): boolean {
   const e = error as { code?: number; message?: string }
   return e?.code === -32000 || /auth|login|log in|credential|api key/i.test(e?.message ?? '')

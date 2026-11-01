@@ -9,7 +9,7 @@ export interface ForgeCredentials {
 const CLI_CACHE_MS = 5 * 60_000
 const cliCache = new Map<string, { value: string | undefined; at: number }>()
 
-/** Jeton déjà connu de `gh` ou `glab` (les agents s'en servent pour ouvrir les PR). */
+/** Token already known to `gh` or `glab` (the agents use them to open PRs). */
 async function cliToken(command: string, args: string[]): Promise<string | undefined> {
   const key = [command, ...args].join(' ')
   const cached = cliCache.get(key)
@@ -19,24 +19,24 @@ async function cliToken(command: string, args: string[]): Promise<string | undef
   return value
 }
 
-/** Oublie les jetons lus dans `gh`/`glab` : après une connexion depuis l'interface. */
+/** Forgets the tokens read from `gh`/`glab`: after a login from the UI. */
 export function forgetCliTokens() {
   cliCache.clear()
 }
 
-/** Le CLI de la forge est-il installé sur le serveur ? */
+/** Is the forge's CLI installed on the server? */
 export async function cliInstalled(command: 'gh' | 'glab'): Promise<boolean> {
   return (await tryExec(command, ['--version'], { timeoutMs: 10_000 })) !== undefined
 }
 
-/** Jeton de `gh` ou `glab` seul, sans les réglages ni l'environnement. */
+/** Token of `gh` or `glab` alone, without the settings or the environment. */
 export function forgeCliToken(forge: 'github' | 'gitlab', host: string) {
   return forge === 'github'
     ? cliToken('gh', ['auth', 'token'])
     : cliToken('glab', ['config', 'get', 'token', '--host', host])
 }
 
-/** Jeton GitHub : réglages, puis `GITHUB_TOKEN`/`GH_TOKEN`, puis `gh auth token`. */
+/** GitHub token: settings, then `GITHUB_TOKEN`/`GH_TOKEN`, then `gh auth token`. */
 export async function githubCredentials(
   settings: Pick<Settings, 'githubToken'>,
 ): Promise<ForgeCredentials | undefined> {
@@ -47,7 +47,7 @@ export async function githubCredentials(
   return cli ? { token: cli, source: 'cli' } : undefined
 }
 
-/** Jeton GitLab : réglages, puis `GITLAB_TOKEN`, puis la configuration de `glab`. */
+/** GitLab token: settings, then `GITLAB_TOKEN`, then the `glab` configuration. */
 export async function gitlabCredentials(
   settings: Pick<Settings, 'gitlabToken'>,
   host: string,

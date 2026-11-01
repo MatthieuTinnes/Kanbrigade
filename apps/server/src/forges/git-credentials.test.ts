@@ -23,7 +23,7 @@ describe('applyGitCredentials', () => {
   let bin: string
 
   beforeEach(async () => {
-    // Faux `gh` et `glab` : ils répondent au protocole d'aide aux identifiants de git.
+    // Fake `gh` and `glab`: they answer git's credential helper protocol.
     bin = await mkdtemp(join(tmpdir(), 'kb-git-credentials-'))
     for (const command of ['gh', 'glab']) {
       const script = join(bin, command)
@@ -45,7 +45,7 @@ describe('applyGitCredentials', () => {
       ...process.env,
       PATH: [bin, process.env.PATH].join(delimiter),
       GIT_TERMINAL_PROMPT: '0',
-      // Isole des aides configurées sur la machine.
+      // Isolates from the helpers configured on the machine.
       GIT_CONFIG_GLOBAL: '/dev/null',
       GIT_CONFIG_NOSYSTEM: '1',
     }

@@ -20,34 +20,34 @@ export interface AgentRunContext {
   run: AgentRun
   project: Project
   ticket: Ticket
-  /** Worktree du ticket. */
+  /** Worktree of the ticket. */
   workdir: string
-  /** Clone principal : le worktree y garde son dossier `.git`. */
+  /** Main clone: the worktree keeps its `.git` folder there. */
   repoDir: string
-  /** Environnement de l'agent : PATH, git et outils qu'active le projet (mise, SDK Android). */
+  /** Environment of the agent: PATH, git and the tools the project enables (mise, Android SDK). */
   env: Record<string, string>
-  /** Prompt initial, ou la réponse à transmettre quand on reprend une session. */
+  /** Initial prompt, or the answer to pass on when resuming a session. */
   prompt: string
   systemPrompt: string
-  /** URL du serveur MCP de la plateforme, propre à cette exécution. */
+  /** URL of the platform MCP server, specific to this run. */
   mcpUrl: string
   model?: string
-  /** Identité et conventions git du projet, complétées par les réglages de l'application. */
+  /** Git identity and conventions of the project, completed by the application settings. */
   git: GitSettings
   /** Language of the agent's prompts, read from the settings when the run started. */
   locale: Locale
-  /** Session ACP de l'agent à reprendre. */
+  /** ACP session of the agent to resume. */
   resumeSessionId?: string
   signal: AbortSignal
   emit(kind: RunEventKind, text: string, tool?: string): void
   setSessionId(id: string): void
-  /** Coût cumulé estimé par le harnais, enregistré au fil de l'exécution. */
+  /** Cumulative cost estimated by the harness, recorded as the run goes. */
   setCost(usd: number): void
-  /** Pose une question à l'utilisateur ; se résout avec sa réponse. */
+  /** Asks the user a question; resolves with their answer. */
   ask(input: AskInput): Promise<string>
   /**
-   * Questions posées par l'outil MCP `ask_user` depuis le dernier appel : attend leurs
-   * réponses, à envoyer à l'agent au tour suivant. Vide s'il n'y en a pas.
+   * Questions asked through the `ask_user` MCP tool since the last call: waits for their
+   * answers, to send to the agent on the next turn. Empty if there are none.
    */
   deferredAnswers(): Promise<{ question: string; answer: string }[]>
 }
@@ -58,17 +58,17 @@ export interface AgentRunResult {
 }
 
 /**
- * Pilotage asynchrone d'un agent de code (par ACP). Le mode synchrone
- * (CLI dans tmux) est géré à part par `TmuxSessions`.
+ * Asynchronous driving of a coding agent (over ACP). The sync mode
+ * (CLI in tmux) is handled separately by `TmuxSessions`.
  */
 export interface AgentRunner {
   readonly kind: AgentKind
-  /** Le harnais est installé ; absent : toujours prêt. */
+  /** The harness is installed; absent: always ready. */
   isReady?(): boolean
   run(ctx: AgentRunContext): Promise<AgentRunResult>
 }
 
-/** Première ligne non vide d'un texte, raccourcie pour les listes. */
+/** First non-empty line of a text, shortened for lists. */
 export function firstLine(text: string, max = 160): string {
   const line =
     text

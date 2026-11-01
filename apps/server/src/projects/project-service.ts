@@ -27,7 +27,7 @@ type ProjectRow = typeof projects.$inferSelect
 export interface ProjectStats {
   runningCount(projectId: string): number
   questionCount(projectId: string): number
-  /** Exécutions en file, en cours ou en pause. */
+  /** Runs queued, running or paused. */
   activeCount(projectId: string): number
 }
 
@@ -41,12 +41,12 @@ export class ProjectService {
     private readonly workspaces: Workspaces,
     private readonly projectsDir: string,
     private readonly log: FastifyBaseLogger,
-    /** Harnais des étapes d'un projet créé sans agents : le premier installé. */
+    /** Step harnesses of a project created without agents: the first installed one. */
     private readonly defaultHarness: () => HarnessId,
     private readonly devTools: Pick<DevToolService, 'ensure'>,
   ) {}
 
-  /** Branché après coup : le service des exécutions dépend lui-même des projets. */
+  /** Wired afterwards: the run service itself depends on the projects. */
   setStats(stats: ProjectStats) {
     this.#stats = stats
   }
@@ -76,7 +76,7 @@ export class ProjectService {
     }
   }
 
-  /** Enregistre le projet puis clone le dépôt en arrière-plan. */
+  /** Saves the project then clones the repository in the background. */
   create(input: CreateProjectBody): Project {
     const body = CreateProjectBody.parse(input)
     const name = body.name ?? repoName(body.repoUrl)
@@ -90,7 +90,7 @@ export class ProjectService {
         name,
         repoUrl: body.repoUrl,
         forge: detectForge(body.repoUrl),
-        // Vide jusqu'au clone, qui lit la branche par défaut du dépôt.
+        // Empty until the clone, which reads the repository's default branch.
         defaultBranch: body.defaultBranch ?? '',
         ticketStore: body.ticketStore,
         defaultAgents: body.defaultAgents ?? { spec: harness, dev: harness, review: harness },
@@ -112,7 +112,7 @@ export class ProjectService {
     return project
   }
 
-  /** Identifiant libre pour un projet de ce nom, sinon une erreur 400 ou 409. */
+  /** Free id for a project of this name, otherwise a 400 or 409 error. */
   availableId(name: string): string {
     const id = slugify(name)
     if (!ProjectId.safeParse(id).success) throw new HttpError(400, 'Nom de projet invalide')
@@ -131,15 +131,15 @@ export class ProjectService {
     return project
   }
 
-  /** Installe mise et le SDK Android dès qu'un projet les active, sans attendre son premier agent. */
+  /** Installs mise and the Android SDK once a project enables them, before its first agent. */
   #requireTools(project: Project) {
     if (project.mise) void this.devTools.ensure('mise')
     if (project.android) void this.devTools.ensure('android-sdk')
   }
 
   /**
-   * Supprime le projet, son historique (exécutions, suivi des PR) et ses fichiers :
-   * clone, worktrees et tickets. Le dépôt distant n'est pas touché.
+   * Deletes the project, its history (runs, PR tracking) and its files:
+   * clone, worktrees and tickets. The remote repository is not touched.
    */
   async delete(id: string): Promise<void> {
     const project = this.get(id)
@@ -148,7 +148,7 @@ export class ProjectService {
       throw conflict('Des agents tournent sur ce projet : arrêtez-les avant de le supprimer')
     }
 
-    // Les exécutions, questions, reviews et suivis de PR suivent par cascade.
+    // The runs, questions, reviews and PR tracking follow through cascade.
     this.db.delete(projects).where(eq(projects.id, id)).run()
     this.#stores.delete(id)
     this.events.publish({ type: 'project.deleted', projectId: id })
@@ -162,7 +162,7 @@ export class ProjectService {
     }
   }
 
-  /** Magasin de tickets du projet : volume de données ou dossier `.kanban/` du dépôt. */
+  /** Ticket store of the project: data volume or the repository's `.kanban/` folder. */
   tickets(projectId: string): TicketStore {
     let store = this.#stores.get(projectId)
     if (!store) {

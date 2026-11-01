@@ -55,9 +55,9 @@ import { TicketService } from './tickets/ticket-service.js'
 import { wsRoutes } from './ws/routes.js'
 
 export interface AppOptions {
-  /** Runners d'agents ; remplacés par des faux dans les tests. */
+  /** Agent runners; replaced by fakes in tests. */
   runners?: AgentRunner[]
-  /** Accès aux forges ; remplacé par un faux dans les tests. */
+  /** Forge access; replaced by a fake in tests. */
   forgeConnector?: ForgeConnector
   /** Chat agents; replaced by a fake in the tests. */
   chatRunner?: ChatRunner
@@ -181,7 +181,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     db.$client.close()
   })
 
-  // Le schéma OpenAPI est la référence pour les clients non TypeScript (app mobile Kotlin…).
+  // The OpenAPI schema is the reference for non-TypeScript clients (Kotlin mobile app…).
   await app.register(fastifySwagger, {
     openapi: { info: { title: 'Kanbrigade API', version: '0.0.0' } },
     transform: jsonSchemaTransform,
@@ -212,13 +212,13 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
   await app.register(platformMcpRoutes, { runs })
   await app.register(chatMcpRoutes, { chat })
 
-  // En production, Fastify sert le build Vue (SPA : repli sur index.html).
+  // In production, Fastify serves the Vue build (SPA: fallback to index.html).
   if (config.webDistDir && existsSync(config.webDistDir)) {
     await app.register(fastifyStatic, { root: config.webDistDir })
     app.setNotFoundHandler((request, reply) => {
       const path = request.url.split('?')[0]!
-      // Un fichier absent (script, image…) reste un 404 : seules les routes de la SPA
-      // retombent sur index.html.
+      // A missing file (script, image…) stays a 404: only the SPA routes
+      // fall back to index.html.
       if (
         request.method !== 'GET' ||
         /^\/(api|ws|mcp)(\/|$)/.test(path) ||

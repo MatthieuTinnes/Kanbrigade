@@ -17,8 +17,8 @@ import { gitlabInstance } from './gitlab-instance.js'
 type Arch = 'amd64' | 'arm64'
 
 /**
- * Binaires officiels des releases, aux versions figées, avec l'empreinte SHA-256 que publie
- * chaque release (`checksums.txt`) : changer de version demande de reprendre les deux.
+ * Official release binaries, at pinned versions, with the SHA-256 checksum each release
+ * publishes (`checksums.txt`): changing the version means updating both.
  */
 const CLI_DEFINITIONS: Record<
   ForgeKind,
@@ -46,7 +46,7 @@ const CLI_DEFINITIONS: Record<
 
 const ARCHES: Partial<Record<NodeJS.Architecture, Arch>> = { x64: 'amd64', arm64: 'arm64' }
 
-/** Ajoute `tools/bin` en tête du PATH du serveur : agents, terminaux et lecture des jetons. */
+/** Puts `tools/bin` at the front of the server's PATH: agents, terminals and token reading. */
 export function addToolsToPath(toolsDir: string) {
   const bin = join(toolsDir, 'bin')
   const path = process.env.PATH ?? ''
@@ -79,12 +79,12 @@ function forgeCliInstaller(root: string, forge: ForgeKind): DevToolInstaller {
         hex: definition.sha256[arch],
       })
       await exec('tar', ['-xzf', archive, '-C', work])
-      // `bin/glab` à la racine de l'archive, `gh_<version>_linux_<arch>/bin/gh` pour gh.
+      // `bin/glab` at the root of the archive, `gh_<version>_linux_<arch>/bin/gh` for gh.
       const out = await exec('find', [work, '-path', `*/bin/${command}`, '-type', 'f'])
       const extracted = out.split('\n')[0]
       if (!extracted) throw new Error(`${command} introuvable dans l'archive`)
       await chmod(extracted, 0o755)
-      // Renommage atomique : les agents en cours gardent l'ancien binaire.
+      // Atomic rename: the running agents keep the old binary.
       await rename(extracted, binary)
       forgetCliTokens()
     },
@@ -97,10 +97,10 @@ function forgeCliInstaller(root: string, forge: ForgeKind): DevToolInstaller {
 }
 
 /**
- * `gh` et `glab` installés à la demande dans `DATA_DIR/tools/bin` (le volume) : l'image ne
- * les embarque pas. Le chemin du binaire ne change pas d'une version à l'autre, si bien que
- * l'aide aux identifiants git qu'ils configurent reste valable après une mise à jour.
- * Un CLI déjà présent sur le serveur est utilisé tel quel.
+ * `gh` and `glab` installed on demand in `DATA_DIR/tools/bin` (the volume): the image does
+ * not ship them. The binary's path does not change from one version to the next, so the
+ * git credential helper they configure stays valid after an update.
+ * A CLI already present on the server is used as is.
  */
 export class ForgeCliService {
   readonly #tools: ToolInstalls<ForgeKind>
@@ -136,25 +136,25 @@ export class ForgeCliService {
     return { forge, ...this.#tools.get(forge) }
   }
 
-  /** Lance l'installation (ou la mise à jour) en arrière-plan ; l'état suit par `forgeCli.updated`. */
+  /** Starts the install (or the update) in the background; state follows via `forgeCli.updated`. */
   install(forge: ForgeKind): ForgeCli {
     this.#tools.install(forge)
     return this.get(forge)
   }
 
-  /** Supprime le binaire installé par Kanbrigade. Sa connexion reste dans HOME. */
+  /** Removes the binary installed by Kanbrigade. Its login stays in HOME. */
   async uninstall(forge: ForgeKind): Promise<ForgeCli> {
     await this.#tools.uninstall(forge)
     return this.get(forge)
   }
 
-  // ── Connexion à la forge (terminal) ──────────────────────────────────────
+  // ── Forge login (terminal) ───────────────────────────────────────────────
 
   static loginSession(forge: ForgeKind): string {
     return `kb-login-${FORGE_CLIS[forge].command}`
   }
 
-  /** Lance `auth login` dans tmux ; l'interface s'y rattache (`/ws/forges/:forge/login`). */
+  /** Starts `auth login` in tmux; the UI attaches to it (`/ws/forges/:forge/login`). */
   async startLogin(forge: ForgeKind): Promise<string> {
     const { command } = FORGE_CLIS[forge]
     if (this.get(forge).status !== 'ready') throw conflict(`${command} n’est pas installé`)

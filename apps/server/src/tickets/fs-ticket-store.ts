@@ -19,7 +19,7 @@ import type { TicketStore } from './ticket-store.js'
 const FILE_RE = /^(\d+)-.*\.md$/
 
 /**
- * Un fichier `<id>-<slug>.md` par ticket, métadonnées en frontmatter YAML.
+ * One `<id>-<slug>.md` file per ticket, metadata in YAML frontmatter.
  * Attachments live in `attachments/<id>/`, keyed by id so that renaming a ticket moves nothing.
  */
 export class FsTicketStore implements TicketStore {
@@ -177,7 +177,7 @@ export class FsTicketStore implements TicketStore {
 
   async #write(ticket: Ticket): Promise<void> {
     const path = join(this.dir, this.#fileName(ticket))
-    // Écriture atomique : fichier temporaire puis renommage.
+    // Atomic write: temporary file then rename.
     await writeFile(`${path}.tmp`, matter.stringify(`\n${ticket.body}`, TicketMeta.parse(ticket)))
     await rename(`${path}.tmp`, path)
   }
