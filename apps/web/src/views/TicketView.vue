@@ -14,6 +14,7 @@ import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import DiffViewer from '@/components/DiffViewer.vue'
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
 import StartRunMenu from '@/components/StartRunMenu.vue'
 import StatusPill from '@/components/StatusPill.vue'
@@ -23,6 +24,7 @@ import { useNow } from '@/composables/useNow'
 import { latestApk } from '@/lib/apk'
 import { attachmentMarkdown, pastedImageName } from '@/lib/attachments'
 import { clock, dateTime, duration, plural, timeAgo } from '@/lib/format'
+import { diffTotals } from '@/lib/patch'
 import {
   CI_CHECK_MARKS,
   ciCheckChip,
@@ -79,6 +81,7 @@ const error = ref<string>()
 const saveStatus = ref<string>()
 const diff = ref<TicketDiff>()
 const diffError = ref<string>()
+const diffTotal = computed(() => diffTotals(diff.value?.files ?? []))
 const ignored = ref(new Set<string>())
 /** Remarques de l'utilisateur à renvoyer à l'agent dev. */
 const comment = ref('')
@@ -397,7 +400,13 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
             >
           </button>
           <button type="button" role="tab" :aria-selected="tab === 'diff'" @click="tab = 'diff'">
-            Diff<template v-if="diff"> · {{ plural(diff.files.length, 'fichier') }}</template>
+            Diff<template v-if="diff">
+              · {{ plural(diff.files.length, 'fichier') }}
+              <template v-if="diff.files.length">
+                · <span class="add">+{{ diffTotal.additions }}</span>
+                <span class="del">−{{ diffTotal.deletions }}</span>
+              </template>
+            </template>
           </button>
           <button
             type="button"
@@ -496,15 +505,7 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
           <p v-if="diffError" class="empty">{{ diffError }}</p>
           <p v-else-if="!diff" class="empty">Chargement du diff…</p>
           <template v-else>
-            <div class="diff-head mono">{{ diff.base }} … {{ diff.branch }}</div>
-            <ul class="diff-files">
-              <li v-for="file in diff.files" :key="file.path" class="mono">
-                <span>{{ file.path }}</span>
-                <span class="add">+{{ file.additions }}</span>
-                <span class="del">−{{ file.deletions }}</span>
-              </li>
-            </ul>
-            <pre class="patch mono">{{ diff.patch || 'Aucune modification.' }}</pre>
+            <DiffViewer :diff="diff" />
           </template>
         </section>
 
@@ -811,43 +812,14 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
   color: var(--subtle);
 }
 .diff {
-  overflow: hidden;
-}
-.diff-head {
-  padding: 10px 16px;
-  font-size: 12px;
-  color: var(--subtle);
-  border-bottom: 1px solid var(--border-soft);
-}
-.diff-files {
-  list-style: none;
-  margin: 0;
-  padding: 8px 16px;
-  font-size: 12px;
-  border-bottom: 1px solid var(--border-soft);
-}
-.diff-files li {
-  display: flex;
-  gap: 10px;
-  padding: 2px 0;
-}
-.diff-files li span:first-child {
-  flex: 1;
-  overflow-wrap: anywhere;
+  /* Not `hidden`: a scroll container would keep the file headers from sticking. */
+  overflow: clip;
 }
 .add {
   color: var(--ok-text);
 }
 .del {
   color: var(--danger);
-}
-.patch {
-  margin: 0;
-  padding: 16px;
-  font-size: 12px;
-  line-height: 1.5;
-  overflow-x: auto;
-  max-height: 640px;
 }
 .frontmatter {
   padding: 16px;

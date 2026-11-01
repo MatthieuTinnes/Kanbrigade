@@ -53,6 +53,12 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
      et un suffixe en cas de doublon (`capture-1.png`). Ils ne figurent pas dans le frontmatter.
      Les agents en voient la liste et le chemin absolu dans `get_ticket`, et en lisent le contenu
      avec `get_attachment` (image ou texte).
+   - _Diff_ : l’onglet Diff de la fiche montre les changements de la branche du ticket par rapport
+     à la branche principale (modifications non commitées du worktree comprises), avec le total
+     `+N −M` dans l’onglet et l’en-tête. Le sommaire des fichiers mène à leur bloc ; chaque fichier
+     a un en-tête collant (chemin, statut, `+x −y`) et se replie. Lignes colorées et numérotées,
+     vue unifiée ou côte à côte (grand écran) ; fichiers binaires et de plus de 1000 lignes
+     repliés par défaut.
 3. **Lancement automatique** : un ticket qui entre en Spec, Dev ou Review lance l’agent de la
    colonne, avec l’agent par défaut du projet. Un agent dev qui réussit fait passer le ticket en
    Review, ce qui lance la review. Le lancement automatique de la review se désactive dans les
