@@ -1,18 +1,18 @@
 import { z } from 'zod'
 
-/** Harnais de code pris en charge : installés à la demande, pilotés par ACP. */
+/** Supported coding harnesses: installed on demand, driven over ACP. */
 export const HarnessId = z.enum(['claude', 'codex', 'opencode', 'copilot'])
 export type HarnessId = z.infer<typeof HarnessId>
 
 export interface HarnessInfo {
-  /** Nom court, dans les listes et les sélecteurs. */
+  /** Short name, in lists and pickers. */
   label: string
-  /** Nom complet du produit. */
+  /** Full product name. */
   name: string
-  /** Initiale de l'avatar dans le fil d'une exécution. */
+  /** Avatar initial in the thread of a run. */
   avatar: string
   description: string
-  /** Comment le harnais se connecte au fournisseur du modèle. */
+  /** How the harness logs in to the model provider. */
   login: string
   docsUrl: string
 }
@@ -55,22 +55,22 @@ export const HARNESSES: Record<HarnessId, HarnessInfo> = {
 export const HarnessStatus = z.enum(['absent', 'installing', 'ready', 'error'])
 export type HarnessStatus = z.infer<typeof HarnessStatus>
 
-/** État d'un harnais du catalogue sur le serveur. */
+/** State of a catalog harness on the server. */
 export const Harness = z.object({
   id: HarnessId,
   status: HarnessStatus,
-  /** Version installée (celle des paquets du harnais). */
+  /** Installed version (that of the harness's packages). */
   version: z.string().optional(),
-  /** Version que cette version de Kanbrigade sait piloter. */
+  /** Version this version of Kanbrigade knows how to drive. */
   targetVersion: z.string(),
-  /** Place occupée sur le disque, en octets. */
+  /** Disk space used, in bytes. */
   sizeBytes: z.number().optional(),
-  /** Échec de la dernière installation. */
+  /** Failure of the last install. */
   error: z.string().optional(),
 })
 export type Harness = z.infer<typeof Harness>
 
-/** Modèle proposé par un harnais (le modèle par défaut correspond à un réglage vide). */
+/** Model offered by a harness (the default model matches an empty setting). */
 export const AgentModel = z.object({
   value: z.string(),
   label: z.string(),
@@ -78,11 +78,11 @@ export const AgentModel = z.object({
 })
 export type AgentModel = z.infer<typeof AgentModel>
 
-/** Modèles des harnais installés ; liste vide si le harnais n'a pas pu être interrogé. */
+/** Models of the installed harnesses; empty list if the harness could not be queried. */
 export const AgentModels = z.partialRecord(HarnessId, z.array(AgentModel))
 export type AgentModels = z.infer<typeof AgentModels>
 
-/** Connexion du harnais au fournisseur, vérifiée en ouvrant une session. */
+/** Login of the harness to the provider, checked by opening a session. */
 export const HarnessCheck = z.object({
   authenticated: z.boolean(),
   error: z.string().optional(),

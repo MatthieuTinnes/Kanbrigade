@@ -3,7 +3,7 @@ import { AgentRole, ColumnId } from './column.js'
 import { HARNESSES, HarnessId } from './harness.js'
 import { Ticket, TicketId } from './ticket.js'
 
-/** L'agent d'une exécution est le harnais qui la pilote. */
+/** The agent of a run is the harness that drives it. */
 export const AgentKind = HarnessId
 export type AgentKind = HarnessId
 
@@ -11,7 +11,7 @@ export const AGENT_LABELS = Object.fromEntries(
   Object.entries(HARNESSES).map(([id, info]) => [id, info.label]),
 ) as Record<AgentKind, string>
 
-/** `async` : piloté par ACP ; `sync` : CLI dans un PTY tmux, diffusé vers xterm.js. */
+/** `async`: driven over ACP; `sync`: CLI in a tmux PTY, streamed to xterm.js. */
 export const AgentMode = z.enum(['async', 'sync'])
 export type AgentMode = z.infer<typeof AgentMode>
 
@@ -37,9 +37,9 @@ export const AgentRun = z.object({
   mode: AgentMode,
   role: AgentRole,
   status: AgentRunStatus,
-  /** Modèle demandé au lancement ; vide : le défaut du harnais. Absent pour les anciennes exécutions. */
+  /** Model requested at launch; empty: the harness's default. Absent for older runs. */
   model: z.string().optional(),
-  /** Résumé d'une ligne du résultat (ou de l'erreur). */
+  /** One-line summary of the result (or of the error). */
   result: z.string().optional(),
   sessionId: z.string().optional(),
   tmuxSession: z.string().optional(),
@@ -62,9 +62,9 @@ export const StartRunBody = z.object({
   role: AgentRole,
   agent: AgentKind.optional(),
   mode: AgentMode.default('async'),
-  /** Consigne supplémentaire ajoutée au prompt de l'agent. */
+  /** Extra instruction added to the agent's prompt. */
   instructions: z.string().optional(),
-  /** Modèle à utiliser ; absent ou vide : modèle de l'étape du projet, puis celui de l'application. */
+  /** Model to use; absent or empty: the model of the project's step, then the application's one. */
   model: ModelName.optional(),
 })
 export type StartRunBody = z.input<typeof StartRunBody>
@@ -90,13 +90,13 @@ export type TransitionResult = z.infer<typeof TransitionResult>
 export const RunEventKind = z.enum(['text', 'tool', 'mcp', 'user', 'status', 'error'])
 export type RunEventKind = z.infer<typeof RunEventKind>
 
-/** Une entrée du fil d'une exécution asynchrone. */
+/** An entry of the thread of an async run. */
 export const RunEvent = z.object({
   id: z.number(),
   runId: z.string(),
   kind: RunEventKind,
   text: z.string(),
-  /** Nom de l'outil pour `tool` et `mcp`. */
+  /** Tool name for `tool` and `mcp`. */
   tool: z.string().optional(),
   at: z.string(),
 })
@@ -108,7 +108,7 @@ export const QuestionOption = z.object({
 })
 export type QuestionOption = z.infer<typeof QuestionOption>
 
-/** Question posée par un agent (outil `AskUserQuestion` ou `ask_user`). */
+/** Question asked by an agent (`AskUserQuestion` or `ask_user` tool). */
 export const AgentQuestion = z.object({
   id: z.string(),
   runId: z.string(),
@@ -128,7 +128,7 @@ export const AgentQuestion = z.object({
 export type AgentQuestion = z.infer<typeof AgentQuestion>
 
 export const AnswerQuestionBody = z.object({
-  /** Libellé(s) choisi(s) ou réponse libre. */
+  /** Chosen label(s) or free answer. */
   answer: z.union([z.string().min(1), z.array(z.string()).min(1)]),
   details: z.string().optional(),
 })

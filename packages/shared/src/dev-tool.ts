@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { HarnessStatus } from './harness.js'
 
-/** Outils de développement installés à la demande, pour que les agents lancent les projets. */
+/** Development tools installed on demand, so that the agents can run the projects. */
 export const DevToolId = z.enum(['mise', 'android-sdk', 'chromium'])
 export type DevToolId = z.infer<typeof DevToolId>
 
@@ -27,20 +27,20 @@ export const DEV_TOOLS: Record<DevToolId, { command: string; name: string; descr
     },
   }
 
-/** Licences que l'installation du SDK Android accepte au nom de l'utilisateur. */
+/** Licenses the Android SDK install accepts on the user's behalf. */
 export const ANDROID_SDK_LICENSE_URL = 'https://developer.android.com/studio/terms'
 
-/** Outil de développement sur le serveur : installé à la demande, comme les CLI des forges. */
+/** Development tool on the server: installed on demand, like the forge CLIs. */
 export const DevTool = z.object({
   id: DevToolId,
   status: HarnessStatus,
-  /** Version installée. */
+  /** Installed version. */
   version: z.string().optional(),
-  /** Version qu'installe cette version de Kanbrigade. */
+  /** Version this version of Kanbrigade installs. */
   targetVersion: z.string(),
-  /** Déjà présent sur le serveur, hors de Kanbrigade : rien à installer. */
+  /** Already present on the server, outside Kanbrigade: nothing to install. */
   system: z.boolean(),
-  /** Échec de la dernière installation. */
+  /** Failure of the last install. */
   error: z.string().optional(),
 })
 export type DevTool = z.infer<typeof DevTool>
