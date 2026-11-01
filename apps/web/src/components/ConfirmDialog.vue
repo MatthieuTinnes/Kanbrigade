@@ -5,7 +5,7 @@ import BaseDialog from './BaseDialog.vue'
 const props = defineProps<{
   title: string
   confirmLabel: string
-  /** Action confirmée ; la modale se ferme quand elle réussit, affiche l'erreur sinon. */
+  /** Confirmed action; the modal closes when it succeeds, shows the error otherwise. */
   action: () => Promise<unknown>
 }>()
 
@@ -35,7 +35,7 @@ defineExpose({ open })
 </script>
 
 <template>
-  <!-- alert : focus initial sur Annuler, Entrée ne supprime pas par mégarde. -->
+  <!-- alert: initial focus on Cancel, so Enter does not delete by mistake. -->
   <BaseDialog ref="dialog" :title="title" :error="error" :width="480" alert @submit="confirm">
     <div class="body"><slot /></div>
     <template #actions>

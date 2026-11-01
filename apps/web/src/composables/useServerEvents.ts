@@ -12,7 +12,7 @@ import { useQuestionsStore } from '@/stores/questions'
 import { useRunsStore } from '@/stores/runs'
 import { useTicketsStore } from '@/stores/tickets'
 
-/** Connexion WebSocket au flux d'événements, avec reconnexion automatique. */
+/** WebSocket connection to the event stream, with automatic reconnection. */
 export function useServerEvents() {
   const connected = ref(false)
   const projects = useProjectsStore()
@@ -99,7 +99,7 @@ export function useServerEvents() {
     socket = new WebSocket(`${protocol}//${location.host}/ws`)
     socket.onopen = () => {
       connected.value = true
-      // Rattrape ce qui a pu être manqué pendant la coupure.
+      // Catch up on what may have been missed during the outage.
       void resync()
     }
     socket.onmessage = (message) => {

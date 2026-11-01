@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Icônes au trait de la direction A (SVG en ligne, couleur héritée). */
+/** Line icons of direction A (inline SVG, inherited color). */
 export type IconName =
   | 'board'
   | 'question'

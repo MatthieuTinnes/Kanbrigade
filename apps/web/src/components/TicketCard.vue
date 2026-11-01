@@ -193,7 +193,7 @@ const showBranch = computed(
   color: var(--text);
   text-decoration: none;
 }
-/* Toute la carte ouvre le ticket ; les boutons restent cliquables par-dessus. */
+/* The whole card opens the ticket; the buttons stay clickable on top. */
 .stretched::after {
   content: '';
   position: absolute;

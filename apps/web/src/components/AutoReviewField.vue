@@ -4,7 +4,7 @@ import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from '@/stores/settings'
 
-/** Lancement automatique de la review d'un projet ; vide : le réglage de l'application. */
+/** Automatic start of a project's review; empty: the application setting. */
 defineProps<{ id: string; disabled?: boolean }>()
 const value = defineModel<AutoReview>({ required: true })
 

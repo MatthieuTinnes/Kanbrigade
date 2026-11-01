@@ -14,13 +14,13 @@ export function themeLabel(preference: ThemePreference, locale: Locale = current
   return t(`theme.${preference}`, {}, { locale })
 }
 
-/** Couleurs de la barre du navigateur (`theme-color`) selon le thème effectif. */
+/** Colors of the browser bar (`theme-color`) according to the effective theme. */
 export const THEME_COLORS: Record<EffectiveTheme, string> = {
   light: '#16181d',
   dark: '#181b21',
 }
 
-/** Toute valeur inconnue ou absente retombe sur « Système ». */
+/** Any unknown or missing value falls back to "System". */
 export function parsePreference(value: unknown): ThemePreference {
   return value === 'light' || value === 'dark' ? value : 'system'
 }
@@ -42,6 +42,6 @@ export function writePreference(preference: ThemePreference) {
   try {
     localStorage.setItem(THEME_STORAGE_KEY, preference)
   } catch {
-    // Stockage indisponible (navigation privée) : on s'en passe.
+    // Storage unavailable (private browsing): do without it.
   }
 }

@@ -13,7 +13,7 @@ import { modelText } from '@/lib/labels'
 
 export const useSettingsStore = defineStore('settings', () => {
   const settings = ref<PublicSettings>()
-  /** Modèles proposés par les harnais installés ; liste vide si un harnais n'a pas répondu. */
+  /** Models offered by the installed harnesses; empty list if a harness did not answer. */
   const models = ref<AgentModels>()
 
   // The language of the settings drives the interface as soon as it is loaded or saved.
@@ -27,29 +27,29 @@ export const useSettingsStore = defineStore('settings', () => {
     settings.value = await api.getSettings()
   }
 
-  /** Réglages, s'ils ne sont pas encore chargés. */
+  /** Settings, if they are not loaded yet. */
   async function ensure() {
     settings.value ??= await api.getSettings()
     return settings.value
   }
 
-  /** `force` : après une installation ou une connexion, la liste peut avoir changé. */
+  /** `force`: after an install or a login, the list may have changed. */
   async function loadModels(force = false) {
     if (models.value && !force) return
     models.value = await api.harnessModels().catch(() => ({}))
   }
 
-  /** Modèle réglé pour le harnais au niveau de l'application ; vide : son défaut. */
+  /** Model set for the harness at the application level; empty: its default. */
   function globalModel(agent: AgentKind): string {
     return settings.value?.harnessModels[agent] ?? ''
   }
 
-  /** Le harnais a fourni sa liste de modèles (sinon : saisie libre). */
+  /** The harness provided its model list (otherwise: free input). */
   function hasModels(agent: AgentKind): boolean {
     return Boolean(models.value?.[agent]?.length)
   }
 
-  /** Modèles du harnais, plus `current` s'il n'en fait pas partie (pour ne pas le perdre). */
+  /** Models of the harness, plus `current` if it is not among them (so as not to lose it). */
   function modelOptions(agent: AgentKind, current: string): AgentModel[] {
     const list = models.value?.[agent] ?? []
     if (!current || list.some((m) => m.value === current)) return list
@@ -65,7 +65,7 @@ export const useSettingsStore = defineStore('settings', () => {
     return modelText(model, (value) => modelLabel(agent, value))
   }
 
-  /** Origine à mettre dans les liens ouverts depuis le téléphone (QR code de l'APK). */
+  /** Origin to put in the links opened from the phone (QR code of the APK). */
   const publicOrigin = computed(
     () => settings.value?.publicUrl.trim().replace(/\/+$/, '') || location.origin,
   )

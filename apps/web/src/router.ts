@@ -4,7 +4,7 @@ import { useProjectsStore } from './stores/projects'
 
 declare module 'vue-router' {
   interface RouteMeta {
-    /** Page plein écran, sans la navigation de l'application. */
+    /** Full-screen page, without the application navigation. */
     bare?: boolean
   }
 }
@@ -15,7 +15,7 @@ export const router = createRouter({
     {
       path: '/',
       name: 'home',
-      // Le tableau du dernier projet ouvert, ou la liste des projets.
+      // The board of the last opened project, or the project list.
       beforeEnter: async () => {
         const projects = useProjectsStore()
         if (!projects.loaded) await projects.fetchAll().catch(() => undefined)
@@ -82,7 +82,7 @@ export const router = createRouter({
     {
       path: '/projects',
       name: 'projects',
-      // Ancien lien de modification (?project=<id>) : la page de paramètres du projet.
+      // Old edit link (?project=<id>): the project's settings page.
       beforeEnter: (to) =>
         typeof to.query.project === 'string'
           ? { name: 'project-settings', params: { projectId: to.query.project } }
@@ -106,7 +106,7 @@ export const router = createRouter({
   scrollBehavior: (to) => (to.hash ? { el: to.hash } : undefined),
 })
 
-// Tant qu'aucun harnais n'est installé, les agents ne peuvent rien faire : onboarding.
+// As long as no harness is installed, the agents cannot do anything: onboarding.
 router.beforeEach(async (to) => {
   if (to.name === 'onboarding' || to.name === 'settings') return
   const harnesses = useHarnessesStore()

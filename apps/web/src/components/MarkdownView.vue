@@ -27,6 +27,6 @@ function onClick(event: MouseEvent) {
 </script>
 
 <template>
-  <!-- eslint-disable-next-line vue/no-v-html -- HTML nettoyé par DOMPurify -->
+  <!-- eslint-disable-next-line vue/no-v-html -- HTML sanitized by DOMPurify -->
   <div class="markdown" @click="onClick" v-html="html"></div>
 </template>

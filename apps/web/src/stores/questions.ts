@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 import { api } from '@/api/client'
 
 export const useQuestionsStore = defineStore('questions', () => {
-  /** Questions sans réponse, de la plus ancienne à la plus récente. */
+  /** Unanswered questions, from oldest to newest. */
   const pending = ref<AgentQuestion[]>([])
 
   const count = computed(() => pending.value.length)

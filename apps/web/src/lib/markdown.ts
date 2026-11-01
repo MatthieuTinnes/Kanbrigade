@@ -10,7 +10,7 @@ marked.setOptions({ gfm: true, breaks: false })
 const ALLOWED_URI_REGEXP =
   /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix|blob):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i
 
-/** Rend du markdown en HTML nettoyé (le contenu vient des agents et des utilisateurs). */
+/** Renders markdown as sanitized HTML (the content comes from agents and users). */
 export function renderMarkdown(source: string): string {
   return DOMPurify.sanitize(marked.parse(source, { async: false }), { ALLOWED_URI_REGEXP })
 }

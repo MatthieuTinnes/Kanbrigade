@@ -22,14 +22,14 @@ function readStoredProject(): string | undefined {
 export const useProjectsStore = defineStore('projects', () => {
   const projects = ref<ProjectSummary[]>([])
   const loaded = ref(false)
-  /** Projet affiché par défaut sur le tableau, mémorisé dans ce navigateur. */
+  /** Project shown by default on the board, remembered in this browser. */
   const lastProjectId = ref(readStoredProject())
 
   watch(lastProjectId, (id) => {
     try {
       if (id) localStorage.setItem(STORAGE_KEY, id)
     } catch {
-      // Stockage indisponible (navigation privée) : on s'en passe.
+      // Storage unavailable (private browsing): do without it.
     }
   })
 
