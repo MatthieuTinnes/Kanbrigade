@@ -1,9 +1,12 @@
 import {
   DEFAULT_GIT_SETTINGS,
+  emptyMcpServer,
   type AgentRole,
   type AgentRun,
+  type McpServerConfig,
   type Project,
   type Ticket,
+  type TokenUsage,
 } from '@kanbrigade/shared'
 import { describe, expect, it } from 'vitest'
 import type { HarnessDefinition } from '../harnesses/catalog.js'
@@ -21,6 +24,7 @@ const definition: HarnessDefinition = {
   cli: () => 'fake',
   login: [],
   sync: () => ({ command: 'fake', args: [] }),
+  syncTransports: [],
 }
 const harnesses = {
   installed: () => ({ definition, dir: process.cwd(), version: '0' }),
@@ -31,6 +35,7 @@ interface Recorded {
   questions: AskInput[]
   sessionId?: string
   costUsd?: number
+  usages: TokenUsage[]
 }
 
 function context(
@@ -41,9 +46,11 @@ function context(
     deferred?: { question: string; answer: string }[]
     model?: string
     signal?: AbortSignal
+    mcpServers?: McpServerConfig[]
+    resumeSessionId?: string
   } = {},
 ): [AgentRunContext, Recorded] {
-  const recorded: Recorded = { events: [], questions: [] }
+  const recorded: Recorded = { events: [], questions: [], usages: [] }
   const answers = [...(options.answers ?? [])]
   let deferred = options.deferred ?? []
   const ctx: AgentRunContext = {
@@ -56,13 +63,16 @@ function context(
     prompt,
     systemPrompt: 'Tu es un agent de test.',
     mcpUrl: 'http://127.0.0.1:1/mcp/x',
+    mcpServers: options.mcpServers ?? [],
     model: options.model,
+    resumeSessionId: options.resumeSessionId,
     git: DEFAULT_GIT_SETTINGS,
     locale: 'fr',
     signal: options.signal ?? new AbortController().signal,
     emit: (kind, text, tool) => recorded.events.push({ kind, text, tool }),
     setSessionId: (id) => (recorded.sessionId = id),
     setCost: (usd) => (recorded.costUsd = usd),
+    addUsage: (usage) => recorded.usages.push(usage),
     ask: async (input) => {
       recorded.questions.push(input)
       return answers.shift() ?? 'Rouge'
@@ -77,6 +87,33 @@ function context(
 }
 
 const runner = new AcpRunner('claude', harnesses)
+
+const jira: McpServerConfig = {
+  ...emptyMcpServer(),
+  name: 'jira',
+  url: 'https://jira.example/mcp',
+  headers: [{ name: 'Authorization', value: 'Bearer secret' }],
+}
+const sentry: McpServerConfig = {
+  ...emptyMcpServer(),
+  name: 'sentry',
+  transport: 'sse',
+  url: 'https://sentry.example/sse',
+}
+const playwright: McpServerConfig = {
+  ...emptyMcpServer(),
+  name: 'playwright',
+  transport: 'stdio',
+  command: 'npx',
+  args: ['@playwright/mcp'],
+  env: [{ name: 'DEBUG', value: '1' }],
+}
+
+/** Servers the fake harness received, read from its reply. */
+function receivedServers(recorded: Recorded) {
+  const reply = recorded.events.find((e) => e.text.startsWith('MCP '))
+  return JSON.parse(reply!.text.slice('MCP '.length))
+}
 
 describe('AcpRunner', () => {
   it('relaie le fil, accorde l’écriture au dev et répond au formulaire de question', async () => {
@@ -107,6 +144,19 @@ describe('AcpRunner', () => {
     ])
     expect(result).toEqual({ summary: expect.stringContaining('Écriture accordée'), costUsd: 0.25 })
     expect(recorded.costUsd).toBe(0.25)
+    // The harness reports no usage: nothing is recorded.
+    expect(recorded.usages).toEqual([])
+  })
+
+  it('reports the token usage of each turn', async () => {
+    const [ctx, recorded] = context('dev', 'USAGE', {
+      deferred: [{ question: 'Quel délai ?', answer: '30 jours' }],
+    })
+    await runner.run(ctx)
+    expect(recorded.usages).toEqual([
+      { input: 1000, output: 200, cacheRead: 5000, cacheWrite: 300, thought: 50 },
+      { input: 500, output: 100 },
+    ])
   })
 
   it('refuse l’écriture à la spec et met une réponse libre dans le champ libre', async () => {
@@ -132,6 +182,65 @@ describe('AcpRunner', () => {
     expect(texts[1]).toBe(
       "Reçu : Réponse de l'utilisateur à ta question « Quel délai ? » : 30 jours\nReprends là où tu t'étais arrêté.",
     )
+  })
+
+  it('gives the external MCP servers and skips a transport the harness does not support', async () => {
+    const [ctx, recorded] = context('dev', 'SCENARIO:mcp', {
+      mcpServers: [jira, sentry, playwright],
+    })
+    await runner.run(ctx)
+    expect(receivedServers(recorded)).toEqual([
+      { type: 'http', name: 'kanbrigade', url: 'http://127.0.0.1:1/mcp/x', headers: [] },
+      {
+        type: 'http',
+        name: 'jira',
+        url: 'https://jira.example/mcp',
+        headers: [{ name: 'Authorization', value: 'Bearer secret' }],
+      },
+      {
+        name: 'playwright',
+        command: 'npx',
+        args: ['@playwright/mcp'],
+        env: [{ name: 'DEBUG', value: '1' }],
+      },
+    ])
+    expect(recorded.events).toContainEqual({
+      kind: 'status',
+      text: 'Serveur MCP sentry ignoré : ce harnais ne gère pas le transport sse',
+      tool: undefined,
+    })
+  })
+
+  it('gives the MCP servers again to a resumed session', async () => {
+    const [ctx, recorded] = context('dev', 'SCENARIO:mcp', {
+      mcpServers: [jira],
+      resumeSessionId: 'fake-session',
+    })
+    await runner.run(ctx)
+    expect(receivedServers(recorded).map((s: { name: string }) => s.name)).toEqual([
+      'kanbrigade',
+      'jira',
+    ])
+  })
+
+  it('refuses the tools of an untrusted external server to the spec', async () => {
+    const [ctx, recorded] = context('spec', 'SCENARIO:external', { mcpServers: [jira] })
+    await runner.run(ctx)
+    const texts = recorded.events.map((e) => e.text)
+    expect(texts).toContain('Refusé à l’agent spec : mcp__jira__create_issue')
+    expect(texts.at(-1)).toBe('Jira refusé')
+  })
+
+  it('allows the tools of a trusted external server to the review and of any server to dev', async () => {
+    const trusted = { ...jira, trustedReadOnly: true }
+    for (const [role, server] of [
+      ['review', trusted],
+      ['dev', jira],
+    ] as const) {
+      const [ctx, recorded] = context(role, 'SCENARIO:external', { mcpServers: [server] })
+      await runner.run(ctx)
+      expect(recorded.events.at(-1)?.text).toBe('Jira accordé')
+    }
   })
 
   it('annule le tour en cours quand l’exécution est arrêtée', async () => {

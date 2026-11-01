@@ -149,8 +149,31 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
     `get_attachment`, `update_ticket`, `ask_user` (asynchrone seulement), `set_pull_request`,
     `submit_review`. Tous
     les harnais et les deux modes passent par lui : le ticket reste la seule source de vérité.
+    - _Serveurs MCP externes_ (Réglages › Serveurs MCP, activés par projet) : un catalogue de
+      serveurs (Jira, Sentry, docs, bases de données, Playwright…) en `http`, `sse` ou `stdio`
+      (une commande locale comme `npx …` ou `uvx …`, lancée avec les mêmes droits que le shell
+      des agents), avec leurs en-têtes ou leurs variables d’environnement. Ces valeurs sont des
+      secrets : l’API les renvoie masquées et le masque renvoyé les garde inchangées. Le nom d’un
+      serveur (pas `kanbrigade…`, réservé) ne change plus une fois enregistré. Chaque projet
+      choisit dans ses paramètres les rôles qui reçoivent chaque serveur (spec, dev, review,
+      discussion ; aucun par défaut) ; un serveur retiré du catalogue disparaît des projets.
+    - _Injection_ : en asynchrone, les serveurs s’ajoutent à `session/new` comme à
+      `session/resume` / `session/load` (une exécution reprise après un redémarrage les
+      retrouve) ; un transport que le harnais n’annonce pas (`mcpCapabilities`) est ignoré avec
+      un message dans le fil, sans faire échouer l’exécution. En synchrone, chaque CLI les reçoit
+      dans son format : `--mcp-config` (Claude), `-c mcp_servers.<nom>.*` (Codex, qui ne gère pas
+      `sse`), `OPENCODE_CONFIG_CONTENT` (OpenCode), `--additional-mcp-config` (Copilot). L’agent
+      de discussion reçoit un changement à sa prochaine session.
+    - _Permissions_ : l’agent dev reçoit tous les outils. Les agents spec, review et de
+      discussion n’appellent les outils d’un serveur externe (reconnus à leur nom,
+      `mcp__<serveur>__<outil>` ou équivalent) que si ce serveur est marqué « de confiance pour
+      les rôles en lecture seule » ; sinon l’appel est refusé et le fil l’indique.
 11. **File d’attente** : les exécutions `queued` dans SQLite, avec une limite d’agents en parallèle.
     Au redémarrage, une exécution en pause reprend sa session quand on répond à sa question.
+    L’onglet Exécutions et la page d’une exécution affichent son coût estimé et ses tokens
+    (entrée ↓ / sortie ↑, détail du cache et de la réflexion en infobulle), cumulés sur tous ses
+    tours, reprises comprises. Ils viennent du harnais en mode asynchrone (`usage` d’ACP) ; « — »
+    en mode synchrone ou quand le harnais ne les fournit pas.
 12. **Suivi des forges** (Octokit, `@gitbeaker/rest`) : par interrogation régulière, pas de
     webhooks. Pour chaque ticket en Dev ou en Review, le serveur lit la PR/MR (retrouvée par sa
     branche si l’agent ne l’a pas transmise), l’état des jobs de CI et les artefacts. Le premier

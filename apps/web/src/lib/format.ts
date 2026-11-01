@@ -1,4 +1,4 @@
-import type { Locale } from '@kanbrigade/shared'
+import type { Locale, TokenUsage } from '@kanbrigade/shared'
 import { currentLocale, INTL_LOCALES, t } from '@/i18n'
 
 /** `Intl` formats are costly to build: one per locale and options. */
@@ -86,6 +86,36 @@ export function usd(amount: number | undefined, locale = currentLocale()): strin
   })
   if (amount > 0 && amount < 0.005) return `< ${format.format(0.01)}`
   return format.format(amount)
+}
+
+/** "950", "12.3k", "1.2M" / « 12,3k ». */
+export function tokenCount(n: number, locale = currentLocale()): string {
+  if (n < 1000) return String(n)
+  const [value, unit] = n < 1_000_000 ? [n / 1000, 'k'] : [n / 1_000_000, 'M']
+  return `${numberFormat(locale, { maximumFractionDigits: 1 }).format(value)}${unit}`
+}
+
+/** "12.3k ↓ / 4.1k ↑": input then output; "—" when the harness gives no usage. */
+export function tokens(usage: TokenUsage | undefined, locale = currentLocale()): string {
+  if (!usage) return '—'
+  return `${tokenCount(usage.input, locale)} ↓ / ${tokenCount(usage.output, locale)} ↑`
+}
+
+/** Details of the tokens, one line per known kind, for a tooltip. */
+export function tokenDetails(usage: TokenUsage | undefined, locale = currentLocale()): string {
+  if (!usage) return ''
+  const n = (value: number) => numberFormat(locale, {}).format(value)
+  const lines: [string, number | undefined][] = [
+    ['format.tokens.input', usage.input],
+    ['format.tokens.output', usage.output],
+    ['format.tokens.cacheRead', usage.cacheRead],
+    ['format.tokens.cacheWrite', usage.cacheWrite],
+    ['format.tokens.thought', usage.thought],
+  ]
+  return lines
+    .filter(([, value]) => value !== undefined)
+    .map(([key, value]) => t(key, { n: n(value!) }, { locale }))
+    .join('\n')
 }
 
 /** "12.4 MB" / « 12,4 Mo ». */

@@ -1,10 +1,12 @@
 import { basename } from 'node:path'
 import type * as acp from '@agentclientprotocol/sdk'
-import type { QuestionOption, RunEventKind } from '@kanbrigade/shared'
+import type { Usage } from '@agentclientprotocol/sdk/unstable'
+import type { McpServerConfig, QuestionOption, RunEventKind, TokenUsage } from '@kanbrigade/shared'
 import { AcpProcess } from '../harnesses/acp-process.js'
 import type { HarnessDefinition } from '../harnesses/catalog.js'
 import type { AskInput } from './agent-runner.js'
-import { MCP_SERVER_NAME, platformToolName, summarizeToolInput } from './tool-summary.js'
+import { acpSupports, platformMcpServer, toAcpMcpServer, toolServer } from './mcp-servers.js'
+import { platformToolName, summarizeToolInput } from './tool-summary.js'
 
 /** Tool kinds granted to agents that do not modify the repository. */
 export const READ_KINDS = new Set<acp.ToolKind>(['read', 'search', 'think', 'fetch', 'other'])
@@ -28,6 +30,8 @@ export interface AcpSessionContext {
   emit(kind: RunEventKind, text: string, tool?: string): void
   setSessionId(id: string): void
   setCost(usd: number): void
+  /** Tokens of one turn, when the harness reports them; absent: they are not recorded. */
+  addUsage?(usage: TokenUsage): void
   /** Asks the user a question; resolves with their answer. */
   ask(input: AskInput): Promise<string>
 }
@@ -40,11 +44,16 @@ export interface AcpSessionOptions {
   env: Record<string, string>
   /** URL of the platform MCP server, specific to this run or this conversation. */
   mcpUrl: string
+  /** External MCP servers the project enables for this role. */
+  mcpServers: McpServerConfig[]
   model?: string
   /** ACP session of the agent to resume. */
   resumeSessionId?: string
-  /** Tool policy: platform tools are always allowed. */
-  allow(toolCall: acp.ToolCallUpdate): boolean
+  /**
+   * Tool policy: platform tools are always allowed. `server`: the external MCP server the
+   * tool comes from.
+   */
+  allow(toolCall: acp.ToolCallUpdate, server?: McpServerConfig): boolean
   /** Who a refusal is reported for: « Refusé à l’agent spec : … ». */
   agentLabel: string
 }
@@ -60,6 +69,7 @@ export class AcpSession {
     private readonly process: AcpProcess,
     readonly sessionId: string,
     thread: Thread,
+    private readonly ctx: AcpSessionContext,
   ) {
     this.#thread = thread
   }
@@ -80,7 +90,10 @@ export class AcpSession {
   ): Promise<AcpSession> {
     const { definition, dir } = options.harness
     const thread = new Thread(ctx)
-    const launch = definition.acp(dir, { model: options.model })
+    const launch = definition.acp(dir, {
+      model: options.model,
+      mcpServers: options.mcpServers.map((server) => server.name),
+    })
     const env = { ...options.env, ...launch.env }
     const agent = new AcpProcess({ ...launch, env }, options.cwd, {
       update: ({ update }) => thread.update(update),
@@ -90,11 +103,19 @@ export class AcpSession {
     try {
       const info = await agent.initialize(true)
       const caps = info.agentCapabilities
+      const external = options.mcpServers.filter((server) => {
+        const supported = acpSupports(server, caps?.mcpCapabilities)
+        if (!supported) {
+          ctx.emit(
+            'status',
+            `Serveur MCP ${server.name} ignoré : ce harnais ne gère pas le transport ${server.transport}`,
+          )
+        }
+        return supported
+      })
       const session: acp.NewSessionRequest = {
         cwd: options.cwd,
-        mcpServers: [
-          { type: 'http' as const, name: MCP_SERVER_NAME, url: options.mcpUrl, headers: [] },
-        ],
+        mcpServers: [platformMcpServer(options.mcpUrl), ...external].map(toAcpMcpServer),
         ...(caps?.sessionCapabilities?.additionalDirectories &&
           options.additionalDirectories?.length && {
             additionalDirectories: options.additionalDirectories,
@@ -130,7 +151,7 @@ export class AcpSession {
         await setModel(agent, ctx, sessionId, configOptions, options.model)
       }
       signal.throwIfAborted()
-      return new AcpSession(agent, sessionId, thread)
+      return new AcpSession(agent, sessionId, thread, ctx)
     } catch (error) {
       agent.close()
       throw error
@@ -152,6 +173,9 @@ export class AcpSession {
         }),
       )
       this.#thread.flush()
+      // Unstable in ACP and not filled by every harness: tokens of this turn only.
+      const usage = (response as acp.PromptResponse & { usage?: Usage | null }).usage
+      if (usage) this.ctx.addUsage?.(tokenUsage(usage))
       signal.throwIfAborted()
       if (response.stopReason === 'cancelled') throw new Error('Tour annulé par le harnais')
       if (response.stopReason === 'refusal') throw new Error('Le modèle a refusé de poursuivre')
@@ -163,6 +187,16 @@ export class AcpSession {
 
   close() {
     this.process.close()
+  }
+}
+
+function tokenUsage(usage: Usage): TokenUsage {
+  return {
+    input: usage.inputTokens ?? 0,
+    output: usage.outputTokens ?? 0,
+    ...(usage.cachedReadTokens != null && { cacheRead: usage.cachedReadTokens }),
+    ...(usage.cachedWriteTokens != null && { cacheWrite: usage.cachedWriteTokens }),
+    ...(usage.thoughtTokens != null && { thought: usage.thoughtTokens }),
   }
 }
 
@@ -198,7 +232,10 @@ function permission(
   ctx: AcpSessionContext,
   { toolCall, options: choices }: acp.RequestPermissionRequest,
 ): acp.RequestPermissionResponse {
-  const allowed = Boolean(platformToolName(toolName(toolCall) ?? '')) || options.allow(toolCall)
+  const server = toolServer(toolCall, options.mcpServers)
+  const allowed = server
+    ? options.allow(toolCall, server)
+    : Boolean(platformToolName(toolName(toolCall) ?? '')) || options.allow(toolCall)
   // "Once": "always" would make the harness write settings into the worktree.
   const order: acp.PermissionOptionKind[] = allowed
     ? ['allow_once', 'allow_always']

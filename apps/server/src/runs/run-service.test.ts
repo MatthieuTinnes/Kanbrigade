@@ -2,13 +2,23 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { AgentQuestion, AgentRun, Ticket, TransitionBody } from '@kanbrigade/shared'
+import {
+  SECRET_MASK,
+  type AgentQuestion,
+  type AgentRun,
+  type Project,
+  type Ticket,
+  type TransitionBody,
+} from '@kanbrigade/shared'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { AgentRunContext, AgentRunner } from '../agents/agent-runner.js'
 import { buildApp, type App } from '../app.js'
 import { config } from '../config.js'
 
-/** Fake agent: asks a question, writes the answer into the ticket, then finishes. */
+/**
+ * Fake agent: asks a question, writes the answer into the ticket, then finishes. The dev
+ * agent reports its tokens over two turns, the others report none.
+ */
 class FakeRunner implements AgentRunner {
   readonly kind = 'claude' as const
   contexts: AgentRunContext[] = []
@@ -18,12 +28,14 @@ class FakeRunner implements AgentRunner {
     ctx.setSessionId('session-1')
     ctx.emit('text', 'Je lis le ticket.')
     ctx.setCost(0.12)
+    if (ctx.run.role === 'dev') ctx.addUsage({ input: 1000, output: 200, cacheRead: 5000 })
     const answer = await ctx.ask({
       question: 'Le lien doit-il expirer ?',
       options: [{ label: '7 jours' }, { label: '30 jours' }],
       multiSelect: false,
     })
     ctx.emit('mcp', 'expiration', 'update_ticket')
+    if (ctx.run.role === 'dev') ctx.addUsage({ input: 500, output: 100, thought: 30 })
     return { summary: `Réponse reçue : ${answer}` }
   }
 }
@@ -119,6 +131,7 @@ describe('cycle d’une exécution', () => {
     expect(await get<AgentRun>(`/api/runs/${question!.runId}`)).toMatchObject({
       status: 'waiting_input',
       costUsd: 0.12,
+      tokens: { input: 1000, output: 200, cacheRead: 5000 },
     })
 
     // The ticket's worktree and branch exist.
@@ -153,6 +166,8 @@ describe('cycle d’une exécution', () => {
     expect(run.result).toBe('Réponse reçue : 30 jours\n\nPrécisions : révocable')
     expect(run.sessionId).toBe('session-1')
     expect(run.model).toBe('sonnet')
+    // Tokens summed over the turns of the run.
+    expect(run.tokens).toEqual({ input: 1500, output: 300, cacheRead: 5000, thought: 30 })
 
     const events = await get<{ kind: string }[]>(`/api/runs/${run.id}/events`)
     expect(events.map((e) => e.kind)).toEqual(['status', 'text', 'user', 'mcp'])
@@ -174,6 +189,8 @@ describe('cycle d’une exécution', () => {
     )
     expect(runner.contexts[1]!.model).toBe('')
     expect(runs.find((r) => r.role === 'review')?.model).toBe('')
+    // The review agent reports no usage: no tokens.
+    expect(runs.find((r) => r.role === 'review')?.tokens).toBeUndefined()
   })
 
   it('refuse une deuxième exécution sur un ticket déjà occupé', async () => {
@@ -387,6 +404,66 @@ describe('cycle d’une exécution', () => {
       expect(run.json<AgentRun>().model).toBe('sonnet')
       await stop(run.json<AgentRun>())
     }
+  })
+
+  it('gives an external MCP server to the roles the project enables it for only', async () => {
+    const jira = {
+      name: 'jira',
+      description: '',
+      transport: 'http',
+      url: 'https://jira.example/mcp',
+      headers: [{ name: 'Authorization', value: 'Bearer secret' }],
+      command: '',
+      args: [],
+      env: [],
+      trustedReadOnly: false,
+    }
+    const saved = await app.inject({
+      method: 'PATCH',
+      url: '/api/settings',
+      payload: { mcpServers: [jira] },
+    })
+    expect(saved.json<{ mcpServers: (typeof jira)[] }>().mcpServers[0]!.headers[0]!.value).toBe(
+      SECRET_MASK,
+    )
+    await app.inject({
+      method: 'PATCH',
+      url: '/api/projects/carnet',
+      payload: { mcpServers: { jira: ['dev'] } },
+    })
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets',
+      payload: { title: 'Lien Jira' },
+    })
+    const ticketId = created.json<Ticket>().id
+    const contextOf = async (role: 'dev' | 'spec') => {
+      const run = (
+        await app.inject({
+          method: 'POST',
+          url: `/api/projects/carnet/tickets/${ticketId}/runs`,
+          payload: { role },
+        })
+      ).json<AgentRun>()
+      const ctx = await until(async () => runner.contexts.find((c) => c.run.id === run.id), Boolean)
+      await app.inject({ method: 'POST', url: `/api/runs/${run.id}/cancel` })
+      await until(
+        () => get<AgentRun>(`/api/runs/${run.id}`),
+        (r) => r.status === 'cancelled',
+      )
+      return ctx!
+    }
+
+    // The agent gets the secret in clear.
+    expect((await contextOf('dev')).mcpServers).toEqual([jira])
+    expect((await contextOf('spec')).mcpServers).toEqual([])
+
+    // Deleted from the catalog: gone from the project too.
+    await app.inject({ method: 'PATCH', url: '/api/settings', payload: { mcpServers: [] } })
+    await until(
+      () => get<Project>('/api/projects/carnet'),
+      (p) => Object.keys(p.mcpServers).length === 0,
+    )
   })
 })
 

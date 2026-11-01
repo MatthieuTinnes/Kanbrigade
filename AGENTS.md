@@ -90,6 +90,11 @@ ticket enters Spec/Dev/Review, dev success moves the ticket to Review, and recov
 - Both modes talk back through the platform MCP server (`mcp/platform-mcp.ts`, `/mcp/<per-run
 token>`: `get_ticket`, `get_attachment`, `update_ticket`, `ask_user`, `set_pull_request`,
   `submit_review`). The ticket is the single source of truth.
+- External MCP servers: a catalog in the settings (`mcpServers`, header and env values masked
+  like the tokens), enabled per project and per role (`project.mcpServers`). `RunService` and
+  `ChatService` resolve them; `agents/mcp-servers.ts` maps them to ACP, and each harness's
+  `sync()` to its CLI format. Read-only roles only get the tools of a server flagged
+  `trustedReadOnly` (`toolServer` finds a tool's server from its name).
 - `agents/prompts.ts` builds the system prompts (including git conventions and language);
   `agents/agent-env.ts` builds the agents' environment (PATH, git credentials, git identity, mise
   shims, Android SDK and JDK); `RunService` passes it to the runner as `ctx.env` and to tmux.

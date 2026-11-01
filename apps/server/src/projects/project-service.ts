@@ -98,6 +98,7 @@ export class ProjectService {
         mise: body.mise,
         git: body.git,
         agentPrompts: body.agentPrompts,
+        mcpServers: body.mcpServers,
         android: body.android,
         preview: body.preview,
         autoRun: body.autoRun,
@@ -129,6 +130,20 @@ export class ProjectService {
     await this.#publish(project)
     this.#requireTools(project)
     return project
+  }
+
+  /** Drops the activations of the servers no longer in the MCP catalog. */
+  async pruneMcpServers(catalog: string[]) {
+    const known = new Set(catalog)
+    for (const project of this.list()) {
+      const names = Object.keys(project.mcpServers)
+      if (names.every((name) => known.has(name))) continue
+      const mcpServers = Object.fromEntries(
+        Object.entries(project.mcpServers).filter(([name]) => known.has(name)),
+      )
+      this.db.update(projects).set({ mcpServers }).where(eq(projects.id, project.id)).run()
+      await this.#publish(this.get(project.id))
+    }
   }
 
   /** Installs mise and the Android SDK once a project enables them, before its first agent. */

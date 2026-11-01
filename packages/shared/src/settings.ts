@@ -3,6 +3,7 @@ import { AgentPrompts, DEFAULT_AGENT_PROMPTS } from './agent-prompts.js'
 import { DEFAULT_GIT_SETTINGS, GitSettings } from './git.js'
 import { HarnessId } from './harness.js'
 import { DEFAULT_LOCALE, Locale } from './locale.js'
+import { McpServerCatalog } from './mcp-server.js'
 
 export const NotifyOn = z.object({
   question: z.boolean(),
@@ -30,6 +31,8 @@ export const Settings = z.object({
   git: GitSettings,
   /** Role block of each agent's system prompt; empty: the default prompt. Overridable per project. */
   agentPrompts: AgentPrompts,
+  /** External MCP servers the projects can give their agents; header and env values are secrets. */
+  mcpServers: McpServerCatalog,
   /** Apprise API server, e.g. http://apprise:8000. */
   appriseUrl: z.string(),
   /** Apprise URLs (ntfy://, tgram://…): if set, stateless sending. */
@@ -57,6 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoReview: true,
   git: DEFAULT_GIT_SETTINGS,
   agentPrompts: DEFAULT_AGENT_PROMPTS,
+  mcpServers: [],
   appriseUrl: '',
   appriseUrls: '',
   appriseKey: 'kanbrigade',

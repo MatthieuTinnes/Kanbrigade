@@ -3,10 +3,12 @@ import type {
   AgentRun,
   GitSettings,
   Locale,
+  McpServerConfig,
   Project,
   QuestionOption,
   RunEventKind,
   Ticket,
+  TokenUsage,
 } from '@kanbrigade/shared'
 
 export interface AskInput {
@@ -31,6 +33,8 @@ export interface AgentRunContext {
   systemPrompt: string
   /** URL of the platform MCP server, specific to this run. */
   mcpUrl: string
+  /** External MCP servers the project enables for the run's role. */
+  mcpServers: McpServerConfig[]
   model?: string
   /** Git identity and conventions of the project, completed by the application settings. */
   git: GitSettings
@@ -43,6 +47,8 @@ export interface AgentRunContext {
   setSessionId(id: string): void
   /** Cumulative cost estimated by the harness, recorded as the run goes. */
   setCost(usd: number): void
+  /** Tokens of one turn, added to the run's totals. */
+  addUsage(usage: TokenUsage): void
   /** Asks the user a question; resolves with their answer. */
   ask(input: AskInput): Promise<string>
   /**

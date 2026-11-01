@@ -4,6 +4,7 @@ import {
   AnswerQuestionBody,
   DEV_TOOLS,
   columnRole,
+  enabledMcpServers,
   prNumber,
   resolveAutoReview,
   resolveGitSettings,
@@ -18,6 +19,7 @@ import {
   type DevToolId,
   type GitSettings,
   type Locale,
+  type McpServerConfig,
   type Project,
   type Review,
   type ReviewRemark,
@@ -25,12 +27,15 @@ import {
   type RunEventKind,
   type Ticket,
   type TicketId,
+  type TokenUsage,
   type TransitionResult,
 } from '@kanbrigade/shared'
 import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
+import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import type { FastifyBaseLogger } from 'fastify'
 import { agentEnv } from '../agents/agent-env.js'
 import type { AgentRunContext, AgentRunner, AskInput } from '../agents/agent-runner.js'
+import { platformMcpServer } from '../agents/mcp-servers.js'
 import { initialPrompt, resumePrompt, reworkInstructions, systemPrompt } from '../agents/prompts.js'
 import { TmuxSessions } from '../agents/tmux.js'
 import type { Config } from '../config.js'
@@ -420,6 +425,7 @@ export class RunService {
           this.#rolePrompt(project, run.role, locale),
         ),
         mcpUrl: this.#mcpUrl(run.id),
+        mcpServers: this.#mcpServers(project, run.role),
         model: run.model ?? this.#model(project, run.role, run.agent),
         git,
         locale,
@@ -429,6 +435,10 @@ export class RunService {
         setSessionId: (sessionId) => this.#update(run.id, { sessionId }),
         setCost: (costUsd) => {
           this.#update(run.id, { costUsd })
+          this.#publishRun(run.id)
+        },
+        addUsage: (usage) => {
+          this.#addUsage(run.id, usage)
           this.#publishRun(run.id)
         },
         ask: (input) => this.ask(run.id, input, controller.signal),
@@ -595,9 +605,20 @@ export class RunService {
       if (!installed) throw new Error(`Le harnais ${AGENT_LABELS[run.agent]} n’est pas installé`)
       const { definition, dir } = installed
       const git = this.#git(project)
+      const external = this.#mcpServers(project, run.role).filter((server) => {
+        const supported = definition.syncTransports.includes(server.transport)
+        if (!supported) {
+          this.#emit(
+            run.id,
+            'status',
+            `Serveur MCP ${server.name} ignoré : ${AGENT_LABELS[run.agent]} ne gère pas le transport ${server.transport}`,
+          )
+        }
+        return supported
+      })
       const launch = definition.sync(definition.cli(dir), {
         role: run.role,
-        mcpUrl: this.#mcpUrl(run.id),
+        mcpServers: [platformMcpServer(this.#mcpUrl(run.id)), ...external],
         systemPrompt: systemPrompt(
           run.role,
           'sync',
@@ -864,6 +885,11 @@ export class RunService {
     return this.settings.get().language
   }
 
+  /** External MCP servers of the catalog the project enables for the role. */
+  #mcpServers(project: Project, role: AgentRole): McpServerConfig[] {
+    return enabledMcpServers(this.settings.get().mcpServers, project.mcpServers, role)
+  }
+
   #mcpUrl(runId: string) {
     return `${this.config.internalUrl}/mcp/${this.#row(runId).mcpToken}`
   }
@@ -876,6 +902,23 @@ export class RunService {
 
   #update(id: string, patch: Partial<RunRow>) {
     this.db.update(agentRuns).set(patch).where(eq(agentRuns.id, id)).run()
+  }
+
+  /** Adds in SQL: the totals span the turns, the resumes and the restarts of the run. */
+  #addUsage(id: string, usage: TokenUsage) {
+    const add = (column: SQLiteColumn, n: number | undefined) =>
+      n === undefined ? undefined : sql`coalesce(${column}, 0) + ${n}`
+    this.db
+      .update(agentRuns)
+      .set({
+        inputTokens: add(agentRuns.inputTokens, usage.input),
+        outputTokens: add(agentRuns.outputTokens, usage.output),
+        cacheReadTokens: add(agentRuns.cacheReadTokens, usage.cacheRead),
+        cacheWriteTokens: add(agentRuns.cacheWriteTokens, usage.cacheWrite),
+        thoughtTokens: add(agentRuns.thoughtTokens, usage.thought),
+      })
+      .where(eq(agentRuns.id, id))
+      .run()
   }
 
   #publishRun(id: string): AgentRun {
@@ -941,9 +984,21 @@ function toRun(row: RunRow): AgentRun {
     tmuxSession: row.tmuxSession ?? undefined,
     workdir: row.workdir ?? undefined,
     costUsd: row.costUsd ?? undefined,
+    tokens: toTokens(row),
     createdAt: row.createdAt,
     startedAt: row.startedAt ?? undefined,
     finishedAt: row.finishedAt ?? undefined,
+  }
+}
+
+function toTokens(row: RunRow): TokenUsage | undefined {
+  if (row.inputTokens === null && row.outputTokens === null) return undefined
+  return {
+    input: row.inputTokens ?? 0,
+    output: row.outputTokens ?? 0,
+    cacheRead: row.cacheReadTokens ?? undefined,
+    cacheWrite: row.cacheWriteTokens ?? undefined,
+    thought: row.thoughtTokens ?? undefined,
   }
 }
 

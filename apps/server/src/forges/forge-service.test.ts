@@ -76,6 +76,7 @@ const project: Project = {
   mise: false,
   git: { userName: '', userEmail: '', commitFormat: '', language: '' },
   agentPrompts: { spec: '', dev: '', review: '' },
+  mcpServers: {},
   android: false,
   preview: DEFAULT_PROJECT_PREVIEW,
   autoRun: false,
