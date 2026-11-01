@@ -44,7 +44,7 @@ export const previewRoutes: FastifyPluginAsyncZod<{ previews: PreviewService }> 
         description:
           'Lance l’application du ticket depuis son worktree ; l’état suit par `preview.updated`.',
         params: Params,
-        response: { 202: Preview, 404: ApiError, 409: ApiError },
+        response: { 202: Preview, 404: ApiError, 409: ApiError, 422: ApiError },
       },
     },
     async (request, reply) =>

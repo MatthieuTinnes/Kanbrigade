@@ -215,7 +215,9 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
       affiche. Avec mise, les versions d’outils du dépôt sont installées avant, dont celle du
       `packageManager` du `package.json` ; Python et PHP en ont besoin, l’image n’en contient pas.
       Un shim de mise sans version pour le dossier de l’application est ignoré : pnpm ou yarn
-      passent alors par corepack, sinon par `npx`.
+      passent alors par corepack, sinon par `npx`. Si le worktree existe déjà, un dossier
+      d’application absent ou un type non reconnu est refusé tout de suite, avec son motif ;
+      sinon l’erreur s’affiche dans l’état de la prévisualisation.
     - _Page_ : barre d’adresse, précédent, suivant, recharger ; mode Ordinateur ou Téléphone
       (émulation mobile : taille, user agent et événements tactiles ; toujours actif sur téléphone,
       avec un bouton Clavier) ; onglets Console (console et erreurs de la page) et Serveur (sortie

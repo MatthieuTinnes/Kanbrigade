@@ -1,4 +1,5 @@
 import type { CiCheck, Forge, PullRequestState } from '@kanbrigade/shared'
+import { HttpError } from '../lib/http-error.js'
 
 export interface PullRequestInfo {
   number: number
@@ -34,7 +35,12 @@ export interface RepoTarget {
   path: string
 }
 
-export class ForgeError extends Error {}
+/** Expected forge failure (missing token, invalid repository, forge unreachable): a 422. */
+export class ForgeError extends HttpError {
+  constructor(message: string) {
+    super(422, message)
+  }
+}
 
 /**
  * Hôte et chemin d'une URL de dépôt : `git@host:moi/carnet.git`,

@@ -43,6 +43,7 @@ import {
 } from './forge-client.js'
 import { GitHubClient, githubLogin } from './github.js'
 import { GitLabClient, gitlabLogin } from './gitlab.js'
+import { gitlabInstance } from './gitlab-instance.js'
 import {
   createGithubRepository,
   createGitlabRepository,
@@ -75,11 +76,6 @@ const connectForge: ForgeConnector = async (target, settings) => {
     throw new ForgeError('Aucun jeton GitLab : Réglages › Forges et CI, ou `glab auth login`')
   }
   return new GitLabClient(target, credentials.token, host)
-}
-
-/** Instance GitLab des réglages, sinon gitlab.com. */
-export function gitlabInstance(settings: Pick<Settings, 'gitlabUrl'>): string {
-  return URL.canParse(settings.gitlabUrl) ? settings.gitlabUrl : 'https://gitlab.com'
 }
 
 /** L'instance des réglages si c'est celle du dépôt (elle peut préciser port ou préfixe). */
@@ -194,7 +190,7 @@ export class ForgeService {
         if (!credentials) throw new ForgeError('Aucun jeton GitHub : Réglages › Forges et CI')
         return createGithubRepository(credentials.token, body)
       }
-      const host = URL.canParse(settings.gitlabUrl) ? settings.gitlabUrl : 'https://gitlab.com'
+      const host = gitlabInstance(settings)
       const credentials = await gitlabCredentials(settings, new URL(host).host)
       if (!credentials) throw new ForgeError('Aucun jeton GitLab : Réglages › Forges et CI')
       return createGitlabRepository(host, credentials.token, body)
@@ -403,7 +399,10 @@ export class ForgeService {
       }
     } catch (error) {
       this.log.warn({ err: error, project: projectId, ticket: ticketId }, 'forge API call failed')
-      if (!previous && !known) throw error
+      // Nothing to show yet: the reason goes back to the caller as a 4xx.
+      if (!previous && !known) {
+        throw error instanceof HttpError ? error : new ForgeError(describe(error))
+      }
       next = {
         ...(previous ?? emptyRow(projectId, ticketId, ticket.prUrl!, known!)),
         error: describe(error),
@@ -573,7 +572,7 @@ function changed(a: TicketForgeStatus, b: TicketForgeStatus): boolean {
 
 /** Motif du refus de la forge : nom déjà pris, droits insuffisants sur le groupe… */
 function creationError(error: unknown): string {
-  if (error instanceof ForgeError) return error.message
+  if (error instanceof HttpError) return error.message
   const e = error as {
     status?: number
     response?: { data?: { message?: string; errors?: { message?: string }[] } }

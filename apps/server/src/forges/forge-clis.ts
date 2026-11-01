@@ -12,7 +12,7 @@ import { exec, tryExec } from '../lib/exec.js'
 import { conflict } from '../lib/http-error.js'
 import type { SettingsService } from '../settings/settings-service.js'
 import { forgetCliTokens } from './credentials.js'
-import { gitlabInstance } from './forge-service.js'
+import { gitlabInstance } from './gitlab-instance.js'
 
 type Arch = 'amd64' | 'arm64'
 

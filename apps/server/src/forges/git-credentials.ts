@@ -1,5 +1,5 @@
 import type { Settings } from '@kanbrigade/shared'
-import { gitlabInstance } from './forge-service.js'
+import { gitlabInstance } from './gitlab-instance.js'
 
 /** Entrées `GIT_CONFIG_*` déjà présentes au démarrage : les nôtres viennent après. */
 const INHERITED = Number(process.env.GIT_CONFIG_COUNT) || 0

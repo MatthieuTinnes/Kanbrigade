@@ -89,7 +89,7 @@ export const forgeRoutes: FastifyPluginAsyncZod<{
         tags: ['forges'],
         description: 'Interroge la forge tout de suite (PR, CI, APK).',
         params: TicketParams,
-        response: { 200: TicketForgeStatus, 404: ApiError },
+        response: { 200: TicketForgeStatus, 404: ApiError, 422: ApiError },
       },
     },
     async (request) => {

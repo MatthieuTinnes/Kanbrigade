@@ -28,6 +28,7 @@ server.listen(0, '::1', () => {
 `
 
 let worktree = ''
+let worktreeCreated = true
 let preview: ProjectPreview = DEFAULT_PROJECT_PREVIEW
 const events = new EventBus()
 const updates: Preview[] = []
@@ -44,7 +45,11 @@ const previews = new PreviewService(
     get: async () => ({ id: 1, slug: 'accueil' }) as Ticket,
     update: async () => ({ id: 1, slug: 'accueil', branch: 'ticket/1-accueil' }) as Ticket,
   },
-  { ensureWorktree: async () => ({ dir: worktree, branch: 'ticket/1-accueil' }) },
+  {
+    ensureWorktree: async () => ({ dir: worktree, branch: 'ticket/1-accueil' }),
+    // Not created yet: `ensureWorktree` creates it once the preview starts.
+    worktreeDir: () => (worktreeCreated ? worktree : join(root, 'absent')),
+  },
   {
     ensure: async () => true,
     ready: () => true,
@@ -163,7 +168,22 @@ describe('PreviewService', () => {
     preview = DEFAULT_PROJECT_PREVIEW
     repo({})
     mkdirSync(join(worktree, 'src'))
-    await previews.start('site', 1)
-    expect((await settled()).error).toContain('Type d’application non reconnu')
+    await expect(previews.start('site', 1)).rejects.toMatchObject({
+      statusCode: 422,
+      message: expect.stringContaining('Type d’application non reconnu'),
+    })
+    expect(previews.get('site', 1).status).toBe('stopped')
+  })
+
+  it('reports a misconfigured preview in its status when the worktree is not there yet', async () => {
+    preview = { ...DEFAULT_PROJECT_PREVIEW, root: 'web' }
+    repo({})
+    worktreeCreated = false
+    try {
+      expect((await previews.start('site', 1)).status).toBe('installing')
+    } finally {
+      worktreeCreated = true
+    }
+    expect((await settled()).error).toBe('Dossier web absent du worktree')
   })
 })

@@ -5,6 +5,7 @@ import type { ProjectPreview, ResolvedPreviewType } from '@kanbrigade/shared'
 import { miseShimsDir } from '../agents/agent-env.js'
 import { readPackageManager, type PackageManager } from '../agents/package-manager.js'
 import { tryExec } from '../lib/exec.js'
+import { HttpError } from '../lib/http-error.js'
 
 /** How a preview runs, once the project's settings and the repository's files are read. */
 export interface PreviewPlan {
@@ -21,7 +22,12 @@ export interface PreviewPlan {
   path: string[]
 }
 
-class PreviewConfigError extends Error {}
+/** Preview settings that cannot work with this repository: a 422 when the route sees it. */
+export class PreviewConfigError extends HttpError {
+  constructor(message: string) {
+    super(422, message)
+  }
+}
 
 /**
  * Resolves the project's preview settings against the worktree: the type when it is `auto`,
@@ -37,12 +43,7 @@ export async function planPreview(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<PreviewPlan> {
   const dir = previewDir(settings, worktree)
-  const type = settings.type === 'auto' ? detectType(dir) : settings.type
-  if (!type) {
-    throw new PreviewConfigError(
-      'Type d’application non reconnu (ni package.json, ni projet Python ou PHP, ni index.html) : choisissez-le dans les paramètres du projet',
-    )
-  }
+  const type = previewType(settings, dir)
   const preset = await presetFor(type, dir, stateDir, env)
   const command = settings.command.trim() || preset.command
   if (type !== 'static' && !command) {
@@ -71,6 +72,25 @@ export function previewDir(settings: ProjectPreview, worktree: string): string {
     throw new PreviewConfigError(`Dossier ${settings.root} absent du worktree`)
   }
   return dir
+}
+
+/** The type set in the project, or the one its files show when it is `auto`. */
+function previewType(settings: ProjectPreview, dir: string): ResolvedPreviewType {
+  const type = settings.type === 'auto' ? detectType(dir) : settings.type
+  if (!type) {
+    throw new PreviewConfigError(
+      'Type d’application non reconnu (ni package.json, ni projet Python ou PHP, ni index.html) : choisissez-le dans les paramètres du projet',
+    )
+  }
+  return type
+}
+
+/**
+ * The checks that only need the repository's files (the app's folder, its type), so that the
+ * route answers them right away: the rest waits for the tools the preview installs.
+ */
+export function checkPreview(settings: ProjectPreview, worktree: string): void {
+  previewType(settings, previewDir(settings, worktree))
 }
 
 function detectType(dir: string): ResolvedPreviewType | undefined {
