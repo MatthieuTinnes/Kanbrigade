@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import type { GitSettings } from '@kanbrigade/shared'
 import { gitConfigEnv } from '../forges/git-credentials.js'
+import { packageManagerVariable, type PackageManager } from './package-manager.js'
 
 /** Outils dont mise lit les fichiers de version habituels (`.nvmrc`, `.python-version`…). */
 const IDIOMATIC_TOOLS = 'node,python,java,ruby,go'
@@ -42,16 +43,19 @@ const GRADLE_DAEMON_IDLE_MS = 15 * 60_000
  * `gh`/`glab` installés à la demande) et la configuration de git et de mise, plus les outils
  * qu'active le projet. `mise` : ses shims passent devant le PATH. `android` : le SDK Android et
  * son JDK, derrière les shims de mise. `git` : l'auteur des commits, s'il est réglé (sinon
- * celui de la configuration git du serveur).
+ * celui de la configuration git du serveur). `packageManager`: the version mise gives the
+ * package manager's shim (see `misePackageManager`), with `mise` only.
  */
 export function agentEnv({
   mise = false,
   android,
   git,
+  packageManager,
 }: {
   mise?: boolean
   android?: AndroidSdk
   git?: Pick<GitSettings, 'userName' | 'userEmail'>
+  packageManager?: PackageManager
 } = {}): Record<string, string> {
   const path = [
     ...(mise ? [miseShimsDir()] : []),
@@ -74,6 +78,8 @@ export function agentEnv({
           entry[0].startsWith('MISE_') && entry[1] !== undefined,
       ),
     ),
+    ...(mise &&
+      packageManager && { [packageManagerVariable(packageManager)]: packageManager.version }),
     ...(android && {
       ANDROID_HOME: android.home,
       ANDROID_SDK_ROOT: android.home,

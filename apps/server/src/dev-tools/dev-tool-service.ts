@@ -1,6 +1,7 @@
 import { DevToolId, type DevTool } from '@kanbrigade/shared'
 import type { FastifyBaseLogger } from 'fastify'
 import { agentEnv, type AndroidSdk } from '../agents/agent-env.js'
+import { misePackageManager, type PackageManager } from '../agents/package-manager.js'
 import type { EventBus } from '../events/event-bus.js'
 import { exec } from '../lib/exec.js'
 import { androidPaths, androidSdkInstaller, systemAndroidSdk } from './android-sdk.js'
@@ -83,11 +84,26 @@ export class DevToolService {
     return this.#tools.system('chromium') ? (await systemChromium())?.path : undefined
   }
 
-  /** Installe les versions d'outils que demande le dossier (`.nvmrc`, `mise.toml`…). */
-  async installVersions(cwd: string, signal?: AbortSignal): Promise<void> {
+  /**
+   * Package manager whose version mise takes from the folder's package.json (see
+   * `misePackageManager`), to pass to `installVersions` and `agentEnv`.
+   */
+  packageManager(cwd: string): Promise<PackageManager | undefined> {
+    return misePackageManager(cwd, { ...process.env, ...agentEnv({ mise: true }) })
+  }
+
+  /**
+   * Installe les versions d'outils que demande le dossier (`.nvmrc`, `mise.toml`…), plus celle
+   * du gestionnaire de paquets donné.
+   */
+  async installVersions(
+    cwd: string,
+    signal?: AbortSignal,
+    packageManager?: PackageManager,
+  ): Promise<void> {
     await exec('mise', ['install'], {
       cwd,
-      env: { ...process.env, ...agentEnv({ mise: true }) },
+      env: { ...process.env, ...agentEnv({ mise: true, packageManager }) },
       timeoutMs: 30 * 60_000,
       signal,
     })

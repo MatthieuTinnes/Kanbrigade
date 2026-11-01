@@ -99,7 +99,7 @@ export class RunService {
     private readonly harnesses: Pick<HarnessService, 'installed'>,
     private readonly devTools: Pick<
       DevToolService,
-      'ready' | 'ensure' | 'get' | 'installVersions' | 'androidSdk'
+      'ready' | 'ensure' | 'get' | 'installVersions' | 'packageManager' | 'androidSdk'
     >,
     private readonly devApks: Pick<DevApkService, 'publish'>,
     private readonly config: Pick<Config, 'internalUrl'>,
@@ -355,7 +355,7 @@ export class RunService {
         ticket,
         workdir,
         repoDir: this.workspaces.repoDir(project.id),
-        env: this.#agentEnv(project, git),
+        env: await this.#agentEnv(project, git, workdir),
         prompt:
           resume ??
           initialPrompt(
@@ -449,7 +449,8 @@ export class RunService {
       await step(label, async () => {
         await this.#require(run.id, 'mise')
         this.#emit(run.id, 'status', label)
-        await this.devTools.installVersions(workdir, signal)
+        const packageManager = await this.devTools.packageManager(workdir)
+        await this.devTools.installVersions(workdir, signal, packageManager)
       })
     }
     return failures.join('\n\n') || undefined
@@ -465,12 +466,20 @@ export class RunService {
     }
   }
 
-  /** Environnement des agents du projet, avec les outils qu'il active. */
-  #agentEnv(project: Project, git: GitSettings): Record<string, string> {
+  /**
+   * Environnement des agents du projet, avec les outils qu'il active, et la version du
+   * gestionnaire de paquets que mise prend dans le package.json du dossier de travail.
+   */
+  async #agentEnv(
+    project: Project,
+    git: GitSettings,
+    workdir: string,
+  ): Promise<Record<string, string>> {
     return agentEnv({
       mise: project.mise,
       android: project.android ? this.devTools.androidSdk() : undefined,
       git,
+      packageManager: project.mise ? await this.devTools.packageManager(workdir) : undefined,
     })
   }
 
@@ -541,7 +550,11 @@ export class RunService {
         name,
         cwd: workdir,
         command: [launch.command, ...launch.args],
-        env: { ...this.#agentEnv(project, git), ...launch.env, TERM: 'xterm-256color' },
+        env: {
+          ...(await this.#agentEnv(project, git, workdir)),
+          ...launch.env,
+          TERM: 'xterm-256color',
+        },
       })
       this.#update(run.id, { tmuxSession: name })
       this.#emit(run.id, 'status', `Session tmux ${name} ouverte dans ${workdir}`)

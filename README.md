@@ -74,7 +74,10 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
    dev ou review, Kanbrigade installe alors dans `DATA_DIR/tools/mise/` les versions de Node,
    Python, Java… que demande le dépôt (`.nvmrc`, `.python-version`, `.tool-versions`,
    `mise.toml`), et les shims de mise passent devant le PATH des agents de ce projet ; les harnais
-   écrits en JavaScript gardent le node du serveur. mise lui-même (binaire figé dans
+   écrits en JavaScript gardent le node du serveur. La version de pnpm, yarn ou bun déclarée par
+   le champ `packageManager` du `package.json` (que mise ne lit pas) lui est donnée par
+   `MISE_<OUTIL>_VERSION`, pour l'installation, les agents et la prévisualisation, sauf si le
+   dépôt la fixe déjà (`mise.toml`, `.tool-versions`). mise lui-même (binaire figé dans
    `apps/server/src/dev-tools/mise.ts`) s'installe dans `DATA_DIR/tools/bin/` au premier projet
    qui l'active, et se met à jour dans Réglages › Outils de développement.
    - _SDK Android_ (option du projet, serveur Linux x64) : command-line tools et JDK 17 Temurin,
@@ -181,8 +184,10 @@ pnpm dev            # web sur http://localhost:5173, API sur http://localhost:30
       PHP (`php -S`), ou commande libre. Dossier de l’application, commandes d’installation et de
       lancement et port se règlent par projet ; vide : la valeur du type. Le serveur reçoit un port
       libre dans `$PORT` ; s’il l’ignore (Vite), Kanbrigade prend la première adresse locale qu’il
-      affiche. Avec mise, les versions d’outils du dépôt sont installées avant ; Python et PHP en
-      ont besoin, l’image n’en contient pas.
+      affiche. Avec mise, les versions d’outils du dépôt sont installées avant, dont celle du
+      `packageManager` du `package.json` ; Python et PHP en ont besoin, l’image n’en contient pas.
+      Un shim de mise sans version pour le dossier de l’application est ignoré : pnpm ou yarn
+      passent alors par corepack, sinon par `npx`.
     - _Page_ : barre d’adresse, précédent, suivant, recharger ; mode Ordinateur ou Téléphone
       (émulation mobile : taille, user agent et événements tactiles ; toujours actif sur téléphone,
       avec un bouton Clavier) ; onglets Console (console et erreurs de la page) et Serveur (sortie

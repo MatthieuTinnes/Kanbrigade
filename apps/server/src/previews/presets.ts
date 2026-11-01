@@ -1,7 +1,10 @@
 import { constants, existsSync } from 'node:fs'
 import { access, readFile } from 'node:fs/promises'
-import { delimiter, join, resolve, sep } from 'node:path'
+import { delimiter, dirname, join, resolve, sep } from 'node:path'
 import type { ProjectPreview, ResolvedPreviewType } from '@kanbrigade/shared'
+import { miseShimsDir } from '../agents/agent-env.js'
+import { readPackageManager, type PackageManager } from '../agents/package-manager.js'
+import { tryExec } from '../lib/exec.js'
 
 /** How a preview runs, once the project's settings and the repository's files are read. */
 export interface PreviewPlan {
@@ -24,28 +27,23 @@ class PreviewConfigError extends Error {}
  * Resolves the project's preview settings against the worktree: the type when it is `auto`,
  * then the type's install and start commands for the fields left empty. `stateDir`: a folder of
  * Kanbrigade's for this preview (the Python virtualenv), outside the worktree so that agents do
- * not commit it. `PATH`: where to look for `pnpm`, `yarn` and `corepack`.
+ * not commit it. `env`: the app's environment, whose PATH is where to look for `pnpm`, `yarn`
+ * and `corepack` (and mise for its shims).
  */
 export async function planPreview(
   settings: ProjectPreview,
   worktree: string,
   stateDir: string,
-  PATH = process.env.PATH ?? '',
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<PreviewPlan> {
-  const dir = resolve(worktree, settings.root || '.')
-  if (dir !== resolve(worktree) && !dir.startsWith(resolve(worktree) + sep)) {
-    throw new PreviewConfigError('Le dossier de l’application doit être dans le dépôt')
-  }
-  if (!existsSync(dir)) {
-    throw new PreviewConfigError(`Dossier ${settings.root} absent du worktree`)
-  }
+  const dir = previewDir(settings, worktree)
   const type = settings.type === 'auto' ? detectType(dir) : settings.type
   if (!type) {
     throw new PreviewConfigError(
       'Type d’application non reconnu (ni package.json, ni projet Python ou PHP, ni index.html) : choisissez-le dans les paramètres du projet',
     )
   }
-  const preset = await presetFor(type, dir, stateDir, PATH)
+  const preset = await presetFor(type, dir, stateDir, env)
   const command = settings.command.trim() || preset.command
   if (type !== 'static' && !command) {
     throw new PreviewConfigError(
@@ -61,6 +59,18 @@ export async function planPreview(
     env: preset.env ?? {},
     path: preset.path ?? [],
   }
+}
+
+/** The app's folder: the worktree, or its `root` subfolder, which must exist. */
+export function previewDir(settings: ProjectPreview, worktree: string): string {
+  const dir = resolve(worktree, settings.root || '.')
+  if (dir !== resolve(worktree) && !dir.startsWith(resolve(worktree) + sep)) {
+    throw new PreviewConfigError('Le dossier de l’application doit être dans le dépôt')
+  }
+  if (!existsSync(dir)) {
+    throw new PreviewConfigError(`Dossier ${settings.root} absent du worktree`)
+  }
+  return dir
 }
 
 function detectType(dir: string): ResolvedPreviewType | undefined {
@@ -85,14 +95,14 @@ async function presetFor(
   type: ResolvedPreviewType,
   dir: string,
   stateDir: string,
-  PATH: string,
+  env: NodeJS.ProcessEnv,
 ): Promise<Preset> {
   switch (type) {
     case 'static':
     case 'command':
       return {}
     case 'node':
-      return nodePreset(dir, PATH)
+      return nodePreset(dir, env)
     case 'python':
       return pythonPreset(dir, stateDir)
     case 'php':
@@ -105,11 +115,11 @@ async function presetFor(
   }
 }
 
-async function nodePreset(dir: string, PATH: string): Promise<Preset> {
+async function nodePreset(dir: string, env: NodeJS.ProcessEnv): Promise<Preset> {
   const pkg = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8').catch(() => '{}')) as {
     scripts?: Record<string, string>
-    packageManager?: string
   }
+  const pinned = await readPackageManager(dir)
   const has = (file: string) => existsSync(join(dir, file))
   const manager = has('pnpm-lock.yaml')
     ? 'pnpm'
@@ -117,8 +127,8 @@ async function nodePreset(dir: string, PATH: string): Promise<Preset> {
       ? 'yarn'
       : has('bun.lock') || has('bun.lockb')
         ? 'bun'
-        : (pkg.packageManager?.split('@')[0] ?? 'npm')
-  const bin = await packageManagerCommand(manager, pkg.packageManager, PATH)
+        : (pinned?.name ?? 'npm')
+  const bin = await packageManagerCommand(manager, pinned, dir, env)
   const script = ['dev', 'start', 'serve'].find((name) => pkg.scripts?.[name])
   return {
     install: `${bin} install`,
@@ -129,16 +139,30 @@ async function nodePreset(dir: string, PATH: string): Promise<Preset> {
   }
 }
 
-/** `pnpm`, else through corepack (shipped with Node 24), else through npx. */
+/**
+ * `pnpm`, else through corepack (shipped with Node 24), else through npx. A mise shim only
+ * counts when mise has a version of the tool for the app's folder: otherwise it fails.
+ */
 async function packageManagerCommand(
   manager: string,
-  packageManager: string | undefined,
-  PATH: string,
+  pinned: PackageManager | undefined,
+  dir: string,
+  env: NodeJS.ProcessEnv,
 ): Promise<string> {
-  if (manager === 'npm' || manager === 'bun' || (await inPath(manager, PATH))) return manager
+  const PATH = env.PATH ?? ''
+  if (manager === 'npm' || manager === 'bun') return manager
+  const found = await inPath(manager, PATH)
+  if (found && (dirname(found) !== miseShimsDir() || (await miseHasVersion(manager, dir, env)))) {
+    return manager
+  }
   if (await inPath('corepack', PATH)) return `corepack ${manager}`
-  const pinned = packageManager?.startsWith(`${manager}@`) ? packageManager.split('+')[0] : manager
-  return `npx --yes ${pinned}`
+  return `npx --yes ${pinned?.name === manager ? `${manager}@${pinned.version}` : manager}`
+}
+
+async function miseHasVersion(tool: string, dir: string, env: NodeJS.ProcessEnv) {
+  return (
+    (await tryExec('mise', ['which', tool], { cwd: dir, env, timeoutMs: 30_000 })) !== undefined
+  )
 }
 
 async function pythonPreset(dir: string, stateDir: string): Promise<Preset> {
@@ -169,14 +193,15 @@ async function pythonPreset(dir: string, stateDir: string): Promise<Preset> {
   }
 }
 
-async function inPath(command: string, PATH: string): Promise<boolean> {
+/** Where the command is in the PATH. */
+async function inPath(command: string, PATH: string): Promise<string | undefined> {
   for (const dir of PATH.split(delimiter).filter(Boolean)) {
     try {
       await access(join(dir, command), constants.X_OK)
-      return true
+      return join(dir, command)
     } catch {
       // Next folder.
     }
   }
-  return false
+  return undefined
 }
