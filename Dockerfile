@@ -17,9 +17,11 @@ FROM node:24-bookworm-slim AS runtime
 # Ni harnais de code ni gh/glab dans l'image : ils s'installent à la demande dans le volume
 # (harnais par npm dans /data/harnesses, gh et glab dans /data/tools/bin).
 # The preview's Chromium is installed on demand in /data/tools/chromium, but needs these system
-# libraries and fonts (about 40 MB).
+# libraries and fonts (about 40 MB). libatomic1: the standalone pnpm binaries that mise installs
+# (and recent Node builds) link against libatomic.so.1, which the slim image lacks.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends git openssh-client ca-certificates curl tmux \
+    libatomic1 \
     libglib2.0-0 libnspr4 libnss3 libatk1.0-0 libatk-bridge2.0-0 libatspi2.0-0 libdbus-1-3 \
     libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxrandr2 libxkbcommon0 \
     libgbm1 libexpat1 libasound2 fontconfig fonts-liberation fonts-dejavu-core \

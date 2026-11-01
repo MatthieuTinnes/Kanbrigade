@@ -245,7 +245,8 @@ Les agents utilisent les identifiants et outils de l’utilisateur qui fait tour
 - `tmux` pour le mode synchrone ;
 - pour la prévisualisation hors Docker, les bibliothèques de Chrome (l’image les contient). Sur
   Ubuntu 24.04 : `sudo apt install libnss3 libasound2t64` ; sur Debian 12 ou une installation
-  minimale, la liste complète est dans le `Dockerfile`.
+  minimale, la liste complète est dans le `Dockerfile` ;
+- avec mise, `libatomic1` (l’image la contient) : pnpm installé par mise en a besoin.
 
 En Docker, `HOME` pointe vers `/data/home` : tout cela vit dans le volume, avec les harnais,
 `gh`, `glab` et leurs identifiants. Ils s’installent et se connectent depuis l’interface
