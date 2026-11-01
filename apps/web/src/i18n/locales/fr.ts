@@ -860,6 +860,8 @@ export const fr = {
     restartAgent: 'Relancer l’agent {role}',
     approve: 'Valider',
     approveSpec: 'Valider la spec',
+    rename: 'Renommer le ticket',
+    titleLabel: 'Titre du ticket',
     updated: 'modifié {ago}',
     tabs: 'Contenu du ticket',
     agentReview: 'Review de l’agent',

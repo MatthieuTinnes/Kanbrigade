@@ -40,7 +40,10 @@ const previews = new PreviewService(
   {
     get: () => ({ id: 'site', status: 'ready', mise: false, android: false, preview }) as Project,
   },
-  { get: async () => ({ id: 1, slug: 'accueil' }) as Ticket },
+  {
+    get: async () => ({ id: 1, slug: 'accueil' }) as Ticket,
+    update: async () => ({ id: 1, slug: 'accueil', branch: 'ticket/1-accueil' }) as Ticket,
+  },
   { ensureWorktree: async () => ({ dir: worktree, branch: 'ticket/1-accueil' }) },
   {
     ensure: async () => true,

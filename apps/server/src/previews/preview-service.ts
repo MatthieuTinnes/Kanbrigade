@@ -80,7 +80,7 @@ export class PreviewService {
 
   constructor(
     private readonly projects: Pick<ProjectService, 'get'>,
-    private readonly tickets: Pick<TicketService, 'get'>,
+    private readonly tickets: Pick<TicketService, 'get' | 'update'>,
     private readonly workspaces: Pick<Workspaces, 'ensureWorktree'>,
     private readonly devTools: Pick<
       DevToolService,
@@ -187,7 +187,8 @@ export class PreviewService {
   async #run(running: Running, project: Project, ticket: Ticket) {
     const { signal } = running.abort
     try {
-      const { dir: worktree } = await this.workspaces.ensureWorktree(project, ticket)
+      const { dir: worktree, branch } = await this.workspaces.ensureWorktree(project, ticket)
+      if (ticket.branch !== branch) await this.tickets.update(project.id, ticket.id, { branch })
       const stateDir = join(this.previewsDir, project.id, `ticket-${ticket.id}`)
       await mkdir(stateDir, { recursive: true })
       let packageManager: PackageManager | undefined

@@ -15,6 +15,24 @@ beforeEach(() => {
 
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
+describe('FsTicketStore renaming', () => {
+  it('renames the file while the ticket has no branch', async () => {
+    const { id } = await store.create({ title: 'Login' })
+    const renamed = await store.update(id, { title: 'Connexion' })
+    expect(renamed).toMatchObject({ title: 'Connexion', slug: 'connexion' })
+    expect(await readdir(dir)).toEqual([`${id}-connexion.md`])
+  })
+
+  it('keeps the slug once the ticket has a branch', async () => {
+    const { id } = await store.create({ title: 'Login' })
+    await store.update(id, { branch: `ticket/${id}-login` })
+    const renamed = await store.update(id, { title: 'Connexion' })
+    expect(renamed).toMatchObject({ title: 'Connexion', slug: 'login' })
+    expect(await store.get(id)).toMatchObject({ title: 'Connexion', slug: 'login' })
+    expect(await readdir(dir)).toEqual([`${id}-login.md`])
+  })
+})
+
 describe('FsTicketStore attachments', () => {
   it('stores attachments in attachments/<id>/ and lists them on the ticket', async () => {
     const { id } = await store.create({ title: 'Login' })
