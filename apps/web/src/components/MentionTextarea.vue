@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { mentionAt, type MentionQuery } from '@kanbrigade/shared'
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { mentionAt, type ColumnId, type MentionQuery } from '@kanbrigade/shared'
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { t } from '@/i18n'
+import { columnColor, normalize } from '@/lib/conversations'
+import { columnTitle } from '@/lib/labels'
 import { useProjectsStore } from '@/stores/projects'
 import { useTicketsStore } from '@/stores/tickets'
 
@@ -26,10 +29,13 @@ const active = ref(0)
 interface Suggestion {
   insert: string
   detail: string
+  /** Column of a ticket. */
+  status?: ColumnId
 }
 
 const MAX_SUGGESTIONS = 8
-const normalize = (value: string) => value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+/** Height the field grows to before it scrolls. */
+const MAX_HEIGHT = 240
 
 const suggestions = computed<Suggestion[]>(() => {
   const current = mention.value
@@ -38,10 +44,13 @@ const suggestions = computed<Suggestion[]>(() => {
   if (current.kind === '#') {
     return tickets
       .list(props.projectId)
-      .filter((t) => !query || String(t.id).startsWith(query) || normalize(t.title).includes(query))
+      .filter(
+        (ticket) =>
+          !query || String(ticket.id).startsWith(query) || normalize(ticket.title).includes(query),
+      )
       .sort((a, b) => b.id - a.id)
       .slice(0, MAX_SUGGESTIONS)
-      .map((t) => ({ insert: `#${t.id}`, detail: t.title }))
+      .map((ticket) => ({ insert: `#${ticket.id}`, detail: ticket.title, status: ticket.status }))
   }
   return projects.projects
     .filter((p) => p.id !== props.projectId)
@@ -56,6 +65,17 @@ watch(
   () => mention.value && `${mention.value.kind}${mention.value.query}`,
   () => (active.value = 0),
 )
+
+/** The field grows with its text, up to MAX_HEIGHT. */
+function fit() {
+  const el = field.value
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT)}px`
+}
+
+watch(text, () => void nextTick(fit))
+onMounted(fit)
 
 function update() {
   const el = field.value
@@ -120,31 +140,62 @@ function focus(position?: number) {
   el.setSelectionRange(at, at)
 }
 
-defineExpose({ focus })
+/** Starts a mention at the caret (« + » button): opens the list of tickets or projects. */
+function startMention(sign: '#' | '@') {
+  const el = field.value
+  if (!el) return
+  const at = el.selectionStart
+  const before = el.value.slice(0, at)
+  const insert = `${before && !/\s$/.test(before) ? ' ' : ''}${sign}`
+  text.value = before + insert + el.value.slice(el.selectionEnd)
+  void nextTick(() => {
+    el.focus()
+    el.setSelectionRange(at + insert.length, at + insert.length)
+    update()
+  })
+}
+
+defineExpose({ focus, startMention })
 </script>
 
 <template>
   <div class="mention-field">
-    <ul v-if="open" :id="`${id}-suggestions`" role="listbox" class="menu card">
-      <li
-        v-for="(suggestion, index) in suggestions"
-        :id="`${id}-suggestion-${index}`"
-        :key="suggestion.insert"
-        role="option"
-        :aria-selected="index === active"
-        @mousedown.prevent="pick(suggestion)"
-        @mousemove="active = index"
-      >
-        <span class="mono insert">{{ suggestion.insert }}</span>
-        <span class="detail">{{ suggestion.detail }}</span>
-      </li>
-    </ul>
+    <div v-if="open" class="popover menu">
+      <div class="popover-section" aria-hidden="true">
+        {{ mention?.kind === '#' ? t('chat.mentions.tickets') : t('chat.mentions.projects') }}
+      </div>
+      <ul :id="`${id}-suggestions`" role="listbox">
+        <li
+          v-for="(suggestion, index) in suggestions"
+          :id="`${id}-suggestion-${index}`"
+          :key="suggestion.insert"
+          role="option"
+          :aria-selected="index === active"
+          @mousedown.prevent="pick(suggestion)"
+          @mousemove="active = index"
+        >
+          <span class="mono insert">{{ suggestion.insert }}</span>
+          <span class="detail">{{ suggestion.detail }}</span>
+          <span v-if="suggestion.status" class="column">
+            <span
+              class="status-dot"
+              :style="{ background: columnColor(suggestion.status) }"
+              aria-hidden="true"
+            ></span>
+            {{ columnTitle(suggestion.status) }}
+          </span>
+        </li>
+      </ul>
+      <div class="popover-footer">
+        <span><kbd>↵</kbd> / <kbd>⇥</kbd> {{ t('chat.mentions.insert') }}</span>
+        <span><kbd>Esc</kbd> {{ t('chat.picker.close') }}</span>
+      </div>
+    </div>
     <textarea
       :id="id"
       ref="field"
       v-model="text"
-      class="input"
-      rows="3"
+      rows="2"
       role="combobox"
       aria-autocomplete="list"
       :aria-expanded="open"
@@ -168,44 +219,68 @@ defineExpose({ focus })
 textarea {
   display: block;
   width: 100%;
-  min-height: 72px;
+  min-height: 48px;
   max-height: 240px;
-  padding-right: 56px;
-  resize: vertical;
+  padding: 14px 16px 6px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  resize: none;
+}
+textarea:disabled {
+  cursor: not-allowed;
 }
 .menu {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(100% + 6px);
-  z-index: 5;
-  margin: 0;
-  padding: 4px;
-  list-style: none;
-  box-shadow: 0 6px 20px var(--shadow);
+  bottom: calc(100% + 8px);
 }
-.menu li {
+ul {
+  margin: 0;
+  padding: 0 6px 6px;
+  list-style: none;
+}
+li {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
-  min-height: 36px;
-  padding: 8px 10px;
+  min-height: 38px;
+  padding: 6px 10px;
   border-radius: 6px;
   cursor: pointer;
 }
-.menu li[aria-selected='true'] {
-  background: var(--accent-soft);
+li[aria-selected='true'] {
+  background: var(--surface-subtle);
 }
 .insert {
   flex: 0 0 auto;
+  min-width: 32px;
   font-size: 12px;
   color: var(--accent-strong);
 }
 .detail {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 14px;
+}
+.column {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.column .status-dot {
+  width: 7px;
+  height: 7px;
 }
 </style>

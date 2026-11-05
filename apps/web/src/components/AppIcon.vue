@@ -31,6 +31,13 @@ export type IconName =
   | 'phone'
   | 'play'
   | 'pencil'
+  | 'more'
+  | 'pin'
+  | 'copy'
+  | 'undo'
+  | 'arrow-up'
+  | 'arrow-right'
+  | 'file'
 
 withDefaults(defineProps<{ name: IconName; size?: number; strokeWidth?: number }>(), {
   size: 22,
@@ -141,5 +148,19 @@ withDefaults(defineProps<{ name: IconName; size?: number; strokeWidth?: number }
     </template>
     <path v-else-if="name === 'play'" d="M8 5v14l11-7z" />
     <path v-else-if="name === 'pencil'" d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4" />
+    <template v-else-if="name === 'more'">
+      <circle cx="5" cy="12" r="1" />
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="19" cy="12" r="1" />
+    </template>
+    <path v-else-if="name === 'pin'" d="M12 17v5M9 3h6l-1 6 3 4H7l3-4z" />
+    <template v-else-if="name === 'copy'">
+      <rect x="8" y="8" width="12" height="12" rx="2" />
+      <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" />
+    </template>
+    <path v-else-if="name === 'undo'" d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />
+    <path v-else-if="name === 'arrow-up'" d="M12 19V5M5 12l7-7 7 7" />
+    <path v-else-if="name === 'arrow-right'" d="M5 12h14M13 6l6 6-6 6" />
+    <path v-else-if="name === 'file'" d="M14 3H6v18h12V7zM14 3v4h4" />
   </svg>
 </template>

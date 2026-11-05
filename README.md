@@ -189,20 +189,32 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
       `git fetch` before each of its turns. The thread shows the commit read when it changes, and
       the agent is told that the code moved. The clone itself is not touched: its checked-out
       branch stays the cloned one, and it holds the tickets stored in `.kanban/`.
-    - _Direct writes, with Undo_: each creation or change shows up in the thread as a card (column,
-      changes of the description), and the ticket lights up on the board. “Undo” deletes the
-      created ticket or puts back the previous title, body and column; it is refused if the ticket
-      changed since (undo the more recent changes first). The agent learns about the undos with
-      your next message.
-    - _Conversations_: one per topic, kept in SQLite and listed in the panel’s header (the title is
-      your first message). A new chat takes the agent and the model of the project’s Spec stage (or
-      another installed harness, as you choose). The model is chosen under the input box (the
-      harness’s list, or free input if it provides none) and can change during the chat: the agent
-      restarts and resumes its session with the new model. The agent’s process stays open between
-      two messages and stops after 15 minutes without a message; the next message resumes its
-      session. Its questions show up in the thread, with their options.
-    - _Citing a ticket or a project_: in the input, `#` suggests the project’s tickets and `@` the
-      other projects (arrows and Enter or Tab to pick, Escape to close). Cited tickets are attached
+    - _Direct writes, with Undo_: the changes the agent makes in a row show up in the thread as one
+      card, a line per ticket (column, changes of the description, which unfold), and the tickets
+      light up on the board. “Undo” deletes the created ticket or puts back the previous title,
+      body and column; it is refused if the ticket changed since (undo the more recent changes
+      first). “Undo all” undoes the card’s changes still standing, the most recent first. The agent
+      learns about the undos with your next message.
+    - _Thread_: your messages, then each answer of the agent, where its consecutive tool calls fold
+      into one line (“Read 8 items”, unfolded on click), its answered questions shrink to the
+      question and your answer, and a “Copy” button copies its text. Days are separated.
+    - _Conversations_: one per topic, kept in SQLite (the title is your first message). The chat
+      page lists them in a side column (whole screen on a phone): pinned first, then today,
+      yesterday, the last 7 days and older; each line shows whether the agent is answering or
+      waiting for an answer, else the tickets it created or changed. The search covers the titles
+      and the messages (`/` focuses it), and filters keep the active chats or those with tickets.
+      In the side panel, the title opens the same list, recent chats first, with the same search.
+      Each chat’s « ⋯ » menu renames it (in place), pins it, copies it as Markdown or deletes it.
+    - _Agent and model_: one button in the input box. A new chat takes the agent and the model of
+      the project’s Spec stage; before the first message, the button switches to another installed
+      harness (tabs, or Tab) and picks the model (the harness’s list, searchable when it is long,
+      or free input if it provides none). The agent is then fixed; the model can change during the
+      chat: the agent restarts and resumes its session with the new model. The agent’s process
+      stays open between two messages and stops after 15 minutes without a message; the next
+      message resumes its session. Its questions show up in the thread, with their options.
+    - _Citing a ticket or a project_: in the input, `#` suggests the project’s tickets, with their
+      column, and `@` the other projects (arrows and Enter or Tab to pick, Escape to close); the
+      « + » button of the input box starts a `#`. Cited tickets are attached
       to the message. A cited project stays in for the whole chat: the agent also reads its code
       (its own copy, `worktrees/<project>/.chat`, updated at every turn) and its tickets, and can
       create or change tickets there (always in Backlog or Ready, with Undo). The panel’s header

@@ -444,6 +444,108 @@ textarea.input {
   font-weight: 500;
 }
 
+/* ── Popovers (menus, pickers) ───────────────────────── */
+.popover {
+  z-index: 30;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: 0 16px 40px var(--shadow);
+  overflow: hidden;
+}
+.popover-section {
+  padding: 8px 10px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--subtle);
+}
+.popover-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border-soft);
+  background: var(--surface-muted);
+  font-size: 12px;
+  color: var(--subtle);
+}
+.popover-divider {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--border-soft);
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  text-align: left;
+}
+.menu-item:hover,
+.menu-item.active {
+  background: var(--surface-subtle);
+}
+.menu-item:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.menu-item.danger {
+  color: var(--danger);
+}
+.menu-item > svg {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+.menu-item.danger > svg {
+  color: inherit;
+}
+kbd,
+.kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+.status-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.status-dot.running {
+  background: var(--accent);
+  animation: status-pulse 1.4s ease-in-out infinite;
+}
+.status-dot.waiting_input {
+  background: var(--warn);
+}
+@keyframes status-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-dot.running {
+    animation: none;
+  }
+}
+
 @media (max-width: 720px) {
   .page-header {
     padding: 14px 16px 16px;

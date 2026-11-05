@@ -5,6 +5,7 @@ import {
   ApiError,
   ChatEvent,
   Conversation,
+  ConversationMatch,
   DevApk,
   DevTool,
   ForgeCli,
@@ -171,6 +172,11 @@ export const api = {
       Conversation,
       `/projects/${encodeURIComponent(projectId)}/conversations`,
       json('POST', body),
+    ),
+  searchConversations: (projectId: string, q: string) =>
+    request(
+      z.array(ConversationMatch),
+      `/projects/${encodeURIComponent(projectId)}/conversations/search?${new URLSearchParams({ q })}`,
     ),
   updateConversation: (id: string, body: UpdateConversationBody) =>
     request(Conversation, `/conversations/${id}`, json('PATCH', body)),

@@ -69,6 +69,33 @@ export function clock(iso: string | undefined, now = new Date(), locale = curren
   return `${dateFormat(locale, { day: 'numeric', month: 'short' }).format(date)} ${hour}`
 }
 
+/** Date of a list entry: "23:12" today, "yesterday", "Mon" this week, else "Oct 12". */
+export function shortDate(iso: string, now = new Date(), locale = currentLocale()): string {
+  const date = new Date(iso)
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const days = Math.round((day(now) - day(date)) / 86_400_000)
+  if (days <= 0) return time(date, locale)
+  if (days === 1) return t('format.yesterdayShort', {}, { locale })
+  if (days < 7) return dateFormat(locale, { weekday: 'short' }).format(date)
+  return dateFormat(locale, { day: 'numeric', month: 'short' }).format(date)
+}
+
+/** Separator of a thread's days: "Today", "Yesterday", else "Tuesday, November 3". */
+export function dayLabel(iso: string, now = new Date(), locale = currentLocale()): string {
+  const date = new Date(iso)
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const days = Math.round((day(now) - day(date)) / 86_400_000)
+  if (days === 0) return t('format.today', {}, { locale })
+  if (days === 1) return t('format.yesterdayDay', {}, { locale })
+  const label = dateFormat(locale, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }),
+  }).format(date)
+  return label.charAt(0).toUpperCase() + label.slice(1)
+}
+
 /** "Oct 12, 2026 at 18:10": full date and time. */
 export function dateTime(iso: string, locale = currentLocale()): string {
   const date = new Date(iso)

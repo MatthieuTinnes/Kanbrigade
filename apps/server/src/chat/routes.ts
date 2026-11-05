@@ -3,7 +3,9 @@ import {
   ApiError,
   ChatEvent,
   Conversation,
+  ConversationMatch,
   CreateConversationBody,
+  SearchConversationsQuery,
   SendChatMessageBody,
   UpdateConversationBody,
 } from '@kanbrigade/shared'
@@ -26,6 +28,20 @@ export const chatRoutes: FastifyPluginAsyncZod<{ chat: ChatService }> = async (a
       },
     },
     (request) => chat.list(request.params.projectId),
+  )
+
+  app.get(
+    '/projects/:projectId/conversations/search',
+    {
+      schema: {
+        tags: ['chat'],
+        description: 'Searches the messages of the project’s conversations.',
+        params: ProjectParams,
+        querystring: SearchConversationsQuery,
+        response: { 200: z.array(ConversationMatch) },
+      },
+    },
+    (request) => chat.search(request.params.projectId, request.query.q),
   )
 
   app.post(
@@ -53,7 +69,7 @@ export const chatRoutes: FastifyPluginAsyncZod<{ chat: ChatService }> = async (a
     {
       schema: {
         tags: ['chat'],
-        description: 'Change le modèle des prochains messages de la discussion.',
+        description: 'Renames or pins the conversation, or changes the model of its next messages.',
         params: Params,
         body: UpdateConversationBody,
         response: { 200: Conversation, 409: ApiError },

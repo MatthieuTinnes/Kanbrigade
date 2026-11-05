@@ -2,10 +2,13 @@
 import { AGENT_LABELS, parseMentions, type HarnessId } from '@kanbrigade/shared'
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import AppIcon from './AppIcon.vue'
+import AppIcon, { type IconName } from './AppIcon.vue'
 import ChatThread from './ChatThread.vue'
-import ConfirmDialog from './ConfirmDialog.vue'
+import ConversationActions from './ConversationActions.vue'
+import ConversationRow from './ConversationRow.vue'
+import ConversationSwitcher from './ConversationSwitcher.vue'
 import MentionTextarea from './MentionTextarea.vue'
+import ModelPicker from './ModelPicker.vue'
 import { t } from '@/i18n'
 import { usd } from '@/lib/format'
 import { defaultModelText } from '@/lib/labels'
@@ -20,10 +23,12 @@ const props = withDefaults(
     projectId: string
     /** `panel`: side panel next to the page; `page`: the chat page (and mobile). */
     variant?: 'panel' | 'page'
+    /** Mobile chat page: a button goes back to the list of conversations. */
+    showBack?: boolean
   }>(),
-  { variant: 'panel' },
+  { variant: 'panel', showBack: false },
 )
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; back: [] }>()
 
 const route = useRoute()
 const router = useRouter()
@@ -31,10 +36,11 @@ const chat = useChatStore()
 const harnesses = useHarnessesStore()
 const projects = useProjectsStore()
 const tickets = useTicketsStore()
+const settings = useSettingsStore()
 
 const scroller = useTemplateRef<HTMLElement>('scroller')
 const input = useTemplateRef<InstanceType<typeof MentionTextarea>>('input')
-const confirmDelete = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirmDelete')
+const titleInput = useTemplateRef<HTMLInputElement>('titleInput')
 
 const project = computed(() => projects.byId(props.projectId))
 /** "New conversation": nothing is created until the first message. */
@@ -43,6 +49,10 @@ const conversation = computed(() => (drafting.value ? undefined : chat.current(p
 const events = computed(() => (conversation.value && chat.events[conversation.value.id]) || [])
 const list = computed(() => chat.forProject(props.projectId))
 
+/** Title of the conversation being renamed in the page header. */
+const editingTitle = ref(false)
+const titleDraft = ref('')
+
 const text = ref('')
 const error = ref<string>()
 const sending = ref(false)
@@ -50,7 +60,6 @@ const agent = ref<HarnessId>()
 const defaultAgent = computed(() => project.value?.defaultAgents.spec ?? harnesses.ready[0])
 const agentChoices = computed(() => harnesses.ready)
 
-const settings = useSettingsStore()
 /** Model of the conversation being drafted; empty: the default the server resolves. */
 const draftModel = ref('')
 const currentAgent = computed(() => conversation.value?.agent ?? agent.value ?? defaultAgent.value)
@@ -66,10 +75,11 @@ const defaultModelLabel = computed(() => {
     settings.modelLabel(harness, value),
   )
 })
-/** Free entry when the harness could not list its models. */
-const freeModel = computed(
-  () => !!currentAgent.value && !!settings.models && !settings.hasModels(currentAgent.value),
-)
+
+function chooseAgent(value: HarnessId) {
+  agent.value = value
+  draftModel.value = ''
+}
 
 /** Before the first message, kept for the creation; afterwards, applied to the next messages. */
 async function chooseModel(value: string) {
@@ -116,6 +126,7 @@ watch(
 watch(
   () => conversation.value?.id,
   async (id) => {
+    editingTitle.value = false
     if (!id || chat.events[id]) return
     try {
       await chat.loadEvents(id)
@@ -189,16 +200,45 @@ onMounted(() => {
   if (props.variant === 'panel') input.value?.focus()
 })
 
-// ── Actions ──
+// ── Empty state ──
 
-const starters = computed(() => [
+const starters = computed<{ icon: IconName; label: string; desc: string; text: string }[]>(() => [
   ...(contextTicket.value
-    ? [{ label: t('chat.starters.refineLabel'), text: t('chat.starters.refineText') }]
+    ? [
+        {
+          icon: 'pencil' as const,
+          label: t('chat.starters.refineLabel', { id: contextTicket.value.id }),
+          desc: t('chat.starters.refineDesc'),
+          text: t('chat.starters.refineText'),
+        },
+      ]
     : []),
-  { label: t('chat.starters.splitLabel'), text: t('chat.starters.splitText') },
-  { label: t('chat.starters.backlogLabel'), text: t('chat.starters.backlogText') },
-  { label: t('chat.starters.exploreLabel'), text: t('chat.starters.exploreText') },
+  {
+    icon: 'board',
+    label: t('chat.starters.splitLabel'),
+    desc: t('chat.starters.splitDesc'),
+    text: t('chat.starters.splitText'),
+  },
+  {
+    icon: 'question',
+    label: t('chat.starters.backlogLabel'),
+    desc: t('chat.starters.backlogDesc'),
+    text: t('chat.starters.backlogText'),
+  },
+  {
+    icon: 'search',
+    label: t('chat.starters.exploreLabel'),
+    desc: t('chat.starters.exploreDesc'),
+    text: t('chat.starters.exploreText'),
+  },
 ])
+
+/** Conversations to pick up again: those waiting for an answer first. */
+const resume = computed(() =>
+  [...list.value]
+    .sort((a, b) => Number(b.status !== 'idle') - Number(a.status !== 'idle'))
+    .slice(0, 3),
+)
 
 function useStarter(starter: string) {
   text.value = starter
@@ -207,10 +247,45 @@ function useStarter(starter: string) {
   void nextTick(() => input.value?.focus(at === -1 ? undefined : at + 1))
 }
 
-/** Other projects cited in the conversation, by name. */
+// ── Header ──
+
 const linkedNames = computed(() =>
   (conversation.value?.linkedProjectIds ?? []).map((id) => projects.byId(id)?.name ?? id),
 )
+
+const pageMeta = computed(() => {
+  const c = conversation.value
+  if (!c) return ''
+  const parts = [AGENT_LABELS[c.agent]]
+  if (c.ticketCount) parts.push(t('common.tickets', c.ticketCount))
+  if (c.costUsd !== undefined) parts.push(usd(c.costUsd))
+  return parts.join(' · ')
+})
+
+function startRename() {
+  if (!conversation.value) return
+  titleDraft.value = conversation.value.title
+  editingTitle.value = true
+  void nextTick(() => {
+    titleInput.value?.focus()
+    titleInput.value?.select()
+  })
+}
+
+async function saveTitle() {
+  if (!editingTitle.value) return
+  editingTitle.value = false
+  const target = conversation.value
+  const title = titleDraft.value.trim()
+  if (!target || !title || title === target.title) return
+  try {
+    await chat.rename(target.id, title)
+  } catch (e) {
+    error.value = (e as Error).message
+  }
+}
+
+// ── Actions ──
 
 async function send() {
   const message = text.value.trim()
@@ -254,7 +329,7 @@ async function send() {
 }
 
 function onEscape(event: KeyboardEvent) {
-  // Escape in the confirmation dialog only closes the dialog.
+  // Escape in a dialog only closes the dialog.
   if (props.variant === 'panel' && !(event.target as HTMLElement).closest('dialog')) emit('close')
 }
 
@@ -276,13 +351,8 @@ function newConversation() {
 
 function selectConversation(id: string) {
   drafting.value = false
+  error.value = undefined
   chat.select(props.projectId, id)
-}
-
-async function remove() {
-  const id = conversation.value?.id
-  if (!id) return
-  await chat.remove(id)
 }
 
 function openPage() {
@@ -299,39 +369,23 @@ function openPage() {
 const placeholder = computed(() => {
   if (waiting.value) return t('chat.placeholderWaiting')
   if (busy.value) return t('chatThread.thinking')
+  if (conversation.value) return t('chat.placeholderReply')
   return t('chat.placeholder')
 })
+
+defineExpose({ newConversation, selectConversation, startRename, conversation })
 </script>
 
 <template>
   <section class="chat" :class="variant" :aria-label="$t('nav.chatTitle')" @keydown.esc="onEscape">
-    <header class="chat-header">
-      <div class="heading">
-        <label :for="`chat-select-${variant}`" class="visually-hidden">{{
-          $t('sidebar.chat')
-        }}</label>
-        <select
-          v-if="list.length"
-          :id="`chat-select-${variant}`"
-          class="conversation-select"
-          :value="conversation?.id ?? ''"
-          @change="selectConversation(($event.target as HTMLSelectElement).value)"
-        >
-          <option v-if="!conversation" value="" disabled>{{ $t('chat.new') }}</option>
-          <option v-for="c in list" :key="c.id" :value="c.id">{{ c.title }}</option>
-        </select>
-        <span v-else class="conversation-title">{{ $t('chat.new') }}</span>
-        <span class="mono meta">
-          {{ project?.name ?? projectId
-          }}<template v-for="name in linkedNames" :key="name"> + {{ name }}</template>
-          <template v-if="conversation">
-            · {{ AGENT_LABELS[conversation.agent] }}
-            <template v-if="conversation.costUsd !== undefined">
-              · {{ usd(conversation.costUsd) }}</template
-            >
-          </template>
-        </span>
-      </div>
+    <!-- Side panel: the title opens the list of conversations. -->
+    <header v-if="variant === 'panel'" class="chat-header">
+      <ConversationSwitcher
+        :project-id="projectId"
+        :conversation="conversation"
+        @select="selectConversation"
+        @open-page="openPage"
+      />
       <button
         type="button"
         class="btn btn-ghost icon"
@@ -342,35 +396,85 @@ const placeholder = computed(() => {
         <AppIcon name="plus" :size="18" :stroke-width="2" />
       </button>
       <button
-        v-if="conversation"
         type="button"
         class="btn btn-ghost icon"
-        :title="$t('chat.delete')"
-        :aria-label="$t('chat.delete')"
-        @click="confirmDelete?.open()"
+        :title="$t('chat.openPage')"
+        :aria-label="$t('chat.openPage')"
+        @click="openPage"
       >
-        <AppIcon name="trash" :size="18" />
+        <AppIcon name="external" :size="18" />
       </button>
-      <template v-if="variant === 'panel'">
-        <button
-          type="button"
-          class="btn btn-ghost icon"
-          :title="$t('chat.openPage')"
-          :aria-label="$t('chat.openPage')"
-          @click="openPage"
-        >
-          <AppIcon name="external" :size="18" />
-        </button>
-        <button
-          type="button"
-          class="btn btn-ghost icon"
-          :title="`${$t('common.close')} ( c )`"
-          :aria-label="$t('chat.close')"
-          @click="emit('close')"
-        >
-          <AppIcon name="close" :size="18" :stroke-width="2" />
-        </button>
-      </template>
+      <button
+        type="button"
+        class="btn btn-ghost icon"
+        :title="`${$t('common.close')} ( c )`"
+        :aria-label="$t('chat.close')"
+        @click="emit('close')"
+      >
+        <AppIcon name="close" :size="18" :stroke-width="2" />
+      </button>
+    </header>
+
+    <!-- Chat page: the title, renamed in place, and the conversation's menu. -->
+    <header v-else class="chat-header page-head">
+      <button
+        v-if="showBack"
+        type="button"
+        class="btn btn-ghost icon"
+        :aria-label="$t('chat.back')"
+        @click="emit('back')"
+      >
+        <AppIcon name="chevron-left" :size="20" :stroke-width="2" />
+      </button>
+      <div class="heading">
+        <div class="title-line">
+          <template v-if="editingTitle">
+            <label for="chat-title" class="visually-hidden">{{
+              $t('chat.actions.titleLabel')
+            }}</label>
+            <input
+              id="chat-title"
+              ref="titleInput"
+              v-model="titleDraft"
+              class="input title-input"
+              maxlength="120"
+              :title="$t('chat.actions.renameHint')"
+              @keydown.enter.prevent="saveTitle"
+              @keydown.esc.stop="editingTitle = false"
+              @blur="saveTitle"
+            />
+          </template>
+          <template v-else>
+            <h1>{{ conversation?.title ?? $t('chat.new') }}</h1>
+            <button
+              v-if="conversation"
+              type="button"
+              class="rename"
+              :aria-label="$t('chat.actions.rename')"
+              :title="$t('chat.actions.rename')"
+              @click="startRename"
+            >
+              <AppIcon name="pencil" :size="15" />
+            </button>
+          </template>
+        </div>
+        <div class="meta-line">
+          <span class="chip chip-mono">{{ project?.name ?? projectId }}</span>
+          <span v-for="name in linkedNames" :key="name" class="chip chip-mono chip-info"
+            >+ {{ name }}</span
+          >
+          <span v-if="pageMeta" class="meta">{{ pageMeta }}</span>
+        </div>
+      </div>
+      <RouterLink
+        v-if="!showBack"
+        :to="{ name: 'board', params: { projectId } }"
+        class="btn btn-ghost btn-md board-link"
+      >
+        <AppIcon name="board" :size="16" />
+        {{ $t('chat.onBoard') }}
+      </RouterLink>
+      <ConversationActions v-if="conversation" :conversation="conversation" @rename="startRename" />
     </header>
 
     <div ref="scroller" class="scroller" @scroll="onScroll">
@@ -380,8 +484,8 @@ const placeholder = computed(() => {
           :conversation="conversation"
           :events="events"
         />
-        <div v-else class="empty">
-          <AppIcon name="chat" :size="32" />
+        <div v-else class="empty-state">
+          <span class="empty-icon" aria-hidden="true"><AppIcon name="chat" :size="20" /></span>
           <h2>{{ $t('chat.emptyTitle') }}</h2>
           <p>{{ $t('chat.emptyBody') }}</p>
           <div class="starters">
@@ -389,27 +493,30 @@ const placeholder = computed(() => {
               v-for="starter in starters"
               :key="starter.label"
               type="button"
-              class="btn btn-sm"
+              class="starter"
               @click="useStarter(starter.text)"
             >
-              {{ starter.label }}
+              <AppIcon :name="starter.icon" :size="18" />
+              <span class="starter-label">{{ starter.label }}</span>
+              <span class="starter-desc">{{ starter.desc }}</span>
             </button>
           </div>
-          <div v-if="!conversation && agentChoices.length > 1" class="agent-choice">
-            <label :for="`chat-agent-${variant}`">{{ $t('models.agent') }}</label>
-            <select
-              :id="`chat-agent-${variant}`"
-              class="btn btn-sm"
-              :value="agent ?? defaultAgent"
-              @change="
-                ((agent = ($event.target as HTMLSelectElement).value as HarnessId),
-                (draftModel = ''))
-              "
+          <div v-if="!conversation && resume.length" class="resume">
+            <div class="resume-head">
+              <span>{{ $t('chat.resume') }}</span>
+              <button v-if="variant === 'panel'" type="button" class="link-btn" @click="openPage">
+                {{ $t('chat.seeAll') }}
+              </button>
+            </div>
+            <button
+              v-for="c in resume"
+              :key="c.id"
+              type="button"
+              class="resume-row"
+              @click="selectConversation(c.id)"
             >
-              <option v-for="id in agentChoices" :key="id" :value="id">
-                {{ AGENT_LABELS[id] }}
-              </option>
-            </select>
+              <ConversationRow :conversation="c" />
+            </button>
           </div>
         </div>
       </div>
@@ -417,22 +524,22 @@ const placeholder = computed(() => {
 
     <form class="composer" @submit.prevent="send">
       <p v-if="error" class="error-text" role="alert">{{ error }}</p>
-      <div v-if="contextTicket" class="attached">
-        <span class="chip chip-info">
-          <span class="mono">#{{ contextTicket.id }}</span>
-          <span class="attached-title">{{ contextTicket.title }}</span>
-          <button
-            type="button"
-            class="chip-remove"
-            :aria-label="$t('chat.detach', { id: contextTicket.id })"
-            @click="contextTicketId = undefined"
-          >
-            <AppIcon name="close" :size="12" :stroke-width="2.5" />
-          </button>
-        </span>
-        <span class="attached-hint">{{ $t('chat.attached') }}</span>
-      </div>
-      <div class="field">
+      <div class="composer-card" :class="{ disabled: waiting }">
+        <div v-if="contextTicket" class="attachments">
+          <span class="attachment" :title="$t('chat.attachedHint')">
+            <AppIcon name="file" :size="14" />
+            <span class="mono attachment-id">#{{ contextTicket.id }}</span>
+            <span class="attachment-title">{{ contextTicket.title }}</span>
+            <button
+              type="button"
+              class="attachment-remove"
+              :aria-label="$t('chat.detach', { id: contextTicket.id })"
+              @click="contextTicketId = undefined"
+            >
+              <AppIcon name="close" :size="12" :stroke-width="2.5" />
+            </button>
+          </span>
+        </div>
         <label :for="`chat-input-${variant}`" class="visually-hidden">{{
           $t('chat.message')
         }}</label>
@@ -445,77 +552,58 @@ const placeholder = computed(() => {
           :disabled="waiting"
           @submit="send"
         />
-        <button
-          v-if="busy"
-          type="button"
-          class="btn send"
-          :title="$t('chat.stop')"
-          :aria-label="$t('chat.stop')"
-          @click="stop"
-        >
-          <AppIcon name="stop" :size="16" />
-        </button>
-        <button
-          v-else
-          type="submit"
-          class="btn btn-primary send"
-          :title="$t('chat.sendTitle')"
-          :aria-label="$t('chat.send')"
-          :disabled="sending || waiting || !text.trim()"
-        >
-          <AppIcon name="send" :size="16" :stroke-width="2" />
-        </button>
-      </div>
-      <div class="composer-footer">
-        <template v-if="currentAgent">
-          <label :for="`chat-model-${variant}`" class="model-label">{{ $t('models.model') }}</label>
-          <!-- Enter in this field must not send the message: it validates the model. -->
-          <input
-            v-if="freeModel"
-            :id="`chat-model-${variant}`"
-            class="model-input mono"
-            :value="modelValue"
-            :placeholder="defaultModelLabel"
-            :disabled="busy || waiting"
-            @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
-            @change="chooseModel(($event.target as HTMLInputElement).value)"
-          />
-          <select
-            v-else
-            :id="`chat-model-${variant}`"
-            class="model-select"
-            :value="modelValue"
-            :disabled="busy || waiting"
-            :title="busy || waiting ? $t('chat.modelBusy') : undefined"
-            @change="chooseModel(($event.target as HTMLSelectElement).value)"
+        <div class="toolbar">
+          <button
+            type="button"
+            class="attach"
+            :aria-label="$t('chat.composer.attach')"
+            :title="$t('chat.composer.attach')"
+            :disabled="waiting"
+            @click="input?.startMention('#')"
           >
-            <option value="">{{ defaultModelLabel }}</option>
-            <option
-              v-for="option in settings.modelOptions(currentAgent, modelValue)"
-              :key="option.value"
-              :value="option.value"
-              :title="option.description"
-            >
-              {{ option.label }}
-            </option>
-          </select>
-        </template>
-        <p class="hint">{{ $t('chat.keysHint') }}</p>
+            <AppIcon name="plus" :size="16" :stroke-width="2" />
+          </button>
+          <ModelPicker
+            v-if="currentAgent"
+            :id="`chat-model-${variant}`"
+            :agent="currentAgent"
+            :agents="agentChoices"
+            :locked="!!conversation"
+            :model="modelValue"
+            :default-label="defaultModelLabel"
+            :disabled="busy || waiting"
+            :disabled-reason="$t('chat.modelBusy')"
+            @update:agent="chooseAgent"
+            @update:model="chooseModel"
+          />
+          <span class="spacer"></span>
+          <span v-if="variant === 'page' && !showBack" class="keys" aria-hidden="true">
+            <kbd>↵</kbd> {{ $t('chat.composer.sendKey') }} · <kbd>⇧↵</kbd>
+            {{ $t('chat.composer.newlineKey') }}
+          </span>
+          <button
+            v-if="busy"
+            type="button"
+            class="send stop"
+            :title="$t('chat.stop')"
+            :aria-label="$t('chat.stop')"
+            @click="stop"
+          >
+            <AppIcon name="stop" :size="15" />
+          </button>
+          <button
+            v-else
+            type="submit"
+            class="send"
+            :title="$t('chat.sendTitle')"
+            :aria-label="$t('chat.send')"
+            :disabled="sending || waiting || !text.trim()"
+          >
+            <AppIcon name="arrow-up" :size="17" :stroke-width="2.2" />
+          </button>
+        </div>
       </div>
     </form>
-
-    <ConfirmDialog
-      ref="confirmDelete"
-      :title="$t('chat.deleteTitle')"
-      :confirm-label="$t('chat.delete')"
-      :action="remove"
-    >
-      <i18n-t keypath="chat.deleteBody" tag="p" scope="global">
-        <template #title>
-          <strong>{{ conversation?.title }}</strong>
-        </template>
-      </i18n-t>
-    </ConfirmDialog>
   </section>
 </template>
 
@@ -528,50 +616,87 @@ const placeholder = computed(() => {
   background: var(--surface);
 }
 .chat-header {
+  position: relative;
+  z-index: 2;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 4px;
-  min-height: 60px;
-  padding: 8px 8px 8px 16px;
-  border-bottom: 1px solid var(--border);
+  gap: 2px;
+  min-height: 64px;
+  padding: 8px 8px 8px 10px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.icon {
+  flex: 0 0 auto;
+  width: 40px;
+  padding: 0;
+}
+.page-head {
+  gap: 8px;
+  padding: 10px 16px 10px 20px;
+}
+.page-head:has(.icon) {
+  padding-left: 8px;
 }
 .heading {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
-.conversation-select,
-.conversation-title {
-  max-width: 100%;
+.title-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+h1 {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 600;
+}
+.rename {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
+  border-radius: 6px;
   background: transparent;
+  color: var(--subtle);
+}
+.rename:hover {
+  background: var(--surface-subtle);
   color: var(--text);
-  font: inherit;
+}
+.title-input {
+  flex: 1;
+  height: 32px;
+  border: 2px solid var(--accent);
   font-size: 15px;
   font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.conversation-select {
-  align-self: flex-start;
-  cursor: pointer;
+.meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 .meta {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--subtle);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.icon {
+.board-link {
   flex: 0 0 auto;
-  width: 40px;
-  padding: 0;
 }
 
 .scroller {
@@ -580,46 +705,109 @@ const placeholder = computed(() => {
   overflow-y: auto;
 }
 .content {
-  padding: 16px;
+  padding: 20px 16px;
 }
 .page .content {
-  max-width: 820px;
+  max-width: 780px;
   margin: 0 auto;
-  padding: 24px 16px;
+  padding: 28px 24px 24px;
 }
 
-.empty {
+.empty-state {
   display: flex;
   flex-direction: column;
+  gap: 6px;
+  padding: 16px 4px;
+}
+.page .empty-state {
+  padding-top: 48px;
+}
+.empty-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 32px 8px;
-  text-align: center;
+  justify-content: center;
+}
+.empty-state h2 {
+  margin: 8px 0 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+.empty-state p {
+  margin: 0;
+  max-width: 560px;
   color: var(--muted);
 }
-.empty h2 {
-  margin: 0;
-  font-size: 17px;
+.starters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.starter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 96px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--muted);
+  text-align: left;
+}
+.starter:hover {
+  border-color: var(--border-hover);
+  background: var(--surface-subtle);
+}
+.starter-label {
+  font-size: 13px;
+  font-weight: 600;
   color: var(--text);
 }
-.empty p {
-  margin: 0;
-  max-width: 420px;
-  font-size: 14px;
+.starter-desc {
+  font-size: 12px;
+  color: var(--muted);
 }
-.starters {
+.resume {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 8px;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 18px;
 }
-.agent-choice {
+.resume-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  font-size: 13px;
+  justify-content: space-between;
+  padding: 0 2px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--subtle);
+}
+.link-btn {
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--accent-strong);
+  font-size: 12px;
+}
+.resume-row {
+  display: flex;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font-size: 14px;
+}
+.resume-row:hover {
+  background: var(--surface-subtle);
 }
 
 .composer {
@@ -627,92 +815,139 @@ const placeholder = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px 16px 12px;
-  border-top: 1px solid var(--border);
+  padding: 4px 12px 14px;
 }
 .page .composer {
   width: 100%;
-  max-width: 820px;
+  max-width: 780px;
   margin: 0 auto;
-  border-top: 0;
+  padding: 4px 24px 20px;
 }
 .composer .error-text {
   margin: 0;
+  font-size: 13px;
 }
-.attached {
+.composer-card {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 2px 10px var(--shadow);
+}
+.composer-card:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.composer-card.disabled {
+  background: var(--surface-subtle);
+}
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 10px 0;
+}
+.attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  border-radius: var(--radius);
+  background: var(--chip);
+  color: var(--muted);
+  font-size: 12px;
+}
+.attachment-id {
+  flex: 0 0 auto;
+}
+.attachment-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.attachment-remove {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+}
+.attachment-remove:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+.toolbar {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
+  padding: 4px 8px 8px;
 }
-.attached .chip {
-  min-width: 0;
-  max-width: 100%;
-}
-.attached-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.chip-remove {
+.attach {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  margin: -4px -6px -4px 0;
+  width: 32px;
+  height: 32px;
   padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: inherit;
-}
-.chip-remove:hover {
+  border: 1px solid var(--border);
+  border-radius: 999px;
   background: var(--surface);
+  color: var(--muted);
 }
-.attached-hint {
+.attach:hover:not(:disabled) {
+  background: var(--surface-subtle);
+  color: var(--text);
+}
+.spacer {
+  flex: 1;
+}
+.keys {
   flex: 0 0 auto;
   font-size: 12px;
   color: var(--subtle);
-}
-.field {
-  position: relative;
+  white-space: nowrap;
 }
 .send {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  width: 40px;
-  padding: 0;
-}
-.composer-footer {
-  display: flex;
-  flex-wrap: wrap;
+  flex: 0 0 auto;
+  display: inline-flex;
   align-items: center;
-  gap: 4px 8px;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
 }
-.model-label {
-  font-size: 12px;
-  color: var(--subtle);
+.send:hover:not(:disabled) {
+  background: var(--accent-strong);
 }
-.model-select,
-.model-input {
-  min-width: 0;
-  max-width: 220px;
-  height: 28px;
-  padding: 0 6px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
+.send:disabled {
+  background: var(--border);
+  color: var(--muted);
+  opacity: 1;
 }
-.model-select:disabled,
-.model-input:disabled {
-  opacity: 0.6;
+.send.stop {
+  background: var(--text);
+  color: var(--surface);
 }
-.hint {
-  margin: 0 0 0 auto;
-  font-size: 11px;
-  color: var(--subtle);
+
+@media (max-width: 720px) {
+  .keys,
+  .board-link {
+    display: none;
+  }
 }
 </style>

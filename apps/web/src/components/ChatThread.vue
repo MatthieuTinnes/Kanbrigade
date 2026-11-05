@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  AGENT_LABELS,
   HARNESSES,
   mentionSegments,
   type ChatEvent,
@@ -7,11 +8,12 @@ import {
   type MentionSegment,
 } from '@kanbrigade/shared'
 import type { RouteLocationRaw } from 'vue-router'
-import { computed } from 'vue'
-import ChatTicketCard from './ChatTicketCard.vue'
+import { computed, ref } from 'vue'
+import AppIcon from './AppIcon.vue'
+import ChatTicketGroup from './ChatTicketGroup.vue'
 import MarkdownView from './MarkdownView.vue'
 import QuestionForm from './QuestionForm.vue'
-import { clock } from '@/lib/format'
+import { clock, dayLabel, duration } from '@/lib/format'
 import { useChatStore } from '@/stores/chat'
 import { useProjectsStore } from '@/stores/projects'
 
@@ -36,22 +38,65 @@ function mentionLink(segment: MentionSegment): RouteLocationRaw | undefined {
 
 type Block =
   | { kind: 'tools'; id: number; events: ChatEvent[] }
+  | { kind: 'tickets'; id: number; events: ChatEvent[] }
   | { kind: 'single'; id: number; event: ChatEvent }
 
-/** Consecutive tool calls (reading the code or the tickets) fold into one block. */
-const blocks = computed<Block[]>(() => {
-  const result: Block[] = []
+interface AgentTurn {
+  kind: 'agent'
+  id: number
+  blocks: Block[]
+  /** Time of the message the agent answers. */
+  askedAt?: string
+  first: ChatEvent
+  last: ChatEvent
+}
+
+type Item =
+  | { kind: 'day'; id: string; label: string }
+  | { kind: 'user'; id: number; event: ChatEvent }
+  | AgentTurn
+
+const GROUPED = { tool: 'tools', mcp: 'tools', ticket: 'tickets' } as const
+
+/**
+ * The thread as turns: each message of the user, then the agent's answer, where consecutive tool
+ * calls fold into one line and consecutive ticket changes into one card.
+ */
+const items = computed<Item[]>(() => {
+  const result: Item[] = []
+  let turn: AgentTurn | undefined
+  let day = ''
+  let askedAt: string | undefined
   for (const event of props.events) {
-    const last = result.at(-1)
-    if (event.kind === 'tool' || event.kind === 'mcp') {
-      if (last?.kind === 'tools') last.events.push(event)
-      else result.push({ kind: 'tools', id: event.id, events: [event] })
-    } else {
-      result.push({ kind: 'single', id: event.id, event })
+    if (event.kind === 'user') {
+      const date = new Date(event.at).toDateString()
+      if (date !== day) {
+        day = date
+        result.push({ kind: 'day', id: `day-${event.id}`, label: dayLabel(event.at) })
+      }
+      result.push({ kind: 'user', id: event.id, event })
+      askedAt = event.at
+      turn = undefined
+      continue
     }
+    if (!turn) {
+      turn = { kind: 'agent', id: event.id, blocks: [], askedAt, first: event, last: event }
+      result.push(turn)
+    }
+    turn.last = event
+    const grouped = GROUPED[event.kind as keyof typeof GROUPED]
+    const previous = turn.blocks.at(-1)
+    if (grouped && previous?.kind === grouped) previous.events.push(event)
+    else if (grouped) turn.blocks.push({ kind: grouped, id: event.id, events: [event] })
+    else turn.blocks.push({ kind: 'single', id: event.id, event })
   }
   return result
 })
+
+const running = computed(() => props.conversation.status === 'running')
+const lastItem = computed(() => items.value.at(-1))
+/** The agent was asked and has not written anything yet. */
+const pendingTurn = computed(() => running.value && lastItem.value?.kind !== 'agent')
 
 function toolSummary(events: ChatEvent[]): string {
   const counts = new Map<string, number>()
@@ -60,6 +105,7 @@ function toolSummary(events: ChatEvent[]): string {
 }
 
 const avatar = computed(() => HARNESSES[props.conversation.agent].avatar)
+const agentName = computed(() => AGENT_LABELS[props.conversation.agent])
 
 const asked = (event: ChatEvent) => ({
   id: String(event.id),
@@ -68,33 +114,36 @@ const asked = (event: ChatEvent) => ({
   multiSelect: event.question!.multiSelect,
   createdAt: event.at,
 })
+
+const texts = (turn: AgentTurn) =>
+  turn.blocks
+    .filter((b): b is Extract<Block, { kind: 'single' }> => b.kind === 'single')
+    .filter((b) => b.event.kind === 'text')
+    .map((b) => b.event.text)
+
+/** The turn is over: the agent is not answering it any more. */
+const done = (turn: AgentTurn) => !running.value || turn !== lastItem.value
+
+const copied = ref<number>()
+
+async function copy(turn: AgentTurn) {
+  await navigator.clipboard.writeText(texts(turn).join('\n\n'))
+  copied.value = turn.id
+  setTimeout(() => {
+    if (copied.value === turn.id) copied.value = undefined
+  }, 1500)
+}
 </script>
 
 <template>
   <div class="thread">
-    <template v-for="block in blocks" :key="block.id">
-      <details v-if="block.kind === 'tools'" class="tools">
-        <summary>
-          <span class="mono count">
-            {{ $t('chatThread.reads', block.events.length) }}
-          </span>
-          <span class="names">{{ toolSummary(block.events) }}</span>
-        </summary>
-        <ul>
-          <li v-for="event in block.events" :key="event.id">
-            <span class="mono tool">{{ event.tool }}</span>
-            <span class="mono text">{{ event.text }}</span>
-          </li>
-        </ul>
-      </details>
-      <div v-else-if="block.event.kind === 'text'" class="message">
-        <span class="avatar" aria-hidden="true">{{ avatar }}</span>
-        <MarkdownView :source="block.event.text" class="message-body" />
-      </div>
-      <div v-else-if="block.event.kind === 'user'" class="user">
-        <span class="user-label">{{ $t('runThread.you') }} · {{ clock(block.event.at) }}</span>
-        <p>
-          <template v-for="(segment, index) in mentionSegments(block.event.text)" :key="index">
+    <template v-for="item in items" :key="item.id">
+      <div v-if="item.kind === 'day'" class="day" role="separator">{{ item.label }}</div>
+
+      <div v-else-if="item.kind === 'user'" class="user">
+        <span class="user-label">{{ $t('runThread.you') }} · {{ clock(item.event.at) }}</span>
+        <p class="bubble">
+          <template v-for="(segment, index) in mentionSegments(item.event.text)" :key="index">
             <RouterLink v-if="mentionLink(segment)" :to="mentionLink(segment)!" class="mention">{{
               segment.text
             }}</RouterLink>
@@ -102,39 +151,108 @@ const asked = (event: ChatEvent) => ({
           </template>
         </p>
       </div>
-      <ChatTicketCard
-        v-else-if="block.event.kind === 'ticket' && block.event.ticket"
-        :event="block.event"
-        :project-id="conversation.projectId"
-      />
-      <template v-else-if="block.event.kind === 'question' && block.event.question">
-        <QuestionForm
-          v-if="
-            block.event.question.answer === undefined && conversation.status === 'waiting_input'
-          "
-          :question="asked(block.event)"
-          compact
-          class="question"
-          :send="(body) => chat.answer(conversation.id, block.event.id, body)"
-        />
-        <div v-else class="answered">
-          <p class="answered-question">{{ block.event.text }}</p>
-          <p v-if="block.event.question.answer !== undefined" class="answered-answer">
-            {{ block.event.question.answer }}
+
+      <div v-else class="turn">
+        <span class="avatar" aria-hidden="true">{{ avatar }}</span>
+        <div class="turn-body">
+          <div class="turn-head">
+            <strong>{{ agentName }}</strong>
+            <span>{{ clock(item.first.at) }}</span>
+          </div>
+
+          <template v-for="block in item.blocks" :key="block.id">
+            <details v-if="block.kind === 'tools'" class="tools">
+              <summary>
+                <AppIcon name="file" :size="16" />
+                <span class="count">{{ $t('chatThread.readCount', block.events.length) }}</span>
+                <span class="names mono">{{ toolSummary(block.events) }}</span>
+                <AppIcon name="chevron-right" :size="16" :stroke-width="2" class="chevron" />
+              </summary>
+              <ul>
+                <li v-for="event in block.events" :key="event.id">
+                  <span class="mono tool">{{ event.tool }}</span>
+                  <span class="mono text">{{ event.text }}</span>
+                </li>
+              </ul>
+            </details>
+
+            <ChatTicketGroup
+              v-else-if="block.kind === 'tickets'"
+              :events="block.events.filter((e) => e.ticket)"
+              :project-id="conversation.projectId"
+            />
+
+            <MarkdownView
+              v-else-if="block.event.kind === 'text'"
+              :source="block.event.text"
+              class="message-body"
+            />
+
+            <template v-else-if="block.event.kind === 'question' && block.event.question">
+              <QuestionForm
+                v-if="
+                  block.event.question.answer === undefined &&
+                  conversation.status === 'waiting_input'
+                "
+                :question="asked(block.event)"
+                compact
+                :send="(body) => chat.answer(conversation.id, block.event.id, body)"
+              />
+              <div v-else class="answered">
+                <span class="answered-label">{{
+                  block.event.question.answer !== undefined
+                    ? $t('chatThread.answered')
+                    : $t('chatThread.unanswered')
+                }}</span>
+                <span class="answered-question">{{ block.event.text }}</span>
+                <span v-if="block.event.question.answer !== undefined" class="answered-answer">
+                  <AppIcon name="check" :size="16" :stroke-width="2.2" class="answered-check" />
+                  {{ block.event.question.answer }}
+                </span>
+              </div>
+            </template>
+
+            <p v-else-if="block.event.kind === 'error'" class="error" role="alert">
+              {{ block.event.text }}
+            </p>
+            <p v-else class="status">{{ block.event.text }}</p>
+          </template>
+
+          <p v-if="!done(item)" class="thinking" role="status">
+            <span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>
+            <span class="visually-hidden">{{ $t('chatThread.thinking') }}</span>
           </p>
-          <p v-else class="answered-answer muted">{{ $t('chatThread.noAnswer') }}</p>
+          <div v-else-if="texts(item).length" class="turn-foot">
+            <button
+              type="button"
+              class="foot-btn"
+              :aria-label="$t('chatThread.copyLabel')"
+              @click="copy(item)"
+            >
+              <AppIcon :name="copied === item.id ? 'check' : 'copy'" :size="15" />
+              {{ copied === item.id ? $t('chatThread.copied') : $t('chatThread.copy') }}
+            </button>
+            <span class="foot-meta">
+              {{ clock(item.last.at) }}
+              <template v-if="item.askedAt"> · {{ duration(item.askedAt, item.last.at) }}</template>
+            </span>
+          </div>
         </div>
-      </template>
-      <p v-else-if="block.event.kind === 'error'" class="error" role="alert">
-        {{ block.event.text }}
-      </p>
-      <p v-else class="status">{{ clock(block.event.at) }} · {{ block.event.text }}</p>
+      </div>
     </template>
-    <p v-if="conversation.status === 'running'" class="thinking" role="status">
+
+    <div v-if="pendingTurn" class="turn">
       <span class="avatar" aria-hidden="true">{{ avatar }}</span>
-      <span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>
-      <span class="visually-hidden">{{ $t('chatThread.thinking') }}</span>
-    </p>
+      <div class="turn-body">
+        <div class="turn-head">
+          <strong>{{ agentName }}</strong>
+        </div>
+        <p class="thinking" role="status">
+          <span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>
+          <span class="visually-hidden">{{ $t('chatThread.thinking') }}</span>
+        </p>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -142,41 +260,102 @@ const asked = (event: ChatEvent) => ({
 .thread {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 18px;
 }
-.message {
+.day {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--subtle);
+}
+.day::before,
+.day::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-soft);
+}
+.user {
+  align-self: flex-end;
+  max-width: min(560px, 88%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.user-label {
+  font-size: 12px;
+  color: var(--subtle);
+}
+.bubble {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--accent-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mention {
+  font-weight: 600;
+  color: var(--accent-strong);
+  text-decoration: none;
+}
+.mention:hover {
+  text-decoration: underline;
+}
+.turn {
   display: flex;
   gap: 12px;
 }
 .avatar {
   flex: 0 0 auto;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius);
   background: var(--rail-selected);
   color: var(--on-rail);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
 }
+.turn-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.turn-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-top: 3px;
+  font-size: 12px;
+  color: var(--subtle);
+}
+.turn-head strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
 .message-body {
-  padding-top: 5px;
   min-width: 0;
 }
 .tools {
-  margin-left: 44px;
-  border-radius: 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
   background: var(--surface-subtle);
 }
 .tools summary {
-  min-height: 36px;
+  min-height: 40px;
   padding: 0 12px;
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   list-style: none;
   cursor: pointer;
@@ -185,16 +364,28 @@ const asked = (event: ChatEvent) => ({
   display: none;
 }
 .count {
+  flex: 0 0 auto;
+  font-weight: 500;
   color: var(--text);
 }
 .names {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 12px;
+}
+.chevron {
+  flex: 0 0 auto;
+  transition: transform 0.15s;
+}
+.tools[open] .chevron {
+  transform: rotate(90deg);
 }
 .tools ul {
   margin: 0;
-  padding: 0 12px 10px;
+  padding: 0 12px 12px 38px;
   list-style: none;
   display: flex;
   flex-direction: column;
@@ -208,76 +399,88 @@ const asked = (event: ChatEvent) => ({
 }
 .tool {
   flex: 0 0 auto;
+  min-width: 80px;
   color: var(--accent-strong);
 }
 .text {
   color: var(--muted);
   overflow-wrap: anywhere;
 }
-.user {
-  align-self: flex-end;
-  max-width: min(560px, 85%);
-  padding: 10px 14px;
-  border-radius: 12px 12px 4px 12px;
-  background: var(--accent-soft);
-}
-.user-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--accent-strong);
-}
-.mention {
-  font-weight: 600;
-  color: var(--accent-strong);
-}
-.user p {
-  margin: 4px 0 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.question {
-  margin-left: 44px;
-}
 .answered {
-  margin-left: 44px;
-  padding: 10px 14px;
-  border-left: 3px solid var(--accent);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  background: var(--surface-muted);
   font-size: 14px;
 }
-.answered p {
-  margin: 0;
+.answered-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
 }
 .answered-question {
-  font-weight: 600;
+  font-weight: 500;
 }
 .answered-answer {
-  margin-top: 4px !important;
+  display: flex;
+  gap: 8px;
   white-space: pre-wrap;
   color: var(--text-secondary);
 }
-.muted {
-  color: var(--subtle);
+.answered-check {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--ok);
 }
 .status {
-  margin: 0 0 0 44px;
+  margin: 0;
   font-size: 12px;
   color: var(--subtle);
   overflow-wrap: anywhere;
 }
 .error {
-  margin: 0 0 0 44px;
+  margin: 0;
   padding: 10px 14px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--danger-soft);
   color: var(--danger);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+.turn-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: -4px 0 0 -8px;
+}
+.foot-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+}
+.foot-btn:hover {
+  background: var(--surface-subtle);
+  color: var(--text);
+}
+.foot-meta {
+  font-size: 12px;
+  color: var(--subtle);
+}
 .thinking {
   margin: 0;
   display: flex;
   align-items: center;
-  gap: 12px;
+  min-height: 24px;
 }
 .dots {
   display: flex;
