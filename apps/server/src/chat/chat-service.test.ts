@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import type { ChatEvent, Conversation, Ticket } from '@kanbrigade/shared'
+import type { ChatEvent, Conversation, ConversationMatch, Ticket } from '@kanbrigade/shared'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildApp, type App } from '../app.js'
 import { config } from '../config.js'
@@ -185,6 +185,7 @@ describe('agent de discussion', () => {
   it('crée un ticket en Backlog, dans le clone du dépôt, avec le prompt système au premier tour', async () => {
     const conversation = await say(id, 'CREATE un ticket pour partager une liste')
     expect(conversation.title).toBe('CREATE un ticket pour partager une liste')
+    expect(conversation).toMatchObject({ ticketCount: 1, pinned: false })
 
     const ctx = runner.opened[0]!
     // Its own checkout of the remote's main branch, not the clone.
@@ -224,6 +225,8 @@ describe('agent de discussion', () => {
       before: { status: 'backlog', body: '## Contexte\nPartager une liste.' },
       after: { status: 'ready' },
     })
+    // The same ticket, counted once.
+    expect((await get<Conversation>(`/api/conversations/${id}`)).ticketCount).toBe(1)
   })
 
   it('met la copie du code à jour avant chaque tour et le dit à l’agent', async () => {
@@ -266,6 +269,7 @@ describe('agent de discussion', () => {
     expect(
       (await app.inject({ method: 'GET', url: '/api/projects/carnet/tickets/1' })).statusCode,
     ).toBe(404)
+    expect((await get<Conversation>(`/api/conversations/${id}`)).ticketCount).toBe(0)
 
     await say(id, 'Merci')
     expect(runner.prompts.at(-1)).toContain("Depuis ton dernier message, l'utilisateur a annulé :")
@@ -389,6 +393,43 @@ describe('agent de discussion', () => {
     expect(runner.prompts.at(-1)).not.toContain('Projets cités')
     expect(runner.prompts.at(-1)).toContain('du projet atelier (supprimé)')
     expect(runner.opened.at(-1)!.additionalDirectories).toEqual([otherCode])
+  })
+
+  it('renames and pins the conversation without moving it in the history', async () => {
+    const before = await get<Conversation>(`/api/conversations/${id}`)
+    const closed = runner.closed
+    const patch = (payload: object) =>
+      app.inject({ method: 'PATCH', url: `/api/conversations/${id}`, payload })
+    expect((await patch({ title: '  ' })).statusCode).toBe(400)
+    const response = await patch({ title: ' Partage de listes ', pinned: true })
+    expect(response.json<Conversation>()).toMatchObject({
+      title: 'Partage de listes',
+      pinned: true,
+      model: before.model,
+      updatedAt: before.updatedAt,
+    })
+    // Renaming does not touch the agent's session.
+    expect(runner.closed).toBe(closed)
+    expect((await thread(id)).at(-1)!.text).not.toMatch(/^Modèle/)
+  })
+
+  it('finds the conversations whose messages contain a text', async () => {
+    const search = async (q: string) =>
+      app.inject({
+        method: 'GET',
+        url: `/api/projects/carnet/conversations/search?q=${encodeURIComponent(q)}`,
+      })
+    const found = await search('POUR PARTAGER')
+    expect(found.json<ConversationMatch[]>()).toEqual([
+      {
+        conversationId: id,
+        eventId: expect.any(Number),
+        snippet: 'CREATE un ticket pour partager une liste',
+      },
+    ])
+    // `%` and `_` are searched as such.
+    expect((await search('a%')).json()).toEqual([])
+    expect((await search('a')).statusCode).toBe(400)
   })
 
   it('supprime la discussion et arrête son agent', async () => {

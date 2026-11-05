@@ -20,6 +20,10 @@ export const Conversation = z.object({
   status: ConversationStatus,
   /** Other projects cited in the conversation: the agent reads their code and tickets. */
   linkedProjectIds: z.array(z.string()),
+  /** Kept at the top of the history. */
+  pinned: z.boolean(),
+  /** Tickets the agent created or changed in the conversation, changes undone excluded. */
+  ticketCount: z.number().int().nonnegative(),
   costUsd: z.number().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -96,9 +100,13 @@ export const CreateConversationBody = z.object({
 })
 export type CreateConversationBody = z.input<typeof CreateConversationBody>
 
+export const ConversationTitle = z.string().trim().min(1).max(120)
+
 export const UpdateConversationBody = z.object({
   /** Model of the next messages; empty: the harness default. */
-  model: ModelName,
+  model: ModelName.optional(),
+  title: ConversationTitle.optional(),
+  pinned: z.boolean().optional(),
 })
 export type UpdateConversationBody = z.input<typeof UpdateConversationBody>
 
@@ -110,6 +118,18 @@ export const SendChatMessageBody = z.object({
   projectIds: z.array(z.string()).max(10).default([]),
 })
 export type SendChatMessageBody = z.input<typeof SendChatMessageBody>
+
+export const SearchConversationsQuery = z.object({ q: z.string().trim().min(2).max(100) })
+export type SearchConversationsQuery = z.infer<typeof SearchConversationsQuery>
+
+/** A conversation whose messages contain the text searched, with the passage found. */
+export const ConversationMatch = z.object({
+  conversationId: z.string(),
+  eventId: z.number(),
+  /** Passage of the message around the text found. */
+  snippet: z.string(),
+})
+export type ConversationMatch = z.infer<typeof ConversationMatch>
 
 export const AnswerChatQuestionBody = AnswerQuestionBody
 export type AnswerChatQuestionBody = AnswerQuestionBody

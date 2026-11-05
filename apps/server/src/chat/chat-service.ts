@@ -14,13 +14,14 @@ import {
   type ChatTicketAction,
   type ColumnId,
   type Conversation,
+  type ConversationMatch,
   type Project,
   type RunEventKind,
   type Ticket,
   type TicketId,
   type TicketSnapshot,
 } from '@kanbrigade/shared'
-import { and, asc, desc, eq, inArray } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
 import { agentEnv } from '../agents/agent-env.js'
 import { firstLine, type AskInput } from '../agents/agent-runner.js'
@@ -50,6 +51,11 @@ const IDLE_MS = 15 * 60_000
 const CARD_TOOLS = new Set(['create_ticket', 'update_ticket'])
 
 const DEFAULT_TITLE = 'Nouvelle discussion'
+
+/** Conversations returned by a search of the messages. */
+const SEARCH_LIMIT = 20
+/** Characters kept on each side of the text found in a message. */
+const SNIPPET_CONTEXT = 40
 
 interface LiveAgent {
   projectId: string
@@ -111,22 +117,61 @@ export class ChatService {
   // ── Reading ──────────────────────────────────────────────────────────────
 
   list(projectId: string): Conversation[] {
-    return this.db
+    const rows = this.db
       .select()
       .from(conversations)
       .where(eq(conversations.projectId, projectId))
       .orderBy(desc(conversations.updatedAt))
       .all()
-      .map(toConversation)
+    const counts = this.#ticketCounts(rows.map((r) => r.id))
+    return rows.map((row) => toConversation(row, counts.get(row.id) ?? 0))
   }
 
   get(id: string): Conversation {
-    return toConversation(this.#row(id))
+    return this.#toConversation(this.#row(id))
   }
 
   findByMcpToken(token: string): Conversation | undefined {
     const row = this.db.select().from(conversations).where(eq(conversations.mcpToken, token)).get()
-    return row && toConversation(row)
+    return row && this.#toConversation(row)
+  }
+
+  /**
+   * Conversations of the project whose messages (the user's and the agent's) contain `query`,
+   * most recent first, with the first passage found in each.
+   */
+  search(projectId: string, query: string): ConversationMatch[] {
+    const needle = query.trim().toLowerCase()
+    const pattern = `%${needle.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+    const rows = this.db
+      .select({
+        conversationId: conversationEvents.conversationId,
+        eventId: conversationEvents.id,
+        text: conversationEvents.text,
+      })
+      .from(conversationEvents)
+      .innerJoin(conversations, eq(conversations.id, conversationEvents.conversationId))
+      .where(
+        and(
+          eq(conversations.projectId, projectId),
+          inArray(conversationEvents.kind, ['user', 'text']),
+          // LIKE ignores the case of ASCII letters only.
+          sql`${conversationEvents.text} like ${pattern} escape '\\'`,
+        ),
+      )
+      .orderBy(desc(conversations.updatedAt), asc(conversationEvents.id))
+      .all()
+    const matches = new Map<string, ConversationMatch>()
+    for (const row of rows) {
+      if (matches.has(row.conversationId)) continue
+      matches.set(row.conversationId, {
+        conversationId: row.conversationId,
+        eventId: row.eventId,
+        snippet: snippet(row.text, needle),
+      })
+      if (matches.size === SEARCH_LIMIT) break
+    }
+    return [...matches.values()]
   }
 
   thread(id: string): ChatEvent[] {
@@ -168,19 +213,28 @@ export class ChatService {
   }
 
   /**
-   * Changes the model of the next messages. The agent's process stops: the next message resumes
-   * its session with the new model.
+   * Renames or pins the conversation, or changes the model of the next messages: the agent's
+   * process then stops, and the next message resumes its session with the new model.
    */
   update(id: string, input: UpdateConversationBody): Conversation {
     const body = UpdateConversationBody.parse(input)
     const conversation = this.get(id)
-    if (conversation.status !== 'idle') {
+    const modelChanged = body.model !== undefined && (conversation.model ?? '') !== body.model
+    if (modelChanged && conversation.status !== 'idle') {
       throw conflict('Changez de modèle une fois que l’agent a fini de répondre')
     }
-    if ((conversation.model ?? '') === body.model) return conversation
-    this.#stop(id)
-    this.#update(id, { model: body.model })
-    this.#emit(id, 'status', `Modèle : ${body.model || 'défaut du harnais'}`)
+    const patch: Partial<ConversationRow> = {
+      ...(body.title !== undefined && body.title !== conversation.title && { title: body.title }),
+      ...(body.pinned !== undefined &&
+        body.pinned !== conversation.pinned && { pinned: body.pinned }),
+    }
+    if (!modelChanged && !Object.keys(patch).length) return conversation
+    if (modelChanged) {
+      this.#stop(id)
+      patch.model = body.model
+    }
+    this.#update(id, patch)
+    if (modelChanged) this.#emit(id, 'status', `Modèle : ${body.model || 'défaut du harnais'}`)
     return this.#publish(id)
   }
 
@@ -320,7 +374,9 @@ export class ChatService {
         : `ta modification du ticket ${ticket} (remis comme avant)`,
     )
     this.#undone.set(id, notes)
-    return this.#updateEvent(eventId, { ticket: { ...action, undone: true } })
+    const updated = this.#updateEvent(eventId, { ticket: { ...action, undone: true } })
+    this.#publish(id)
+    return updated
   }
 
   // ── Lifecycle ────────────────────────────────────────────────────────────
@@ -740,6 +796,7 @@ export class ChatService {
   #recordAction(id: string, action: Omit<ChatTicketAction, 'undone'>) {
     const title = action.after.title
     this.#emit(id, 'ticket', title, undefined, { ticket: { ...action, undone: false } })
+    this.#publish(id)
   }
 
   // ── Internal ─────────────────────────────────────────────────────────────
@@ -761,6 +818,35 @@ export class ChatService {
   #model(project: Project, agent: Conversation['agent']): string {
     const forSpec = project.defaultAgents.spec === agent ? project.models.spec : ''
     return forSpec || this.settings.get().harnessModels[agent] || ''
+  }
+
+  #toConversation(row: ConversationRow): Conversation {
+    return toConversation(row, this.#ticketCounts([row.id]).get(row.id) ?? 0)
+  }
+
+  /** Tickets created or changed in each conversation, changes undone excluded. */
+  #ticketCounts(ids: string[]): Map<string, number> {
+    const counts = new Map<string, number>()
+    if (!ids.length) return counts
+    const rows = this.db
+      .select({
+        conversationId: conversationEvents.conversationId,
+        ticket: conversationEvents.ticket,
+      })
+      .from(conversationEvents)
+      .where(
+        and(inArray(conversationEvents.conversationId, ids), eq(conversationEvents.kind, 'ticket')),
+      )
+      .all()
+    const seen = new Set<string>()
+    for (const { conversationId, ticket } of rows) {
+      if (!ticket || ticket.undone) continue
+      const key = `${conversationId}:${ticket.projectId ?? ''}:${ticket.ticketId}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      counts.set(conversationId, (counts.get(conversationId) ?? 0) + 1)
+    }
+    return counts
   }
 
   #row(id: string): ConversationRow {
@@ -860,7 +946,17 @@ function snapshot(ticket: Ticket): TicketSnapshot {
   }
 }
 
-function toConversation(row: ConversationRow): Conversation {
+/** Passage of `text` around the first occurrence of `needle` (lower case), on one line. */
+function snippet(text: string, needle: string): string {
+  const flat = text.replace(/\s+/g, ' ').trim()
+  const at = flat.toLowerCase().indexOf(needle)
+  if (at === -1) return flat.slice(0, SNIPPET_CONTEXT * 2)
+  const start = Math.max(0, at - SNIPPET_CONTEXT)
+  const end = Math.min(flat.length, at + needle.length + SNIPPET_CONTEXT)
+  return `${start > 0 ? '…' : ''}${flat.slice(start, end)}${end < flat.length ? '…' : ''}`
+}
+
+function toConversation(row: ConversationRow, ticketCount: number): Conversation {
   return {
     id: row.id,
     projectId: row.projectId,
@@ -869,6 +965,8 @@ function toConversation(row: ConversationRow): Conversation {
     model: row.model || undefined,
     status: row.status,
     linkedProjectIds: row.linkedProjects,
+    pinned: row.pinned,
+    ticketCount,
     costUsd: row.costUsd ?? undefined,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,

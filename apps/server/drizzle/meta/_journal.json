@@ -120,6 +120,13 @@
       "when": 1793569407378,
       "tag": "0016_project_skills",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1793905123213,
+      "tag": "0017_conversation_pinned",
+      "breakpoints": true
     }
   ]
 }

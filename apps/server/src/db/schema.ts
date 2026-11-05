@@ -254,6 +254,8 @@ export const conversations = sqliteTable(
       .$type<string[]>()
       .notNull()
       .default([]),
+    /** Kept at the top of the history. */
+    pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
     /** Session of the agent, resumed after its process stopped (idle, restart). */
     sessionId: text('session_id'),
     /** Token that authenticates the agent with the platform MCP server. */

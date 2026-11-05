@@ -91,6 +91,24 @@ export const useChatStore = defineStore('chat', () => {
     upsert(await api.updateConversation(id, { model }))
   }
 
+  async function rename(id: string, title: string) {
+    upsert(await api.updateConversation(id, { title }))
+  }
+
+  async function setPinned(id: string, pinned: boolean) {
+    upsert(await api.updateConversation(id, { pinned }))
+  }
+
+  /** Conversations of the project whose messages contain `query`, with the passage found. */
+  function search(projectId: string, query: string) {
+    return api.searchConversations(projectId, query)
+  }
+
+  /** Undoes the changes still standing, the most recent first, as the server requires. */
+  async function undoAll(id: string, eventIds: number[]) {
+    for (const eventId of [...eventIds].sort((a, b) => b - a)) await undo(id, eventId)
+  }
+
   async function send(
     id: string,
     text: string,
@@ -169,6 +187,10 @@ export const useChatStore = defineStore('chat', () => {
     loadEvents,
     create,
     setModel,
+    rename,
+    setPinned,
+    search,
+    undoAll,
     send,
     cancel,
     answer,
