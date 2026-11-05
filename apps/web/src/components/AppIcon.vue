@@ -37,6 +37,7 @@ export type IconName =
   | 'undo'
   | 'arrow-up'
   | 'arrow-right'
+  | 'arrow-left'
   | 'file'
 
 withDefaults(defineProps<{ name: IconName; size?: number; strokeWidth?: number }>(), {
@@ -161,6 +162,7 @@ withDefaults(defineProps<{ name: IconName; size?: number; strokeWidth?: number }
     <path v-else-if="name === 'undo'" d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />
     <path v-else-if="name === 'arrow-up'" d="M12 19V5M5 12l7-7 7 7" />
     <path v-else-if="name === 'arrow-right'" d="M5 12h14M13 6l6 6-6 6" />
+    <path v-else-if="name === 'arrow-left'" d="M19 12H5M11 6l-6 6 6 6" />
     <path v-else-if="name === 'file'" d="M14 3H6v18h12V7zM14 3v4h4" />
   </svg>
 </template>

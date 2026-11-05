@@ -716,6 +716,9 @@ export const en: typeof fr = {
   preview: {
     title: 'Preview',
     ticket: 'Ticket #{id}',
+    backToTicket: 'Back to the ticket',
+    ticketShort: 'Ticket',
+    leaveHint: 'Back to the ticket: the preview keeps running on the server.',
     device: 'Device',
     computer: 'Computer',
     phone: 'Phone',

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ConsoleLevel, PreviewServerMessage } from '@kanbrigade/shared'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import BrowserScreen from '@/components/BrowserScreen.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
@@ -14,6 +15,7 @@ const props = defineProps<{ projectId: string; ticketId: number }>()
 const LOG_LIMIT = 200_000
 const CONSOLE_LIMIT = 500
 
+const router = useRouter()
 const isMobile = useIsMobile()
 const coarse = window.matchMedia('(pointer: coarse)').matches
 const projects = useProjectsStore()
@@ -27,6 +29,23 @@ const ticket = computed(() => tickets.find(props.projectId, props.ticketId))
 const preview = computed(() => previews.forTicket(props.projectId, props.ticketId))
 const status = computed(() => preview.value?.status ?? 'stopped')
 const active = computed(() => status.value !== 'stopped')
+const pending = computed(() => status.value === 'installing' || status.value === 'starting')
+const statusLabel = computed(() => previewStatusLabel(status.value))
+
+const ticketRoute = computed(() => ({
+  name: 'ticket' as const,
+  params: { projectId: props.projectId, ticketId: props.ticketId },
+}))
+const ticketHref = computed(() => router.resolve(ticketRoute.value).href)
+
+/** Back to the ticket: through the history when the ticket opened this page, not one more entry. */
+function leave(event: MouseEvent) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  const back: unknown = window.history.state?.back
+  if (back === router.resolve(ticketRoute.value).fullPath) router.back()
+  else void router.push(ticketRoute.value)
+}
 
 /** Phone emulation: always on a phone, chosen on a computer. */
 const phoneMode = ref(isMobile.value)
@@ -136,30 +155,30 @@ const CONSOLE_MARKS: Record<ConsoleLevel, string> = {
 
 <template>
   <div class="preview-page">
-    <header class="page-header">
-      <nav :aria-label="$t('common.breadcrumb')" class="breadcrumb">
-        <span class="scope scope-project">{{ $t('sidebar.project') }}</span>
-        <RouterLink :to="{ name: 'board', params: { projectId } }">{{
-          project?.name ?? projectId
-        }}</RouterLink>
-        <span aria-hidden="true">/</span>
-        <RouterLink :to="{ name: 'ticket', params: { projectId, ticketId } }">
-          #{{ ticketId }}
-        </RouterLink>
-        <span aria-hidden="true">/</span>
-        <span>{{ $t('preview.title') }}</span>
-      </nav>
-      <div class="row">
-        <h1>{{ ticket?.title ?? $t('preview.ticket', { id: ticketId }) }}</h1>
-        <span class="chip" :class="PREVIEW_STATUS_CHIPS[status]">
-          <span
-            v-if="status === 'installing' || status === 'starting'"
-            class="dot"
-            aria-hidden="true"
-          ></span
-          >{{ previewStatusLabel(status) }}
-        </span>
-        <span class="spacer"></span>
+    <header class="topbar">
+      <a :href="ticketHref" class="btn btn-sm exit" :title="$t('preview.leaveHint')" @click="leave">
+        <AppIcon name="chevron-left" :size="16" />
+        {{ isMobile ? $t('preview.ticketShort') : $t('preview.backToTicket') }}
+      </a>
+      <div class="heading">
+        <nav v-if="!isMobile" :aria-label="$t('common.breadcrumb')" class="context">
+          <RouterLink :to="{ name: 'board', params: { projectId } }">{{
+            project?.name ?? projectId
+          }}</RouterLink>
+          <span aria-hidden="true">·</span>
+          <span>#{{ ticketId }}</span>
+          <span aria-hidden="true">·</span>
+          <span>{{ $t('preview.title') }}</span>
+        </nav>
+        <h1 :title="ticket?.title">
+          {{ ticket?.title ?? $t('preview.ticket', { id: ticketId }) }}
+        </h1>
+      </div>
+      <span class="chip status" :class="PREVIEW_STATUS_CHIPS[status]" :title="statusLabel">
+        <span class="dot" :class="{ pulse: pending }" aria-hidden="true"></span>
+        <span :class="{ 'visually-hidden': isMobile }">{{ statusLabel }}</span>
+      </span>
+      <div class="actions">
         <div v-if="!isMobile" role="group" :aria-label="$t('preview.device')" class="segmented">
           <button type="button" :aria-pressed="!phoneMode" @click="phoneMode = false">
             <AppIcon name="monitor" :size="15" /> {{ $t('preview.computer') }}
@@ -169,43 +188,61 @@ const CONSOLE_MARKS: Record<ConsoleLevel, string> = {
           </button>
         </div>
         <template v-if="active">
-          <button type="button" class="btn" :disabled="busy" @click="restart">
-            {{ $t('preview.restart') }}
+          <button
+            v-if="!isMobile"
+            type="button"
+            class="btn btn-sm"
+            :disabled="busy"
+            @click="restart"
+          >
+            <AppIcon name="refresh" :size="14" /> {{ $t('preview.restart') }}
           </button>
-          <button type="button" class="btn btn-danger" :disabled="busy" @click="stop">
-            {{ $t('preview.stop') }}
+          <button
+            type="button"
+            class="btn btn-sm btn-danger"
+            :class="{ icon: isMobile }"
+            :aria-label="$t('preview.stop')"
+            :title="$t('preview.stop')"
+            :disabled="busy"
+            @click="stop"
+          >
+            <AppIcon name="stop" :size="14" />
+            <template v-if="!isMobile">{{ $t('preview.stop') }}</template>
           </button>
         </template>
-        <button v-else type="button" class="btn btn-primary" :disabled="busy" @click="start">
-          {{ $t('startRun.start') }}
+        <button v-else type="button" class="btn btn-sm btn-primary" :disabled="busy" @click="start">
+          <AppIcon name="play" :size="14" /> {{ $t('startRun.start') }}
         </button>
       </div>
-      <p v-if="actionError" class="error-text" role="alert">{{ actionError }}</p>
     </header>
+    <p v-if="actionError" class="action-error error-text" role="alert">{{ actionError }}</p>
 
     <div class="toolbar">
       <button
         type="button"
         class="btn btn-sm btn-ghost icon"
         :aria-label="$t('preview.back')"
+        :title="$t('preview.back')"
         :disabled="!screen?.page?.canGoBack"
         @click="screen?.back()"
       >
-        <AppIcon name="chevron-left" :size="18" />
+        <AppIcon name="arrow-left" :size="16" />
       </button>
       <button
         type="button"
         class="btn btn-sm btn-ghost icon"
         :aria-label="$t('preview.forward')"
+        :title="$t('preview.forward')"
         :disabled="!screen?.page?.canGoForward"
         @click="screen?.forward()"
       >
-        <AppIcon name="chevron-right" :size="18" />
+        <AppIcon name="arrow-right" :size="16" />
       </button>
       <button
         type="button"
         class="btn btn-sm btn-ghost icon"
         :aria-label="$t('preview.reload')"
+        :title="$t('preview.reload')"
         :disabled="status !== 'running'"
         @click="screen?.reload()"
       >
@@ -345,12 +382,89 @@ const CONSOLE_MARKS: Record<ConsoleLevel, string> = {
   height: 100vh;
   height: 100dvh;
 }
-.page-header {
+.topbar {
   flex: 0 0 auto;
-  padding-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
 }
-.page-header .error-text {
+.exit {
+  flex: 0 0 auto;
+  padding-left: 8px;
+}
+.heading {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
+}
+.context {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--subtle);
+  white-space: nowrap;
+}
+.context a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  text-decoration: none;
+}
+.context a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+.heading h1 {
   margin: 0;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status {
+  flex: 0 0 auto;
+}
+.status .dot {
+  width: 7px;
+  height: 7px;
+}
+.status .dot.pulse {
+  animation: preview-pulse 1.4s ease-in-out infinite;
+}
+@keyframes preview-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .status .dot.pulse {
+    animation: none;
+  }
+}
+.actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.action-error {
+  margin: 0;
+  padding: 6px 16px;
+  background: var(--danger-soft);
+  font-size: 13px;
 }
 .segmented button {
   display: inline-flex;
@@ -361,9 +475,9 @@ const CONSOLE_MARKS: Record<ConsoleLevel, string> = {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 8px 32px;
-  background: var(--surface);
+  gap: 2px;
+  padding: 6px 16px;
+  background: var(--surface-subtle);
   border-bottom: 1px solid var(--border);
 }
 .icon {
@@ -374,15 +488,19 @@ const CONSOLE_MARKS: Record<ConsoleLevel, string> = {
 .address {
   flex: 1 1 auto;
   min-width: 0;
+  margin-left: 6px;
 }
 .address .input {
   width: 100%;
   height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--surface);
   font-size: 13px;
 }
 .notice {
   margin: 0;
-  padding: 6px 32px;
+  padding: 6px 16px;
   background: var(--warn-soft);
   color: var(--warn-text);
   font-size: 13px;
@@ -496,8 +614,31 @@ const CONSOLE_MARKS: Record<ConsoleLevel, string> = {
 }
 
 @media (max-width: 720px) {
+  .topbar {
+    gap: 8px;
+    min-height: 52px;
+    padding: 6px 12px;
+  }
+  .heading {
+    flex: 1 1 auto;
+    padding-left: 8px;
+  }
+  .actions {
+    margin-left: 0;
+  }
+  /* Only the dot on a phone: the label stays for screen readers and in the tooltip. */
+  .status {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .status .dot {
+    width: 10px;
+    height: 10px;
+  }
   .toolbar,
-  .notice {
+  .notice,
+  .action-error {
     padding-left: 12px;
     padding-right: 12px;
   }

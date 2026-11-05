@@ -730,6 +730,9 @@ export const fr = {
   preview: {
     title: 'Prévisualisation',
     ticket: 'Ticket #{id}',
+    backToTicket: 'Retour au ticket',
+    ticketShort: 'Ticket',
+    leaveHint: 'Revenir au ticket : la prévisualisation continue de tourner sur le serveur.',
     device: 'Appareil',
     computer: 'Ordinateur',
     phone: 'Téléphone',
