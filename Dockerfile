@@ -1,5 +1,5 @@
 FROM node:24-bookworm-slim AS base
-RUN npm install --global pnpm@11.1.2
+RUN npm install --global pnpm@12.18.0
 WORKDIR /app
 
 FROM base AS build
