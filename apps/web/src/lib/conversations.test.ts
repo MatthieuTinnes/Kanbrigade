@@ -107,18 +107,22 @@ describe('conversationMarkdown', () => {
       after: { title: `Ticket ${ticketId}`, body: '', status: 'backlog' as const },
       undone,
     })
-    const markdown = conversationMarkdown(conversation(), [
-      event({ kind: 'user', text: 'Découpe l’import' }),
-      event({ kind: 'tool', tool: 'Read', text: 'gitlab.ts' }),
-      event({ kind: 'text', text: 'Voici deux tickets.' }),
-      event({ kind: 'ticket', ticket: ticket(42, false) }),
-      event({ kind: 'ticket', ticket: ticket(43, true) }),
-      event({
-        kind: 'question',
-        text: 'Issues fermées ?',
-        question: { options: [], multiSelect: false, answer: 'Non' },
-      }),
-    ])
+    const markdown = conversationMarkdown(
+      conversation(),
+      [
+        event({ kind: 'user', text: 'Découpe l’import' }),
+        event({ kind: 'tool', tool: 'Read', text: 'gitlab.ts' }),
+        event({ kind: 'text', text: 'Voici deux tickets.' }),
+        event({ kind: 'ticket', ticket: ticket(42, false) }),
+        event({ kind: 'ticket', ticket: ticket(43, true) }),
+        event({
+          kind: 'question',
+          text: 'Issues fermées ?',
+          question: { options: [], multiSelect: false, answer: 'Non' },
+        }),
+      ],
+      now,
+    )
     expect(markdown).toBe(
       [
         '# Import GitLab',
