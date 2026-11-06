@@ -70,11 +70,15 @@ export function columnColor(id: ColumnId): string {
 export const normalize = (value: string) => value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
 /** The conversation as Markdown: messages, ticket changes and answered questions. */
-export function conversationMarkdown(conversation: Conversation, events: ChatEvent[]): string {
+export function conversationMarkdown(
+  conversation: Conversation,
+  events: ChatEvent[],
+  now = new Date(),
+): string {
   const agent = AGENT_LABELS[conversation.agent]
   const parts = [`# ${conversation.title}`]
   for (const event of events) {
-    const at = clock(event.at)
+    const at = clock(event.at, now)
     if (event.kind === 'user') parts.push(`**${t('runThread.you')}** · ${at}\n\n${event.text}`)
     else if (event.kind === 'text') parts.push(`**${agent}** · ${at}\n\n${event.text}`)
     else if (event.kind === 'error') parts.push(`> ${event.text}`)
