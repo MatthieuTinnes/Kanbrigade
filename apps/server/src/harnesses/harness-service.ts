@@ -27,6 +27,8 @@ import { exec, tryExec } from '../lib/exec.js'
 import { conflict } from '../lib/http-error.js'
 import { AcpProcess, isAuthError } from './acp-process.js'
 import { HARNESS_DEFINITIONS, type HarnessDefinition } from './catalog.js'
+import { HARNESS_LOCKFILES } from './lockfiles.js'
+import { harnessManifest } from './manifest.js'
 
 /** How long the check of a harness (login, models) is kept. */
 const CHECK_TTL_MS = 3600_000
@@ -124,19 +126,14 @@ export class HarnessService {
     const target = join(harnessDir, versionDir)
     try {
       await mkdir(target, { recursive: true })
-      await writeFile(join(target, 'package.json'), '{"private":true}\n')
-      await exec(
-        'npm',
-        [
-          'install',
-          '--no-audit',
-          '--no-fund',
-          '--loglevel=error',
-          '--omit=dev',
-          ...definition.packages,
-        ],
-        { cwd: target, timeoutMs: INSTALL_TIMEOUT_MS },
-      )
+      // The committed lockfile: the same dependency tree everywhere, integrity checked.
+      const manifest = harnessManifest(definition.packages)
+      await writeFile(join(target, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`)
+      await writeFile(join(target, 'package-lock.json'), JSON.stringify(HARNESS_LOCKFILES[id]))
+      await exec('npm', ['ci', '--no-audit', '--no-fund', '--loglevel=error', '--omit=dev'], {
+        cwd: target,
+        timeoutMs: INSTALL_TIMEOUT_MS,
+      })
       await writeFile(join(target, MARKER), `${definition.version}\n`)
       // Atomic switch of the `current` link.
       const link = join(harnessDir, `current-${versionDir}`)

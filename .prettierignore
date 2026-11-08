@@ -1,3 +1,4 @@
 dist
 drizzle
 pnpm-lock.yaml
+apps/server/src/harnesses/locks

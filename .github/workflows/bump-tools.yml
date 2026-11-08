@@ -55,7 +55,8 @@ jobs:
       - name: Detect changes
         id: changes
         run: |
-          if git diff --quiet -- apps/server/src; then
+          # Untracked too: the lockfile of a new harness.
+          if [ -z "$(git status --porcelain -- apps/server/src)" ]; then
             echo "Every tool of the $GROUP group is at its latest version."
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
@@ -95,7 +96,8 @@ jobs:
             echo '## Tests'
             echo
             echo 'Versions and checksums from `pnpm tools:bump` (the published checksums; the'
-            echo 'archive’s own for Chromium, which publishes none). `pnpm lint`, `pnpm typecheck`'
+            echo 'archive’s own for Chromium, which publishes none; npm lockfiles for the'
+            echo 'harnesses). `pnpm lint`, `pnpm typecheck`'
             echo 'and `pnpm test` passed in the `Bump tools` workflow. Once deployed, the'
             echo 'update is offered in the settings.'
             if [ "$GROUP" = harnesses ]; then
@@ -108,7 +110,8 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git switch -C "$BRANCH"
-          git add apps/server/src/dev-tools/versions.json apps/server/src/harnesses/versions.json
+          git add apps/server/src/dev-tools/versions.json apps/server/src/harnesses/versions.json \
+            apps/server/src/harnesses/locks
           git commit -qm "$subject"
           git push --force origin "$BRANCH"
 
