@@ -1,0 +1,124 @@
+name: Bump tools
+
+# Weekly, or by hand: bumps the pinned versions of the tools Kanbrigade
+# installs on demand to their latest upstream releases (`pnpm tools:bump`),
+# checks them like deploy.yml does, then opens or updates one PR per group:
+# `tools` (mise, gh, glab, Chromium, JDK 17) and `harnesses`, apart since they
+# are the most coupled to Kanbrigade. Nothing new: no PR.
+#
+# Pull requests have no CI (deploy.yml only runs on main), hence the checks
+# here. Opening a PR with GITHUB_TOKEN requires the repository setting
+# "Allow GitHub Actions to create and approve pull requests".
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: bump-tools
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [tools, harnesses]
+
+    env:
+      GROUP: ${{ matrix.group }}
+      BRANCH: chore/bump-${{ matrix.group }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The token lifts the GitHub API's rate limit.
+      - name: Bump versions
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm tools:bump --group "$GROUP" --summary "$RUNNER_TEMP/changes.md"
+
+      - name: Detect changes
+        id: changes
+        run: |
+          if git diff --quiet -- apps/server/src; then
+            echo "Every tool of the $GROUP group is at its latest version."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git diff --stat
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.changes.outputs.changed == 'true'
+        run: pnpm lint
+
+      - if: steps.changes.outputs.changed == 'true'
+        run: pnpm typecheck
+
+      - if: steps.changes.outputs.changed == 'true'
+        run: pnpm test
+
+      # One branch per group, rewritten at each run from main: the PR always
+      # holds the latest versions.
+      - name: Open or update the pull request
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$GROUP" = harnesses ]; then subject='chore: bump harness versions'
+          else subject='chore: bump tool versions'; fi
+          body="$RUNNER_TEMP/body.md"
+          {
+            echo '## Problem'
+            echo
+            echo "Newer upstream releases of the pinned $GROUP."
+            echo
+            echo '## Changes'
+            echo
+            cat "$RUNNER_TEMP/changes.md"
+            echo
+            echo '## Tests'
+            echo
+            echo 'Versions and checksums from `pnpm tools:bump` (the published checksums; the'
+            echo 'archive’s own for Chromium, which publishes none). `pnpm lint`, `pnpm typecheck`'
+            echo 'and `pnpm test` passed in the `Bump tools` workflow. Once deployed, the'
+            echo 'update is offered in the settings.'
+            if [ "$GROUP" = harnesses ]; then
+              echo
+              echo 'Harnesses are driven over ACP and through their CLI flags: try a run of'
+              echo 'each bumped harness on preprod before releasing.'
+            fi
+          } > "$body"
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -C "$BRANCH"
+          git add apps/server/src/dev-tools/versions.json apps/server/src/harnesses/versions.json
+          git commit -qm "$subject"
+          git push --force origin "$BRANCH"
+
+          if [ "$(gh pr view "$BRANCH" --json state --jq .state 2>/dev/null)" = OPEN ]; then
+            gh pr edit "$BRANCH" --title "$subject" --body-file "$body"
+          else
+            gh pr create --base main --head "$BRANCH" --title "$subject" --body-file "$body"
+          fi
+          {
+            echo "### $subject"
+            echo
+            cat "$RUNNER_TEMP/changes.md"
+          } >> "$GITHUB_STEP_SUMMARY"

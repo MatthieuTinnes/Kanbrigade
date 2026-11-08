@@ -4,16 +4,10 @@ import { miseShimsDir } from '../agents/agent-env.js'
 import { tryExec } from '../lib/exec.js'
 import { download } from './download.js'
 import type { DevToolInstaller } from './installer.js'
+import VERSIONS from './versions.json' with { type: 'json' }
 
-/**
- * Pinned release, with the SHA-256 checksum it publishes (`SHASUMS256.txt`): changing the
- * version means updating both.
- */
-const VERSION = '2026.10.0'
-const SHA256: Record<Arch, string> = {
-  x64: '57ced973f968b8fbab07aa8e32bd7077d4a357e200a22356d98963c723c6de0a',
-  arm64: '4b8cacffac83e8493fc5d1eef25f6365edba73ccbed5a1f3987b7cb3f5079656',
-}
+/** Pinned release, with the SHA-256 checksums it publishes (`versions.json`, `pnpm tools:bump`). */
+const { version: VERSION, sha256: SHA256 } = VERSIONS.mise
 
 type Arch = 'x64' | 'arm64'
 const ARCHES: Partial<Record<NodeJS.Architecture, Arch>> = { x64: 'x64', arm64: 'arm64' }

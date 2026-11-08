@@ -6,17 +6,15 @@ import { Unzip, UnzipInflate } from 'fflate'
 import { tryExec } from '../lib/exec.js'
 import { download } from './download.js'
 import type { DevToolInstaller } from './installer.js'
+import VERSIONS from './versions.json' with { type: 'json' }
 import { pruneVersions, switchLink, versionedDir } from './versioned-dir.js'
 
 /**
  * Chrome for Testing's headless shell: Chrome without its UI, enough to render and screencast
- * pages. Google publishes no checksum: this one is the archive's at the time it was pinned.
+ * pages (`versions.json`, `pnpm tools:bump`). Google publishes no checksum: this one is the
+ * archive's at the time it was pinned.
  */
-const HEADLESS_SHELL = {
-  version: '156.0.8078.80',
-  url: 'https://storage.googleapis.com/chrome-for-testing-public/156.0.8078.80/linux64/chrome-headless-shell-linux64.zip',
-  sha256: '547dcd374e02961bf998f6046a267644f8502225c36bb78ca307dab32a0b3eb4',
-}
+const HEADLESS_SHELL = VERSIONS.chromium
 
 /** Chrome or Chromium already on the server, tried when Kanbrigade did not install one. */
 const SYSTEM_BROWSERS = ['chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable']

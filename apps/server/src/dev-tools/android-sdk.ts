@@ -5,6 +5,7 @@ import type { AndroidSdk } from '../agents/agent-env.js'
 import { exec } from '../lib/exec.js'
 import { download } from './download.js'
 import type { DevToolInstaller } from './installer.js'
+import VERSIONS from './versions.json' with { type: 'json' }
 import { pruneVersions, switchLink, versionedDir } from './versioned-dir.js'
 
 /**
@@ -19,12 +20,12 @@ const CMDLINE_TOOLS = {
   sha1: '040d3996a65543d22ec4bf73e4c37aa37a8d4af4',
 }
 
-/** JDK 17: the one sdkmanager and the current Android Gradle Plugin versions require. */
-const JDK = {
-  release: '17.0.20.1+1',
-  url: 'https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.20.1%2B1/OpenJDK17U-jdk_x64_linux_hotspot_17.0.20.1_1.tar.gz',
-  sha256: '3808d1d15e3ec6bd5b84057fb5d84c33d8a1536a258146bcea2e603fc726e08e',
-}
+/**
+ * JDK 17: the one sdkmanager and the current Android Gradle Plugin versions require. Its latest
+ * release is pinned in `versions.json` (`pnpm tools:bump`); the command-line tools above stay
+ * pinned by hand.
+ */
+const JDK = VERSIONS.jdk
 
 const STEP_TIMEOUT_MS = 10 * 60_000
 

@@ -13,7 +13,8 @@
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "tools:bump": "tsx scripts/bump-tools.ts"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "^2.0.0",

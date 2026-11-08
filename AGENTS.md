@@ -22,6 +22,7 @@ pnpm test                # Vitest in every package
 pnpm lint                # ESLint
 pnpm format              # Prettier (format:check in check mode)
 pnpm --filter @kanbrigade/server db:generate   # Drizzle migration after editing src/db/schema.ts
+pnpm tools:bump          # latest versions of the tools installed on demand (--group, --dry-run)
 ```
 
 Single test file / single test:
@@ -36,7 +37,10 @@ and deploys: push to `main` → preprod, version tag `x.y.z` → prod. Releases 
 `Release` workflow (`.github/workflows/release.yml`, run from `main` with a `patch`/`minor`/`major`
 bump, or `dry_run` to preview): it tags the next semver version, publishes a GitHub release whose
 notes git-cliff generates from the Conventional Commits since the last tag (`cliff.toml`), and
-dispatches the prod deploy of that tag.
+dispatches the prod deploy of that tag. The weekly `Bump tools` workflow
+(`.github/workflows/bump-tools.yml`) runs `pnpm tools:bump` (latest upstream versions and
+checksums of the tools installed on demand), checks the result, and opens or updates the
+`chore/bump-tools` and `chore/bump-harnesses` PRs.
 
 API docs: http://localhost:3000/api/docs (OpenAPI generated from the zod schemas).
 
@@ -104,7 +108,9 @@ token>`: `get_ticket`, `get_attachment`, `update_ticket`, `ask_user`, `set_pull_
   `agents/agent-env.ts` builds the agents' environment (PATH, git credentials, git identity, mise
   shims, Android SDK and JDK); `RunService` passes it to the runner as `ctx.env` and to tmux.
 - Harnesses, `gh`/`glab`, `mise` and the Android SDK are installed on demand at pinned versions
-  (`harnesses/catalog.ts`, `forges/forge-clis.ts`, one installer per tool in `dev-tools/`, behind
+  (`harnesses/versions.json` and `dev-tools/versions.json`, bumped by `pnpm tools:bump`; the
+  Android command-line tools stay pinned by hand in `dev-tools/android-sdk.ts`), driven by
+  `harnesses/catalog.ts`, `forges/forge-clis.ts` and one installer per tool in `dev-tools/`, behind
   `dev-tools/dev-tool-service.ts`). Projects opt into mise and the Android SDK. All three share
   the install state machine of `dev-tools/install-tracker.ts`; forge CLIs and dev tools also share
   `dev-tools/tool-installs.ts` (version files, server-installed detection) and download through

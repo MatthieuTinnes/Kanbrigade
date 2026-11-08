@@ -7,6 +7,7 @@ import type { TmuxSessions } from '../agents/tmux.js'
 import { download } from '../dev-tools/download.js'
 import type { DevToolInstaller } from '../dev-tools/installer.js'
 import { ToolInstalls } from '../dev-tools/tool-installs.js'
+import VERSIONS from '../dev-tools/versions.json' with { type: 'json' }
 import type { EventBus } from '../events/event-bus.js'
 import { exec, tryExec } from '../lib/exec.js'
 import { conflict } from '../lib/http-error.js'
@@ -17,30 +18,22 @@ import { gitlabInstance } from './gitlab-instance.js'
 type Arch = 'amd64' | 'arm64'
 
 /**
- * Official release binaries, at pinned versions, with the SHA-256 checksum each release
- * publishes (`checksums.txt`): changing the version means updating both.
+ * Official release binaries, at the versions pinned in `versions.json` with the SHA-256
+ * checksums each release publishes (`pnpm tools:bump` updates both).
  */
 const CLI_DEFINITIONS: Record<
   ForgeKind,
   { version: string; archive(version: string, arch: Arch): string; sha256: Record<Arch, string> }
 > = {
   github: {
-    version: '2.102.0',
+    ...VERSIONS.gh,
     archive: (v, arch) =>
       `https://github.com/cli/cli/releases/download/v${v}/gh_${v}_linux_${arch}.tar.gz`,
-    sha256: {
-      amd64: 'bb766f710eef8ede859c18578c72c327597cd4c8a85b06001b1f3843c6019386',
-      arm64: '7862c86c72f43df3a2d93ddde6f473285b4e2af61b494849846827e513ef6484',
-    },
   },
   gitlab: {
-    version: '1.123.0',
+    ...VERSIONS.glab,
     archive: (v, arch) =>
       `https://gitlab.com/gitlab-org/cli/-/releases/v${v}/downloads/glab_${v}_linux_${arch}.tar.gz`,
-    sha256: {
-      amd64: '9c9ac4c2b74ec8709dec4819a4041050f3680c6aaa18f0ed30434081f4fe9bef',
-      arm64: '1f2d0a885b28d08de341a597b2eb7204ce03d4e67b008efecab9951e4b014f0c',
-    },
   },
 }
 
