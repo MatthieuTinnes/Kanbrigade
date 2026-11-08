@@ -698,7 +698,8 @@ export class ChatService {
 
   async mcpListTickets(id: string, status?: ColumnId, project?: string): Promise<string> {
     const projectId = this.#target(id, project)
-    const tickets = await this.tickets.list(projectId)
+    // Archived tickets are off the board; `get_ticket` still reads them.
+    const tickets = (await this.tickets.list(projectId)).filter((t) => !t.archivedAt)
     const lines = DEFAULT_COLUMNS.filter((c) => !status || c.id === status).flatMap((column) => {
       const inColumn = tickets
         .filter((t) => t.status === column.id)

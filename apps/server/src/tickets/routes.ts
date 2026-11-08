@@ -70,6 +70,34 @@ export const ticketRoutes: FastifyPluginAsyncZod<{
     (request) => tickets.update(request.params.projectId, request.params.id, request.body),
   )
 
+  app.post(
+    `${base}/:id/archive`,
+    {
+      schema: {
+        tags: ['tickets'],
+        description:
+          'Archive un ticket terminé : il quitte le tableau et rejoint les archives. Sortir le ' +
+          'ticket de la colonne Fait le désarchive.',
+        params: Params,
+        response: { 200: Ticket, 404: ApiError, 409: ApiError },
+      },
+    },
+    (request) => tickets.archive(request.params.projectId, request.params.id),
+  )
+
+  app.post(
+    `${base}/:id/unarchive`,
+    {
+      schema: {
+        tags: ['tickets'],
+        description: 'Remet un ticket archivé dans la colonne Fait.',
+        params: Params,
+        response: { 200: Ticket, 404: ApiError },
+      },
+    },
+    (request) => tickets.unarchive(request.params.projectId, request.params.id),
+  )
+
   app.delete(
     `${base}/:id`,
     { schema: { tags: ['tickets'], params: Params, response: { 204: z.null(), 404: ApiError } } },

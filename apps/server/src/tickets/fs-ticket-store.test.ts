@@ -33,6 +33,39 @@ describe('FsTicketStore renaming', () => {
   })
 })
 
+describe('FsTicketStore done and archived', () => {
+  it('dates the arrival in Done, and clears it with the archiving when the ticket leaves', async () => {
+    const { id } = await store.create({ title: 'Login', status: 'review' })
+    expect((await store.get(id))?.doneAt).toBeUndefined()
+
+    const done = await store.update(id, { status: 'done' })
+    expect(done?.doneAt).toBe(done?.updatedAt)
+    await store.update(id, { archivedAt: '2026-11-01T00:00:00.000Z' })
+    // Another change in Done keeps both dates.
+    expect(await store.update(id, { title: 'Connexion' })).toMatchObject({
+      doneAt: done?.doneAt,
+      archivedAt: '2026-11-01T00:00:00.000Z',
+    })
+
+    const reopened = await store.update(id, { status: 'dev' })
+    expect(reopened?.doneAt).toBeUndefined()
+    expect(reopened?.archivedAt).toBeUndefined()
+    const file = readFileSync(join(dir, `${id}-connexion.md`), 'utf8')
+    expect(file).not.toMatch(/doneAt|archivedAt/)
+  })
+
+  it('unarchives a ticket without moving it', async () => {
+    const { id } = await store.create({ title: 'Login', status: 'done' })
+    expect((await store.get(id))?.doneAt).toBeDefined()
+    await store.update(id, { archivedAt: '2026-11-01T00:00:00.000Z' })
+
+    const ticket = await store.update(id, { archivedAt: undefined })
+
+    expect(ticket).toMatchObject({ status: 'done', archivedAt: undefined })
+    expect((await store.get(id))?.archivedAt).toBeUndefined()
+  })
+})
+
 describe('FsTicketStore attachments', () => {
   it('stores attachments in attachments/<id>/ and lists them on the ticket', async () => {
     const { id } = await store.create({ title: 'Login' })

@@ -35,11 +35,31 @@ export const useTicketsStore = defineStore('tickets', () => {
     return list(projectId).find((t) => t.id === id)
   }
 
-  /** Tickets of a column, in order. */
+  /** Tickets of the board (archived ones left out). */
+  function board(projectId: string): Ticket[] {
+    return list(projectId).filter((t) => !t.archivedAt)
+  }
+
+  /** Tickets of a column, in order (archived ones left out). */
   function column(projectId: string, status: ColumnId): Ticket[] {
-    return list(projectId)
+    return board(projectId)
       .filter((t) => t.status === status)
       .sort((a, b) => a.position - b.position)
+  }
+
+  /** Archived tickets, the latest archived first. */
+  function archived(projectId: string): Ticket[] {
+    return list(projectId)
+      .filter((t) => t.archivedAt)
+      .sort((a, b) => b.archivedAt!.localeCompare(a.archivedAt!))
+  }
+
+  async function archive(projectId: string, id: number) {
+    upsert(projectId, await api.archiveTicket(projectId, id))
+  }
+
+  async function unarchive(projectId: string, id: number) {
+    upsert(projectId, await api.unarchiveTicket(projectId, id))
   }
 
   async function load(projectId: string) {
@@ -184,7 +204,11 @@ export const useTicketsStore = defineStore('tickets', () => {
     draft,
     list,
     find,
+    board,
     column,
+    archived,
+    archive,
+    unarchive,
     load,
     loadOne,
     create,

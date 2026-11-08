@@ -18,6 +18,7 @@ export const en: typeof fr = {
     none: 'None',
     default: 'Default',
     breadcrumb: 'Breadcrumb',
+    actions: 'Actions',
     tickets: '{n} ticket | {n} tickets',
   },
   format: {
@@ -651,6 +652,14 @@ export const en: typeof fr = {
     startsAgent: 'Starts the {role} agent',
     updated: 'Updated',
     empty: 'No ticket.',
+    archives: 'Archives',
+    noArchive: 'No archived ticket.',
+    archiveHint:
+      'Done tickets are archived after {n} day in Done. | Done tickets are archived after {n} days in Done.',
+    archiveHintNever:
+      'This project does not archive done tickets automatically: archive them from their page.',
+    doneAt: 'Done',
+    archivedAt: 'Archived',
   },
   harnesses: {
     claude: {
@@ -855,6 +864,8 @@ export const en: typeof fr = {
     saved: 'Project saved',
     sections: 'Settings sections',
     generalHint: 'The name shown everywhere and the branch the worktrees start from.',
+    archiveAfterDays: 'Archive done tickets after (days)',
+    archiveAfterDaysHint: 'Days in Done before leaving the board. 0: never.',
     name: 'Project name',
     chosenAtCreation: 'Chosen at creation',
     agentsHint: 'The agent and model of each step, and what starts on its own.',
@@ -1033,6 +1044,10 @@ export const en: typeof fr = {
     ignore: 'Ignore',
     loadingDiff: 'Loading the diff…',
     delete: 'Delete the ticket',
+    archive: 'Archive',
+    archiveHint: 'Takes the ticket off the board; it stays in the archives.',
+    unarchive: 'Unarchive',
+    archived: 'archived {ago}',
     details: 'Details',
     development: 'Development',
     branchLater: 'created when the agent starts',

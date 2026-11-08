@@ -114,6 +114,26 @@ describe('WorktreeCleaner', () => {
     expect(existsSync(join(again.dir, 'ticket-1.txt'))).toBe(true)
   })
 
+  it('removes the worktree of an archived ticket without waiting', async () => {
+    const t = ticket(1, { updatedAt: new Date(NOW).toISOString(), archivedAt: LONG_AGO })
+    tickets = [t]
+    const dir = await worktreeWithCommit(t)
+
+    await cleaner.sweep(NOW)
+
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  it('counts the grace from the arrival in Done', async () => {
+    const t = ticket(1, { updatedAt: LONG_AGO, doneAt: new Date(NOW - 60_000).toISOString() })
+    tickets = [t]
+    const dir = await worktreeWithCommit(t)
+
+    await cleaner.sweep(NOW)
+
+    expect(existsSync(dir)).toBe(true)
+  })
+
   it('keeps the worktrees still in use or with uncommitted changes', async () => {
     const recent = ticket(1, { updatedAt: new Date(NOW - 60_000).toISOString() })
     const inReview = ticket(2, { status: 'review' })

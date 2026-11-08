@@ -1,0 +1,1 @@
+ALTER TABLE `projects` ADD `archive_after_days` integer DEFAULT 7 NOT NULL;

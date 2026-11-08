@@ -60,6 +60,14 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
      and the header. The file summary links to each file’s block; each file has a sticky header
      (path, status, `+x −y`) and collapses. Colored, numbered lines, unified or side-by-side view
      (large screens); binary files and files over 1000 lines collapsed by default.
+   - _Archiving_: a ticket in Done for longer than its project allows (project settings › General,
+     7 days by default, 0: never; hourly check) is archived: it leaves the board, list view and
+     the chat agent’s ticket list, and shows in the board’s “Archives” view (latest first, with
+     an “Unarchive” button), where search still finds it. The ticket page archives a Done ticket
+     by hand or unarchives it (`POST …/tickets/<id>/archive` and `…/unarchive`). The frontmatter
+     keeps `doneAt` (arrival in Done) and `archivedAt`; moving a ticket out of Done clears both,
+     so it goes back on the board. Tickets done before `doneAt` existed count from their last
+     update.
 3. **Auto-start**: a ticket entering Spec, Dev or Review starts the column’s agent, with the
    project’s default agent. A successful dev agent moves the ticket to Review, which starts the
    review. Auto-start of the review can be turned off in the settings (Harnesses) or per project,
@@ -83,8 +91,8 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
 4. **Isolation**: one `git worktree` per ticket, on the `ticket/<id>-<slug>` branch (slug frozen
    when the branch is created, see _Renaming_). Worktrees, and the previews’ Python virtualenvs
    (`previews/`), are cleaned up to free the disk:
-   - an hour after a ticket reaches Done (hourly check, the hour restarting at each update of the
-     ticket), with no agent nor preview running, its worktree is removed, unless it holds
+   - an hour after a ticket reaches Done (`doneAt`; hourly check), or once it is archived, with no
+     agent nor preview running, its worktree is removed, unless it holds
      uncommitted changes, then its virtualenv. The local branch stays: moving the ticket back
      recreates the worktree with its commits (from the remote branch if the local one is gone);
    - deleting a ticket stops its agents and preview, and removes its worktree, local branch and

@@ -21,6 +21,7 @@ export const fr = {
     none: 'Aucun',
     default: 'Défaut',
     breadcrumb: 'Fil d’Ariane',
+    actions: 'Actions',
     tickets: '{n} ticket | {n} tickets',
   },
   format: {
@@ -663,6 +664,14 @@ export const fr = {
     startsAgent: 'Lance l’agent {role}',
     updated: 'Modifié',
     empty: 'Aucun ticket.',
+    archives: 'Archives',
+    noArchive: 'Aucun ticket archivé.',
+    archiveHint:
+      'Les tickets terminés sont archivés après {n} jour dans Fait. | Les tickets terminés sont archivés après {n} jours dans Fait.',
+    archiveHintNever:
+      'Ce projet n’archive pas les tickets terminés automatiquement : archivez-les depuis leur page.',
+    doneAt: 'Terminé',
+    archivedAt: 'Archivé',
   },
   harnesses: {
     claude: {
@@ -871,6 +880,8 @@ export const fr = {
     saved: 'Projet enregistré',
     sections: 'Sections des paramètres',
     generalHint: 'Le nom affiché partout et la branche d’où partent les worktrees.',
+    archiveAfterDays: 'Archiver les tickets terminés après (jours)',
+    archiveAfterDaysHint: 'Jours dans Fait avant de quitter le tableau. 0 : jamais.',
     name: 'Nom du projet',
     chosenAtCreation: 'Choisi à la création',
     agentsHint: 'L’agent et le modèle de chaque étape, et ce qui se lance tout seul.',
@@ -1051,6 +1062,10 @@ export const fr = {
     ignore: 'Ignorer',
     loadingDiff: 'Chargement du diff…',
     delete: 'Supprimer le ticket',
+    archive: 'Archiver',
+    archiveHint: 'Retire le ticket du tableau ; il reste dans les archives.',
+    unarchive: 'Désarchiver',
+    archived: 'archivé {ago}',
     details: 'Détails',
     development: 'Développement',
     branchLater: 'créée au lancement de l’agent',

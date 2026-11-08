@@ -15,6 +15,13 @@ export const TicketMeta = z.object({
   prUrl: z.url().optional(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
+  /** When the ticket last reached Done; cleared when it leaves. */
+  doneAt: z.iso.datetime().optional(),
+  /**
+   * When the ticket was archived (Done tickets only): hidden from the board, listed in the
+   * archives. Cleared when the ticket leaves Done.
+   */
+  archivedAt: z.iso.datetime().optional(),
 })
 export type TicketMeta = z.infer<typeof TicketMeta>
 

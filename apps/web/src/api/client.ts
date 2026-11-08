@@ -101,6 +101,10 @@ export const api = {
     request(Ticket, ticketPath(projectId), json('POST', body)),
   updateTicket: (projectId: string, id: number, body: UpdateTicketBody) =>
     request(Ticket, ticketPath(projectId, id), json('PATCH', body)),
+  archiveTicket: (projectId: string, id: number) =>
+    request(Ticket, `${ticketPath(projectId, id)}/archive`, { method: 'POST' }),
+  unarchiveTicket: (projectId: string, id: number) =>
+    request(Ticket, `${ticketPath(projectId, id)}/unarchive`, { method: 'POST' }),
   deleteTicket: (projectId: string, id: number) =>
     request(z.null(), ticketPath(projectId, id), { method: 'DELETE' }),
   ticketRuns: (projectId: string, id: number) =>

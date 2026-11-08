@@ -6,11 +6,11 @@ import {
   type Ticket,
   type TicketAttachment,
   type TicketId,
-  type UpdateTicketBody,
 } from '@kanbrigade/shared'
 import type { EventBus } from '../events/event-bus.js'
-import { HttpError, notFound } from '../lib/http-error.js'
+import { conflict, HttpError, notFound } from '../lib/http-error.js'
 import type { ProjectService } from '../projects/project-service.js'
+import type { TicketPatch } from './ticket-store.js'
 
 type StatusListener = (projectId: string, ticket: Ticket, previous: Ticket | undefined) => void
 
@@ -46,7 +46,7 @@ export class TicketService {
     return ticket
   }
 
-  async update(projectId: string, id: TicketId, patch: UpdateTicketBody): Promise<Ticket> {
+  async update(projectId: string, id: TicketId, patch: TicketPatch): Promise<Ticket> {
     const store = this.#store(projectId)
     const previous = await store.get(id)
     if (!previous) throw notFound('Ticket')
@@ -55,6 +55,21 @@ export class TicketService {
     this.events.publish({ type: 'ticket.updated', projectId, ticket })
     if (ticket.status !== previous.status) this.#notify(projectId, ticket, previous)
     return ticket
+  }
+
+  /** Hides a Done ticket from the board; it stays in the archives. */
+  async archive(projectId: string, id: TicketId): Promise<Ticket> {
+    const ticket = await this.get(projectId, id)
+    if (ticket.status !== 'done') throw conflict('Seul un ticket terminé peut être archivé')
+    if (ticket.archivedAt) return ticket
+    return this.update(projectId, id, { archivedAt: new Date().toISOString() })
+  }
+
+  /** Puts an archived ticket back in the Done column. */
+  async unarchive(projectId: string, id: TicketId): Promise<Ticket> {
+    const ticket = await this.get(projectId, id)
+    if (!ticket.archivedAt) return ticket
+    return this.update(projectId, id, { archivedAt: undefined })
   }
 
   async delete(projectId: string, id: TicketId): Promise<void> {
