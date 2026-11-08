@@ -109,7 +109,9 @@ token>`: `get_ticket`, `get_attachment`, `update_ticket`, `ask_user`, `set_pull_
   shims, Android SDK and JDK); `RunService` passes it to the runner as `ctx.env` and to tmux.
 - Harnesses, `gh`/`glab`, `mise` and the Android SDK are installed on demand at pinned versions
   (`harnesses/versions.json` and `dev-tools/versions.json`, bumped by `pnpm tools:bump`; the
-  Android command-line tools stay pinned by hand in `dev-tools/android-sdk.ts`), driven by
+  Android command-line tools stay pinned by hand in `dev-tools/android-sdk.ts`). Harnesses
+  install with `npm ci` from their lockfile in `harnesses/locks/`: after editing
+  `harnesses/versions.json` by hand, run `pnpm tools:bump --relock`. Installs are driven by
   `harnesses/catalog.ts`, `forges/forge-clis.ts` and one installer per tool in `dev-tools/`, behind
   `dev-tools/dev-tool-service.ts`). Projects opt into mise and the Android SDK. All three share
   the install state machine of `dev-tools/install-tracker.ts`; forge CLIs and dev tools also share

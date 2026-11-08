@@ -85,7 +85,8 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
 5. **Harnesses installed on demand**: the image ships no agent. On first launch, the onboarding
    has you choose, install and log in to a harness; others are added in the settings. Each harness
    (npm packages at pinned versions, see `apps/server/src/harnesses/versions.json`) is installed into
-   `DATA_DIR/harnesses/<id>/`, and its login to the provider happens in a terminal of the UI. An
+   `DATA_DIR/harnesses/<id>/` by `npm ci` from its committed lockfile
+   (`apps/server/src/harnesses/locks/`: the same dependency tree everywhere, integrity checked), and its login to the provider happens in a terminal of the UI. An
    update installs next to the version in use, then switches to it: running agents keep the
    previous one, removed at the next startup. A failed update leaves the previous version in place
    and says so in the settings. A harness cannot be uninstalled while a project, an active run or

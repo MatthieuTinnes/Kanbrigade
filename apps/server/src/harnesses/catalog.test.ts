@@ -2,6 +2,8 @@ import { emptyMcpServer, type McpServerConfig } from '@kanbrigade/shared'
 import { describe, expect, it } from 'vitest'
 import { platformMcpServer } from '../agents/mcp-servers.js'
 import { HARNESS_DEFINITIONS, type SyncContext } from './catalog.js'
+import { HARNESS_LOCKFILES } from './lockfiles.js'
+import { harnessManifest } from './manifest.js'
 
 const jira: McpServerConfig = {
   ...emptyMcpServer(),
@@ -26,6 +28,28 @@ const ctx: SyncContext = {
 }
 
 const after = (args: string[], flag: string) => JSON.parse(args[args.indexOf(flag) + 1]!)
+
+describe('lockfiles', () => {
+  it('lock the pinned packages of every harness', () => {
+    // `npm ci` refuses a lockfile out of sync with package.json: regenerate it with
+    // `pnpm tools:bump --relock` after editing versions.json by hand.
+    for (const [id, definition] of Object.entries(HARNESS_DEFINITIONS)) {
+      const { dependencies } = harnessManifest(definition.packages)
+      expect(
+        HARNESS_LOCKFILES[id as keyof typeof HARNESS_DEFINITIONS].packages[''].dependencies,
+        id,
+      ).toEqual(dependencies)
+    }
+  })
+
+  it('splits scoped package specs', () => {
+    expect(harnessManifest(['@openai/codex@0.160.1', 'opencode-ai@1.19.3']).dependencies).toEqual({
+      '@openai/codex': '0.160.1',
+      'opencode-ai': '1.19.3',
+    })
+    expect(() => harnessManifest(['@openai/codex'])).toThrow()
+  })
+})
 
 describe('sync() MCP servers', () => {
   it('Claude: --mcp-config', () => {
