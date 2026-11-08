@@ -72,6 +72,7 @@ export const router = createRouter({
       meta: { bare: true },
     },
     { path: '/runs', name: 'runs', component: () => import('./views/RunsView.vue') },
+    { path: '/system', name: 'system', component: () => import('./views/SystemView.vue') },
     {
       path: '/runs/:runId',
       name: 'run',

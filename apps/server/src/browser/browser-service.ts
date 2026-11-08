@@ -82,6 +82,11 @@ export class BrowserService {
    * Chromium was updated: the running browser stops once its last tab closes, so that the next
    * tab starts the new version. Its tabs keep the previous version's folder until then.
    */
+  /** Whether Chromium runs, and its open tabs: for the system page. */
+  stats(): { running: boolean; tabs: number } {
+    return { running: !!this.#process, tabs: this.#tabs.size }
+  }
+
   outdated() {
     // No process yet: the browser about to start is the new version.
     if (!this.#process) return

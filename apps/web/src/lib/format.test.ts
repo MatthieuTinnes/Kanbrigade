@@ -35,6 +35,8 @@ describe('duration', () => {
     expect(duration('2026-10-20T21:54:00Z', undefined, now, 'fr')).toBe('6 min')
     expect(duration('2026-10-20T20:48:00Z', '2026-10-20T22:00:00Z', now, 'fr')).toBe('1 h 12')
     expect(duration('2026-10-20T20:00:00Z', '2026-10-20T22:00:00Z', now, 'en')).toBe('2 h')
+    expect(duration('2026-10-17T18:00:00Z', '2026-10-20T22:30:00Z', now, 'fr')).toBe('3 j 4 h')
+    expect(duration('2026-10-17T18:00:00Z', '2026-10-20T22:30:00Z', now, 'en')).toBe('3 d 4 h')
     expect(duration('2026-10-20T21:59:50Z', undefined, now, 'en')).toBe('< 1 min')
     expect(duration(undefined)).toBe('—')
   })
@@ -91,6 +93,8 @@ describe('fileSize', () => {
     expect(fileSize(13_002_342, 'fr')).toBe('12,4 Mo')
     expect(fileSize(2048, 'en')).toBe('2 KB')
     expect(fileSize(13_002_342, 'en')).toBe('12.4 MB')
+    expect(fileSize(3.14 * 1024 ** 3, 'fr')).toBe('3,1 Go')
+    expect(fileSize(3.14 * 1024 ** 3, 'en')).toBe('3.1 GB')
   })
 })
 

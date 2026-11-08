@@ -10,6 +10,7 @@ import {
   type ForgeKind,
   type ForgeRepositories,
   type ForgeTokenStatus,
+  type JobStatus,
   type Project,
   type Settings,
   type Ticket,
@@ -96,6 +97,8 @@ export class ForgeService {
   #timer?: NodeJS.Timeout
   #polling?: Promise<void>
   #closing = false
+  #lastPoll?: { at: number; tracked: number; error?: string }
+  #nextPoll?: number
 
   constructor(
     private readonly db: Db,
@@ -285,11 +288,30 @@ export class ForgeService {
 
   // ── Regular polling ─────────────────────────────────────────────────────
 
+  /** Last and next polling passes, for the system page. */
+  pollStatus(): JobStatus & { tracked: number } {
+    const last = this.#lastPoll
+    return {
+      lastAt: last && new Date(last.at).toISOString(),
+      nextAt: this.#nextPoll ? new Date(this.#nextPoll).toISOString() : undefined,
+      error: last?.error,
+      tracked: last?.tracked ?? 0,
+    }
+  }
+
   #schedule(delayMs: number) {
     if (this.#closing) return
+    this.#nextPoll = Date.now() + delayMs
     this.#timer = setTimeout(() => {
+      this.#nextPoll = undefined
       this.#polling = this.#pollAll()
-        .catch((error) => this.log.warn({ err: error }, 'forge polling failed'))
+        .then((pass) => {
+          this.#lastPoll = { at: Date.now(), ...pass }
+        })
+        .catch((error) => {
+          this.#lastPoll = { at: Date.now(), tracked: 0, error: (error as Error).message }
+          this.log.warn({ err: error }, 'forge polling failed')
+        })
         .finally(() => {
           this.#polling = undefined
           this.#schedule(this.settings.get().ciPollMinutes * 60_000)
@@ -298,21 +320,27 @@ export class ForgeService {
     this.#timer.unref()
   }
 
-  async #pollAll() {
+  /** Returns the number of tickets polled, and the first failure. */
+  async #pollAll(): Promise<{ tracked: number; error?: string }> {
+    let tracked = 0
+    let error: string | undefined
     for (const project of this.projects.list()) {
       if (project.status !== 'ready') continue
       const tickets = await this.tickets.list(project.id).catch(() => [])
       for (const ticket of tickets) {
-        if (this.#closing) return
+        if (this.#closing) return { tracked, error }
         if (!this.#shouldPoll(project.id, ticket)) continue
-        await this.refresh(project.id, ticket.id).catch((error) =>
+        tracked++
+        await this.refresh(project.id, ticket.id).catch((err: unknown) => {
+          error ??= `${project.id}#${ticket.id}: ${(err as Error).message}`
           this.log.warn(
-            { err: error, project: project.id, ticket: ticket.id },
+            { err, project: project.id, ticket: ticket.id },
             'pull request polling failed',
-          ),
-        )
+          )
+        })
       }
     }
+    return { tracked, error }
   }
 
   /** A merged or closed PR is no longer polled (except on manual refresh). */

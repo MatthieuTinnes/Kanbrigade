@@ -182,6 +182,13 @@ const groups = computed<NavGroup[]>(() => {
           icon: 'gear',
           active: name === 'settings',
         },
+        {
+          to: { name: 'system' },
+          label: t('nav.system'),
+          title: t('sidebar.systemTitle'),
+          icon: 'server',
+          active: name === 'system',
+        },
       ],
     },
   ]

@@ -63,7 +63,8 @@ const links = computed<
       label: t('nav.settings'),
       title: t('nav.settings'),
       icon: 'gear',
-      active: name === 'settings',
+      // The system page is reached from the settings on a phone.
+      active: name === 'settings' || name === 'system',
     },
   ]
 })

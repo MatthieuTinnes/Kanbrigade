@@ -1,4 +1,4 @@
-import { ACTIVE_RUN_STATUSES, type Ticket, type TicketId } from '@kanbrigade/shared'
+import { ACTIVE_RUN_STATUSES, type JobStatus, type Ticket, type TicketId } from '@kanbrigade/shared'
 import type { FastifyBaseLogger } from 'fastify'
 import type { EventBus } from '../events/event-bus.js'
 import type { PreviewService } from '../previews/preview-service.js'
@@ -25,6 +25,9 @@ const SWEEP_INTERVAL_MS = 60 * 60_000
  *   branch stays, so moving the ticket back recreates the worktree with its commits;
  * - a worktree or preview state whose ticket no longer exists (deleted before this cleanup
  *   existed): like a deleted ticket.
+ *
+ * `clean` does the same for one project on demand, without waiting for the delay and dropping
+ * the uncommitted changes.
  */
 export class WorktreeCleaner {
   #timer?: NodeJS.Timeout
@@ -32,6 +35,8 @@ export class WorktreeCleaner {
   #queue: Promise<unknown> = Promise.resolve()
   /** Dirty worktrees already reported, so that every sweep does not log them again. */
   readonly #reported = new Set<string>()
+  #lastSweep?: { at: number; removed: number; error?: string }
+  #nextSweep?: number
 
   constructor(
     private readonly projects: Pick<ProjectService, 'list'>,
@@ -53,7 +58,35 @@ export class WorktreeCleaner {
   /** Sweeps now, then every hour. */
   start() {
     void this.sweep()
-    this.#timer = setInterval(() => void this.sweep(), SWEEP_INTERVAL_MS).unref()
+    this.#nextSweep = Date.now() + SWEEP_INTERVAL_MS
+    this.#timer = setInterval(() => {
+      this.#nextSweep = Date.now() + SWEEP_INTERVAL_MS
+      void this.sweep()
+    }, SWEEP_INTERVAL_MS).unref()
+  }
+
+  /** Last and next sweeps, for the system page. */
+  status(): JobStatus & { removed: number } {
+    const last = this.#lastSweep
+    return {
+      lastAt: last && new Date(last.at).toISOString(),
+      nextAt: this.#nextSweep ? new Date(this.#nextSweep).toISOString() : undefined,
+      error: last?.error,
+      removed: last?.removed ?? 0,
+    }
+  }
+
+  /** When the sweep may remove the worktree of this done ticket. */
+  removableAt(ticket: Ticket): number {
+    return ticket.archivedAt ? Date.parse(ticket.archivedAt) : doneSince(ticket) + this.graceMs
+  }
+
+  /**
+   * Removes now the worktrees of the project's done tickets with no agent nor preview running,
+   * uncommitted changes included, and the orphan ones. Returns how many went.
+   */
+  clean(projectId: string): Promise<number> {
+    return this.#serial(() => this.#sweepProject(projectId, Date.now(), true))
   }
 
   async stop() {
@@ -63,23 +96,30 @@ export class WorktreeCleaner {
 
   sweep(now = Date.now()): Promise<void> {
     return this.#serial(async () => {
+      let removed = 0
+      let failure: string | undefined
       for (const project of this.projects.list()) {
         if (project.status !== 'ready') continue
         try {
-          await this.#sweepProject(project.id, now)
+          removed += await this.#sweepProject(project.id, now)
         } catch (error) {
+          failure ??= (error as Error).message
           this.log.error({ err: error, project: project.id }, 'worktree cleanup failed')
         }
       }
+      this.#lastSweep = { at: Date.now(), removed, error: failure }
     })
   }
 
-  async #sweepProject(projectId: string, now: number) {
+  /** Returns the number of worktrees removed; `force` skips the delay and drops changes. */
+  async #sweepProject(projectId: string, now: number, force = false): Promise<number> {
     const [worktrees, states] = await Promise.all([
       this.workspaces.ticketWorktrees(projectId),
       this.previews.stateTickets(projectId),
     ])
-    if (!worktrees.length && !states.length) return
+    if (!worktrees.length && !states.length) return 0
+    let removed = 0
+    const unused = (ticket: Ticket) => this.#unused(projectId, ticket, force ? Infinity : now)
     const tickets = new Map((await this.tickets.list(projectId)).map((t) => [t.id, t]))
 
     /** Tickets whose worktree stays: their preview state stays with it. */
@@ -91,10 +131,12 @@ export class WorktreeCleaner {
           force: true,
           deleteBranch: true,
         })
+        removed++
         this.log.info({ project: projectId, dir: worktree.dir }, 'orphan worktree removed')
-      } else if (!this.#unused(projectId, ticket, now)) {
+      } else if (!unused(ticket)) {
         kept.add(ticket.id)
-      } else if (await this.workspaces.removeWorktree(projectId, worktree.dir)) {
+      } else if (await this.workspaces.removeWorktree(projectId, worktree.dir, { force })) {
+        removed++
         this.#reported.delete(worktree.dir)
         this.log.info({ project: projectId, ticket: ticket.id }, 'worktree of done ticket removed')
       } else {
@@ -111,17 +153,18 @@ export class WorktreeCleaner {
 
     for (const ticketId of states) {
       const ticket = tickets.get(ticketId)
-      if (kept.has(ticketId) || (ticket && !this.#unused(projectId, ticket, now))) continue
+      if (kept.has(ticketId) || (ticket && !unused(ticket))) continue
       await this.previews.removeState(projectId, ticketId)
       this.log.info({ project: projectId, ticket: ticketId }, 'preview state removed')
     }
+    return removed
   }
 
   /** Archived or in Done for long enough, with no agent nor preview running. */
   #unused(projectId: string, ticket: Ticket, now: number): boolean {
     return (
       ticket.status === 'done' &&
-      (!!ticket.archivedAt || now - doneSince(ticket) >= this.graceMs) &&
+      now >= this.removableAt(ticket) &&
       !this.runs.list({ projectId, ticketId: ticket.id, status: ACTIVE_RUN_STATUSES }).length &&
       this.previews.get(projectId, ticket.id).status === 'stopped'
     )
