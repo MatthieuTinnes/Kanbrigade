@@ -1,33 +1,33 @@
 {
   "mise": {
-    "version": "2026.10.0",
+    "version": "2026.11.4",
     "sha256": {
-      "x64": "57ced973f968b8fbab07aa8e32bd7077d4a357e200a22356d98963c723c6de0a",
-      "arm64": "4b8cacffac83e8493fc5d1eef25f6365edba73ccbed5a1f3987b7cb3f5079656"
+      "x64": "0296d9cba9324106d4e0962bb94a2072902f3658813aeb3b09504947bb8ddc2b",
+      "arm64": "219d1daa41d110ed004b6a9c4029000046b23b3498f45d17c7897a166177e80b"
     }
   },
   "gh": {
-    "version": "2.102.0",
+    "version": "2.103.3",
     "sha256": {
-      "amd64": "bb766f710eef8ede859c18578c72c327597cd4c8a85b06001b1f3843c6019386",
-      "arm64": "7862c86c72f43df3a2d93ddde6f473285b4e2af61b494849846827e513ef6484"
+      "amd64": "4c806978ffce1cec70853302a56d70ac6da4f19bae7adca4e1a8ab00633dd91d",
+      "arm64": "ee32df2323c8847f5fac6cb6b4b69ca75828e9329a8f22f677021f7b3306ce63"
     }
   },
   "glab": {
-    "version": "1.123.0",
+    "version": "1.128.0",
     "sha256": {
-      "amd64": "9c9ac4c2b74ec8709dec4819a4041050f3680c6aaa18f0ed30434081f4fe9bef",
-      "arm64": "1f2d0a885b28d08de341a597b2eb7204ce03d4e67b008efecab9951e4b014f0c"
+      "amd64": "bc024819e7598b19429a199cd87f640d98b2b67416d8ad796f19e4260b57a7c7",
+      "arm64": "60d0512085a8c1be7c5ef51aa7e4ee28213444cea0376b3260707d90489199ea"
     }
   },
   "chromium": {
-    "version": "156.0.8078.80",
-    "url": "https://storage.googleapis.com/chrome-for-testing-public/156.0.8078.80/linux64/chrome-headless-shell-linux64.zip",
-    "sha256": "547dcd374e02961bf998f6046a267644f8502225c36bb78ca307dab32a0b3eb4"
+    "version": "157.0.8103.38",
+    "url": "https://storage.googleapis.com/chrome-for-testing-public/157.0.8103.38/linux64/chrome-headless-shell-linux64.zip",
+    "sha256": "deafffa74660b34853a4119c361fd427ac8c9fcb62db51ddb8a797cd83a4ba2d"
   },
   "jdk": {
-    "release": "17.0.20.1+1",
-    "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.20.1%2B1/OpenJDK17U-jdk_x64_linux_hotspot_17.0.20.1_1.tar.gz",
-    "sha256": "3808d1d15e3ec6bd5b84057fb5d84c33d8a1536a258146bcea2e603fc726e08e"
+    "release": "17.0.21+9",
+    "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21%2B9/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21_9.tar.gz",
+    "sha256": "8b9b611d917e3dfd8419d3566b5949226f69b052fed7e109c1368add1dfe8711"
   }
 }
