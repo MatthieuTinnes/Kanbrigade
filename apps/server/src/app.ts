@@ -54,6 +54,7 @@ import { skillRoutes } from './skills/routes.js'
 import { SkillService } from './skills/skill-service.js'
 import { terminalRoutes } from './terminal/routes.js'
 import { ticketRoutes } from './tickets/routes.js'
+import { TicketArchiver } from './tickets/ticket-archiver.js'
 import { TicketService } from './tickets/ticket-service.js'
 import { wsRoutes } from './ws/routes.js'
 
@@ -197,8 +198,10 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     events,
     app.log,
   )
+  const archiver = new TicketArchiver(projects, tickets, app.log)
   new AppriseNotifier(events, settings, app.log)
   app.addHook('onClose', async () => {
+    await archiver.stop()
     await worktreeCleaner.stop()
     await previews.shutdown()
     await browser.shutdown()
@@ -265,6 +268,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     forge.start()
     await runs.recover()
     chat.recover()
+    archiver.start()
     worktreeCleaner.start()
   })
 

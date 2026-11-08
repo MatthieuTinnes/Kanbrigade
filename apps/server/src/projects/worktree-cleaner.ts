@@ -3,11 +3,15 @@ import type { FastifyBaseLogger } from 'fastify'
 import type { EventBus } from '../events/event-bus.js'
 import type { PreviewService } from '../previews/preview-service.js'
 import type { RunService } from '../runs/run-service.js'
+import { doneSince } from '../tickets/ticket-archiver.js'
 import type { TicketService } from '../tickets/ticket-service.js'
 import type { ProjectService } from './project-service.js'
 import type { Workspaces } from './workspaces.js'
 
-/** Time a ticket stays in Done before its worktree goes (a ticket moved back keeps it). */
+/**
+ * Time a ticket stays in Done before its worktree goes (a ticket moved back keeps it); an archived
+ * ticket does not wait.
+ */
 export const DONE_GRACE_MS = 60 * 60_000
 const SWEEP_INTERVAL_MS = 60 * 60_000
 
@@ -16,7 +20,7 @@ const SWEEP_INTERVAL_MS = 60 * 60_000
  * nobody uses anymore:
  * - a deleted ticket: its runs and preview are stopped, its worktree, local branch and preview
  *   state removed;
- * - a ticket in Done for `graceMs` (by its last update), with no agent nor preview running: its
+ * - a ticket archived, or in Done for `graceMs`, with no agent nor preview running: its
  *   worktree is removed if it has no uncommitted changes, then its preview state. The local
  *   branch stays, so moving the ticket back recreates the worktree with its commits;
  * - a worktree or preview state whose ticket no longer exists (deleted before this cleanup
@@ -113,11 +117,11 @@ export class WorktreeCleaner {
     }
   }
 
-  /** In Done for long enough, with no agent nor preview running. */
+  /** Archived or in Done for long enough, with no agent nor preview running. */
   #unused(projectId: string, ticket: Ticket, now: number): boolean {
     return (
       ticket.status === 'done' &&
-      now - Date.parse(ticket.updatedAt) >= this.graceMs &&
+      (!!ticket.archivedAt || now - doneSince(ticket) >= this.graceMs) &&
       !this.runs.list({ projectId, ticketId: ticket.id, status: ACTIVE_RUN_STATUSES }).length &&
       this.previews.get(projectId, ticket.id).status === 'stopped'
     )

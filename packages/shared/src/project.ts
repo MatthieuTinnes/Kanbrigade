@@ -39,6 +39,10 @@ export const DEFAULT_ROLE_MODELS: RoleModels = { spec: '', dev: '', review: '' }
 export const AutoReview = z.enum(['', 'on', 'off'])
 export type AutoReview = z.infer<typeof AutoReview>
 
+/** Days a ticket stays in Done before it is archived; 0: never archived automatically. */
+export const ArchiveAfterDays = z.number().int().min(0).max(3650)
+export const DEFAULT_ARCHIVE_AFTER_DAYS = 7
+
 /** Does the review start by itself when a ticket enters Review? */
 export function resolveAutoReview(app: boolean, project: AutoReview): boolean {
   return project === '' ? app : project === 'on'
@@ -80,6 +84,8 @@ export const Project = z.object({
   autoRun: z.boolean(),
   /** With `autoRun`, also starts the review agent; otherwise Review waits for a manual start. */
   autoReview: AutoReview,
+  /** Days in Done before a ticket is archived; 0: never. */
+  archiveAfterDays: ArchiveAfterDays,
   status: ProjectStatus,
   error: z.string().optional(),
   createdAt: z.string(),
@@ -112,6 +118,7 @@ export const CreateProjectBody = z.object({
   preview: ProjectPreview.default(DEFAULT_PROJECT_PREVIEW),
   autoRun: z.boolean().default(false),
   autoReview: AutoReview.default(''),
+  archiveAfterDays: ArchiveAfterDays.default(DEFAULT_ARCHIVE_AFTER_DAYS),
 })
 export type CreateProjectBody = z.input<typeof CreateProjectBody>
 
@@ -148,6 +155,7 @@ export const UpdateProjectBody = Project.pick({
   preview: true,
   autoRun: true,
   autoReview: true,
+  archiveAfterDays: true,
 }).partial()
 export type UpdateProjectBody = z.infer<typeof UpdateProjectBody>
 

@@ -3,8 +3,12 @@ import type {
   Ticket,
   TicketAttachment,
   TicketId,
+  TicketMeta,
   UpdateTicketBody,
 } from '@kanbrigade/shared'
+
+/** Changes of a ticket: the API's, plus its archiving (`undefined` unarchives). */
+export type TicketPatch = UpdateTicketBody & Partial<Pick<TicketMeta, 'archivedAt'>>
 
 /**
  * Ticket storage. First implementation: a markdown folder in the data volume;
@@ -14,7 +18,11 @@ export interface TicketStore {
   list(): Promise<Ticket[]>
   get(id: TicketId): Promise<Ticket | undefined>
   create(input: CreateTicketBody): Promise<Ticket>
-  update(id: TicketId, patch: UpdateTicketBody): Promise<Ticket | undefined>
+  /**
+   * Reaching Done sets `doneAt`; leaving it clears `doneAt` and `archivedAt` (the ticket goes
+   * back on the board).
+   */
+  update(id: TicketId, patch: TicketPatch): Promise<Ticket | undefined>
   /** Deletes the ticket and its attachments. */
   delete(id: TicketId): Promise<boolean>
 

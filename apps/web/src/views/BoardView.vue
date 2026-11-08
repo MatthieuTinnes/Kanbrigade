@@ -36,12 +36,12 @@ const project = computed(() => projects.byId(props.projectId))
 /** Steps whose agent starts when a ticket enters their column. */
 const autoRoles = useAutoRoles(() => props.projectId)
 
-const view = ref<'board' | 'list'>('board')
+const view = ref<'board' | 'list' | 'archives'>('board')
 const search = ref('')
 const filter = ref<'all' | 'active' | 'question'>('all')
 const error = ref<string>()
 const newTicket = useTemplateRef<InstanceType<typeof NewTicketDialog>>('newTicket')
-const mobileColumn = ref<ColumnId>('spec')
+const mobileColumn = ref<ColumnId | 'archives'>('spec')
 
 // Tickets can only be read once the repository is cloned: reloaded when it is ready.
 watch(
@@ -116,10 +116,21 @@ async function onDrop(status: ColumnId, event: SortableEvent) {
 }
 
 const allTickets = computed(() =>
-  [...tickets.list(props.projectId)]
+  tickets
+    .board(props.projectId)
     .filter(matches)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
 )
+
+const archivedTickets = computed(() => tickets.archived(props.projectId).filter(matches))
+
+async function unarchive(ticket: Ticket) {
+  try {
+    await tickets.unarchive(props.projectId, ticket.id)
+  } catch (e) {
+    error.value = (e as Error).message
+  }
+}
 </script>
 
 <template>
@@ -190,8 +201,28 @@ const allTickets = computed(() =>
         >
           {{ columnTitle(column.id) }} <span>{{ columns[column.id]?.length ?? 0 }}</span>
         </button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="mobileColumn === 'archives'"
+          @click="mobileColumn = 'archives'"
+        >
+          {{ $t('board.archives') }} <span>{{ archivedTickets.length }}</span>
+        </button>
       </div>
-      <div class="mobile-list">
+      <div v-if="mobileColumn === 'archives'" class="mobile-list">
+        <div v-for="ticket in archivedTickets" :key="ticket.id" class="mobile-item">
+          <TicketCard
+            :project-id="projectId"
+            :ticket="ticket"
+            :run="runs.latest(projectId, ticket.id)"
+            :forge="forge.forTicket(projectId, ticket.id)"
+            :dev-apk="devApks.forTicket(projectId, ticket.id)"
+          />
+        </div>
+        <p v-if="!archivedTickets.length" class="empty">{{ $t('board.noArchive') }}</p>
+      </div>
+      <div v-else class="mobile-list">
         <div v-for="ticket in columns[mobileColumn]" :key="ticket.id" class="mobile-item">
           <TicketCard
             :project-id="projectId"
@@ -219,6 +250,9 @@ const allTickets = computed(() =>
           </button>
           <button type="button" :aria-pressed="view === 'list'" @click="view = 'list'">
             {{ $t('board.list') }}
+          </button>
+          <button type="button" :aria-pressed="view === 'archives'" @click="view = 'archives'">
+            {{ $t('board.archives') }}
           </button>
           <button
             type="button"
@@ -266,6 +300,47 @@ const allTickets = computed(() =>
             </VueDraggable>
           </section>
         </div>
+      </div>
+
+      <div v-else-if="view === 'archives'" class="list-wrap">
+        <p class="archive-hint">
+          {{
+            project?.archiveAfterDays
+              ? $t('board.archiveHint', project.archiveAfterDays)
+              : $t('board.archiveHintNever')
+          }}
+        </p>
+        <table class="card list">
+          <thead>
+            <tr>
+              <th scope="col">{{ $t('runs.columns.ticket') }}</th>
+              <th scope="col">{{ $t('run.branch') }}</th>
+              <th scope="col">{{ $t('board.doneAt') }}</th>
+              <th scope="col">{{ $t('board.archivedAt') }}</th>
+              <th scope="col">
+                <span class="visually-hidden">{{ $t('common.actions') }}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="ticket in archivedTickets" :key="ticket.id">
+              <td>
+                <RouterLink :to="{ name: 'ticket', params: { projectId, ticketId: ticket.id } }">
+                  <span class="mono id">#{{ ticket.id }}</span> {{ ticket.title }}
+                </RouterLink>
+              </td>
+              <td class="mono small">{{ ticket.branch }}</td>
+              <td>{{ clock(ticket.doneAt ?? ticket.updatedAt) }}</td>
+              <td>{{ clock(ticket.archivedAt) }}</td>
+              <td class="row-action">
+                <button type="button" class="btn btn-sm" @click="unarchive(ticket)">
+                  {{ $t('ticket.unarchive') }}
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-if="!archivedTickets.length" class="empty">{{ $t('board.noArchive') }}</p>
       </div>
 
       <div v-else class="list-wrap">
@@ -424,6 +499,14 @@ const allTickets = computed(() =>
 .list-wrap {
   padding: 0 24px 32px;
   overflow-x: auto;
+}
+.archive-hint {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.row-action {
+  text-align: right;
 }
 .list {
   width: 100%;

@@ -104,6 +104,7 @@ export class ProjectService {
         preview: body.preview,
         autoRun: body.autoRun,
         autoReview: body.autoReview,
+        archiveAfterDays: body.archiveAfterDays,
         status: 'cloning',
       })
       .run()

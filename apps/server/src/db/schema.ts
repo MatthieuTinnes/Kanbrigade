@@ -66,6 +66,8 @@ export const projects = sqliteTable('projects', {
   autoReview: text('auto_review', { enum: ['', 'on', 'off'] })
     .notNull()
     .default(''),
+  /** Days in Done before a ticket is archived; 0: never. */
+  archiveAfterDays: integer('archive_after_days').notNull().default(7),
   status: text('status', { enum: ['cloning', 'ready', 'error'] }).notNull(),
   error: text('error'),
   createdAt: createdAt(),

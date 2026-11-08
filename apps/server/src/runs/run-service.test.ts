@@ -538,6 +538,52 @@ describe('cycle d’une exécution', () => {
   })
 })
 
+describe('archiving', () => {
+  it('archives a done ticket only, and moving it out of Done unarchives it', async () => {
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets',
+      payload: { title: 'Archive me' },
+    })
+    const { id } = created.json<Ticket>()
+    const url = `/api/projects/carnet/tickets/${id}`
+    const archive = () => app.inject({ method: 'POST', url: `${url}/archive` })
+
+    expect((await archive()).statusCode).toBe(409)
+
+    await app.inject({ method: 'PATCH', url, payload: { status: 'done' } })
+    const archived = await archive()
+    expect(archived.statusCode).toBe(200)
+    expect(archived.json<Ticket>()).toMatchObject({ status: 'done' })
+    expect(archived.json<Ticket>().archivedAt).toBeDefined()
+    expect(archived.json<Ticket>().doneAt).toBeDefined()
+
+    const unarchived = await app.inject({ method: 'POST', url: `${url}/unarchive` })
+    expect(unarchived.json<Ticket>()).toMatchObject({ status: 'done' })
+    expect(unarchived.json<Ticket>().archivedAt).toBeUndefined()
+
+    await archive()
+    const moved = await app.inject({ method: 'PATCH', url, payload: { status: 'backlog' } })
+    expect(moved.json<Ticket>().archivedAt).toBeUndefined()
+    expect(moved.json<Ticket>().doneAt).toBeUndefined()
+  })
+
+  it('stores the archiving delay of the project', async () => {
+    expect((await get<Project>('/api/projects/carnet')).archiveAfterDays).toBe(7)
+    const patched = await app.inject({
+      method: 'PATCH',
+      url: '/api/projects/carnet',
+      payload: { archiveAfterDays: 0 },
+    })
+    expect(patched.json<Project>().archiveAfterDays).toBe(0)
+    await app.inject({
+      method: 'PATCH',
+      url: '/api/projects/carnet',
+      payload: { archiveAfterDays: 7 },
+    })
+  })
+})
+
 describe('suppression d’un projet', () => {
   it('refuse tant que des agents tournent, puis efface le projet et ses fichiers', async () => {
     const refused = await app.inject({ method: 'DELETE', url: '/api/projects/carnet' })

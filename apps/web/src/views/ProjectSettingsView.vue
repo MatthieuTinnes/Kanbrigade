@@ -2,6 +2,7 @@
 import {
   AgentRole,
   DEFAULT_AGENT_PROMPTS,
+  DEFAULT_ARCHIVE_AFTER_DAYS,
   DEFAULT_PROJECT_GIT,
   DEFAULT_PROJECT_PREVIEW,
   DEFAULT_ROLE_MODELS,
@@ -85,6 +86,7 @@ const edit = reactive({
   preview: { ...DEFAULT_PROJECT_PREVIEW },
   autoRun: false,
   autoReview: '' as AutoReview,
+  archiveAfterDays: DEFAULT_ARCHIVE_AFTER_DAYS,
 })
 /** Saved values, to know whether the form changed. */
 const original = ref<string>()
@@ -107,6 +109,7 @@ function reset(p: ProjectSummary) {
     preview: { ...p.preview },
     autoRun: p.autoRun,
     autoReview: p.autoReview,
+    archiveAfterDays: p.archiveAfterDays,
   })
   original.value = JSON.stringify(edit)
 }
@@ -251,6 +254,20 @@ const SECTIONS = computed(() => [
                 type="text"
                 required
               />
+            </div>
+            <div class="field">
+              <label for="edit-archive">{{ $t('projectSettings.archiveAfterDays') }}</label>
+              <input
+                id="edit-archive"
+                v-model.number="edit.archiveAfterDays"
+                class="input"
+                type="number"
+                min="0"
+                max="3650"
+                step="1"
+                required
+              />
+              <p class="hint">{{ $t('projectSettings.archiveAfterDaysHint') }}</p>
             </div>
           </div>
           <dl class="facts fixed">

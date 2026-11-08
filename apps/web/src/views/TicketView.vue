@@ -262,6 +262,16 @@ async function attachFromEditor(files: File[]) {
   }
 }
 
+async function toggleArchive() {
+  error.value = undefined
+  try {
+    if (ticket.value?.archivedAt) await tickets.unarchive(props.projectId, props.ticketId)
+    else await tickets.archive(props.projectId, props.ticketId)
+  } catch (e) {
+    error.value = (e as Error).message
+  }
+}
+
 async function deleteTicket() {
   await api.deleteTicket(props.projectId, props.ticketId)
   tickets.remove(props.projectId, props.ticketId)
@@ -323,6 +333,16 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
           </button>
         </template>
         <span class="spacer"></span>
+        <button
+          v-if="ticket.status === 'done'"
+          type="button"
+          class="btn"
+          :title="ticket.archivedAt ? undefined : $t('ticket.archiveHint')"
+          @click="toggleArchive"
+        >
+          <AppIcon name="archive" :size="16" :stroke-width="2" />
+          {{ ticket.archivedAt ? $t('ticket.unarchive') : $t('ticket.archive') }}
+        </button>
         <button type="button" class="btn" @click="discuss">
           <AppIcon name="chat" :size="16" :stroke-width="2" />
           {{ $t('nav.chat') }}
@@ -335,6 +355,9 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
         {{ project.ticketStore === 'repo' ? '.kanban' : 'tickets' }}/{{ ticket.id }}-{{
           ticket.slug
         }}.md · {{ $t('ticket.updated', { ago: timeAgo(ticket.updatedAt, now) }) }}
+        <template v-if="ticket.archivedAt">
+          · {{ $t('ticket.archived', { ago: timeAgo(ticket.archivedAt, now) }) }}
+        </template>
       </div>
       <p v-if="error" class="error-text" role="alert">{{ error }}</p>
       <TicketLifecycle
@@ -470,6 +493,10 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
             <dd>{{ ticket.createdAt }}</dd>
             <dt>updatedAt</dt>
             <dd>{{ ticket.updatedAt }}</dd>
+            <dt>doneAt</dt>
+            <dd>{{ ticket.doneAt ?? '—' }}</dd>
+            <dt>archivedAt</dt>
+            <dd>{{ ticket.archivedAt ?? '—' }}</dd>
           </dl>
           <button type="button" class="btn btn-danger btn-md" @click="confirmDelete?.open()">
             {{ $t('ticket.delete') }}

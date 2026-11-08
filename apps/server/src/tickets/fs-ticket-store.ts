@@ -11,10 +11,9 @@ import {
   type TicketAttachment,
   TicketMeta,
   type TicketId,
-  type UpdateTicketBody,
 } from '@kanbrigade/shared'
 import matter from 'gray-matter'
-import type { TicketStore } from './ticket-store.js'
+import type { TicketPatch, TicketStore } from './ticket-store.js'
 
 const FILE_RE = /^(\d+)-.*\.md$/
 
@@ -49,6 +48,7 @@ export class FsTicketStore implements TicketStore {
         Math.max(0, ...tickets.filter((t) => t.status === status).map((t) => t.position)) + 1,
       createdAt: now,
       updatedAt: now,
+      ...(status === 'done' && { doneAt: now }),
       body,
       attachments: [],
     }
@@ -56,11 +56,16 @@ export class FsTicketStore implements TicketStore {
     return ticket
   }
 
-  async update(id: TicketId, patch: UpdateTicketBody): Promise<Ticket | undefined> {
+  async update(id: TicketId, patch: TicketPatch): Promise<Ticket | undefined> {
     const file = await this.#fileOf(id)
     if (!file) return undefined
     const current = await this.#read(file)
-    const next: Ticket = { ...current, ...patch, updatedAt: new Date().toISOString() }
+    const now = new Date().toISOString()
+    const next: Ticket = { ...current, ...patch, updatedAt: now }
+    if (next.status !== current.status) {
+      next.doneAt = next.status === 'done' ? now : undefined
+      if (next.status !== 'done') next.archivedAt = undefined
+    }
     // The slug names the branch and the worktree: it stops following the title once they exist.
     if (patch.title && patch.title !== current.title && !current.branch) {
       next.slug = slugify(patch.title)
@@ -178,7 +183,11 @@ export class FsTicketStore implements TicketStore {
   async #write(ticket: Ticket): Promise<void> {
     const path = join(this.dir, this.#fileName(ticket))
     // Atomic write: temporary file then rename.
-    await writeFile(`${path}.tmp`, matter.stringify(`\n${ticket.body}`, TicketMeta.parse(ticket)))
+    // YAML has no `undefined`: a cleared field leaves the frontmatter.
+    const meta = Object.fromEntries(
+      Object.entries(TicketMeta.parse(ticket)).filter(([, value]) => value !== undefined),
+    )
+    await writeFile(`${path}.tmp`, matter.stringify(`\n${ticket.body}`, meta))
     await rename(`${path}.tmp`, path)
   }
 }

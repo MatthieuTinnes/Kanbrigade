@@ -82,6 +82,7 @@ const project: Project = {
   preview: DEFAULT_PROJECT_PREVIEW,
   autoRun: false,
   autoReview: '',
+  archiveAfterDays: 7,
   status: 'ready',
   createdAt: '2026-10-20T10:00:00.000Z',
 }
