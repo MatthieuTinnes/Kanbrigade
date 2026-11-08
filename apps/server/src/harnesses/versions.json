@@ -1,9 +1,9 @@
 {
-  "claude": { "packages": ["@agentclientprotocol/claude-agent-acp@0.94.0"], "version": "2.1.303" },
+  "claude": { "packages": ["@agentclientprotocol/claude-agent-acp@0.101.0"], "version": "2.1.318" },
   "codex": {
-    "packages": ["@agentclientprotocol/codex-acp@2.2.2", "@openai/codex@0.160.1"],
-    "version": "0.160.1"
+    "packages": ["@agentclientprotocol/codex-acp@2.6.0", "@openai/codex@0.166.0"],
+    "version": "0.166.0"
   },
-  "opencode": { "packages": ["opencode-ai@1.19.3"], "version": "1.19.3" },
-  "copilot": { "packages": ["@github/copilot@1.0.102"], "version": "1.0.102" }
+  "opencode": { "packages": ["opencode-ai@1.19.5"], "version": "1.19.5" },
+  "copilot": { "packages": ["@github/copilot@1.0.107"], "version": "1.0.107" }
 }
