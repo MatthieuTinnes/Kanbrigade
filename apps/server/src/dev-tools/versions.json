@@ -1,0 +1,33 @@
+{
+  "mise": {
+    "version": "2026.10.0",
+    "sha256": {
+      "x64": "57ced973f968b8fbab07aa8e32bd7077d4a357e200a22356d98963c723c6de0a",
+      "arm64": "4b8cacffac83e8493fc5d1eef25f6365edba73ccbed5a1f3987b7cb3f5079656"
+    }
+  },
+  "gh": {
+    "version": "2.102.0",
+    "sha256": {
+      "amd64": "bb766f710eef8ede859c18578c72c327597cd4c8a85b06001b1f3843c6019386",
+      "arm64": "7862c86c72f43df3a2d93ddde6f473285b4e2af61b494849846827e513ef6484"
+    }
+  },
+  "glab": {
+    "version": "1.123.0",
+    "sha256": {
+      "amd64": "9c9ac4c2b74ec8709dec4819a4041050f3680c6aaa18f0ed30434081f4fe9bef",
+      "arm64": "1f2d0a885b28d08de341a597b2eb7204ce03d4e67b008efecab9951e4b014f0c"
+    }
+  },
+  "chromium": {
+    "version": "156.0.8078.80",
+    "url": "https://storage.googleapis.com/chrome-for-testing-public/156.0.8078.80/linux64/chrome-headless-shell-linux64.zip",
+    "sha256": "547dcd374e02961bf998f6046a267644f8502225c36bb78ca307dab32a0b3eb4"
+  },
+  "jdk": {
+    "release": "17.0.20.1+1",
+    "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.20.1%2B1/OpenJDK17U-jdk_x64_linux_hotspot_17.0.20.1_1.tar.gz",
+    "sha256": "3808d1d15e3ec6bd5b84057fb5d84c33d8a1536a258146bcea2e603fc726e08e"
+  }
+}

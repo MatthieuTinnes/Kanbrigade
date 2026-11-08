@@ -84,14 +84,14 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
    when the branch is created, see _Renaming_).
 5. **Harnesses installed on demand**: the image ships no agent. On first launch, the onboarding
    has you choose, install and log in to a harness; others are added in the settings. Each harness
-   (npm packages at pinned versions, see `apps/server/src/harnesses/catalog.ts`) is installed into
+   (npm packages at pinned versions, see `apps/server/src/harnesses/versions.json`) is installed into
    `DATA_DIR/harnesses/<id>/`, and its login to the provider happens in a terminal of the UI. An
    update installs next to the version in use, then switches to it: running agents keep the
    previous one, removed at the next startup. A failed update leaves the previous version in place
    and says so in the settings. A harness cannot be uninstalled while a project, an active run or
    an open conversation uses it. Same
    for `gh` and `glab` (last onboarding step, or Settings › Forges and CI): official binaries at
-   pinned versions and SHA-256 checksums (`apps/server/src/forges/forge-clis.ts`), installed into
+   pinned versions and SHA-256 checksums (`apps/server/src/dev-tools/versions.json`), installed into
    `DATA_DIR/tools/bin/` and added to the PATH of the server and the agents. A `gh` or `glab`
    already on the server is used as is.
 6. **Project tools**: a project can enable [mise](https://mise.jdx.dev). Before a dev or review
@@ -102,11 +102,12 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
    `package.json` (which mise does not read) is given to it through `MISE_<TOOL>_VERSION`, for the
    install, the agents and the preview, unless the repository already pins it (`mise.toml`,
    `.tool-versions`). mise itself (binary and SHA-256 checksum pinned in
-   `apps/server/src/dev-tools/mise.ts`) is
+   `apps/server/src/dev-tools/versions.json`) is
    installed into `DATA_DIR/tools/bin/` with the first project that enables it, and is updated in
    Settings › Development tools.
    - _Android SDK_ (project option, Linux x64 server): command-line tools and Temurin JDK 17, at
-     the versions and checksums pinned in `apps/server/src/dev-tools/android-sdk.ts`, installed
+     the versions and checksums pinned in `apps/server/src/dev-tools/versions.json` (JDK) and
+     `apps/server/src/dev-tools/android-sdk.ts` (command-line tools), installed
      into `DATA_DIR/tools/android/`, licenses accepted. The project’s agents get `ANDROID_HOME` and
      `JAVA_HOME`, and Gradle downloads the project’s platforms and build-tools into the SDK. An
      update installs the JDK and command-line tools next to the versions in use, then switches the
@@ -253,7 +254,7 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
       page’s console and errors) and Server (commands’ output) tabs. A single page shows a preview:
       opening it elsewhere takes it over.
     - _Browser_: `chrome-headless-shell` from Chrome for Testing (version and checksum pinned in
-      `apps/server/src/dev-tools/chromium.ts`), installed into `DATA_DIR/tools/chromium/` with the
+      `apps/server/src/dev-tools/versions.json`), installed into `DATA_DIR/tools/chromium/` with the
       first preview, or a Chrome on the server (`CHROME_PATH`, otherwise `chromium` from the PATH).
       An update installs next to the version in use and switches the `tools/chromium` link; the
       running browser stops once its last preview closes, and the next one starts the new version.
@@ -341,14 +342,21 @@ Settings › Harnesses, Settings › Forges and CI, Settings › Commits and PRs
 
 ## Scripts
 
-| Command                                        | Purpose                                                       |
-| ---------------------------------------------- | ------------------------------------------------------------- |
-| `pnpm dev`                                     | front and back in watch mode                                  |
-| `pnpm build`                                   | build of every package                                        |
-| `pnpm typecheck`                               | TypeScript check (including `vue-tsc`)                        |
-| `pnpm test`                                    | Vitest tests (including an integration test of a run's cycle) |
-| `pnpm lint` / `pnpm format`                    | ESLint / Prettier                                             |
-| `pnpm --filter @kanbrigade/server db:generate` | Drizzle migration after editing `src/db/schema.ts`            |
+| Command                                        | Purpose                                                        |
+| ---------------------------------------------- | -------------------------------------------------------------- |
+| `pnpm dev`                                     | front and back in watch mode                                   |
+| `pnpm build`                                   | build of every package                                         |
+| `pnpm typecheck`                               | TypeScript check (including `vue-tsc`)                         |
+| `pnpm test`                                    | Vitest tests (including an integration test of a run's cycle)  |
+| `pnpm lint` / `pnpm format`                    | ESLint / Prettier                                              |
+| `pnpm --filter @kanbrigade/server db:generate` | Drizzle migration after editing `src/db/schema.ts`             |
+| `pnpm tools:bump`                              | latest versions and checksums of the tools installed on demand |
+
+The `Bump tools` workflow runs `pnpm tools:bump` every Monday, checks the result (lint, typecheck,
+tests) and opens or updates one PR per group: `chore: bump tool versions` (mise, gh, glab,
+Chromium, JDK 17) and `chore: bump harness versions`. Once deployed, the update is offered in the
+settings. The Android command-line tools stay pinned by hand. The workflow needs the repository
+setting “Allow GitHub Actions to create and approve pull requests”.
 
 ## Data
 

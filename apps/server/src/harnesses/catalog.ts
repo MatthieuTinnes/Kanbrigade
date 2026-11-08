@@ -10,6 +10,7 @@ import type {
 import { keyValues } from '../agents/mcp-servers.js'
 import { firstMessage } from '../agents/prompts.js'
 import { tryExec } from '../lib/exec.js'
+import VERSIONS from './versions.json' with { type: 'json' }
 
 /** What it takes to open the interactive CLI of a sync run. */
 export interface SyncContext {
@@ -29,8 +30,8 @@ export interface Launch {
 
 /**
  * What Kanbrigade knows about a harness: its npm packages (pinned versions, the ones
- * this version knows how to drive) and how to start its ACP server and its CLI.
- * `dir` is the harness's install folder.
+ * this version knows how to drive: `versions.json`, `pnpm tools:bump`) and how to start its ACP
+ * server and its CLI. `dir` is the harness's install folder.
  */
 export interface HarnessDefinition {
   id: HarnessId
@@ -71,8 +72,7 @@ function claudeCli(dir: string): string {
 
 const claude: HarnessDefinition = {
   id: 'claude',
-  packages: ['@agentclientprotocol/claude-agent-acp@0.94.0'],
-  version: '2.1.303',
+  ...VERSIONS.claude,
   acp: (dir) => ({
     command: bin(dir, 'claude-agent-acp'),
     args: [],
@@ -99,8 +99,8 @@ const claude: HarnessDefinition = {
 
 const codex: HarnessDefinition = {
   id: 'codex',
-  packages: ['@agentclientprotocol/codex-acp@2.2.2'],
-  version: '0.160.1',
+  // With the Codex CLI pinned too: the adapter only gives it a range.
+  ...VERSIONS.codex,
   acp: (dir) => ({ command: bin(dir, 'codex-acp'), args: [] }),
   cli: (dir) => bin(dir, 'codex'),
   login: ['login', '--device-auth'],
@@ -120,8 +120,7 @@ const codex: HarnessDefinition = {
 
 const opencode: HarnessDefinition = {
   id: 'opencode',
-  packages: ['opencode-ai@1.19.3'],
-  version: '1.19.3',
+  ...VERSIONS.opencode,
   acp: (dir, { mcpServers = [] }) => ({
     command: bin(dir, 'opencode'),
     args: ['acp'],
@@ -161,8 +160,7 @@ const opencode: HarnessDefinition = {
 
 const copilot: HarnessDefinition = {
   id: 'copilot',
-  packages: ['@github/copilot@1.0.102'],
-  version: '1.0.102',
+  ...VERSIONS.copilot,
   // Copilot does not expose its models over ACP: the model is picked at launch.
   acp: (dir, { model }) => ({
     command: bin(dir, 'copilot'),
