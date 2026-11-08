@@ -4,6 +4,7 @@ import { agentEnv, type AndroidSdk } from '../agents/agent-env.js'
 import { misePackageManager, type PackageManager } from '../agents/package-manager.js'
 import type { EventBus } from '../events/event-bus.js'
 import { exec } from '../lib/exec.js'
+import { conflict } from '../lib/http-error.js'
 import { androidPaths, androidSdkInstaller, systemAndroidSdk } from './android-sdk.js'
 import { chromiumBinary, chromiumInstaller, systemChromium } from './chromium.js'
 import { miseInstaller } from './mise.js'
@@ -101,11 +102,31 @@ export class DevToolService {
     signal?: AbortSignal,
     packageManager?: PackageManager,
   ): Promise<void> {
-    await exec('mise', ['install'], {
-      cwd,
-      env: { ...process.env, ...agentEnv({ mise: true, packageManager }) },
-      timeoutMs: 30 * 60_000,
-      signal,
+    try {
+      await exec('mise', ['install'], {
+        cwd,
+        env: { ...process.env, ...agentEnv({ mise: true, packageManager }) },
+        timeoutMs: 30 * 60_000,
+        signal,
+      })
+    } finally {
+      void this.#tools.measure('mise')
+    }
+  }
+
+  /**
+   * Removes the tool versions no checkout uses anymore (`mise prune`): those of deleted
+   * worktrees and clones. The package manager versions given through `MISE_<TOOL>_VERSION` go
+   * too: the next `mise install` brings them back. `inUse`: why it cannot run now.
+   */
+  async pruneVersions(inUse?: string): Promise<DevTool> {
+    if (!this.ready('mise')) throw conflict('mise n’est pas installé')
+    if (inUse) throw conflict(inUse)
+    await exec('mise', ['prune'], {
+      env: { ...process.env, ...agentEnv({ mise: true }) },
+      timeoutMs: 10 * 60_000,
     })
+    await this.#tools.measure('mise')
+    return this.get('mise')
   }
 }

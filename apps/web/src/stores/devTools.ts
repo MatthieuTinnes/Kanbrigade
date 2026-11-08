@@ -27,5 +27,10 @@ export const useDevToolsStore = defineStore('devTools', () => {
     upsert(await api.uninstallDevTool(id))
   }
 
-  return { tools, list, load, upsert, install, uninstall }
+  /** Removes the tool versions of mise no checkout uses anymore. */
+  async function pruneMise() {
+    upsert(await api.pruneMiseVersions())
+  }
+
+  return { tools, list, load, upsert, install, uninstall, pruneMise }
 })

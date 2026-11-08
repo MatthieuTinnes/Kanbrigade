@@ -14,4 +14,6 @@ export interface DevToolInstaller {
   uninstall(): Promise<void>
   /** Removes the folders of the previous versions, at startup: no process uses them anymore. */
   prune?(): Promise<void>
+  /** What the tool takes on the disk, in its size (default: `installedPath`). */
+  diskPaths?(): string[]
 }

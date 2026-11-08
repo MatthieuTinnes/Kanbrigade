@@ -218,6 +218,7 @@ export const api = {
   installDevTool: (id: DevToolId) =>
     request(DevTool, `/dev-tools/${id}/install`, { method: 'POST' }),
   uninstallDevTool: (id: DevToolId) => request(DevTool, `/dev-tools/${id}`, { method: 'DELETE' }),
+  pruneMiseVersions: () => request(DevTool, '/dev-tools/mise/prune', { method: 'POST' }),
 
   // Coding harnesses
   listHarnesses: () => request(z.array(Harness), '/harnesses'),

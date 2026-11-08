@@ -13,42 +13,30 @@ import {
   type PublicSettings,
 } from '@kanbrigade/shared'
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, ref, toRaw, useTemplateRef, watch } from 'vue'
+import { computed, onMounted, ref, toRaw, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AgentPromptsFields from '@/components/AgentPromptsFields.vue'
-import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import McpServersFields from '@/components/McpServersFields.vue'
 import SkillLibrary from '@/components/SkillLibrary.vue'
-import TerminalLoginDialog from '@/components/TerminalLoginDialog.vue'
 import ToolInstallList from '@/components/ToolInstallList.vue'
 import { currentLocale } from '@/i18n'
-import {
-  commitFormatLabel,
-  HARNESS_STATUS_CHIPS,
-  harnessDetails,
-  harnessStatusLabel,
-  harnessUpdatable,
-} from '@/lib/labels'
+import { commitFormatLabel } from '@/lib/labels'
 import { THEME_PREFERENCES, themeLabel } from '@/lib/theme'
-import { installError } from '@/lib/tools'
 import { useForgeClisStore } from '@/stores/forgeClis'
 import { useHarnessesStore } from '@/stores/harnesses'
 import { useSettingsStore } from '@/stores/settings'
 import { useTheme } from '@/composables/useTheme'
 import {
-  harnessLogin,
   useDevToolInstalls,
   useForgeCliInstalls,
+  useHarnessInstalls,
 } from '@/composables/useToolInstalls'
 
 const store = useSettingsStore()
 const { t } = useI18n()
 const theme = useTheme()
 const harnesses = useHarnessesStore()
-const login = useTemplateRef<InstanceType<typeof TerminalLoginDialog>>('login')
-const confirmUninstall = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirmUninstall')
-const harnessErrors = ref<Partial<Record<HarnessId, string>>>({})
-const toUninstall = ref<HarnessId>()
+const harnessInstalls = useHarnessInstalls()
 const form = ref<PublicSettings>()
 const original = ref<string>()
 const saving = ref(false)
@@ -108,31 +96,11 @@ function discard() {
   error.value = undefined
 }
 
-async function harnessAction(id: HarnessId, action: () => Promise<unknown>) {
-  delete harnessErrors.value[id]
-  try {
-    await action()
-  } catch (e) {
-    harnessErrors.value[id] = (e as Error).message
-  }
-}
-
 // Installed or updated: new models may be offered.
 watch(
   () => harnesses.ready.join(),
   () => void store.loadModels(true),
 )
-
-function connection(id: HarnessId): string | undefined {
-  const check = harnesses.checks[id]
-  if (!check) return undefined
-  if (check.authenticated) return t('login.connected').toLowerCase()
-  return (check.error ?? t('login.notConnected')).toLowerCase()
-}
-
-async function uninstall() {
-  if (toUninstall.value) await harnesses.uninstall(toUninstall.value)
-}
 
 function setModel(id: HarnessId, value: string) {
   if (!form.value) return
@@ -256,56 +224,7 @@ const defaultPrompts = computed(() => DEFAULT_ROLE_PROMPTS[currentLocale()])
         <section id="harnesses" class="card panel">
           <h2>{{ $t('settings.harnesses') }}</h2>
           <p class="hint">{{ $t('settings.harnessesHint') }}</p>
-          <div v-for="h in harnesses.list" :key="h.id" class="agent">
-            <span class="avatar" aria-hidden="true">{{ HARNESSES[h.id].avatar }}</span>
-            <div class="agent-text">
-              <span class="agent-name">{{ HARNESSES[h.id].name }}</span>
-              <span class="hint">
-                {{ harnessDetails(h) }}
-                <template v-if="connection(h.id)"> · {{ connection(h.id) }}</template>
-                <template v-if="harnessUpdatable(h)">
-                  · {{ $t('devTools.available', { version: h.targetVersion }) }}</template
-                >
-              </span>
-              <span v-if="installError(h)" class="status bad">{{ installError(h) }}</span>
-              <span v-if="harnessErrors[h.id]" class="status bad" role="alert">{{
-                harnessErrors[h.id]
-              }}</span>
-            </div>
-            <span class="chip" :class="HARNESS_STATUS_CHIPS[h.status]">
-              {{ harnessStatusLabel(h.status) }}
-            </span>
-            <div class="agent-actions">
-              <button
-                v-if="h.status === 'absent' || h.status === 'error'"
-                type="button"
-                class="btn btn-sm btn-primary"
-                @click="harnessAction(h.id, () => harnesses.install(h.id))"
-              >
-                {{ $t('devTools.install') }}
-              </button>
-              <template v-else-if="h.status === 'ready'">
-                <button
-                  v-if="harnessUpdatable(h)"
-                  type="button"
-                  class="btn btn-sm"
-                  @click="harnessAction(h.id, () => harnesses.install(h.id))"
-                >
-                  {{ $t('devTools.update') }}
-                </button>
-                <button type="button" class="btn btn-sm" @click="login?.open(harnessLogin(h.id))">
-                  {{ $t('forgeClis.connect') }}
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-sm btn-ghost"
-                  @click="((toUninstall = h.id), confirmUninstall?.open())"
-                >
-                  {{ $t('devTools.uninstall') }}
-                </button>
-              </template>
-            </div>
-          </div>
+          <ToolInstallList v-bind="harnessInstalls" manage @connected="store.loadModels(true)" />
           <div class="grid">
             <div class="field">
               <label for="par">{{ $t('settings.parallelism') }}</label>
@@ -600,64 +519,12 @@ const defaultPrompts = computed(() => DEFAULT_ROLE_PROMPTS[currentLocale()])
       </div>
     </form>
     <p v-else class="empty">{{ $t('common.loading') }}</p>
-
-    <TerminalLoginDialog ref="login" @connected="store.loadModels(true)" />
-    <ConfirmDialog
-      ref="confirmUninstall"
-      :title="
-        $t('settings.uninstallTitle', { name: toUninstall ? HARNESSES[toUninstall].name : '' })
-      "
-      :confirm-label="$t('devTools.uninstall')"
-      :action="uninstall"
-    >
-      <p>{{ $t('settings.uninstallBody') }}</p>
-    </ConfirmDialog>
   </div>
 </template>
 
 <style scoped>
 .page-header .error-text {
   margin: 0;
-}
-.agent {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-}
-.agent-text {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.agent-name {
-  font-weight: 600;
-}
-.agent-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.avatar {
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: var(--chip);
-  font-weight: 700;
-}
-@media (max-width: 560px) {
-  .agent {
-    flex-wrap: wrap;
-  }
-  .agent-text {
-    flex-basis: calc(100% - 44px);
-  }
 }
 .status {
   font-size: 12px;

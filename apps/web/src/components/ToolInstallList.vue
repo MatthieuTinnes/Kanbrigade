@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { ref, useTemplateRef } from 'vue'
 import type { ToolItem } from '@/lib/tools'
+import ConfirmDialog from './ConfirmDialog.vue'
 import TerminalLoginDialog from './TerminalLoginDialog.vue'
 
 /**
- * Tools installed on demand (forge CLIs, dev tools): install and, once installed, login.
- * `manage`: update and uninstall (settings).
+ * Tools installed on demand (harnesses, forge CLIs, dev tools): install and, once installed,
+ * login. `manage`: update, the tool's other actions and uninstall (settings).
  */
 const props = defineProps<{
   items: ToolItem[]
@@ -14,8 +15,19 @@ const props = defineProps<{
   manage?: boolean
 }>()
 
+const emit = defineEmits<{ connected: [] }>()
+
 const login = useTemplateRef<InstanceType<typeof TerminalLoginDialog>>('login')
+const confirm = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirm')
 const errors = ref<Record<string, string>>({})
+/** Tool whose uninstall waits for the confirmation. */
+const toUninstall = ref<ToolItem>()
+
+function askUninstall(tool: ToolItem) {
+  if (!tool.confirmUninstall) return action(tool.key, props.uninstall)
+  toUninstall.value = tool
+  confirm.value?.open()
+}
 
 async function action(key: string, run: (key: string) => Promise<unknown>) {
   delete errors.value[key]
@@ -39,6 +51,7 @@ async function action(key: string, run: (key: string) => Promise<unknown>) {
             · {{ $t('devTools.available', { version: tool.targetVersion }) }}</template
           >
         </span>
+        <span v-if="tool.notice" class="warn">{{ tool.notice }}</span>
         <span v-if="tool.error" class="bad">{{ tool.error }}</span>
         <span v-if="errors[tool.key]" class="bad" role="alert">{{ errors[tool.key] }}</span>
       </div>
@@ -70,18 +83,38 @@ async function action(key: string, run: (key: string) => Promise<unknown>) {
           >
             {{ tool.login.label }}
           </button>
+          <template v-if="manage">
+            <button
+              v-for="extra in tool.actions"
+              :key="extra.label"
+              type="button"
+              class="btn btn-sm"
+              :title="extra.hint"
+              @click="action(tool.key, extra.run)"
+            >
+              {{ extra.label }}
+            </button>
+          </template>
           <button
             v-if="manage && tool.removable"
             type="button"
             class="btn btn-sm btn-ghost"
-            @click="action(tool.key, props.uninstall)"
+            @click="askUninstall(tool)"
           >
             {{ $t('devTools.uninstall') }}
           </button>
         </template>
       </div>
     </div>
-    <TerminalLoginDialog ref="login" />
+    <TerminalLoginDialog ref="login" @connected="emit('connected')" />
+    <ConfirmDialog
+      ref="confirm"
+      :title="toUninstall?.confirmUninstall?.title ?? ''"
+      :confirm-label="$t('devTools.uninstall')"
+      :action="() => props.uninstall(toUninstall!.key)"
+    >
+      <p>{{ toUninstall?.confirmUninstall?.body }}</p>
+    </ConfirmDialog>
   </div>
 </template>
 
@@ -131,6 +164,10 @@ async function action(key: string, run: (key: string) => Promise<unknown>) {
 .bad {
   font-size: 12px;
   color: var(--danger);
+}
+.warn {
+  font-size: 12px;
+  color: var(--warn-text);
 }
 @media (max-width: 560px) {
   .tool {

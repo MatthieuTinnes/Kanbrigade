@@ -9,17 +9,40 @@ import { computed, onMounted, reactive } from 'vue'
 import { api } from '@/api/client'
 import { t } from '@/i18n'
 import { harnessLoginHint } from '@/lib/labels'
-import { devToolItem, forgeCliItem, type TerminalLogin } from '@/lib/tools'
+import { devToolItem, forgeCliItem, harnessItem, type TerminalLogin } from '@/lib/tools'
 import { useDevToolsStore } from '@/stores/devTools'
 import { useForgeClisStore } from '@/stores/forgeClis'
 import { useHarnessesStore } from '@/stores/harnesses'
+
+/** Harnesses with their login to the provider, as `ToolInstallList` props (loaded by the page). */
+export function useHarnessInstalls() {
+  const store = useHarnessesStore()
+  return reactive({
+    items: computed(() =>
+      store.list.map((harness) =>
+        harnessItem(harness, store.checks[harness.id], harnessLogin(harness.id)),
+      ),
+    ),
+    install: (key: string) => store.install(key as HarnessId),
+    uninstall: (key: string) => store.uninstall(key as HarnessId),
+  })
+}
 
 /** Dev tools (mise, Android SDK, Chromium), as `ToolInstallList` props. */
 export function useDevToolInstalls() {
   const store = useDevToolsStore()
   onMounted(() => void store.load())
   return reactive({
-    items: computed(() => store.list.map(devToolItem)),
+    items: computed(() =>
+      store.list.map((tool) => ({
+        ...devToolItem(tool),
+        // Its tool versions are what grows.
+        actions:
+          tool.id === 'mise' && tool.status === 'ready'
+            ? [{ label: t('devTools.prune'), hint: t('devTools.pruneHint'), run: store.pruneMise }]
+            : undefined,
+      })),
+    ),
     install: (key: string) => store.install(key as DevToolId),
     uninstall: (key: string) => store.uninstall(key as DevToolId),
   })

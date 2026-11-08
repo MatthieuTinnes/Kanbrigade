@@ -36,6 +36,7 @@ export const en: typeof fr = {
     dateAtTime: '{date} at {time}',
     kilobytes: '{n} KB',
     megabytes: '{n} MB',
+    gigabytes: '{n} GB',
     tokens: {
       input: 'Input: {n}',
       output: 'Output: {n}',
@@ -275,6 +276,9 @@ export const en: typeof fr = {
     install: 'Install',
     update: 'Update',
     updateFailed: 'Update failed, the previous version stays in place: {error}',
+    olderOnServer: 'Older than v{version}, the version Kanbrigade installs and is tested with',
+    prune: 'Clean up',
+    pruneHint: 'Removes the tool versions no checkout uses anymore',
     uninstall: 'Uninstall',
   },
   startRun: {

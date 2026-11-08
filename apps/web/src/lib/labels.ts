@@ -153,15 +153,14 @@ export const HARNESS_STATUS_CHIPS: Record<HarnessStatus, string> = {
 /** "v1.0.102 · 189 MB", or the version Kanbrigade will install. */
 export function harnessDetails(harness: Harness): string {
   if (harness.status !== 'ready') return `v${harness.targetVersion}`
-  const size = harness.sizeBytes
-    ? ` · ${t('format.megabytes', { n: Math.round(harness.sizeBytes / 1e6) })}`
-    : ''
+  const size = harness.sizeBytes ? ` · ${formatSize(harness.sizeBytes)}` : ''
   return `v${harness.version}${size}`
 }
 
-/** A newer version can be driven by this version of Kanbrigade. */
-export function harnessUpdatable(harness: Harness): boolean {
-  return harness.status === 'ready' && harness.version !== harness.targetVersion
+/** `850 MB`, `2.4 GB`. */
+export function formatSize(bytes: number): string {
+  if (bytes >= 1e9) return t('format.gigabytes', { n: (bytes / 1e9).toFixed(1) })
+  return t('format.megabytes', { n: Math.round(bytes / 1e6) })
 }
 
 /** What a harness is, in the interface's language. */

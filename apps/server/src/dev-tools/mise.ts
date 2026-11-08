@@ -1,6 +1,6 @@
 import { chmod, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { miseShimsDir } from '../agents/agent-env.js'
+import { miseDataDir, miseShimsDir } from '../agents/agent-env.js'
 import { tryExec } from '../lib/exec.js'
 import { download } from './download.js'
 import type { DevToolInstaller } from './installer.js'
@@ -40,6 +40,9 @@ export function miseInstaller(root: string): DevToolInstaller {
       // Atomic rename: the running agents keep the old binary.
       await rename(file, binary)
     },
+
+    // The tool versions it installed count: they are what grows.
+    diskPaths: () => [binary, miseDataDir()],
 
     async uninstall() {
       await rm(binary, { force: true })

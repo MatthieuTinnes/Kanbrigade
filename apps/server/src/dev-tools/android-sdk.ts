@@ -110,6 +110,9 @@ export function androidSdkInstaller(root: string): DevToolInstaller {
       await rm(join(root, 'android'), { recursive: true, force: true })
     },
 
+    // With the platforms and build-tools Gradle downloaded.
+    diskPaths: () => [join(root, 'android')],
+
     async prune() {
       await pruneVersions(javaHome)
       await pruneVersions(latest)
