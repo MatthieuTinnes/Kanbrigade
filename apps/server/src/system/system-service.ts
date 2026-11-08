@@ -222,7 +222,8 @@ export class SystemService {
     if (this.deps.previews.get(projectId, ticket.id).status !== 'stopped') {
       return { ...base, state: 'preview' }
     }
-    if (ticket.status !== 'done') return { ...base, state: 'open' }
+    const done = this.deps.projects.list().find((p) => p.id === projectId)?.workflow.done
+    if (ticket.status !== done) return { ...base, state: 'open' }
     return {
       ...base,
       state: 'done',

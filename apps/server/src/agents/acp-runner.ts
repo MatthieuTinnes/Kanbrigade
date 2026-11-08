@@ -1,9 +1,9 @@
 import type * as acp from '@agentclientprotocol/sdk'
 import {
   AGENT_LABELS,
-  type AgentRole,
   type HarnessId,
   type McpServerConfig,
+  type RepoAccess,
 } from '@kanbrigade/shared'
 import type { HarnessService } from '../harnesses/harness-service.js'
 import { AcpSession, READ_KINDS } from './acp-session.js'
@@ -43,7 +43,7 @@ export class AcpRunner implements AgentRunner {
         mcpServers: ctx.mcpServers,
         model: ctx.model,
         resumeSessionId: ctx.resumeSessionId,
-        allow: (toolCall, server) => isAllowed(ctx.run.role, toolCall, server),
+        allow: (toolCall, server) => isAllowed(ctx.access, toolCall, server),
         agentLabel: ctx.run.role,
       },
       ctx,
@@ -67,18 +67,18 @@ export class AcpRunner implements AgentRunner {
 }
 
 /**
- * Everything is granted to dev; spec and review do not modify the repository, and only get
- * the tools of the external MCP servers trusted for the read-only roles.
+ * Everything is granted to the profiles that write; the others do not modify the repository,
+ * and only get the tools of the external MCP servers trusted for the read-only roles.
  */
 export function isAllowed(
-  role: AgentRole,
+  access: RepoAccess,
   toolCall: acp.ToolCallUpdate,
   server?: McpServerConfig,
 ): boolean {
-  if (role === 'dev') return true
+  if (access === 'write') return true
   if (server) return server.trustedReadOnly
   const kind = toolCall.kind ?? 'other'
-  // The review runs the tests; only the spec runs nothing.
-  if (role === 'review' && kind === 'execute') return true
+  // A review runs the tests; a read-only profile runs nothing.
+  if (access === 'execute' && kind === 'execute') return true
   return READ_KINDS.has(kind)
 }

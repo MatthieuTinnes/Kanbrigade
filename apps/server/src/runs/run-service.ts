@@ -3,15 +3,16 @@ import {
   AGENT_LABELS,
   AnswerQuestionBody,
   DEV_TOOLS,
-  columnRole,
   enabledMcpServers,
+  findColumn,
+  findProfile,
   prNumber,
-  resolveAutoReview,
   resolveGitSettings,
   resolveRolePrompt,
   StartRunBody,
   TransitionBody,
   type AgentKind,
+  type AgentProfile,
   type AgentQuestion,
   type AgentRole,
   type AgentRun,
@@ -198,7 +199,13 @@ export class RunService {
       throw conflict(`Une exécution est déjà en cours sur le ticket #${ticketId}`)
     }
 
-    const agent = body.agent ?? project.defaultAgents[body.role]
+    const profile = this.profile(body.role)
+    const agent =
+      body.agent ??
+      project.defaultAgents[body.role] ??
+      profile.harness ??
+      Object.values(project.defaultAgents)[0] ??
+      'claude'
     this.#assertReady(agent, body.mode)
 
     const id = shortId()
@@ -236,20 +243,22 @@ export class RunService {
     input: TransitionBody,
   ): Promise<TransitionResult> {
     const { to, run } = TransitionBody.parse(input)
+    const { workflow } = this.projects.get(projectId)
     let ticket = await this.tickets.get(projectId, ticketId)
-    const role = run === false ? undefined : columnRole(to)
+    const target = findColumn(workflow, to)
+    if (!target) throw new HttpError(400, `Colonne « ${to} » absente du tableau du projet`)
+    const role = run === false ? undefined : target.agent
     if (to === ticket.status && !role) return { ticket }
 
     await this.stopTicket(projectId, ticketId)
 
     let started: AgentRun | undefined
     if (run !== false && role) {
-      // Review remarks sent back to dev get the rework prompt.
+      // A ticket sent back after a blocking review gets the rework prompt.
       const text = run?.instructions?.trim()
+      const sentBack = findColumn(workflow, ticket.status)?.onBlocking === to
       const instructions =
-        text && ticket.status === 'review' && role === 'dev'
-          ? reworkInstructions(text, this.#locale())
-          : text || undefined
+        text && sentBack ? reworkInstructions(text, this.#locale()) : text || undefined
       started = await this.start(projectId, ticketId, { ...run, role, instructions })
     }
     if (to !== ticket.status) {
@@ -370,17 +379,11 @@ export class RunService {
   async #autoStart(projectId: string, ticket: Ticket) {
     // Checked before any await: the transition clears it once the move is done.
     if (this.#manualMoves.has(`${projectId}:${ticket.id}`)) return
-    const role = columnRole(ticket.status)
     const project = this.projects.get(projectId)
-    if (!role || !project.autoRun) return
-    if (
-      role === 'review' &&
-      !resolveAutoReview(this.settings.get().autoReview, project.autoReview)
-    ) {
-      return
-    }
+    const column = findColumn(project.workflow, ticket.status)
+    if (!column?.agent || !column.autoStart || !project.autoRun) return
     try {
-      await this.start(projectId, ticket.id, { role })
+      await this.start(projectId, ticket.id, { role: column.agent })
     } catch (error) {
       if (!(error instanceof HttpError && error.statusCode === 409)) {
         this.log.error({ err: error, ticket: ticket.id }, 'auto-start failed')
@@ -397,19 +400,21 @@ export class RunService {
       const runner = this.#runners.get(run.agent)
       if (!runner) throw new Error(`Agent inconnu : ${run.agent}`)
       const { project, ticket, workdir } = await this.#prepare(run)
+      const profile = this.profile(run.role)
       controller.signal.throwIfAborted()
       const resume = this.#resumePrompts.get(run.id)
       this.#resumePrompts.delete(run.id)
       if (!resume) await this.#installSkills(run, project, workdir)
       const setupError = resume
         ? undefined
-        : await this.#setup(run, project, workdir, controller.signal)
+        : await this.#setup(run, profile, project, workdir, controller.signal)
       if (!resume) this.#emit(run.id, 'status', `Démarrage de l’agent ${run.role} dans ${workdir}`)
       const git = this.#git(project)
       const locale = this.#locale()
 
       const ctx: AgentRunContext = {
         run,
+        access: profile.access,
         project,
         ticket,
         workdir,
@@ -418,7 +423,7 @@ export class RunService {
         prompt:
           resume ??
           initialPrompt(
-            run.role,
+            profile,
             project,
             ticket,
             locale,
@@ -426,11 +431,11 @@ export class RunService {
             setupError,
           ),
         systemPrompt: systemPrompt(
-          run.role,
+          profile,
           'async',
           git,
           locale,
-          this.#rolePrompt(project, run.role, locale),
+          this.#rolePrompt(project, profile, locale),
         ),
         mcpUrl: this.#mcpUrl(run.id),
         mcpServers: this.#mcpServers(project, run.role),
@@ -490,18 +495,19 @@ export class RunService {
   }
 
   /**
-   * Before a dev or review agent: the tools the project enables. mise and the Android SDK
+   * Before an agent that runs code: the tools the project enables. mise and the Android SDK
    * get installed if missing, then mise installs the repository's tool versions. A failure
    * does not stop the agent: it learns about it in its first message. Returns the end of the
    * output of the failures.
    */
   async #setup(
     run: AgentRun,
+    profile: AgentProfile,
     project: Project,
     workdir: string,
     signal?: AbortSignal,
   ): Promise<string | undefined> {
-    if (run.role === 'spec') return undefined
+    if (profile.access === 'read') return undefined
     const failures: string[] = []
     const step = async (label: string, job: () => Promise<void>) => {
       try {
@@ -584,12 +590,13 @@ export class RunService {
   }
 
   /**
-   * End of a dev agent on an Android project with the SDK: the APK it built during the
+   * End of an agent that pushes code on an Android project with the SDK: the APK it built during the
    * run is made available through a QR code on the ticket's page.
    */
   async #publishApk(run: AgentRun) {
     const project = this.projects.get(run.projectId)
-    if (run.role !== 'dev' || !project.android || !run.workdir || !run.startedAt) return
+    if (!project.android || !run.workdir || !run.startedAt) return
+    if (!findProfile(this.settings.get().agentProfiles, run.role)?.git) return
     try {
       const ticket = await this.tickets.get(run.projectId, run.ticketId)
       const apk = await this.devApks.publish(
@@ -611,13 +618,15 @@ export class RunService {
     }
   }
 
-  /** Once the code is written, the ticket moves to review (which starts the review agent). */
+  /**
+   * Once the column's agent succeeds, the ticket moves to the column's `onSuccess` (which may
+   * start that column's agent).
+   */
   async #afterSuccess(run: AgentRun) {
-    if (run.role !== 'dev') return
     const ticket = await this.tickets.get(run.projectId, run.ticketId)
-    if (ticket.status === 'dev') {
-      await this.tickets.update(run.projectId, ticket.id, { status: 'review' })
-    }
+    const column = findColumn(this.projects.get(run.projectId).workflow, ticket.status)
+    if (column?.agent !== run.role || !column.onSuccess) return
+    await this.tickets.update(run.projectId, ticket.id, { status: column.onSuccess })
   }
 
   // ── Sync mode (tmux) ─────────────────────────────────────────────────────
@@ -625,13 +634,14 @@ export class RunService {
   async #startSync(run: AgentRun) {
     try {
       const { project, ticket, workdir } = await this.#prepare(run)
+      const profile = this.profile(run.role)
       const name = TmuxSessions.sessionName(project.id, ticket.id)
       await this.tmux.kill(name)
       await this.#installSkills(run, project, workdir)
-      const setupError = await this.#setup(run, project, workdir)
+      const setupError = await this.#setup(run, profile, project, workdir)
       const locale = this.#locale()
       const prompt = initialPrompt(
-        run.role,
+        profile,
         project,
         ticket,
         locale,
@@ -654,14 +664,14 @@ export class RunService {
         return supported
       })
       const launch = definition.sync(definition.cli(dir), {
-        role: run.role,
+        access: profile.access,
         mcpServers: [platformMcpServer(this.#mcpUrl(run.id)), ...external],
         systemPrompt: systemPrompt(
-          run.role,
+          profile,
           'sync',
           git,
           locale,
-          this.#rolePrompt(project, run.role, locale),
+          this.#rolePrompt(project, profile, locale),
         ),
         prompt,
         model: (run.model ?? this.#model(project, run.role, run.agent)) || undefined,
@@ -898,13 +908,23 @@ export class RunService {
   // ── Internal ─────────────────────────────────────────────────────────────
 
   /**
-   * Model picked for the step in the project, if it does target this agent;
-   * otherwise the application's one for the harness. Empty: the harness's default.
+   * Model the project picks for the profile, if it does target this agent; else the profile's,
+   * for its harness; otherwise the application's one for the harness. Empty: the harness's
+   * default.
    */
   #model(project: Project, role: AgentRole, agent: AgentKind): string {
-    const forRole = project.defaultAgents[role] === agent ? project.models[role] : ''
-    if (forRole) return forRole
+    const forProject = project.defaultAgents[role] === agent ? project.models[role] : ''
+    if (forProject) return forProject
+    const profile = findProfile(this.settings.get().agentProfiles, role)
+    if (profile?.model && (profile.harness ?? agent) === agent) return profile.model
     return this.settings.get().harnessModels[agent] ?? ''
+  }
+
+  /** Agent profile of the library; a 400 error when it is unknown (deleted since). */
+  profile(role: AgentRole): AgentProfile {
+    const profile = findProfile(this.settings.get().agentProfiles, role)
+    if (!profile) throw new HttpError(400, `Profil d’agent « ${role} » inconnu`)
+    return profile
   }
 
   /** Git identity and conventions of the project, completed by the application's ones. */
@@ -912,9 +932,9 @@ export class RunService {
     return resolveGitSettings(this.settings.get().git, project.git)
   }
 
-  /** Role block of the system prompt: the project's, else the application's, else the default. */
-  #rolePrompt(project: Project, role: AgentRole, locale: Locale): string {
-    return resolveRolePrompt(role, this.settings.get().agentPrompts, project.agentPrompts, locale)
+  /** Role block of the system prompt: the project's, else the profile's, else the default. */
+  #rolePrompt(project: Project, profile: AgentProfile, locale: Locale): string {
+    return resolveRolePrompt(profile, project.agentPrompts, locale)
   }
 
   /** Language of the agents, read when a run starts: a running run keeps its own. */
@@ -922,7 +942,7 @@ export class RunService {
     return this.settings.get().language
   }
 
-  /** External MCP servers of the catalog the project enables for the role. */
+  /** External MCP servers of the catalog the project enables for the profile. */
   #mcpServers(project: Project, role: AgentRole): McpServerConfig[] {
     return enabledMcpServers(this.settings.get().mcpServers, project.mcpServers, role)
   }

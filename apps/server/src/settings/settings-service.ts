@@ -1,5 +1,8 @@
 import {
+  BUILTIN_PROFILES,
   DEFAULT_SETTINGS,
+  withBuiltinProfiles,
+  type AgentProfile,
   type McpKeyValue,
   type McpServerConfig,
   SECRET_MASK,
@@ -17,12 +20,18 @@ const LEGACY_MODEL_KEYS = { claudeModel: 'claude', codexModel: 'codex' } as cons
 
 export class SettingsService {
   readonly #listeners: ((settings: Settings) => void)[] = []
+  readonly #guards: ((patch: UpdateSettingsBody) => void)[] = []
 
   constructor(private readonly db: Db) {}
 
   /** Called after each change of the settings. */
   onUpdate(listener: (settings: Settings) => void) {
     this.#listeners.push(listener)
+  }
+
+  /** Checked before each change: throws to refuse it (a profile still in use, say). */
+  guard(check: (patch: UpdateSettingsBody) => void) {
+    this.#guards.push(check)
   }
 
   get(): Settings {
@@ -36,10 +45,11 @@ export class SettingsService {
     const merged = { ...DEFAULT_SETTINGS, ...stored }
     merged.notifyOn = { ...DEFAULT_SETTINGS.notifyOn, ...(stored.notifyOn as object | undefined) }
     merged.git = { ...DEFAULT_SETTINGS.git, ...(stored.git as object | undefined) }
-    merged.agentPrompts = {
-      ...DEFAULT_SETTINGS.agentPrompts,
-      ...(stored.agentPrompts as object | undefined),
-    }
+    merged.agentProfiles = withBuiltinProfiles(
+      Array.isArray(stored.agentProfiles)
+        ? (stored.agentProfiles as AgentProfile[])
+        : legacyProfiles(stored.agentPrompts),
+    )
     if (!('harnessModels' in stored)) {
       merged.harnessModels = Object.fromEntries(
         Object.entries(LEGACY_MODEL_KEYS)
@@ -64,6 +74,7 @@ export class SettingsService {
   }
 
   update(patch: UpdateSettingsBody): PublicSettings {
+    for (const check of this.#guards) check(patch)
     if (patch.mcpServers) {
       patch = { ...patch, mcpServers: unmaskServers(patch.mcpServers, this.get().mcpServers) }
     }
@@ -81,6 +92,12 @@ export class SettingsService {
     for (const listener of this.#listeners) listener(current)
     return this.getPublic()
   }
+}
+
+/** Before the profile library, the application's role prompts were set on their own. */
+function legacyProfiles(agentPrompts: unknown): AgentProfile[] {
+  const prompts = (agentPrompts ?? {}) as Partial<Record<string, string>>
+  return BUILTIN_PROFILES.map((profile) => ({ ...profile, prompt: prompts[profile.id] ?? '' }))
 }
 
 const mask = (entry: McpKeyValue): McpKeyValue =>

@@ -2,7 +2,8 @@
 
 Self-hosted kanban board that hands each ticket to coding agents (Claude Code, Codex, OpenCode,
 GitHub Copilot):
-a **spec** agent writes the spec, a **dev** agent implements it and opens the PR, a **review** agent reviews it.
+by default a **spec** agent writes the spec, a **dev** agent implements it and opens the PR, a
+**review** agent reviews it. Each project picks its own columns and the agent each one starts.
 
 ## Structure
 
@@ -28,7 +29,7 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
 ## How it works
 
 1. **Projects**: one project = one git repository, cloned into `DATA_DIR/repos/<project>`.
-   It is created from Projects › New project (repository, tickets, agents, options: only the
+   It is created from Projects › New project (repository, tickets, workflow, options: only the
    repository is required) and configured in its Settings, under the project in the side menu. The
    menu groups its entries by scope (current project, all projects, application) and collapses to
    icons with the `[` key.
@@ -39,7 +40,7 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
      the “New ticket” page (`/p/<project>/tickets/new`, column preselected with
      `?status=<column>`), laid out like the ticket page: full markdown editor and attachments from
      the start. These files stay in the browser (local preview) until “Create the ticket”: the
-     ticket is then created in Backlog, its files uploaded and the description’s links pointed to
+     ticket is then created in the entry column, its files uploaded and the description’s links pointed to
      them, then it moves to the chosen column. The agent of an auto-start column therefore sees the
      attachments from the start.
    - _Renaming_: the pencil next to the title, on the ticket page, makes it editable (Enter saves,
@@ -68,24 +69,37 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
      keeps `doneAt` (arrival in Done) and `archivedAt`; moving a ticket out of Done clears both,
      so it goes back on the board. Tickets done before `doneAt` existed count from their last
      update.
-3. **Auto-start**: a ticket entering Spec, Dev or Review starts the column’s agent, with the
-   project’s default agent. A successful dev agent moves the ticket to Review, which starts the
-   review. Auto-start of the review can be turned off in the settings (Harnesses) or per project,
-   which can also follow the application setting: the ticket then waits in Review until the agent
-   is started by hand.
-   - _Lifecycle_: on the ticket page, a timeline of the stages (Backlog, Spec, Ready, Dev, Review,
-     Done) is the only place where the stage changes and agents start. It shows the current stage
-     and the state of its agent (running, question, finished, failed). A button offers the next
-     step: “Approve the spec”, “Start the dev”, “Send back to dev” (blocking review or failed CI),
-     “Approve”…; during a run, “See the run” (or “Answer”) and “Stop the agent”. Clicking a stage
+3. **Workflow** (Project settings › Workflow): the columns of the board, in order. Each column has
+   a title and an id (fixed once saved: the tickets' frontmatter and the runs refer to it), may
+   start an agent profile when a ticket enters it, by itself or by hand, and may say where the
+   ticket goes when the agent succeeds (`onSuccess`) and when its review has blocking remarks
+   (`onBlocking`, profiles with `submit_review`). One column is the entry (new tickets arrive
+   there), one the end (a merged PR moves the ticket there, archiving starts there); the columns
+   flagged for it are open to the chat agent. The default workflow is Backlog › Spec › Ready ›
+   Dev › Review › Done: a successful dev agent moves the ticket to Review, whose blocking remarks
+   send it back to Dev. Templates (Spec, dev, review · No spec · With a security audit · With
+   documentation · Kanban without agents) are offered at the project's creation and from its
+   settings; a template that needs a profile the library lacks (security audit, docs writer) adds
+   it. Removing a column that holds tickets asks where they go (`columnMoves` of
+   `PATCH /api/projects/:id`, moved without starting any agent); a ticket whose column is gone
+   shows in the entry column.
+   - _Auto-start_: with the project's automatic start on, a ticket entering a column set to start
+     by itself starts the column's agent, with the project's harness for the profile; the other
+     columns wait for a start from the ticket.
+   - _Lifecycle_: on the ticket page, a timeline of the workflow's columns is the only place where
+     the stage changes and agents start. It shows the current stage and the state of its agent
+     (running, question, finished, failed). A button offers the next step: “Start the spec agent”,
+     “Approve: move to Ready”, “Send back to Dev” (blocking review or failed CI, toward the
+     column's `onBlocking`), “Move to …”; during a run, “See the run” (or “Answer”) and “Stop the agent”. Clicking a stage
      with an agent opens the start panel (agent, model and mode collapsed to the project settings,
      instructions, or “Only move it”); clicking the current stage restarts its agent; a stage
      without an agent moves the ticket right away, with “Undo”. An agent still running on the
      ticket is stopped first (the panel says so). From a finished spec, clicking Dev approves and
      starts the dev in one click. On the API side, a single route: `POST …/tickets/:id/transition`.
    - _Rework_: from the Review tab, “Add to the dev instructions” copies a remark of the agent into
-     the Dev panel; “Send back to dev” prefills the blocking remarks or the failed CI jobs. The dev
-     agent fixes them on the same branch and updates the existing PR.
+     the panel of the column it goes back to; “Send back” prefills the blocking remarks or the
+     failed CI jobs. The agent gets them as rework instructions, fixes them on the same branch and
+     updates the existing PR.
    - On the board, drag and drop keeps its behavior: it moves the ticket, and the column’s agent
      only starts if the project has auto-start.
 4. **Isolation**: one `git worktree` per ticket, on the `ticket/<id>-<slug>` branch (slug frozen
@@ -145,18 +159,26 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
 7. **Commits and PRs** (Settings › Commits and PRs, overridable per project): author of the agents’
    commits (`GIT_AUTHOR_*` and `GIT_COMMITTER_*` in their environment; empty: the server’s git
    configuration), message format (Conventional Commits, gitmoji, both, or the repository’s) and
-   language of the commits and of the PR title and description (English by default). The dev agent
-   gets the format and the language in its system prompt.
-8. **Agent prompts** (Settings › Agents, overridable per project): the instructions specific to
-   each agent (spec, dev, review), that is its role and its steps. An empty field falls back to the
-   application setting, then to the default prompt (shown in grey); “Restore the default” empties
-   the field. Kanbrigade always adds to the system prompt the ticket’s MCP tools, how to ask
-   questions depending on the mode, the language and, for the dev agent, the commit conventions.
-   The prompt is read at start: editing it does not change running runs.
+   language of the commits and of the PR title and description (English by default). The profiles
+   that push the branch get the format and the language in their system prompt.
+8. **Agent profiles** (Settings › Agents): what an agent does, whatever the column that starts it.
+   A profile has a name, an id, an access to the repository (read only, read and commands, write:
+   enforced by Kanbrigade's ACP permissions and by the harness's plan or read-only mode), the
+   platform MCP tools it gets (`get_ticket` and `get_attachment` always; `ask_user`,
+   `update_ticket`, `set_pull_request`, `submit_review` as chosen), whether it commits and pushes
+   the branch (git conventions in its prompt, forge polling of its columns, APK of Android
+   projects), a default harness and model, and its prompt: its role and its steps. Spec, Dev and
+   Review are built in: they can be changed and reset, not deleted; a profile a project's column
+   still starts cannot be deleted either. Each project sets the harness, the model and the prompt
+   of the profiles of its workflow (Project settings › Agents); an empty prompt falls back to the
+   profile's, then to the built-in default (shown in grey). Kanbrigade always adds to the system
+   prompt the profile's MCP tools, how to ask questions depending on the mode, the language and,
+   for the profiles that push, the commit conventions. The prompt is read at start: editing it does
+   not change running runs. The former application prompts become the built-in profiles' prompts.
 9. **Two modes**:
    - _asynchronous_: the harness driven over the [Agent Client Protocol](https://agentclientprotocol.com)
-     (one ACP process per run). Permissions are granted by role (spec and review do not modify
-     the repository), questions come through `elicitation/create` (the harness’s native tool) or
+     (one ACP process per run). Permissions follow the profile's access (only the profiles that
+     write modify the repository), questions come through `elicitation/create` (the harness’s native tool) or
      through `ask_user`, whose answer is sent on the next turn;
    - _synchronous_: the harness CLI in a tmux session, streamed to xterm.js (you can close the tab
      and reattach; on a phone, read-only log). The agent asks its questions in the conversation and
@@ -177,7 +199,7 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
       headers or environment variables. These values are secrets: the API returns them masked and
       sending the mask back keeps them unchanged. A server’s name (not `kanbrigade…`, reserved)
       can no longer change once saved. Each project chooses in its settings the roles that get each
-      server (spec, dev, review, chat; none by default); a server removed from the catalog
+      server (the profiles of its workflow and the chat agent; none by default); a server removed from the catalog
       disappears from the projects.
     - _Injection_: in asynchronous mode, the servers are added to `session/new` as well as to
       `session/resume` / `session/load` (a run resumed after a restart gets them back); a
@@ -212,8 +234,8 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
     then attaches the ticket to the message.
     - _What it can do_: read the code (without modifying or running anything, like the spec agent)
       and all the project’s tickets, create tickets and rewrite their title or body. It only puts a
-      ticket in Backlog or Ready, where no agent starts: you are the one who sends it to Spec or
-      Dev from the board.
+      ticket in the columns open to it (Backlog and Ready by default), where no agent starts by
+      itself: you are the one who sends it further from the board.
     - _Up-to-date code_: the agent reads its own copy of the remote repository’s main branch
       (`worktrees/<project>/.chat`, a detached worktree on `origin/<branch>`), refreshed by a
       `git fetch` before each of its turns. The thread shows the commit read when it changes, and
@@ -247,7 +269,7 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
       « + » button of the input box starts a `#`. Cited tickets are attached
       to the message. A cited project stays in for the whole chat: the agent also reads its code
       (its own copy, `worktrees/<project>/.chat`, updated at every turn) and its tickets, and can
-      create or change tickets there (always in Backlog or Ready, with Undo). The panel’s header
+      create or change tickets there (always in the columns open to it, with Undo). The panel’s header
       lists the chat’s projects, and ticket cards show their project when it is not the chat’s.
       The agent can also read a project you did not cite (`project_code`): it then joins the chat.
     - _MCP server_: `/mcp/chat/<per-conversation token>`, with `list_projects`, `project_code`,
@@ -309,7 +331,7 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
     `SKILL.md`, SQLite (`skills` table) keeps the origin and the dates. Skills committed to a
     repository already work, since the agent runs in the worktree.
     - _Enabling_ (Project settings › Skills): for each skill of the library, the roles that get it
-      (spec, dev, review, chat), none by default. A skill deleted from the library disappears from
+      (the profiles of its workflow and the chat agent), none by default. A skill deleted from the library disappears from
       the projects.
     - _Installation_: before each run (asynchronous or synchronous), Kanbrigade removes from the
       worktree the previous role’s skills then copies the role’s, into the folder the run’s harness

@@ -13,7 +13,7 @@ export type SkillName = z.infer<typeof SkillName>
 
 export const MAX_SKILL_DESCRIPTION_LENGTH = 1024
 
-/** Who a library skill is given to: the three steps and the chat agent, like the MCP servers. */
+/** Who a library skill is given to: an agent profile or the chat agent, like the MCP servers. */
 export const SkillRole = McpRole
 export type SkillRole = McpRole
 

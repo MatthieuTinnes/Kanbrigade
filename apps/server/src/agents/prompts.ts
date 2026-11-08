@@ -1,8 +1,10 @@
 import {
-  DEFAULT_ROLE_PROMPTS,
+  chatColumns,
+  columnTitle,
+  findColumn,
   ticketBranch,
   type AgentMode,
-  type AgentRole,
+  type AgentProfile,
   type GitSettings,
   type Locale,
   type Project,
@@ -10,33 +12,58 @@ import {
 } from '@kanbrigade/shared'
 import { en } from './prompts/en.js'
 import { fr } from './prompts/fr.js'
-import type { ChatCode, PromptTexts } from './prompts/texts.js'
+import type { ChatBoard, ChatCode, PromptTexts } from './prompts/texts.js'
 
 export type { ChatCode } from './prompts/texts.js'
 
 const TEXTS: Record<Locale, PromptTexts> = { fr, en }
 
-/** Format and language of the commits and of the pull request, for the dev agent. */
+/** What a run's prompts need from its agent profile. */
+export type PromptProfile = Pick<AgentProfile, 'id' | 'access' | 'tools' | 'git'>
+
+/** Format and language of the commits and of the pull request, for the agents that push. */
 function gitConventions(texts: PromptTexts, git: GitSettings): string {
   return texts.gitConventions(texts.commitFormats[git.commitFormat], git.language)
 }
 
-/** System prompt of a run: common block, role block (custom or default), git conventions for dev. */
+/** Platform tools the agent gets: `ask_user` only in async mode, where the platform asks. */
+export function profileTools(profile: PromptProfile, mode: AgentMode) {
+  return profile.tools.filter((tool) => tool !== 'ask_user' || mode === 'async')
+}
+
+/**
+ * System prompt of a run: common block with the profile's tools, role block, and the git
+ * conventions for the profiles that push the branch.
+ */
 export function systemPrompt(
-  role: AgentRole,
+  profile: PromptProfile,
   mode: AgentMode,
   git: GitSettings,
   locale: Locale,
-  rolePrompt: string = DEFAULT_ROLE_PROMPTS[locale][role],
+  rolePrompt: string,
 ): string {
   const texts = TEXTS[locale]
-  const parts = [texts.common(texts.questions[mode]), rolePrompt]
-  if (role === 'dev') parts.push(gitConventions(texts, git))
+  const tools = (['get_ticket', 'get_attachment', ...profileTools(profile, mode)] as const)
+    .map((tool) => `- ${texts.tools[tool]}`)
+    .join(locale === 'fr' ? ' ;\n' : ';\n')
+  const parts = [texts.common(tools, texts.questions[mode])]
+  if (rolePrompt.trim()) parts.push(rolePrompt)
+  if (profile.git) parts.push(gitConventions(texts, git))
   return parts.join('\n\n')
 }
 
+/** What the agent is asked to do with the ticket, from what its profile can do. */
+function task(texts: PromptTexts, profile: PromptProfile, project: Project, ticket: Ticket) {
+  if (profile.tools.includes('submit_review')) return texts.review(project.defaultBranch)
+  if (ticket.prUrl && profile.git) return texts.prExists(ticket.prUrl)
+  if (profile.tools.includes('set_pull_request')) return texts.implement
+  if (profile.git) return texts.pushBranch
+  if (profile.id === 'spec') return texts.writeSpec
+  return texts.work
+}
+
 export function initialPrompt(
-  role: AgentRole,
+  profile: PromptProfile,
   project: Project,
   ticket: Ticket,
   locale: Locale,
@@ -48,17 +75,14 @@ export function initialPrompt(
   const lines = [
     texts.ticket(ticket.id, ticket.title, project.name),
     texts.branch(ticket.branch ?? ticketBranch(ticket), project.defaultBranch),
+    task(texts, profile, project, ticket),
   ]
-  if (role === 'spec') lines.push(texts.writeSpec)
-  if (role === 'dev' && ticket.prUrl) lines.push(texts.prExists(ticket.prUrl))
-  else if (role === 'dev') lines.push(texts.implement)
-  if (role === 'review') lines.push(texts.review(project.defaultBranch))
-  if (role !== 'spec') lines.push(...toolLines(texts, role, project, setupError))
+  if (profile.access !== 'read') lines.push(...toolLines(texts, profile, project, setupError))
   if (instructions?.trim()) lines.push('', texts.userInstructions(instructions.trim()))
   return lines.join('\n')
 }
 
-/** Instructions of the dev agent when the user sends the ticket back from review. */
+/** Instructions of the agent a ticket is sent back to, with the review's remarks. */
 export function reworkInstructions(comment: string, locale: Locale): string {
   return TEXTS[locale].rework(comment.trim())
 }
@@ -66,7 +90,7 @@ export function reworkInstructions(comment: string, locale: Locale): string {
 /** Tools the project enables, for the agents that run code. */
 function toolLines(
   texts: PromptTexts,
-  role: AgentRole,
+  profile: PromptProfile,
   project: Project,
   setupError?: string,
 ): string[] {
@@ -75,7 +99,7 @@ function toolLines(
   if (project.mise) lines.push(texts.mise)
   if (project.android) {
     lines.push(texts.android)
-    if (role === 'dev') lines.push(texts.androidApk)
+    if (profile.git) lines.push(texts.androidApk)
   }
   return lines.length ? ['', ...lines] : []
 }
@@ -91,7 +115,24 @@ export function resumePrompt(question: string, answer: string, locale: Locale): 
 
 /** System prompt of the chat agent: it prepares features with the user and writes the tickets. */
 export function chatSystemPrompt(project: Project, locale: Locale): string {
-  return TEXTS[locale].chatSystem(project)
+  const { workflow } = project
+  const title = (id: string) => {
+    const column = findColumn(workflow, id)
+    return column ? columnTitle(column, locale) : id
+  }
+  const open = chatColumns(workflow)
+  const board: ChatBoard = {
+    columns: workflow.columns.map((c) => columnTitle(c, locale)),
+    open: open.map((c) => columnTitle(c, locale)),
+    defaultColumn: open.length ? title(chatDefaultColumn(project)!) : undefined,
+  }
+  return TEXTS[locale].chatSystem(project, board)
+}
+
+/** Where the chat agent creates a ticket without status: the entry if open to it, else the first. */
+export function chatDefaultColumn(project: Project): string | undefined {
+  const open = chatColumns(project.workflow)
+  return open.find((c) => c.id === project.workflow.entry)?.id ?? open[0]?.id
 }
 
 /** What goes with a message of the user to the chat agent. */

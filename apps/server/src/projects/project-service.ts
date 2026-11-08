@@ -3,13 +3,19 @@ import { join } from 'node:path'
 import {
   CreateProjectBody,
   detectForge,
+  findProfile,
+  presetProfiles,
   ProjectId,
   repoName,
   slugify,
+  workflowRoles,
+  type AgentProfile,
+  type DefaultAgents,
   type HarnessId,
   type Project,
   type ProjectSummary,
   type UpdateProjectBody,
+  type Workflow,
 } from '@kanbrigade/shared'
 import { eq } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
@@ -18,6 +24,7 @@ import { projects } from '../db/schema.js'
 import type { DevToolService } from '../dev-tools/dev-tool-service.js'
 import type { EventBus } from '../events/event-bus.js'
 import { conflict, HttpError, notFound } from '../lib/http-error.js'
+import type { SettingsService } from '../settings/settings-service.js'
 import { FsTicketStore } from '../tickets/fs-ticket-store.js'
 import type { TicketStore } from '../tickets/ticket-store.js'
 import type { Workspaces } from './workspaces.js'
@@ -41,9 +48,11 @@ export class ProjectService {
     private readonly workspaces: Workspaces,
     private readonly projectsDir: string,
     private readonly log: FastifyBaseLogger,
-    /** Step harnesses of a project created without agents: the first installed one. */
+    /** Harness of a profile that names none: the first installed one. */
     private readonly defaultHarness: () => HarnessId,
     private readonly devTools: Pick<DevToolService, 'ensure'>,
+    /** The agent profiles of the library, completed by the templates' presets when needed. */
+    private readonly settings: Pick<SettingsService, 'get' | 'update'>,
   ) {}
 
   /** Wired afterwards: the run service itself depends on the projects. */
@@ -81,7 +90,7 @@ export class ProjectService {
     const body = CreateProjectBody.parse(input)
     const name = body.name ?? repoName(body.repoUrl)
     const id = this.availableId(name)
-    const harness = this.defaultHarness()
+    const workflow = this.#withProfiles(body.workflow)
 
     this.db
       .insert(projects)
@@ -93,7 +102,8 @@ export class ProjectService {
         // Empty until the clone, which reads the repository's default branch.
         defaultBranch: body.defaultBranch ?? '',
         ticketStore: body.ticketStore,
-        defaultAgents: body.defaultAgents ?? { spec: harness, dev: harness, review: harness },
+        workflow,
+        defaultAgents: this.#harnesses(workflow, body.defaultAgents),
         models: body.models,
         mise: body.mise,
         git: body.git,
@@ -103,7 +113,6 @@ export class ProjectService {
         android: body.android,
         preview: body.preview,
         autoRun: body.autoRun,
-        autoReview: body.autoReview,
         archiveAfterDays: body.archiveAfterDays,
         status: 'cloning',
       })
@@ -125,13 +134,107 @@ export class ProjectService {
     return id
   }
 
+  /**
+   * A new workflow brings the presets of its unknown profiles into the library, and moves the
+   * tickets of its removed columns where `columnMoves` says: a ticket left behind refuses it.
+   */
   async update(id: string, patch: UpdateProjectBody): Promise<Project> {
-    this.get(id)
-    this.db.update(projects).set(patch).where(eq(projects.id, id)).run()
+    const current = this.get(id)
+    const { columnMoves = {}, ...values } = patch
+    let stranded: { id: number; to: string }[] = []
+    if (values.workflow) {
+      stranded = await this.#stranded(current, values.workflow, columnMoves)
+      values.workflow = this.#withProfiles(values.workflow)
+      values.defaultAgents = this.#harnesses(
+        values.workflow,
+        values.defaultAgents ?? current.defaultAgents,
+      )
+    }
+    this.db.update(projects).set(values).where(eq(projects.id, id)).run()
+    await this.#moveTickets(id, stranded)
     const project = this.get(id)
     await this.#publish(project)
     this.#requireTools(project)
     return project
+  }
+
+  /**
+   * Refuses a library without a profile some project's workflow still launches. Called before
+   * the settings change.
+   */
+  assertProfilesKept(profiles: readonly AgentProfile[]) {
+    for (const project of this.list()) {
+      const missing = workflowRoles(project.workflow).find((role) => !findProfile(profiles, role))
+      if (missing) {
+        throw conflict(
+          `Le profil « ${missing} » sert encore dans le projet ${project.name} : retirez-le d’abord de ses colonnes`,
+        )
+      }
+    }
+  }
+
+  /** Adds to the library the presets of the profiles the workflow names but it lacks. */
+  #withProfiles(workflow: Workflow): Workflow {
+    const settings = this.settings.get()
+    const library = settings.agentProfiles
+    const missing = workflowRoles(workflow).filter((role) => !findProfile(library, role))
+    if (!missing.length) return workflow
+    const presets = presetProfiles(settings.language)
+    const added = missing.map((role) => {
+      const preset = findProfile(presets, role)
+      if (!preset) throw new HttpError(400, `Profil d’agent « ${role} » inconnu`)
+      return preset
+    })
+    this.settings.update({ agentProfiles: [...library, ...added] })
+    return workflow
+  }
+
+  /** Harness of each profile the workflow launches: the chosen one, the profile's, or the default. */
+  #harnesses(workflow: Workflow, chosen: DefaultAgents): DefaultAgents {
+    const library = this.settings.get().agentProfiles
+    const harnesses = { ...chosen }
+    for (const role of workflowRoles(workflow)) {
+      harnesses[role] ??= findProfile(library, role)?.harness ?? this.defaultHarness()
+    }
+    return harnesses
+  }
+
+  /** Tickets of the columns the new workflow removes, with the column each one goes to. */
+  async #stranded(
+    project: Project,
+    workflow: Workflow,
+    moves: Record<string, string>,
+  ): Promise<{ id: number; to: string }[]> {
+    if (project.status !== 'ready') return []
+    const kept = new Set(workflow.columns.map((c) => c.id))
+    const removed = new Set(project.workflow.columns.map((c) => c.id).filter((c) => !kept.has(c)))
+    if (!removed.size) return []
+    const tickets = (await this.tickets(project.id).list()).filter((t) => removed.has(t.status))
+    return tickets.map((ticket) => {
+      const to = moves[ticket.status]
+      if (!to || !kept.has(to)) {
+        throw conflict(
+          `La colonne « ${ticket.status} » contient encore des tickets : choisissez où les déplacer`,
+        )
+      }
+      return { id: ticket.id, to }
+    })
+  }
+
+  /** Moves the stranded tickets to the end of their new column, without starting any agent. */
+  async #moveTickets(projectId: string, stranded: { id: number; to: string }[]) {
+    if (!stranded.length) return
+    const store = this.tickets(projectId)
+    const ends = new Map<string, number>()
+    for (const ticket of await store.list()) {
+      ends.set(ticket.status, Math.max(ends.get(ticket.status) ?? 0, ticket.position))
+    }
+    for (const { id, to } of stranded) {
+      const position = (ends.get(to) ?? 0) + 1
+      ends.set(to, position)
+      const ticket = await store.update(id, { status: to, position })
+      if (ticket) this.events.publish({ type: 'ticket.updated', projectId, ticket })
+    }
   }
 
   /** Drops the activations of the servers no longer in the MCP catalog. */
@@ -200,7 +303,7 @@ export class ProjectService {
         project.ticketStore === 'repo'
           ? join(this.workspaces.repoDir(projectId), '.kanban')
           : join(this.projectsDir, projectId, 'tickets')
-      store = new FsTicketStore(dir)
+      store = new FsTicketStore(dir, () => this.get(projectId).workflow.done)
       this.#stores.set(projectId, store)
     }
     return store

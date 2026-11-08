@@ -1,14 +1,17 @@
-import type {
-  AgentPrompts,
-  ChatQuestion,
-  ChatTicketAction,
-  DefaultAgents,
-  HarnessId,
-  McpActivations,
-  ProjectGitSettings,
-  ProjectPreview,
-  SkillActivations,
-  SkillSource,
+import {
+  DEFAULT_WORKFLOW,
+  type AgentPrompts,
+  type ChatQuestion,
+  type ChatTicketAction,
+  type DefaultAgents,
+  type HarnessId,
+  type McpActivations,
+  type ProjectGitSettings,
+  type ProjectPreview,
+  type RoleModels,
+  type SkillActivations,
+  type SkillSource,
+  type Workflow,
 } from '@kanbrigade/shared'
 import { sql } from 'drizzle-orm'
 import {
@@ -33,11 +36,15 @@ export const projects = sqliteTable('projects', {
   ticketStore: text('ticket_store', { enum: ['kanbrigade', 'repo'] })
     .notNull()
     .default('kanbrigade'),
-  defaultAgents: text('default_agents', { mode: 'json' }).$type<DefaultAgents>().notNull(),
-  models: text('models', { mode: 'json' })
-    .$type<{ spec: string; dev: string; review: string }>()
+  /** Columns of the board and the agent profile each one launches. */
+  workflow: text('workflow', { mode: 'json' })
+    .$type<Workflow>()
     .notNull()
-    .default({ spec: '', dev: '', review: '' }),
+    .default(DEFAULT_WORKFLOW),
+  /** Harness of each agent profile, by profile id. */
+  defaultAgents: text('default_agents', { mode: 'json' }).$type<DefaultAgents>().notNull(),
+  /** Model of each agent profile, by profile id. */
+  models: text('models', { mode: 'json' }).$type<RoleModels>().notNull().default({}),
   /** Tool versions of the project through mise. */
   mise: integer('mise', { mode: 'boolean' }).notNull().default(false),
   /** Git identity and conventions of the agents; empty field: the application setting. */
@@ -45,11 +52,8 @@ export const projects = sqliteTable('projects', {
     .$type<ProjectGitSettings>()
     .notNull()
     .default({ userName: '', userEmail: '', commitFormat: '', language: '' }),
-  /** Role block of each agent's system prompt; empty: the application's setting. */
-  agentPrompts: text('agent_prompts', { mode: 'json' })
-    .$type<AgentPrompts>()
-    .notNull()
-    .default({ spec: '', dev: '', review: '' }),
+  /** Role block of each profile's system prompt, by profile id; empty: the profile's own. */
+  agentPrompts: text('agent_prompts', { mode: 'json' }).$type<AgentPrompts>().notNull().default({}),
   /** Roles that get each server of the MCP catalog, by server name. */
   mcpServers: text('mcp_servers', { mode: 'json' }).$type<McpActivations>().notNull().default({}),
   /** Roles that get each library skill, by skill name. */
@@ -62,10 +66,6 @@ export const projects = sqliteTable('projects', {
     .notNull()
     .default({ type: 'auto', root: '', install: '', command: '', port: 0 }),
   autoRun: integer('auto_run', { mode: 'boolean' }).notNull().default(true),
-  /** Automatic start of the review; empty: the application setting. */
-  autoReview: text('auto_review', { enum: ['', 'on', 'off'] })
-    .notNull()
-    .default(''),
   /** Days in Done before a ticket is archived; 0: never. */
   archiveAfterDays: integer('archive_after_days').notNull().default(7),
   status: text('status', { enum: ['cloning', 'ready', 'error'] }).notNull(),
@@ -85,7 +85,8 @@ export const agentRuns = sqliteTable(
     ticketTitle: text('ticket_title').notNull(),
     agent: text('agent').$type<HarnessId>().notNull(),
     mode: text('mode', { enum: ['async', 'sync'] }).notNull(),
-    role: text('role', { enum: ['spec', 'dev', 'review'] }).notNull(),
+    /** Agent profile of the run (`spec`, `dev`, `review` or one of the library's). */
+    role: text('role').notNull(),
     status: text('status', {
       enum: [
         'queued',

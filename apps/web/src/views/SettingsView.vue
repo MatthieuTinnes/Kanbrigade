@@ -3,7 +3,6 @@ import {
   ANDROID_SDK_LICENSE_URL,
   CommitFormat,
   DEFAULT_GIT_SETTINGS,
-  DEFAULT_ROLE_PROMPTS,
   GIT_LANGUAGE_SUGGESTIONS,
   HARNESSES,
   Locale,
@@ -15,7 +14,7 @@ import {
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, toRaw, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import AgentPromptsFields from '@/components/AgentPromptsFields.vue'
+import AgentProfilesEditor from '@/components/AgentProfilesEditor.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import McpServersFields from '@/components/McpServersFields.vue'
 import SkillLibrary from '@/components/SkillLibrary.vue'
@@ -141,8 +140,8 @@ const savedMcpNames = computed(() => store.settings?.mcpServers.map((s) => s.nam
 
 const NOTIFY_KEYS = ['question', 'apk', 'pr', 'ciFailed', 'review', 'ticketMoved'] as const
 
-/** Default role prompts shown in the empty fields, in the active language. */
-const defaultPrompts = computed(() => DEFAULT_ROLE_PROMPTS[currentLocale()])
+/** Agent profiles already saved: their id is locked. */
+const savedProfileIds = computed(() => store.settings?.agentProfiles.map((p) => p.id) ?? [])
 </script>
 
 <template>
@@ -280,23 +279,12 @@ const defaultPrompts = computed(() => DEFAULT_ROLE_PROMPTS[currentLocale()])
               </select>
             </div>
           </div>
-          <label class="check">
-            <input v-model="form.autoReview" type="checkbox" />
-            {{ $t('settings.autoReview') }}
-          </label>
-          <p class="hint">
-            {{ $t('settings.autoReviewHint') }}
-          </p>
         </section>
 
         <section id="agents" class="card panel">
           <h2>{{ $t('projectSettings.agents') }}</h2>
           <p class="hint">{{ $t('settings.agentsHint') }}</p>
-          <AgentPromptsFields
-            v-model="form.agentPrompts"
-            id-prefix="settings"
-            :placeholders="defaultPrompts"
-          />
+          <AgentProfilesEditor v-model="form.agentProfiles" :saved-ids="savedProfileIds" />
         </section>
 
         <section id="skills" class="card panel">

@@ -74,7 +74,7 @@ async function undo() {
 
       <span class="column">
         <template v-if="moved">
-          {{ columnTitle(before!.status) }}
+          {{ columnTitle(before!.status, projects.byId(ticketProjectId)?.workflow) }}
           <AppIcon name="arrow-right" :size="13" :stroke-width="2" />
         </template>
         <span
@@ -82,7 +82,7 @@ async function undo() {
           :style="{ background: columnColor(action.after.status) }"
           aria-hidden="true"
         ></span>
-        {{ columnTitle(action.after.status) }}
+        {{ columnTitle(action.after.status, projects.byId(ticketProjectId)?.workflow) }}
       </span>
 
       <button

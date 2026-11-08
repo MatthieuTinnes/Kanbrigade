@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { DEFAULT_COLUMNS, type ColumnId } from '@kanbrigade/shared'
+import { findColumn, type ColumnId, type Workflow } from '@kanbrigade/shared'
 import { columnTitle } from '@/lib/labels'
 import AppIcon from './AppIcon.vue'
 
-/** Column of a ticket, as a pill with a select. */
-defineProps<{ modelValue: ColumnId }>()
+/** Column of a ticket among the workflow's, as a pill with a select. */
+const props = defineProps<{ modelValue: ColumnId; workflow: Workflow }>()
 const emit = defineEmits<{ 'update:modelValue': [status: ColumnId] }>()
 
-const STATUS_DOTS: Record<ColumnId, string> = {
+const STATUS_DOTS: Record<string, string> = {
   backlog: 'var(--status-backlog)',
   spec: 'var(--accent)',
   ready: 'var(--status-ready)',
@@ -15,18 +15,25 @@ const STATUS_DOTS: Record<ColumnId, string> = {
   review: 'var(--warn)',
   done: 'var(--subtle)',
 }
+
+/** Known columns keep their color; the others: the accent with an agent, grey without. */
+function dot(id: ColumnId): string {
+  if (STATUS_DOTS[id]) return STATUS_DOTS[id]
+  if (id === props.workflow.done) return 'var(--subtle)'
+  return findColumn(props.workflow, id)?.agent ? 'var(--accent)' : 'var(--status-backlog)'
+}
 </script>
 
 <template>
   <label class="status-pill">
-    <span class="dot" :style="{ color: STATUS_DOTS[modelValue] }"></span>
+    <span class="dot" :style="{ color: dot(modelValue) }"></span>
     <span class="visually-hidden">{{ $t('statusPill.column') }}</span>
     <select
       :value="modelValue"
       @change="emit('update:modelValue', ($event.target as HTMLSelectElement).value as ColumnId)"
     >
-      <option v-for="column in DEFAULT_COLUMNS" :key="column.id" :value="column.id">
-        {{ columnTitle(column.id) }}
+      <option v-for="column in workflow.columns" :key="column.id" :value="column.id">
+        {{ columnTitle(column.id, workflow) }}
       </option>
     </select>
     <AppIcon name="chevron-down" :size="14" :stroke-width="2" />

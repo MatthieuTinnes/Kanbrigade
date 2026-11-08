@@ -97,7 +97,8 @@ export class PreviewService {
   ) {
     this.#sweep = setInterval(() => this.#stopIdle(), 60_000).unref()
     events.subscribe((event) => {
-      if (event.type === 'ticket.updated' && event.ticket.status === 'done') {
+      // `doneAt`: the ticket is in the end column of its workflow.
+      if (event.type === 'ticket.updated' && event.ticket.doneAt) {
         void this.stop(event.projectId, event.ticket.id)
       } else if (event.type === 'ticket.deleted') {
         void this.stop(event.projectId, event.ticketId)

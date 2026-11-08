@@ -67,7 +67,8 @@ const id = (field: string) => `${props.idPrefix}-git-${field}`
         "
       >
         <option value="">
-          {{ $t('autoReview.app') }}{{ app ? ` · ${commitFormatLabel(app.commitFormat)}` : '' }}
+          {{ $t('projectForm.appSetting')
+          }}{{ app ? ` · ${commitFormatLabel(app.commitFormat)}` : '' }}
         </option>
         <option v-for="value in CommitFormat.options" :key="value" :value="value">
           {{ commitFormatLabel(value) }}

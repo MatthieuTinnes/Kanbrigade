@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { SkillRole, type Skill, type SkillActivations } from '@kanbrigade/shared'
+import { type Skill, type SkillActivations, type SkillRole } from '@kanbrigade/shared'
 import { t } from '@/i18n'
 import { roleLabel } from '@/lib/labels'
 
-/** Roles of the project that get each skill of the library. Off by default. */
-defineProps<{ idPrefix: string; library: Skill[] }>()
+/**
+ * Roles of the project that get each skill of the library: the profiles of its workflow and the
+ * chat agent (`roles`). Off by default.
+ */
+defineProps<{ idPrefix: string; library: Skill[]; roles: SkillRole[] }>()
 const activations = defineModel<SkillActivations>({ required: true })
 
 const label = (role: SkillRole) => (role === 'chat' ? t('mcpServers.chat') : roleLabel(role))
@@ -12,8 +15,10 @@ const label = (role: SkillRole) => (role === 'chat' ? t('mcpServers.chat') : rol
 const enabled = (skill: string, role: SkillRole) =>
   activations.value[skill]?.includes(role) ?? false
 
+/** Roles out of the list (a profile the workflow dropped) keep their activation. */
 function toggle(skill: string, role: SkillRole, on: boolean) {
-  const roles = SkillRole.options.filter((r) => (r === role ? on : enabled(skill, r)))
+  const others = (activations.value[skill] ?? []).filter((r) => r !== role)
+  const roles = on ? [...others, role] : others
   const next = { ...activations.value }
   if (roles.length) next[skill] = roles
   else delete next[skill]
@@ -35,7 +40,7 @@ function toggle(skill: string, role: SkillRole, on: boolean) {
         <span class="mono">{{ skill.name }}</span>
         <span v-if="skill.description" class="hint"> · {{ skill.description }}</span>
       </legend>
-      <label v-for="role in SkillRole.options" :key="role" class="check">
+      <label v-for="role in roles" :key="role" class="check">
         <input
           :id="`${idPrefix}-skill-${skill.name}-${role}`"
           type="checkbox"

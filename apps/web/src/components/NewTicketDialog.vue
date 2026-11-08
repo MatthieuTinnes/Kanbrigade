@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { columnRole, DEFAULT_COLUMNS, type AgentRole, type ColumnId } from '@kanbrigade/shared'
-import { ref, useTemplateRef } from 'vue'
+import { type ColumnId } from '@kanbrigade/shared'
+import { computed, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
+import { useAutoColumns, useWorkflow } from '@/composables/useWorkflow'
 import { columnTitle, roleName } from '@/lib/labels'
 import { useTicketsStore } from '@/stores/tickets'
 import BaseDialog from './BaseDialog.vue'
 
-/** `autoRoles`: steps whose agent starts when a ticket enters their column. */
-const props = defineProps<{ projectId: string; autoRoles: AgentRole[] }>()
+const props = defineProps<{ projectId: string }>()
 const emit = defineEmits<{ created: [id: number] }>()
 
 const router = useRouter()
@@ -15,11 +15,16 @@ const tickets = useTicketsStore()
 const dialog = useTemplateRef<InstanceType<typeof BaseDialog>>('dialog')
 const title = ref('')
 const body = ref('')
-const status = ref<ColumnId>('backlog')
+const workflow = useWorkflow(() => props.projectId)
+const autoColumns = useAutoColumns(() => props.projectId)
+const status = ref<ColumnId>(workflow.value.entry)
 const error = ref<string>()
 const saving = ref(false)
 
-function open(column: ColumnId = 'backlog') {
+/** Agent that will start by itself in the chosen column. */
+const autoRole = computed(() => autoColumns.value.find((c) => c.id === status.value)?.agent)
+
+function open(column: ColumnId = workflow.value.entry) {
   title.value = ''
   body.value = ''
   status.value = column
@@ -77,12 +82,12 @@ defineExpose({ open })
     <div class="field">
       <label for="nt-status">{{ $t('statusPill.column') }}</label>
       <select id="nt-status" v-model="status" class="input">
-        <option v-for="column in DEFAULT_COLUMNS" :key="column.id" :value="column.id">
-          {{ columnTitle(column.id) }}
+        <option v-for="column in workflow.columns" :key="column.id" :value="column.id">
+          {{ columnTitle(column.id, workflow) }}
         </option>
       </select>
-      <span v-if="autoRoles.some((role) => role === columnRole(status))" class="hint">
-        {{ $t('newTicket.autoStart', { role: roleName(columnRole(status)!) }) }}
+      <span v-if="autoRole" class="hint">
+        {{ $t('newTicket.autoStart', { role: roleName(autoRole) }) }}
       </span>
     </div>
     <template #actions>

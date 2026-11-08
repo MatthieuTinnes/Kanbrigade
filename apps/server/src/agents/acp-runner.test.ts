@@ -56,6 +56,7 @@ function context(
   let deferred = options.deferred ?? []
   const ctx: AgentRunContext = {
     run: { id: 'r1', role } as AgentRun,
+    access: role === 'dev' ? 'write' : role === 'review' ? 'execute' : 'read',
     project: {} as Project,
     ticket: {} as Ticket,
     workdir: process.cwd(),

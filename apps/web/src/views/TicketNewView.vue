@@ -1,24 +1,25 @@
 <script setup lang="ts">
-import { attachmentKind, columnRole, ColumnId } from '@kanbrigade/shared'
+import { attachmentKind, findColumn, type ColumnId } from '@kanbrigade/shared'
 import { computed, onBeforeUnmount, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 import type { AttachmentItem } from '@/components/AttachmentList.vue'
 import AttachmentList from '@/components/AttachmentList.vue'
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
 import StatusPill from '@/components/StatusPill.vue'
-import { useAutoRoles } from '@/composables/useAutoRoles'
+import { useAutoColumns, useWorkflow } from '@/composables/useWorkflow'
 import { attachmentError, attachmentMarkdown, pastedImageName } from '@/lib/attachments'
 import { roleName } from '@/lib/labels'
 import { useProjectsStore } from '@/stores/projects'
 import { useTicketsStore, type PendingAttachment } from '@/stores/tickets'
 
-/** `status`: column picked up front (`?status=spec`), Backlog by default. */
+/** `status`: column picked up front (`?status=spec`), the entry column by default. */
 const props = defineProps<{ projectId: string; status?: string }>()
 
 const router = useRouter()
 const projects = useProjectsStore()
 const tickets = useTicketsStore()
-const autoRoles = useAutoRoles(() => props.projectId)
+const workflow = useWorkflow(() => props.projectId)
+const autoColumns = useAutoColumns(() => props.projectId)
 const editor = useTemplateRef<InstanceType<typeof MarkdownEditor>>('editor')
 
 // The quick dialog hands over what was typed; read it once.
@@ -27,17 +28,19 @@ tickets.draft = undefined
 
 const title = ref(draft?.title ?? '')
 const body = ref(draft?.body ?? '')
-const status = ref<ColumnId>(draft?.status ?? ColumnId.catch('backlog').parse(props.status))
+const status = ref<ColumnId>(
+  draft?.status ??
+    (props.status && findColumn(workflow.value, props.status)
+      ? props.status
+      : workflow.value.entry),
+)
 const pending = ref<PendingAttachment[]>([])
 const error = ref<string>()
 const attachError = ref<string>()
 const saving = ref(false)
 
 const project = computed(() => projects.byId(props.projectId))
-const autoRole = computed(() => {
-  const role = columnRole(status.value)
-  return role && autoRoles.value.includes(role) ? role : undefined
-})
+const autoRole = computed(() => autoColumns.value.find((c) => c.id === status.value)?.agent)
 const items = computed<AttachmentItem[]>(() =>
   pending.value.map(({ file, previewUrl }) => ({
     name: file.name,
@@ -129,7 +132,7 @@ onBeforeUnmount(() => {
           required
           autofocus
         />
-        <StatusPill v-model="status" />
+        <StatusPill v-model="status" :workflow="workflow" />
       </div>
       <span v-if="autoRole" class="hint">
         {{ $t('newTicket.autoStart', { role: roleName(autoRole) }) }}

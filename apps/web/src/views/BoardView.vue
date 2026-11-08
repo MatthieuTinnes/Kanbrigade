@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AGENT_LABELS, DEFAULT_COLUMNS, type ColumnId, type Ticket } from '@kanbrigade/shared'
+import { AGENT_LABELS, type ColumnId, type Ticket } from '@kanbrigade/shared'
 import { computed, ref, useTemplateRef, watch, watchEffect } from 'vue'
 import { useRouter } from 'vue-router'
 import { VueDraggable, type SortableEvent } from 'vue-draggable-plus'
@@ -8,10 +8,10 @@ import NewTicketDialog from '@/components/NewTicketDialog.vue'
 import ProjectSwitcher from '@/components/ProjectSwitcher.vue'
 import QuestionBanner from '@/components/QuestionBanner.vue'
 import TicketCard from '@/components/TicketCard.vue'
-import { useAutoRoles } from '@/composables/useAutoRoles'
 import { useIsMobile } from '@/composables/useIsMobile'
+import { useAutoColumns, useWorkflow } from '@/composables/useWorkflow'
 import { clock } from '@/lib/format'
-import { columnTitle, isActive, roleName } from '@/lib/labels'
+import { columnTitle, isActive, profileOf, roleName } from '@/lib/labels'
 import { useChatStore } from '@/stores/chat'
 import { useDevApksStore } from '@/stores/devApks'
 import { useForgeStore } from '@/stores/forge'
@@ -33,15 +33,20 @@ const devApks = useDevApksStore()
 const chat = useChatStore()
 const project = computed(() => projects.byId(props.projectId))
 
-/** Steps whose agent starts when a ticket enters their column. */
-const autoRoles = useAutoRoles(() => props.projectId)
+const workflow = useWorkflow(() => props.projectId)
+/** Columns whose agent starts when a ticket enters them. */
+const autoColumns = useAutoColumns(() => props.projectId)
+const isAuto = (id: ColumnId) => autoColumns.value.some((c) => c.id === id)
+const title = (id: ColumnId) => columnTitle(id, workflow.value)
 
 const view = ref<'board' | 'list' | 'archives'>('board')
 const search = ref('')
 const filter = ref<'all' | 'active' | 'question'>('all')
 const error = ref<string>()
 const newTicket = useTemplateRef<InstanceType<typeof NewTicketDialog>>('newTicket')
-const mobileColumn = ref<ColumnId | 'archives'>('spec')
+const mobileColumn = ref<ColumnId | 'archives'>(
+  workflow.value.columns[1]?.id ?? workflow.value.entry,
+)
 
 // Tickets can only be read once the repository is cloned: reloaded when it is ready.
 watch(
@@ -92,21 +97,27 @@ function matches(ticket: Ticket): boolean {
 const columns = ref({} as Record<ColumnId, Ticket[]>)
 watchEffect(() => {
   columns.value = Object.fromEntries(
-    DEFAULT_COLUMNS.map((c) => [c.id, tickets.column(props.projectId, c.id).filter(matches)]),
+    workflow.value.columns.map((c) => [
+      c.id,
+      tickets.column(props.projectId, c.id).filter(matches),
+    ]),
   ) as Record<ColumnId, Ticket[]>
 })
 
-// The reviews of the tickets in review show on their card.
+// The reviews of the tickets in a reviewing agent's column show on their card.
 watchEffect(() => {
-  for (const ticket of tickets.column(props.projectId, 'review')) {
-    if (!runs.reviewsFor(props.projectId, ticket.id)) {
-      void runs.loadReviews(props.projectId, ticket.id).catch(() => undefined)
+  for (const column of workflow.value.columns) {
+    if (!column.agent || !profileOf(column.agent)?.tools.includes('submit_review')) continue
+    for (const ticket of tickets.column(props.projectId, column.id)) {
+      if (!runs.reviewsFor(props.projectId, ticket.id)) {
+        void runs.loadReviews(props.projectId, ticket.id).catch(() => undefined)
+      }
     }
   }
 })
 
 async function onDrop(status: ColumnId, event: SortableEvent) {
-  const ticket = columns.value[status][event.newIndex ?? 0]
+  const ticket = columns.value[status]?.[event.newIndex ?? 0]
   if (!ticket) return
   try {
     await tickets.move(props.projectId, ticket.id, status, event.newIndex ?? 0)
@@ -192,14 +203,14 @@ async function unarchive(ticket: Ticket) {
     <template v-if="isMobile">
       <div role="tablist" :aria-label="$t('board.columns')" class="mobile-tabs">
         <button
-          v-for="column in DEFAULT_COLUMNS"
+          v-for="column in workflow.columns"
           :key="column.id"
           type="button"
           role="tab"
           :aria-selected="mobileColumn === column.id"
           @click="mobileColumn = column.id"
         >
-          {{ columnTitle(column.id) }} <span>{{ columns[column.id]?.length ?? 0 }}</span>
+          {{ title(column.id) }} <span>{{ columns[column.id]?.length ?? 0 }}</span>
         </button>
         <button
           type="button"
@@ -265,24 +276,30 @@ async function unarchive(ticket: Ticket) {
       </div>
 
       <div v-if="view === 'board'" class="board-scroll">
-        <div class="board">
-          <section v-for="column in DEFAULT_COLUMNS" :key="column.id" class="column">
+        <div
+          class="board"
+          :style="{ gridTemplateColumns: `repeat(${workflow.columns.length}, minmax(208px, 1fr))` }"
+        >
+          <section v-for="column in workflow.columns" :key="column.id" class="column">
             <div class="column-head">
-              <h2>{{ columnTitle(column.id) }}</h2>
+              <h2>{{ title(column.id) }}</h2>
               <span>{{ columns[column.id]?.length ?? 0 }}</span>
             </div>
-            <div v-if="column.role && project && autoRoles.includes(column.role)" class="hint">
+            <div v-if="column.agent && project && isAuto(column.id)" class="hint">
               <AppIcon name="bolt" :size="14" :stroke-width="2" />
-              {{ $t('board.startsAgent', { role: roleName(column.role) }) }} ·
-              {{ AGENT_LABELS[project.defaultAgents[column.role]] }}
+              {{ $t('board.startsAgent', { role: roleName(column.agent) }) }}
+              <template v-if="project.defaultAgents[column.agent]">
+                · {{ AGENT_LABELS[project.defaultAgents[column.agent]!] }}
+              </template>
             </div>
             <VueDraggable
-              v-model="columns[column.id]"
+              :model-value="columns[column.id] ?? []"
               group="tickets"
               class="cards"
               :animation="150"
               filter=".question, .question *"
               :prevent-on-filter="false"
+              @update:model-value="(list: Ticket[]) => (columns[column.id] = list)"
               @add="onDrop(column.id, $event)"
               @update="onDrop(column.id, $event)"
             >
@@ -361,7 +378,7 @@ async function unarchive(ticket: Ticket) {
                   <span class="mono id">#{{ ticket.id }}</span> {{ ticket.title }}
                 </RouterLink>
               </td>
-              <td>{{ columnTitle(ticket.status) }}</td>
+              <td>{{ title(ticket.status) }}</td>
               <td>
                 <template v-if="runs.latest(projectId, ticket.id)">
                   {{ AGENT_LABELS[runs.latest(projectId, ticket.id)!.agent] }}
@@ -376,7 +393,7 @@ async function unarchive(ticket: Ticket) {
       </div>
     </template>
 
-    <NewTicketDialog ref="newTicket" :project-id="projectId" :auto-roles="autoRoles" />
+    <NewTicketDialog ref="newTicket" :project-id="projectId" />
   </div>
 </template>
 
@@ -450,7 +467,6 @@ async function unarchive(ticket: Ticket) {
 }
 .board {
   display: grid;
-  grid-template-columns: repeat(6, minmax(208px, 1fr));
   gap: 12px;
   align-items: start;
 }

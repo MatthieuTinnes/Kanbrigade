@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { AgentPrompts, DEFAULT_AGENT_PROMPTS } from './agent-prompts.js'
 import { AgentKind } from './agent-run.js'
+import { ColumnId, DEFAULT_WORKFLOW, Workflow } from './column.js'
 import { DEFAULT_PROJECT_GIT, ProjectGitSettings } from './git.js'
 import { McpActivations } from './mcp-server.js'
 import { DEFAULT_PROJECT_PREVIEW, ProjectPreview } from './preview.js'
@@ -15,38 +16,22 @@ export type Forge = z.infer<typeof Forge>
 export const TicketStoreKind = z.enum(['kanbrigade', 'repo'])
 export type TicketStoreKind = z.infer<typeof TicketStoreKind>
 
-export const DefaultAgents = z.object({
-  spec: AgentKind,
-  dev: AgentKind,
-  review: AgentKind,
-})
+/** Harness of each agent profile in a project, by profile id; absent: the profile's. */
+export const DefaultAgents = z.record(z.string(), AgentKind)
 export type DefaultAgents = z.infer<typeof DefaultAgents>
 
 /**
- * Model of each step, for the step's default agent. Empty: the model
- * set for that agent at the application level.
+ * Model of each agent profile in a project, for the project's harness of the profile. Empty or
+ * absent: the profile's model, then the application's one for the harness.
  */
-export const RoleModels = z.object({
-  spec: z.string(),
-  dev: z.string(),
-  review: z.string(),
-})
+export const RoleModels = z.record(z.string(), z.string())
 export type RoleModels = z.infer<typeof RoleModels>
 
-export const DEFAULT_ROLE_MODELS: RoleModels = { spec: '', dev: '', review: '' }
-
-/** Automatic start of the review in a project; empty: the application setting. */
-export const AutoReview = z.enum(['', 'on', 'off'])
-export type AutoReview = z.infer<typeof AutoReview>
+export const DEFAULT_ROLE_MODELS: RoleModels = {}
 
 /** Days a ticket stays in Done before it is archived; 0: never archived automatically. */
 export const ArchiveAfterDays = z.number().int().min(0).max(3650)
 export const DEFAULT_ARCHIVE_AFTER_DAYS = 7
-
-/** Does the review start by itself when a ticket enters Review? */
-export function resolveAutoReview(app: boolean, project: AutoReview): boolean {
-  return project === '' ? app : project === 'on'
-}
 
 export const ProjectStatus = z.enum(['cloning', 'ready', 'error'])
 export type ProjectStatus = z.infer<typeof ProjectStatus>
@@ -58,6 +43,8 @@ export const Project = z.object({
   forge: Forge,
   defaultBranch: z.string(),
   ticketStore: TicketStoreKind,
+  /** Columns of the board and the agent each one launches. */
+  workflow: Workflow,
   defaultAgents: DefaultAgents,
   models: RoleModels,
   /**
@@ -67,7 +54,7 @@ export const Project = z.object({
   mise: z.boolean(),
   /** Git identity and conventions of the agents; an empty field falls back to the app setting. */
   git: ProjectGitSettings,
-  /** Role block of each agent's system prompt; empty: the application's setting. */
+  /** Role block of each profile's system prompt; empty: the profile's own. */
   agentPrompts: AgentPrompts,
   /** Roles that get each server of the MCP catalog (application settings). */
   mcpServers: McpActivations,
@@ -80,10 +67,8 @@ export const Project = z.object({
   android: z.boolean(),
   /** How the tickets' app runs for a preview in the server's browser. */
   preview: ProjectPreview,
-  /** Starts the column's agent when a ticket enters it. */
+  /** Starts the agents of the columns set to start by themselves; off: every start is manual. */
   autoRun: z.boolean(),
-  /** With `autoRun`, also starts the review agent; otherwise Review waits for a manual start. */
-  autoReview: AutoReview,
   /** Days in Done before a ticket is archived; 0: never. */
   archiveAfterDays: ArchiveAfterDays,
   status: ProjectStatus,
@@ -106,8 +91,9 @@ export const CreateProjectBody = z.object({
   /** Absent: the repository's default branch, read after the clone. */
   defaultBranch: z.string().trim().min(1).optional(),
   ticketStore: TicketStoreKind.default('kanbrigade'),
-  /** Absent: the first installed harness for each step. */
-  defaultAgents: DefaultAgents.optional(),
+  workflow: Workflow.default(DEFAULT_WORKFLOW),
+  /** Absent profiles: the profile's harness, else the first installed one. */
+  defaultAgents: DefaultAgents.default({}),
   models: RoleModels.default(DEFAULT_ROLE_MODELS),
   mise: z.boolean().default(false),
   git: ProjectGitSettings.default(DEFAULT_PROJECT_GIT),
@@ -117,7 +103,6 @@ export const CreateProjectBody = z.object({
   android: z.boolean().default(false),
   preview: ProjectPreview.default(DEFAULT_PROJECT_PREVIEW),
   autoRun: z.boolean().default(false),
-  autoReview: AutoReview.default(''),
   archiveAfterDays: ArchiveAfterDays.default(DEFAULT_ARCHIVE_AFTER_DAYS),
 })
 export type CreateProjectBody = z.input<typeof CreateProjectBody>
@@ -144,6 +129,7 @@ export type CreateRepositoryBody = z.input<typeof CreateRepositoryBody>
 export const UpdateProjectBody = Project.pick({
   name: true,
   defaultBranch: true,
+  workflow: true,
   defaultAgents: true,
   models: true,
   mise: true,
@@ -154,9 +140,16 @@ export const UpdateProjectBody = Project.pick({
   android: true,
   preview: true,
   autoRun: true,
-  autoReview: true,
   archiveAfterDays: true,
-}).partial()
+})
+  .partial()
+  .extend({
+    /**
+     * With a new workflow: where the tickets of each removed column go. A ticket left in a
+     * removed column refuses the change.
+     */
+    columnMoves: z.record(ColumnId, ColumnId).optional(),
+  })
 export type UpdateProjectBody = z.infer<typeof UpdateProjectBody>
 
 export function detectForge(repoUrl: string): Forge {

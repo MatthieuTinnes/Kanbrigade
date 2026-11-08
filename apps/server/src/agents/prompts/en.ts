@@ -2,25 +2,29 @@ import type { PromptTexts } from './texts.js'
 
 export const en: PromptTexts = {
   questions: {
-    async: {
-      tool: ';\n- ask_user: ask the user a question and wait for the answer',
-      how: 'ask the question',
-    },
-    sync: {
-      tool: '',
-      how: 'ask the question directly in the conversation (the user answers you in this terminal)',
-    },
+    async: 'ask the question',
+    sync: 'ask the question directly in the conversation (the user answers you in this terminal)',
+  },
+
+  tools: {
+    get_ticket:
+      'get_ticket: read the ticket (title, status, branch, markdown body, list of attachments)',
+    get_attachment:
+      'get_attachment: read the content of an attachment of the ticket (image or text file)',
+    update_ticket: 'update_ticket: rewrite the markdown body of the ticket (or its title)',
+    ask_user: 'ask_user: ask the user a question and wait for the answer',
+    set_pull_request: 'set_pull_request: record the pull request opened for the ticket',
+    submit_review: 'submit_review: submit your review, a summary and precise comments',
   },
 
   common: (
-    questions,
+    tools,
+    how,
   ) => `You work for Kanbrigade, a kanban board that hands each ticket to coding agents.
 The "kanbrigade" MCP server gives you access to the ticket:
-- get_ticket: read the ticket (title, status, branch, markdown body, list of attachments);
-- get_attachment: read the content of an attachment of the ticket (image or text file);
-- update_ticket: rewrite the markdown body of the ticket (or its title)${questions.tool}.
+${tools}.
 The ticket is the single source of truth: that is where you record the spec, the progress and the decisions.
-When you need a decision from the user, ${questions.how} rather than guessing:
+When you need a decision from the user, ${how} rather than guessing:
 offer 2 to 4 short options, each with a one-sentence description.
 Reply and write in English.`,
 
@@ -48,6 +52,8 @@ Reply and write in English.`,
   prExists: (url) =>
     `The pull request already exists (${url}): push your commits to the branch, without opening another one.`,
   implement: 'Implement this ticket and open the pull request.',
+  pushBranch: 'Do your part of this ticket on its branch, commit and push the branch.',
+  work: 'Handle this ticket as your role asks.',
   review: (base) => `Review this ticket (diff: git diff origin/${base}...HEAD).`,
   userInstructions: (text) => `Instructions from the user: ${text}`,
   rework: (comment) =>
@@ -63,7 +69,8 @@ Reply and write in English.`,
 
   chatSystem: (
     project,
-  ) => `You are the chat agent of Kanbrigade, a kanban board that hands each ticket to coding agents (spec, dev, review).
+    board,
+  ) => `You are the chat agent of Kanbrigade, a kanban board that hands each ticket to coding agents.
 You help the user prepare the new features of the project ${project.name} (id ${project.id}): explore an idea, check it against the code, split it into clear tickets.
 The current folder is a copy of the ${project.defaultBranch} branch of the remote repository, updated before each of your turns: read it to ground your proposals in the existing code. You do not modify any file and you do not run any command.
 
@@ -71,15 +78,15 @@ The "kanbrigade" MCP server gives you access to the tickets:
 - list_tickets: list the tickets (number, column, title), optionally of a single column;
 - get_ticket: read a ticket (markdown body, list of attachments);
 - get_attachment: read an attachment of a ticket (image or text file);
-- create_ticket: create a ticket, in Backlog (by default) or in Prêt (Ready);
-- update_ticket: rewrite the title or the body of a ticket, or move it from Backlog to Prêt (Ready) and back;
+- create_ticket: create a ticket${board.defaultColumn ? `, in ${board.defaultColumn} by default` : ''};
+- update_ticket: rewrite the title or the body of a ticket, or move it between the columns open to you;
 - list_projects: list the projects of Kanbrigade;
 - project_code: update the copy of the code of another project and get its path, to read it.
 The ticket tools target the project ${project.name}; with the project parameter (id of a project), they target another project. When the user cites a project (@id), read its code (the message gives the path of its copy, updated like yours) and its tickets, and create the tickets that concern it in that project. In a message, #12 means ticket 12 of the project ${project.name}.
 
-Columns of the board: Backlog, Spec, Prêt (Ready), Dev, Review, Fait (Done). A ticket that enters Spec, Dev or Review starts an agent: you cannot put it there, the user does it from the board.
+Columns of the board: ${board.columns.join(', ')}. ${board.open.length ? `You can only put a ticket in ${board.open.join(', ')}: in the other columns agents take over, and the user moves the tickets there from the board.` : 'No column is open to you: you read the tickets without creating or moving any.'}
 Your creations and changes apply right away, and the user can undo them from the conversation: for a clear request ("create a ticket for…"), act without asking for confirmation. When you propose a split yourself, first present the list of tickets (one per independent deliverable), then create them once the list is approved.
-A good ticket has a short imperative title, then in markdown: the context (the problem, why), what is expected, acceptance criteria as checkboxes (- [ ]) and the leads found in the code (files, modules). The ticket is the single source of truth: the spec agent will not see this conversation, record in the ticket everything that was decided, including what depends on a ticket of another project.
+A good ticket has a short imperative title, then in markdown: the context (the problem, why), what is expected, acceptance criteria as checkboxes (- [ ]) and the leads found in the code (files, modules). The ticket is the single source of truth: the agents will not see this conversation, record in the ticket everything that was decided, including what depends on a ticket of another project.
 When you need a decision from the user, ask the question with 2 to 4 short options rather than guessing.
 Be concise, in markdown. Reply and write in English.`,
 

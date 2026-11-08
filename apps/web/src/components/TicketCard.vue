@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   AGENT_LABELS,
+  findColumn,
   prNumber,
   type AgentQuestion,
   type AgentRun,
@@ -15,7 +16,8 @@ import { useNow } from '@/composables/useNow'
 import { t } from '@/i18n'
 import { duration } from '@/lib/format'
 import { latestApk } from '@/lib/apk'
-import { failedChecks, isActive, roleName } from '@/lib/labels'
+import { useWorkflow } from '@/composables/useWorkflow'
+import { failedChecks, isActive, profileOf, roleLabel, roleName } from '@/lib/labels'
 import { useChatStore } from '@/stores/chat'
 
 const props = defineProps<{
@@ -33,6 +35,8 @@ const props = defineProps<{
 
 const now = useNow()
 const chat = useChatStore()
+const workflow = useWorkflow(() => props.projectId)
+const column = computed(() => findColumn(workflow.value, props.ticket.status))
 
 const running = computed(() => {
   const run = props.run
@@ -46,12 +50,13 @@ const failedRun = computed(() =>
   props.run && ['failed', 'interrupted'].includes(props.run.status) ? props.run : undefined,
 )
 
+/** The ticket waits in a column without agent, after an agent's step that succeeded. */
 const note = computed(() => {
   const run = props.run
-  if (props.ticket.status === 'ready' && run?.role === 'spec' && run.status === 'succeeded') {
-    return t('ticketCard.specDone')
-  }
-  return undefined
+  const current = column.value
+  if (!run || run.status !== 'succeeded' || !current || current.agent) return undefined
+  if (current.id === workflow.value.entry || current.id === workflow.value.done) return undefined
+  return t('ticketCard.stepDone', { role: roleLabel(run.role) })
 })
 
 const pr = computed(() => props.forge?.number ?? prNumber(props.ticket.prUrl))
@@ -59,7 +64,7 @@ const pr = computed(() => props.forge?.number ?? prNumber(props.ticket.prUrl))
 const prState = computed(() => {
   if (props.forge?.state === 'merged') return t('ticketCard.merged')
   if (props.forge?.state === 'closed') return t('ticketCard.prClosed')
-  return props.ticket.status === 'done' && pr.value ? t('ticketCard.done') : undefined
+  return props.ticket.status === workflow.value.done && pr.value ? t('ticketCard.done') : undefined
 })
 
 /** CI only matters for open PRs; the APK stays, whatever the state of the ticket. */
@@ -74,9 +79,12 @@ const review = computed(() => {
   return blocking ? t('ticketCard.withBlocking', { remarks, n: blocking }, blocking) : remarks
 })
 
-const showBranch = computed(
-  () => props.ticket.branch && (props.ticket.status === 'dev' || running.value !== undefined),
-)
+/** The branch, while an agent pushing code has the ticket or an agent runs. */
+const showBranch = computed(() => {
+  const agent = column.value?.agent
+  const pushes = agent !== undefined && Boolean(profileOf(agent)?.git)
+  return props.ticket.branch && (pushes || running.value !== undefined)
+})
 </script>
 
 <template>

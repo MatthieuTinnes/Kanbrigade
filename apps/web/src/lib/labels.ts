@@ -1,11 +1,18 @@
 import {
   ACTIVE_RUN_STATUSES,
+  BUILTIN_PROFILES,
+  findColumn,
+  findProfile,
+  isBuiltinProfile,
+  presetProfiles,
   type AgentMode,
+  type AgentProfile,
   type AgentRole,
   type AgentRun,
   type AgentRunStatus,
   type CiCheckState,
   type CiState,
+  type Column,
   type ColumnId,
   type CommitFormat,
   type DevToolId,
@@ -16,8 +23,10 @@ import {
   type PreviewType,
   type TicketForgeStatus,
   type TicketStoreKind,
+  type Workflow,
 } from '@kanbrigade/shared'
-import { t } from '@/i18n'
+import { currentLocale, i18n, t } from '@/i18n'
+import { useSettingsStore } from '@/stores/settings'
 
 /** "Running", "Succeeded"… */
 export function runStatusLabel(status: AgentRunStatus): string {
@@ -33,14 +42,28 @@ export function modeLabel(mode: AgentMode): string {
   return t(`mode.${mode}`)
 }
 
-/** "Spec", "Dev", "Review". */
-export function roleLabel(role: AgentRole): string {
-  return t(`roles.${role}`)
+/**
+ * Agent profile of the library (the built-in ones until the settings are loaded), else the
+ * preset a workflow template brings along.
+ */
+export function profileOf(role: AgentRole): AgentProfile | undefined {
+  const library = useSettingsStore().settings?.agentProfiles ?? BUILTIN_PROFILES
+  return findProfile(library, role) ?? findProfile(presetProfiles(currentLocale()), role)
 }
 
-/** The role inside a sentence: "the spec agent". */
+/** Name of an agent profile: "Spec", "Security audit"; the id of a profile deleted since. */
+export function roleLabel(role: AgentRole): string {
+  return profileOf(role)?.name ?? role
+}
+
+/** The profile inside a sentence: "the spec agent", "the Security audit agent". */
 export function roleName(role: AgentRole): string {
-  return t(`rolesLower.${role}`)
+  const profile = profileOf(role)
+  const builtin = BUILTIN_PROFILES.find((p) => p.id === role)
+  if (isBuiltinProfile(role) && (!profile || profile.name === builtin?.name)) {
+    return t(`rolesLower.${role}`)
+  }
+  return profile?.name ?? role
 }
 
 /** A run's model: its catalog label, else the raw value; empty or absent: the harness default. */
@@ -60,9 +83,18 @@ export function defaultModelText(
   return `${prefix} · ${resolved ? label(resolved) : t('models.harness')}`
 }
 
-/** Title of a column of the board, translated from its id. */
-export function columnTitle(id: ColumnId): string {
-  return t(`columns.${id}`)
+/**
+ * Title of a column: its own in the workflow, else the translation of its id (the columns
+ * Kanbrigade proposes), else the id.
+ */
+export function columnTitle(id: ColumnId, workflow?: Workflow): string {
+  return columnLabel(workflow && findColumn(workflow, id), id)
+}
+
+export function columnLabel(column: Pick<Column, 'title'> | undefined, id: ColumnId): string {
+  const own = column?.title.trim()
+  if (own) return own
+  return i18n.global.te(`columns.${id}`) ? t(`columns.${id}`) : id
 }
 
 export function commitFormatLabel(format: CommitFormat): string {

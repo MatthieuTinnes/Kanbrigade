@@ -6,6 +6,7 @@ import type {
   McpServerConfig,
   Project,
   QuestionOption,
+  RepoAccess,
   RunEventKind,
   Ticket,
   TokenUsage,
@@ -20,6 +21,8 @@ export interface AskInput {
 
 export interface AgentRunContext {
   run: AgentRun
+  /** What the run's agent profile may do to the repository. */
+  access: RepoAccess
   project: Project
   ticket: Ticket
   /** Worktree of the ticket. */
@@ -33,7 +36,7 @@ export interface AgentRunContext {
   systemPrompt: string
   /** URL of the platform MCP server, specific to this run. */
   mcpUrl: string
-  /** External MCP servers the project enables for the run's role. */
+  /** External MCP servers the project enables for the run's profile. */
   mcpServers: McpServerConfig[]
   model?: string
   /** Git identity and conventions of the project, completed by the application settings. */

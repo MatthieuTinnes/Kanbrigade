@@ -2,6 +2,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   aggregateCi,
+  codeColumns,
   CreateRepositoryBody,
   FORGE_CLIS,
   PR_STATE_LABELS,
@@ -327,9 +328,10 @@ export class ForgeService {
     for (const project of this.projects.list()) {
       if (project.status !== 'ready') continue
       const tickets = await this.tickets.list(project.id).catch(() => [])
+      const code = codeColumns(project.workflow, this.settings.get().agentProfiles)
       for (const ticket of tickets) {
         if (this.#closing) return { tracked, error }
-        if (!this.#shouldPoll(project.id, ticket)) continue
+        if (!this.#shouldPoll(project.id, ticket, code)) continue
         tracked++
         await this.refresh(project.id, ticket.id).catch((err: unknown) => {
           error ??= `${project.id}#${ticket.id}: ${(err as Error).message}`
@@ -343,12 +345,15 @@ export class ForgeService {
     return { tracked, error }
   }
 
-  /** A merged or closed PR is no longer polled (except on manual refresh). */
-  #shouldPoll(projectId: string, ticket: Ticket): boolean {
+  /**
+   * A merged or closed PR is no longer polled (except on manual refresh). Without a PR yet, the
+   * branch of a ticket in a column that carries code is (`codeColumns`).
+   */
+  #shouldPoll(projectId: string, ticket: Ticket, code: string[]): boolean {
     const row = this.#row(projectId, ticket.id)
     if (row && row.state !== 'open' && row.number === prNumber(ticket.prUrl)) return false
     if (ticket.prUrl) return true
-    return Boolean(ticket.branch) && (ticket.status === 'dev' || ticket.status === 'review')
+    return Boolean(ticket.branch) && code.includes(ticket.status)
   }
 
   // ── Checking a ticket ───────────────────────────────────────────────────
@@ -504,12 +509,13 @@ export class ForgeService {
     return { scanned }
   }
 
-  /** A merged PR finishes the ticket. */
+  /** A merged PR finishes the ticket: it moves to the end column of the workflow. */
   async #moveToDone(projectId: string, ticket: Ticket) {
-    if (ticket.status === 'done') return
-    const done = (await this.tickets.list(projectId)).filter((t) => t.status === 'done')
+    const end = this.projects.get(projectId).workflow.done
+    if (ticket.status === end) return
+    const done = (await this.tickets.list(projectId)).filter((t) => t.status === end)
     const position = Math.max(0, ...done.map((t) => t.position)) + 1
-    await this.tickets.update(projectId, ticket.id, { status: 'done', position })
+    await this.tickets.update(projectId, ticket.id, { status: end, position })
   }
 
   #row(projectId: string, ticketId: number): Row | undefined {

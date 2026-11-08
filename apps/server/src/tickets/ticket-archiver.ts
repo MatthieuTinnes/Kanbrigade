@@ -44,7 +44,7 @@ export class TicketArchiver {
       try {
         const due = (await this.tickets.list(project.id)).filter(
           (t) =>
-            t.status === 'done' &&
+            t.status === project.workflow.done &&
             !t.archivedAt &&
             now - doneSince(t) >= project.archiveAfterDays * DAY_MS,
         )

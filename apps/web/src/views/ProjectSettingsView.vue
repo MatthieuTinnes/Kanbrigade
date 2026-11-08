@@ -1,25 +1,25 @@
 <script setup lang="ts">
 import {
-  AgentRole,
+  CHAT_ROLE,
   DEFAULT_AGENT_PROMPTS,
   DEFAULT_ARCHIVE_AFTER_DAYS,
   DEFAULT_PROJECT_GIT,
   DEFAULT_PROJECT_PREVIEW,
   DEFAULT_ROLE_MODELS,
-  DEFAULT_ROLE_PROMPTS,
-  type AgentPrompts,
+  DEFAULT_WORKFLOW,
+  workflowRoles,
+  type ColumnId,
   type McpActivations,
   type SkillActivations,
-  type AutoReview,
   type DefaultAgents,
   type ProjectSummary,
+  type Workflow,
 } from '@kanbrigade/shared'
 import { computed, onMounted, reactive, ref, toRaw, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AgentPromptsFields from '@/components/AgentPromptsFields.vue'
 import AppIcon from '@/components/AppIcon.vue'
-import AutoReviewField from '@/components/AutoReviewField.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import McpActivationFields from '@/components/McpActivationFields.vue'
 import ProjectGitFields from '@/components/ProjectGitFields.vue'
@@ -27,11 +27,13 @@ import ProjectPreviewFields from '@/components/ProjectPreviewFields.vue'
 import ProjectToolsFields from '@/components/ProjectToolsFields.vue'
 import SkillActivationFields from '@/components/SkillActivationFields.vue'
 import StepAgentsFields from '@/components/StepAgentsFields.vue'
-import { currentLocale } from '@/i18n'
+import WorkflowEditor from '@/components/WorkflowEditor.vue'
 import { ticketStoreLabel } from '@/lib/labels'
+import { resolveMoves } from '@/lib/workflow'
 import { useProjectsStore } from '@/stores/projects'
 import { useSettingsStore } from '@/stores/settings'
 import { useSkillsStore } from '@/stores/skills'
+import { useTicketsStore } from '@/stores/tickets'
 
 const props = defineProps<{ projectId: string }>()
 
@@ -41,6 +43,7 @@ const confirmDelete = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confir
 
 const settings = useSettingsStore()
 const skills = useSkillsStore()
+const tickets = useTicketsStore()
 const { t } = useI18n()
 
 onMounted(() => {
@@ -50,16 +53,23 @@ onMounted(() => {
 
 const project = computed(() => projects.byId(props.projectId))
 
-/** Shown in the empty prompt fields: the application's prompt, else the default one in the active language. */
-const promptPlaceholders = computed(
-  () =>
-    Object.fromEntries(
-      AgentRole.options.map((role) => [
-        role,
-        settings.settings?.agentPrompts[role].trim() || DEFAULT_ROLE_PROMPTS[currentLocale()][role],
-      ]),
-    ) as AgentPrompts,
+// The workflow editor counts the tickets of each column.
+watch(
+  () => project.value?.status,
+  (status) => {
+    if (status === 'ready') void tickets.load(props.projectId).catch(() => undefined)
+  },
+  { immediate: true },
 )
+
+/** Tickets per column, archived ones included: they move with their column. */
+const counts = computed(() => {
+  const result: Record<ColumnId, number> = {}
+  for (const ticket of tickets.list(props.projectId)) {
+    result[ticket.status] = (result[ticket.status] ?? 0) + 1
+  }
+  return result
+})
 
 // Project deleted (here or elsewhere): back to the list.
 watch(
@@ -75,7 +85,8 @@ watch(
 const edit = reactive({
   name: '',
   defaultBranch: '',
-  defaultAgents: { spec: 'claude', dev: 'claude', review: 'claude' } as DefaultAgents,
+  workflow: structuredClone(DEFAULT_WORKFLOW) as Workflow,
+  defaultAgents: {} as DefaultAgents,
   models: { ...DEFAULT_ROLE_MODELS },
   mise: false,
   git: { ...DEFAULT_PROJECT_GIT },
@@ -85,9 +96,13 @@ const edit = reactive({
   android: false,
   preview: { ...DEFAULT_PROJECT_PREVIEW },
   autoRun: false,
-  autoReview: '' as AutoReview,
   archiveAfterDays: DEFAULT_ARCHIVE_AFTER_DAYS,
 })
+/** Where the tickets of the removed columns go, sent with the workflow. */
+const moves = ref<Record<ColumnId, ColumnId>>({})
+/** Profiles the edited workflow launches, then the chat agent for the MCP servers and skills. */
+const roles = computed(() => workflowRoles(edit.workflow))
+const toolRoles = computed(() => [...roles.value, CHAT_ROLE])
 /** Saved values, to know whether the form changed. */
 const original = ref<string>()
 const error = ref<string>()
@@ -98,6 +113,7 @@ function reset(p: ProjectSummary) {
   Object.assign(edit, {
     name: p.name,
     defaultBranch: p.defaultBranch,
+    workflow: structuredClone(toRaw(p.workflow)),
     defaultAgents: { ...p.defaultAgents },
     models: { ...p.models },
     mise: p.mise,
@@ -108,9 +124,9 @@ function reset(p: ProjectSummary) {
     android: p.android,
     preview: { ...p.preview },
     autoRun: p.autoRun,
-    autoReview: p.autoReview,
     archiveAfterDays: p.archiveAfterDays,
   })
+  moves.value = {}
   original.value = JSON.stringify(edit)
 }
 
@@ -146,11 +162,18 @@ async function save() {
   saving.value = true
   error.value = undefined
   try {
+    const workflowChanged = JSON.stringify(edit.workflow) !== JSON.stringify(p.workflow)
     await projects.update(p.id, {
       ...edit,
       name: edit.name.trim(),
       defaultBranch: edit.defaultBranch.trim(),
+      ...(workflowChanged
+        ? { columnMoves: resolveMoves(moves.value, edit.workflow) }
+        : { workflow: undefined }),
     })
+    moves.value = {}
+    // A template may have brought its profiles into the library.
+    if (workflowChanged) void settings.load()
     original.value = JSON.stringify(edit)
     saved.value = true
     setTimeout(() => (saved.value = false), 2500)
@@ -177,6 +200,7 @@ async function remove() {
 
 const SECTIONS = computed(() => [
   { id: 'general', label: t('projectSettings.general') },
+  { id: 'workflow', label: t('workflow.title') },
   { id: 'agents', label: t('projectSettings.agents') },
   { id: 'mcp', label: t('mcpServers.title') },
   { id: 'skills', label: t('skills.title') },
@@ -284,6 +308,24 @@ const SECTIONS = computed(() => [
           </dl>
         </section>
 
+        <section id="workflow" class="card panel" aria-labelledby="workflow-title">
+          <div class="panel-head">
+            <h2 id="workflow-title">{{ $t('workflow.title') }}</h2>
+            <p class="hint">{{ $t('workflow.hint') }}</p>
+          </div>
+          <WorkflowEditor
+            v-model="edit.workflow"
+            v-model:moves="moves"
+            id-prefix="edit"
+            :saved-ids="project.workflow.columns.map((c) => c.id)"
+            :counts="counts"
+          />
+          <label class="check">
+            <input v-model="edit.autoRun" type="checkbox" />
+            {{ $t('projectForm.autoRun') }}
+          </label>
+        </section>
+
         <section id="agents" class="card panel" aria-labelledby="agents-title">
           <div class="panel-head">
             <h2 id="agents-title">{{ $t('projectSettings.agents') }}</h2>
@@ -293,15 +335,7 @@ const SECTIONS = computed(() => [
             v-model:agents="edit.defaultAgents"
             v-model:models="edit.models"
             id-prefix="edit"
-          />
-          <label class="check">
-            <input v-model="edit.autoRun" type="checkbox" />
-            {{ $t('projectForm.autoRun') }}
-          </label>
-          <AutoReviewField
-            id="edit-auto-review"
-            v-model="edit.autoReview"
-            :disabled="!edit.autoRun"
+            :roles="roles"
           />
           <div class="panel-head">
             <h3>{{ $t('projectSettings.prompts') }}</h3>
@@ -313,11 +347,7 @@ const SECTIONS = computed(() => [
               </template>
             </i18n-t>
           </div>
-          <AgentPromptsFields
-            v-model="edit.agentPrompts"
-            id-prefix="edit"
-            :placeholders="promptPlaceholders"
-          />
+          <AgentPromptsFields v-model="edit.agentPrompts" id-prefix="edit" :roles="roles" />
         </section>
 
         <section id="mcp" class="card panel" aria-labelledby="mcp-title">
@@ -329,6 +359,7 @@ const SECTIONS = computed(() => [
             v-model="edit.mcpServers"
             id-prefix="edit"
             :catalog="settings.settings?.mcpServers ?? []"
+            :roles="toolRoles"
           />
         </section>
 
@@ -337,7 +368,12 @@ const SECTIONS = computed(() => [
             <h2 id="skills-title">{{ $t('skills.title') }}</h2>
             <p class="hint">{{ $t('skills.projectHint') }}</p>
           </div>
-          <SkillActivationFields v-model="edit.skills" id-prefix="edit" :library="skills.list" />
+          <SkillActivationFields
+            v-model="edit.skills"
+            id-prefix="edit"
+            :library="skills.list"
+            :roles="toolRoles"
+          />
         </section>
 
         <section id="tools" class="card panel" aria-labelledby="tools-title">

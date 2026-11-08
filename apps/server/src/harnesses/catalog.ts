@@ -2,10 +2,10 @@ import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type {
   AgentModel,
-  AgentRole,
   HarnessId,
   McpServerConfig,
   McpTransport,
+  RepoAccess,
 } from '@kanbrigade/shared'
 import { keyValues } from '../agents/mcp-servers.js'
 import { firstMessage } from '../agents/prompts.js'
@@ -14,7 +14,8 @@ import VERSIONS from './versions.json' with { type: 'json' }
 
 /** What it takes to open the interactive CLI of a sync run. */
 export interface SyncContext {
-  role: AgentRole
+  /** A read-only profile opens the CLI in its plan or read-only mode. */
+  access: RepoAccess
   /** The platform MCP server first, then the external ones the project enables for the role. */
   mcpServers: McpServerConfig[]
   systemPrompt: string
@@ -88,7 +89,7 @@ const claude: HarnessDefinition = {
       JSON.stringify({ mcpServers: servers(ctx, claudeServer) }),
       '--append-system-prompt',
       ctx.systemPrompt,
-      ...(ctx.role === 'spec' ? ['--permission-mode', 'plan'] : []),
+      ...(ctx.access === 'read' ? ['--permission-mode', 'plan'] : []),
       ...(ctx.model ? ['--model', ctx.model] : []),
       ctx.prompt,
     ],
@@ -108,7 +109,7 @@ const codex: HarnessDefinition = {
     command: cli,
     args: [
       ...ctx.mcpServers.flatMap(codexServer),
-      ...(ctx.role === 'spec' ? ['--sandbox', 'read-only'] : []),
+      ...(ctx.access === 'read' ? ['--sandbox', 'read-only'] : []),
       ...(ctx.model ? ['--model', ctx.model] : []),
       firstMessage(ctx.systemPrompt, ctx.prompt),
     ],
@@ -144,7 +145,7 @@ const opencode: HarnessDefinition = {
     args: [
       '--prompt',
       firstMessage(ctx.systemPrompt, ctx.prompt),
-      ...(ctx.role === 'spec' ? ['--agent', 'plan'] : []),
+      ...(ctx.access === 'read' ? ['--agent', 'plan'] : []),
       ...(ctx.model ? ['--model', ctx.model] : []),
     ],
     env: {
@@ -173,7 +174,7 @@ const copilot: HarnessDefinition = {
     args: [
       '--additional-mcp-config',
       JSON.stringify({ mcpServers: servers(ctx, copilotServer) }),
-      ...(ctx.role === 'spec' ? ['--deny-tool', 'write'] : []),
+      ...(ctx.access === 'read' ? ['--deny-tool', 'write'] : []),
       ...(ctx.model ? ['--model', ctx.model] : []),
       '--interactive',
       firstMessage(ctx.systemPrompt, ctx.prompt),

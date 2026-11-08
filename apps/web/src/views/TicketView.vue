@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { AGENT_LABELS, prNumber, type ReviewRemark, type TicketDiff } from '@kanbrigade/shared'
+import {
+  AGENT_LABELS,
+  prNumber,
+  workflowRoles,
+  type ReviewRemark,
+  type TicketDiff,
+} from '@kanbrigade/shared'
 import QRCode from 'qrcode'
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -334,7 +340,7 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
         </template>
         <span class="spacer"></span>
         <button
-          v-if="ticket.status === 'done'"
+          v-if="ticket.status === project?.workflow.done"
           type="button"
           class="btn"
           :title="ticket.archivedAt ? undefined : $t('ticket.archiveHint')"
@@ -552,9 +558,13 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
             </template>
             <dt>{{ $t('projectSettings.agents') }}</dt>
             <dd class="small">
-              {{ roleLabel('spec') }} {{ AGENT_LABELS[project.defaultAgents.spec] }} ·
-              {{ roleLabel('dev') }} {{ AGENT_LABELS[project.defaultAgents.dev] }} ·
-              {{ roleLabel('review') }} {{ AGENT_LABELS[project.defaultAgents.review] }}
+              <template v-for="(role, index) in workflowRoles(project.workflow)" :key="role">
+                <template v-if="index"> · </template>
+                {{ roleLabel(role) }}
+                <template v-if="project.defaultAgents[role]">
+                  {{ AGENT_LABELS[project.defaultAgents[role]!] }}
+                </template>
+              </template>
             </dd>
           </dl>
           <p v-if="forgeStatus?.error" class="error-text small" role="alert">
