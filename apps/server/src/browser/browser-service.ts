@@ -27,6 +27,8 @@ export class BrowserService {
   #process?: ChildProcess
   readonly #tabs = new Set<BrowserTab>()
   #idle?: NodeJS.Timeout
+  /** Started before an update of Chromium: stops as soon as no tab uses it. */
+  #outdated = false
 
   constructor(
     /** Path to the browser, installed if needed; fails if it cannot be. */
@@ -61,7 +63,9 @@ export class BrowserService {
         if (!cdp.closed) {
           await cdp.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {})
         }
-        if (!this.#tabs.size) this.#idle = setTimeout(() => void this.shutdown(), IDLE_MS)
+        if (!this.#tabs.size) {
+          this.#idle = setTimeout(() => void this.shutdown(), this.#outdated ? 0 : IDLE_MS)
+        }
       },
     })
     this.#tabs.add(tab)
@@ -72,6 +76,17 @@ export class BrowserService {
       throw error
     }
     return tab
+  }
+
+  /**
+   * Chromium was updated: the running browser stops once its last tab closes, so that the next
+   * tab starts the new version. Its tabs keep the previous version's folder until then.
+   */
+  outdated() {
+    // No process yet: the browser about to start is the new version.
+    if (!this.#process) return
+    this.#outdated = true
+    if (!this.#tabs.size) void this.shutdown()
   }
 
   async shutdown() {
@@ -95,6 +110,7 @@ export class BrowserService {
   }
 
   async #launch(): Promise<Browser> {
+    this.#outdated = false
     const executable = await this.executable()
     const userDataDir = await mkdtemp(join(tmpdir(), 'kanbrigade-chromium-'))
     const child = spawn(

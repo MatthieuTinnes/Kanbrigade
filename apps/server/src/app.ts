@@ -171,6 +171,11 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     config.port,
     app.log,
   )
+  // Chromium updated: the running browser makes way for the new version.
+  events.subscribe((event) => {
+    if (event.type !== 'devTool.updated' || event.tool.id !== 'chromium') return
+    if (event.tool.status === 'ready' && !event.tool.error) browser.outdated()
+  })
   const previews = new PreviewService(
     projects,
     tickets,
@@ -209,7 +214,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       await api.register(runRoutes, { runs })
       await api.register(chatRoutes, { chat })
       await api.register(settingsRoutes, { settings })
-      await api.register(harnessRoutes, { harnesses, projects })
+      await api.register(harnessRoutes, { harnesses, projects, runs, chat })
       await api.register(forgeRoutes, { forge, clis, devApks })
       await api.register(devApkRoutes, { devApks })
       await api.register(devToolRoutes, { tools: devTools })

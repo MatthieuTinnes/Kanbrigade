@@ -274,6 +274,7 @@ export const en: typeof fr = {
     available: 'v{version} available',
     install: 'Install',
     update: 'Update',
+    updateFailed: 'Update failed, the previous version stays in place: {error}',
     uninstall: 'Uninstall',
   },
   startRun: {

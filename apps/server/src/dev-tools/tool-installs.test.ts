@@ -13,6 +13,7 @@ let root: string
 let failure: Error | undefined
 let systemVersion: string | undefined
 let published: string[]
+let pruned: number
 
 function fakeInstaller(): DevToolInstaller {
   const binary = join(root, 'bin', 'fake')
@@ -27,6 +28,9 @@ function fakeInstaller(): DevToolInstaller {
     },
     async uninstall() {
       await rm(binary, { force: true })
+    },
+    async prune() {
+      pruned++
     },
   }
 }
@@ -51,6 +55,7 @@ beforeEach(() => {
   failure = undefined
   systemVersion = undefined
   published = []
+  pruned = 0
   installs = tools()
 })
 
@@ -76,6 +81,25 @@ describe('ToolInstalls', () => {
     await reloaded.load()
     expect(reloaded.installed('fake')).toBe(true)
     expect(reloaded.get('fake').version).toBe('2.0.0')
+    // The previous versions' folders are removed at each startup.
+    expect(pruned).toBe(2)
+  })
+
+  it('keeps the previous version ready when an update fails, with the error', async () => {
+    // Version 1.0.0, installed by an earlier Kanbrigade.
+    await installs.load()
+    await writeFile(join(root, 'bin', 'fake'), '')
+    await writeFile(join(root, 'fake.version'), '1.0.0\n')
+    const reloaded = tools()
+    await reloaded.load()
+    failure = new Error('HTTP 404')
+    reloaded.install('fake')
+    expect(await reloaded.ensure('fake')).toBe(true)
+    expect(reloaded.get('fake')).toMatchObject({
+      status: 'ready',
+      version: '1.0.0',
+      error: 'HTTP 404',
+    })
   })
 
   it('keeps the error of a failed installation until the next one', async () => {

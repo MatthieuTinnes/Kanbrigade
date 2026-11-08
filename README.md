@@ -85,7 +85,11 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
 5. **Harnesses installed on demand**: the image ships no agent. On first launch, the onboarding
    has you choose, install and log in to a harness; others are added in the settings. Each harness
    (npm packages at pinned versions, see `apps/server/src/harnesses/catalog.ts`) is installed into
-   `DATA_DIR/harnesses/<id>/`, and its login to the provider happens in a terminal of the UI. Same
+   `DATA_DIR/harnesses/<id>/`, and its login to the provider happens in a terminal of the UI. An
+   update installs next to the version in use, then switches to it: running agents keep the
+   previous one, removed at the next startup. A failed update leaves the previous version in place
+   and says so in the settings. A harness cannot be uninstalled while a project, an active run or
+   an open conversation uses it. Same
    for `gh` and `glab` (last onboarding step, or Settings › Forges and CI): official binaries at
    pinned versions and SHA-256 checksums (`apps/server/src/forges/forge-clis.ts`), installed into
    `DATA_DIR/tools/bin/` and added to the PATH of the server and the agents. A `gh` or `glab`
@@ -97,13 +101,17 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
    keep the server’s node. The pnpm, yarn or bun version declared by the `packageManager` field of
    `package.json` (which mise does not read) is given to it through `MISE_<TOOL>_VERSION`, for the
    install, the agents and the preview, unless the repository already pins it (`mise.toml`,
-   `.tool-versions`). mise itself (binary pinned in `apps/server/src/dev-tools/mise.ts`) is
+   `.tool-versions`). mise itself (binary and SHA-256 checksum pinned in
+   `apps/server/src/dev-tools/mise.ts`) is
    installed into `DATA_DIR/tools/bin/` with the first project that enables it, and is updated in
    Settings › Development tools.
    - _Android SDK_ (project option, Linux x64 server): command-line tools and Temurin JDK 17, at
      the versions and checksums pinned in `apps/server/src/dev-tools/android-sdk.ts`, installed
      into `DATA_DIR/tools/android/`, licenses accepted. The project’s agents get `ANDROID_HOME` and
-     `JAVA_HOME`, and Gradle downloads the project’s platforms and build-tools into the SDK. No
+     `JAVA_HOME`, and Gradle downloads the project’s platforms and build-tools into the SDK. An
+     update installs the JDK and command-line tools next to the versions in use, then switches the
+     `jdk` and `sdk/cmdline-tools/latest` links: a running Gradle keeps the previous ones, removed
+     at the next startup. No
      emulator: build and unit tests only. Gradle needs memory: plan for `MEMORY_LIMIT=6g` or more
      in deployment.
    - _Dev agent APK_: the dev agent builds the debug APK before finishing. When it succeeds (or its
@@ -247,6 +255,8 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
     - _Browser_: `chrome-headless-shell` from Chrome for Testing (version and checksum pinned in
       `apps/server/src/dev-tools/chromium.ts`), installed into `DATA_DIR/tools/chromium/` with the
       first preview, or a Chrome on the server (`CHROME_PATH`, otherwise `chromium` from the PATH).
+      An update installs next to the version in use and switches the `tools/chromium` link; the
+      running browser stops once its last preview closes, and the next one starts the new version.
       A single process, driven over `--remote-debugging-pipe` (no port), with one context per
       preview; it stops two minutes after the last one. It reaches neither Kanbrigade’s port nor
       private addresses (other containers): pages and script requests to them are blocked and

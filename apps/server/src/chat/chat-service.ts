@@ -15,6 +15,7 @@ import {
   type ColumnId,
   type Conversation,
   type ConversationMatch,
+  type HarnessId,
   type Project,
   type RunEventKind,
   type Ticket,
@@ -400,6 +401,12 @@ export class ChatService {
     for (const turn of this.#turns.values()) turn.abort()
     await Promise.allSettled(this.#executions)
     for (const id of [...this.#agents.keys()]) this.#stop(id)
+  }
+
+  /** A conversation's agent runs on the harness, or is starting. */
+  usesHarness(agent: HarnessId): boolean {
+    const ids = new Set([...this.#agents.keys(), ...this.#turns.keys()])
+    return [...ids].some((id) => this.#exists(id) && this.#row(id).agent === agent)
   }
 
   // ── Agent turn ───────────────────────────────────────────────────────────

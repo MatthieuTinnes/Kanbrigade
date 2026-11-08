@@ -6,6 +6,7 @@ import { Unzip, UnzipInflate } from 'fflate'
 import { tryExec } from '../lib/exec.js'
 import { download } from './download.js'
 import type { DevToolInstaller } from './installer.js'
+import { pruneVersions, switchLink, versionedDir } from './versioned-dir.js'
 
 /**
  * Chrome for Testing's headless shell: Chrome without its UI, enough to render and screencast
@@ -20,6 +21,7 @@ const HEADLESS_SHELL = {
 /** Chrome or Chromium already on the server, tried when Kanbrigade did not install one. */
 const SYSTEM_BROWSERS = ['chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable']
 
+/** `tools/chromium` links to the folder of the version in use (see `switchLink`). */
 export function chromiumBinary(root: string): string {
   return join(root, 'chromium', 'chrome-headless-shell')
 }
@@ -57,12 +59,16 @@ export function chromiumInstaller(root: string): DevToolInstaller {
       await extractZip(zip, extracted)
       const shell = join(extracted, 'chrome-headless-shell-linux64')
       await chmod(join(shell, 'chrome-headless-shell'), 0o755)
-      await rm(dir, { recursive: true, force: true })
-      await rename(shell, dir)
+      // The running browser keeps the previous version's folder.
+      const target = versionedDir(dir)
+      await rename(shell, target)
+      await switchLink(dir, target)
     },
     async uninstall() {
       await rm(dir, { recursive: true, force: true })
+      await pruneVersions(dir)
     },
+    prune: () => pruneVersions(dir),
   }
 }
 
