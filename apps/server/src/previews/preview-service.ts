@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readdir, rm } from 'node:fs/promises'
 import { connect, createServer } from 'node:net'
 import { delimiter, join } from 'node:path'
 import fastifyStatic from '@fastify/static'
@@ -102,9 +102,7 @@ export class PreviewService {
       } else if (event.type === 'ticket.deleted') {
         void this.stop(event.projectId, event.ticketId)
       } else if (event.type === 'project.deleted') {
-        for (const r of this.#running.values()) {
-          if (r.preview.projectId === event.projectId) void this.#stop(r)
-        }
+        void this.#removeProject(event.projectId)
       }
     })
   }
@@ -154,6 +152,22 @@ export class PreviewService {
     return stopped(projectId, ticketId)
   }
 
+  /** Tickets of the project that have a state folder (Python virtualenv). */
+  async stateTickets(projectId: string): Promise<TicketId[]> {
+    const dir = join(this.previewsDir, projectId)
+    if (!existsSync(dir)) return []
+    return (await readdir(dir)).flatMap((name) => {
+      const match = /^ticket-(\d+)$/.exec(name)
+      return match ? [Number(match[1])] : []
+    })
+  }
+
+  /** Stops the ticket's preview and erases its state folder. */
+  async removeState(projectId: string, ticketId: TicketId): Promise<void> {
+    await this.stop(projectId, ticketId)
+    await rm(this.#stateDir(projectId, ticketId), { recursive: true, force: true })
+  }
+
   /**
    * Gives the preview to this viewer (the previous one is closed): the output of its commands,
    * then the browser's screen once the app answers.
@@ -193,7 +207,7 @@ export class PreviewService {
     try {
       const { dir: worktree, branch } = await this.workspaces.ensureWorktree(project, ticket)
       if (ticket.branch !== branch) await this.tickets.update(project.id, ticket.id, { branch })
-      const stateDir = join(this.previewsDir, project.id, `ticket-${ticket.id}`)
+      const stateDir = this.#stateDir(project.id, ticket.id)
       await mkdir(stateDir, { recursive: true })
       let packageManager: PackageManager | undefined
       if (project.mise) {
@@ -356,6 +370,18 @@ export class PreviewService {
       }
       await new Promise((resolve) => setTimeout(resolve, 500))
     }
+  }
+
+  #stateDir(projectId: string, ticketId: TicketId) {
+    return join(this.previewsDir, projectId, `ticket-${ticketId}`)
+  }
+
+  async #removeProject(projectId: string) {
+    const previews = [...this.#running.values()].filter((r) => r.preview.projectId === projectId)
+    await Promise.all(previews.map((r) => this.#stop(r)))
+    await rm(join(this.previewsDir, projectId), { recursive: true, force: true }).catch((error) =>
+      this.log.error({ err: error, project: projectId }, 'preview folder not removed'),
+    )
   }
 
   async #stop(running: Running) {

@@ -1043,7 +1043,8 @@ export const en: typeof fr = {
     history: 'Run history',
     noRun: 'No run yet.',
     deleteTitle: 'Delete ticket #{id}?',
-    deleteBody: 'Its markdown file will be erased.',
+    deleteBody:
+      'Its markdown file will be erased, its agents and preview stopped, its worktree, local branch and Python virtualenv removed (uncommitted changes included). The remote branch and the PR stay.',
   },
   lifecycle: {
     label: 'Ticket lifecycle',

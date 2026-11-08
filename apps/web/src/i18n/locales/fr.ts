@@ -1060,7 +1060,8 @@ export const fr = {
     history: 'Historique des exécutions',
     noRun: 'Aucune exécution pour l’instant.',
     deleteTitle: 'Supprimer le ticket #{id} ?',
-    deleteBody: 'Son fichier markdown sera effacé.',
+    deleteBody:
+      'Son fichier markdown sera effacé, ses agents et sa prévisualisation arrêtés, son worktree, sa branche locale et son virtualenv Python supprimés (modifications non commitées comprises). La branche distante et la PR restent.',
   },
   lifecycle: {
     label: 'Cycle de vie du ticket',

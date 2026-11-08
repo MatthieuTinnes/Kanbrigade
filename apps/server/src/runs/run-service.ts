@@ -240,10 +240,7 @@ export class RunService {
     const role = run === false ? undefined : columnRole(to)
     if (to === ticket.status && !role) return { ticket }
 
-    for (const active of this.list({ projectId, ticketId, status: ACTIVE_RUN_STATUSES })) {
-      await this.cancel(active.id)
-      await this.#executionsById.get(active.id)
-    }
+    await this.stopTicket(projectId, ticketId)
 
     let started: AgentRun | undefined
     if (run !== false && role) {
@@ -329,6 +326,14 @@ export class RunService {
       // A paused async run will resume its session on the answer.
     }
     this.schedule()
+  }
+
+  /** Stops the ticket's active runs and waits for their end. */
+  async stopTicket(projectId: string, ticketId: TicketId): Promise<void> {
+    for (const active of this.list({ projectId, ticketId, status: ACTIVE_RUN_STATUSES })) {
+      await this.cancel(active.id)
+      await this.#executionsById.get(active.id)
+    }
   }
 
   async cancel(id: string): Promise<AgentRun> {

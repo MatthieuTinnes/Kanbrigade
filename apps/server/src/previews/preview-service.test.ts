@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -185,5 +185,21 @@ describe('PreviewService', () => {
       worktreeCreated = true
     }
     expect((await settled()).error).toBe('Dossier web absent du worktree')
+  })
+})
+
+describe('PreviewService state', () => {
+  it('lists the tickets with a state folder, and erases it once the preview stops', async () => {
+    preview = DEFAULT_PROJECT_PREVIEW
+    repo({ 'index.html': '<h1>Flappy</h1>' })
+    await previews.start('site', 1)
+    await settled()
+    expect(await previews.stateTickets('site')).toEqual([1])
+
+    await previews.removeState('site', 1)
+
+    expect(previews.get('site', 1).status).toBe('stopped')
+    expect(existsSync(join(root, 'previews', 'site', 'ticket-1'))).toBe(false)
+    expect(await previews.stateTickets('site')).toEqual([])
   })
 })

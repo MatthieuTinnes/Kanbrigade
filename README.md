@@ -81,7 +81,16 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
    - On the board, drag and drop keeps its behavior: it moves the ticket, and the column’s agent
      only starts if the project has auto-start.
 4. **Isolation**: one `git worktree` per ticket, on the `ticket/<id>-<slug>` branch (slug frozen
-   when the branch is created, see _Renaming_).
+   when the branch is created, see _Renaming_). Worktrees, and the previews’ Python virtualenvs
+   (`previews/`), are cleaned up to free the disk:
+   - an hour after a ticket reaches Done (hourly check, the hour restarting at each update of the
+     ticket), with no agent nor preview running, its worktree is removed, unless it holds
+     uncommitted changes, then its virtualenv. The local branch stays: moving the ticket back
+     recreates the worktree with its commits (from the remote branch if the local one is gone);
+   - deleting a ticket stops its agents and preview, and removes its worktree, local branch and
+     virtualenv, uncommitted changes included. The remote branch and the PR are not touched;
+   - worktrees and virtualenvs left by tickets deleted before this cleanup existed go at the next
+     check; deleting a project removes all of its virtualenvs.
 5. **Harnesses installed on demand**: the image ships no agent. On first launch, the onboarding
    has you choose, install and log in to a harness; others are added in the settings. Each harness
    (npm packages at pinned versions, see `apps/server/src/harnesses/versions.json`) is installed into

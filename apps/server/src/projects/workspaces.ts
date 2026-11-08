@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ticketBranch, type Project, type Ticket } from '@kanbrigade/shared'
+import { tryExec } from '../lib/exec.js'
 import { branchExists, clone, git, parseNumstat, type DiffFile } from '../lib/git.js'
 
 /** Checkout of the chat agent, next to the ticket worktrees (dot: not counted as one of them). */
@@ -15,6 +16,13 @@ export interface ChatCheckout {
   commit: string
   /** Why the fetch failed: the checkout stays at the last commit fetched. */
   fetchError?: string
+}
+
+/** Folder of a ticket's worktree, as found on disk. */
+export interface TicketWorktree {
+  dir: string
+  ticketId: number
+  slug: string
 }
 
 /** Repository clones and git worktrees, one per ticket. */
@@ -55,9 +63,49 @@ export class Workspaces {
     return existsSync(dir) ? (await readdir(dir)).filter((e) => !e.startsWith('.')).length : 0
   }
 
+  /** The ticket worktrees of the project (`ticket-<id>-<slug>` folders). */
+  async ticketWorktrees(projectId: string): Promise<TicketWorktree[]> {
+    const dir = join(this.worktreesDir, projectId)
+    if (!existsSync(dir)) return []
+    return (await readdir(dir)).flatMap((name) => {
+      const match = /^ticket-(\d+)-(.*)$/.exec(name)
+      return match ? [{ dir: join(dir, name), ticketId: Number(match[1]), slug: match[2]! }] : []
+    })
+  }
+
+  /**
+   * Removes a ticket's worktree. Without `force`, a worktree with uncommitted changes is kept
+   * (returns false); its commits stay on the local branch, which is only deleted with
+   * `deleteBranch`.
+   */
+  async removeWorktree(
+    projectId: string,
+    dir: string,
+    options: { force?: boolean; deleteBranch?: boolean } = {},
+  ): Promise<boolean> {
+    if (!existsSync(dir)) return true
+    if (!options.force && (await this.status(dir)) > 0) return false
+    const repo = this.repoDir(projectId)
+    const branch = (
+      await tryExec('git', ['symbolic-ref', '--quiet', '--short', 'HEAD'], { cwd: dir })
+    )?.trim()
+    try {
+      await git(repo, ['worktree', 'remove', '--force', dir])
+    } catch {
+      // Broken worktree (`.git` file missing…): the folder goes, git forgets it.
+      await rm(dir, { recursive: true, force: true })
+      await git(repo, ['worktree', 'prune'])
+    }
+    if (options.deleteBranch && branch) {
+      await git(repo, ['branch', '--quiet', '-D', branch]).catch(() => undefined)
+    }
+    return true
+  }
+
   /**
    * Creates (or reuses) the ticket's worktree, on the branch `ticket/<id>-<slug>`
-   * started from the up-to-date main branch.
+   * started from the up-to-date main branch. A ticket whose local branch is gone (worktree
+   * cleaned up then branch deleted) starts again from the remote branch when it exists.
    */
   async ensureWorktree(
     project: Pick<Project, 'id' | 'defaultBranch'>,
@@ -72,6 +120,8 @@ export class Workspaces {
     await git(repo, ['fetch', '--quiet', 'origin'], 5 * 60_000).catch(() => undefined)
     if (await branchExists(repo, `refs/heads/${branch}`)) {
       await git(repo, ['worktree', 'add', dir, branch])
+    } else if (ticket.branch && (await branchExists(repo, `refs/remotes/origin/${branch}`))) {
+      await git(repo, ['worktree', 'add', '-b', branch, dir, `origin/${branch}`])
     } else {
       const base = (await branchExists(repo, `refs/remotes/origin/${project.defaultBranch}`))
         ? `origin/${project.defaultBranch}`
