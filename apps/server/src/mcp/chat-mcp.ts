@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import { CHAT_COLUMNS, ColumnId } from '@kanbrigade/shared'
+import { ColumnId } from '@kanbrigade/shared'
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
 import type { ChatService } from '../chat/chat-service.js'
@@ -37,9 +37,9 @@ const Project = z
   .min(1)
   .optional()
   .describe('Identifiant d’un autre projet (list_projects) ; absent : le projet de la discussion')
-const ChatStatus = z
-  .enum(CHAT_COLUMNS)
-  .describe('backlog : Backlog ; ready : Prêt (spec faite, prêt pour le dev)')
+const ChatStatus = ColumnId.describe(
+  'Identifiant d’une colonne ouverte à l’agent de discussion, tel que list_tickets le donne',
+)
 
 function buildServer(chat: ChatService, id: string): McpServer {
   const server = new McpServer({ name: 'kanbrigade', version: '0.0.0' })
@@ -69,7 +69,8 @@ function buildServer(chat: ChatService, id: string): McpServer {
   server.registerTool(
     'list_tickets',
     {
-      description: 'Liste les tickets d’un projet par colonne : numéro et titre.',
+      description:
+        'Liste les colonnes d’un projet (titre et identifiant) et leurs tickets : numéro et titre.',
       inputSchema: { status: ColumnId.optional().describe('Une seule colonne'), project: Project },
     },
     async ({ status, project }) => text(await chat.mcpListTickets(id, status, project)),
@@ -106,11 +107,13 @@ function buildServer(chat: ChatService, id: string): McpServer {
   server.registerTool(
     'create_ticket',
     {
-      description: 'Crée un ticket, en Backlog par défaut. L’utilisateur peut annuler la création.',
+      description:
+        'Crée un ticket, par défaut dans la colonne d’entrée du tableau. L’utilisateur peut ' +
+        'annuler la création.',
       inputSchema: {
         title: z.string().trim().min(1).describe('Titre court, à l’impératif'),
         body: z.string().default('').describe('Corps markdown du ticket'),
-        status: ChatStatus.default('backlog'),
+        status: ChatStatus.optional(),
         project: Project,
       },
     },
@@ -121,8 +124,9 @@ function buildServer(chat: ChatService, id: string): McpServer {
     'update_ticket',
     {
       description:
-        'Réécrit le titre et/ou le corps markdown (texte complet) d’un ticket, ou le passe de ' +
-        'Backlog à Prêt et inversement. L’utilisateur peut annuler la modification.',
+        'Réécrit le titre et/ou le corps markdown (texte complet) d’un ticket, ou le déplace ' +
+        'entre les colonnes ouvertes à l’agent de discussion. L’utilisateur peut annuler la ' +
+        'modification.',
       inputSchema: {
         id: TicketNumber,
         title: z.string().trim().min(1).optional(),

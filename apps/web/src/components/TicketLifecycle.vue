@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import {
   AGENT_LABELS,
-  columnRole,
-  DEFAULT_COLUMNS,
+  columnAgent,
+  findColumn,
   type AgentKind,
   type AgentMode,
   type AgentRole,
@@ -19,10 +19,12 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import {
   ciFixInstructions,
+  profileOf,
   columnTitle,
   defaultModelText,
   failedChecks,
   modeLabel,
+  roleLabel,
   roleName,
 } from '@/lib/labels'
 import { blockingRemarks, columnIndex, lifecycle, remarkLine } from '@/lib/lifecycle'
@@ -32,8 +34,9 @@ import { useSettingsStore } from '@/stores/settings'
 import AppIcon from './AppIcon.vue'
 
 /**
- * The ticket's steps, from Backlog to Done: the single place to move a ticket and launch its
- * agents. A step with an agent opens the launch panel; the button suggests the next step.
+ * The ticket's steps, the columns of the project's workflow: the single place to move a ticket
+ * and launch its agents. A step with an agent opens the launch panel; the button suggests the
+ * next step.
  */
 const props = defineProps<{
   project: Project
@@ -50,35 +53,34 @@ const runsStore = useRunsStore()
 const harnesses = useHarnessesStore()
 const settings = useSettingsStore()
 
-const LAUNCH_LABELS = {
-  spec: ['startSpec', 'restartSpec'],
-  dev: ['startDev', 'restartDev'],
-  review: ['startReview', 'restartReview'],
-} as const
+const workflow = computed(() => props.project.workflow)
+const title = (id: ColumnId) => columnTitle(id, workflow.value)
+const agentOf = (id: ColumnId) => columnAgent(workflow.value, id)
 
 const state = computed(() =>
   lifecycle({
+    workflow: workflow.value,
     status: props.ticket.status,
     runs: props.runs,
     review: props.review,
     forge: props.forge,
   }),
 )
-const current = computed(() => columnIndex(props.ticket.status))
+const current = computed(() => columnIndex(workflow.value, props.ticket.status))
 const nextMove = computed(() => (state.value.next?.kind === 'move' ? state.value.next : undefined))
 
 const steps = computed(() =>
-  DEFAULT_COLUMNS.map((column, index) => {
+  workflow.value.columns.map((column, index) => {
     const isCurrent = index === current.value
     const run = isCurrent ? state.value.stepRun : undefined
-    const role = column.role
+    const role = column.agent
     let sub: string
     if (run) sub = t(`lifecycle.run.${run}`)
-    else if (role) sub = AGENT_LABELS[props.project.defaultAgents[role]]
+    else if (role) sub = harnessLabel(role)
     else sub = isCurrent ? t('lifecycle.current') : t('lifecycle.manual')
     return {
       id: column.id,
-      title: columnTitle(column.id),
+      title: title(column.id),
       phase: index < current.value ? 'past' : isCurrent ? 'current' : 'upcoming',
       run,
       sub,
@@ -89,9 +91,15 @@ const steps = computed(() =>
   }),
 )
 
+/** Harness of a profile in the project; the profile's own, before the project names one. */
+function harnessLabel(role: AgentRole): string {
+  const harness = props.project.defaultAgents[role] ?? profileOf(role)?.harness
+  return harness ? AGENT_LABELS[harness] : roleLabel(role)
+}
+
 function stepHint(to: ColumnId): string {
-  const role = columnRole(to)
-  const column = columnTitle(to)
+  const role = agentOf(to)
+  const column = title(to)
   if (!role) return t('lifecycle.moveTo', { column })
   if (to === props.ticket.status) return t('lifecycle.relaunch', { role: roleName(role) })
   return t('lifecycle.moveAndLaunch', { column, role: roleName(role) })
@@ -99,7 +107,7 @@ function stepHint(to: ColumnId): string {
 
 const message = computed(() => {
   const { state: key, active } = state.value
-  const role = roleName(active?.role ?? columnRole(props.ticket.status) ?? 'dev')
+  const role = roleName(active?.role ?? agentOf(props.ticket.status) ?? '')
   if (key === 'blocking') {
     const n = blockingRemarks(props.review).length
     return t('lifecycle.state.blocking', { n }, n)
@@ -111,7 +119,7 @@ const message = computed(() => {
       failed: failed.length ? ` (${failed.join(', ')})` : '',
     })
   }
-  return t(`lifecycle.state.${key}`, { role })
+  return t(`lifecycle.state.${key}`, { role, column: title(props.ticket.status) })
 })
 
 /** Error of the agent that stopped, under the sentence. */
@@ -120,7 +128,12 @@ const failure = computed(() => (state.value.state === 'failed' ? props.runs[0]?.
 const primaryLabel = computed(() => {
   const next = state.value.next
   if (!next) return ''
-  return t(`lifecycle.action.${next.kind === 'move' ? next.label : next.kind}`)
+  if (next.kind !== 'move') return t(`lifecycle.action.${next.kind}`)
+  const role = agentOf(next.to)
+  return t(`lifecycle.action.${next.label}`, {
+    column: title(next.to),
+    role: role ? roleName(role) : '',
+  })
 })
 
 // ── Transition panel ────────────────────────────────────────────────────
@@ -140,7 +153,7 @@ const instructionsInput = useTemplateRef<HTMLTextAreaElement>('instructionsInput
 let movedTimer: ReturnType<typeof setTimeout> | undefined
 onScopeDispose(() => clearTimeout(movedTimer))
 
-const targetRole = computed(() => (target.value ? columnRole(target.value) : undefined))
+const targetRole = computed(() => (target.value ? agentOf(target.value) : undefined))
 const relaunch = computed(() => target.value === props.ticket.status)
 
 /** Same rule as the server: the project step's model, then the application's, then the harness's. */
@@ -148,9 +161,12 @@ const defaultLabel = computed(() => {
   const role = targetRole.value
   const forRole =
     role && props.project.defaultAgents[role] === agent.value ? props.project.models[role] : ''
+  const profile = role ? profileOf(role) : undefined
+  const forProfile =
+    profile?.model && (profile.harness ?? agent.value) === agent.value ? profile.model : ''
   return defaultModelText(
     t('common.default'),
-    forRole || settings.globalModel(agent.value),
+    forRole || forProfile || settings.globalModel(agent.value),
     (value) => settings.modelLabel(agent.value, value),
   )
 })
@@ -167,7 +183,7 @@ const panelTitle = computed(() => {
   const to = target.value
   const role = targetRole.value
   if (!to) return ''
-  const column = columnTitle(to)
+  const column = title(to)
   if (!role || moveOnly.value) return t('lifecycle.moveTo', { column })
   if (relaunch.value) return t('lifecycle.relaunch', { role: roleName(role) })
   return t('lifecycle.moveAndLaunch', { column, role: roleName(role) })
@@ -177,9 +193,11 @@ const submitLabel = computed(() => {
   const to = target.value
   const role = targetRole.value
   if (!to) return ''
-  if (!role || moveOnly.value) return t('lifecycle.moveTo', { column: columnTitle(to) })
-  if (props.ticket.status === 'review' && to === 'dev') return t('lifecycle.action.sendBack')
-  return t(`lifecycle.action.${LAUNCH_LABELS[role][relaunch.value ? 1 : 0]}`)
+  if (!role || moveOnly.value) return t('lifecycle.moveTo', { column: title(to) })
+  if (findColumn(workflow.value, props.ticket.status)?.onBlocking === to) {
+    return t('lifecycle.action.sendBack', { column: title(to) })
+  }
+  return t(`lifecycle.action.${relaunch.value ? 'restart' : 'start'}`, { role: roleName(role) })
 })
 
 /** The running agent the transition will stop. */
@@ -198,7 +216,7 @@ function prefill(kind: 'review' | 'ci' | undefined): string {
 }
 
 function open(to: ColumnId, text = '') {
-  const role = columnRole(to)
+  const role = agentOf(to)
   target.value = to
   error.value = undefined
   moveOnly.value = false
@@ -211,14 +229,15 @@ function open(to: ColumnId, text = '') {
 }
 
 function resetAgent(role: AgentRole) {
-  agent.value = props.project.defaultAgents[role]
+  agent.value =
+    props.project.defaultAgents[role] ?? profileOf(role)?.harness ?? harnesses.ready[0] ?? 'claude'
   model.value = ''
   mode.value = 'async'
 }
 
 /** A step of the bar: steps with an agent, or that stop one, go through the panel. */
 function choose(to: ColumnId) {
-  const role = columnRole(to)
+  const role = agentOf(to)
   if (role || state.value.active) {
     open(to, nextMove.value?.to === to ? prefill(nextMove.value.prefill) : '')
   } else {
@@ -299,9 +318,10 @@ async function stop() {
   }
 }
 
-/** A review remark the user picked: added to the instructions sent back to the dev agent. */
+/** A review remark the user picked: added to the instructions of the column it goes back to. */
 async function addInstruction(line: string) {
-  if (target.value !== 'dev') open('dev')
+  const back = findColumn(workflow.value, props.ticket.status)?.onBlocking
+  if (back && target.value !== back) open(back)
   instructions.value = instructions.value.trim() ? `${instructions.value.trimEnd()}\n${line}` : line
   await nextTick()
   instructionsInput.value?.focus()
@@ -371,7 +391,7 @@ defineExpose({ addInstruction })
     </div>
 
     <p v-if="moved" class="moved" role="status">
-      {{ $t('lifecycle.moved', { column: columnTitle(moved.to) }) }}
+      {{ $t('lifecycle.moved', { column: title(moved.to) }) }}
       <button type="button" class="link-btn" :disabled="busy" @click="undo">
         {{ $t('lifecycle.undo') }}
       </button>
@@ -381,11 +401,7 @@ defineExpose({ addInstruction })
       <div class="transition-head">
         <h2>{{ panelTitle }}</h2>
         <span class="mono path">
-          {{
-            relaunch
-              ? `${columnTitle(target)} ↻`
-              : `${columnTitle(ticket.status)} → ${columnTitle(target)}`
-          }}
+          {{ relaunch ? `${title(target)} ↻` : `${title(ticket.status)} → ${title(target)}` }}
         </span>
       </div>
       <p v-if="stops" class="warning" role="alert">{{ stops }}</p>

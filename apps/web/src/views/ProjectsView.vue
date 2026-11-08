@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import {
+  workflowRoles,
   AGENT_LABELS,
-  AgentRole as AgentRoles,
   type AgentRole,
   type ProjectSummary,
 } from '@kanbrigade/shared'
 import { computed, onMounted, ref } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
-import { roleLabel } from '@/lib/labels'
+import { profileOf, roleLabel } from '@/lib/labels'
 import { useProjectsStore } from '@/stores/projects'
 import { useRunsStore } from '@/stores/runs'
 import { useSettingsStore } from '@/stores/settings'
@@ -43,9 +43,9 @@ function avatarClass(name: string): string {
   return AVATARS[hash % AVATARS.length]!
 }
 
-/** "Claude", or "Claude · Opus 5.5" when the project sets the model of the step. */
+/** "Claude", or "Claude · Opus 5.5" when the project sets the model of the profile. */
 function stepLabel(p: ProjectSummary, role: AgentRole): string {
-  const agent = p.defaultAgents[role]
+  const agent = p.defaultAgents[role] ?? profileOf(role)?.harness ?? 'claude'
   const model = p.models[role]
   return model
     ? `${AGENT_LABELS[agent]} · ${settings.modelLabel(agent, model)}`
@@ -134,7 +134,7 @@ function stepLabel(p: ProjectSummary, role: AgentRole): string {
         </div>
 
         <dl class="steps">
-          <div v-for="role in AgentRoles.options" :key="role" class="step">
+          <div v-for="role in workflowRoles(p.workflow)" :key="role" class="step">
             <dt>{{ roleLabel(role) }}</dt>
             <dd>{{ stepLabel(p, role) }}</dd>
           </div>

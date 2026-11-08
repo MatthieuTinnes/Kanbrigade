@@ -3,7 +3,10 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
+  DEFAULT_WORKFLOW,
   SECRET_MASK,
+  templateWorkflow,
+  type AgentProfile,
   type AgentQuestion,
   type AgentRun,
   type Project,
@@ -237,39 +240,47 @@ describe('cycle d’une exécution', () => {
     }
   })
 
-  it('ne lance la review que si le projet ou, à défaut, l’application le demande', async () => {
-    const reviewRuns = async () =>
-      (await get<AgentRun[]>('/api/runs?projectId=carnet')).filter(
-        (r) => r.ticketId === 4 && r.role === 'review',
-      )
-    const moveTo = (status: string) =>
-      app.inject({
-        method: 'PATCH',
-        url: '/api/projects/carnet/tickets/4',
-        payload: { status },
-      })
-    const setProject = (autoReview: string) =>
-      app.inject({ method: 'PATCH', url: '/api/projects/carnet', payload: { autoReview } })
-
-    await app.inject({
+  it('ne lance l’agent d’une colonne tout seul que si elle démarre seule', async () => {
+    const created = await app.inject({
       method: 'POST',
       url: '/api/projects/carnet/tickets',
       payload: { title: 'Thème sombre' },
     })
-    await app.inject({ method: 'PATCH', url: '/api/settings', payload: { autoReview: false } })
-    for (const autoReview of ['', 'off']) {
-      await setProject(autoReview)
-      await moveTo('review')
-      await new Promise((r) => setTimeout(r, 200))
-      expect(await reviewRuns()).toEqual([])
-      await moveTo('backlog')
-    }
+    const id = created.json<Ticket>().id
+    const reviewRuns = async () =>
+      (await get<AgentRun[]>('/api/runs?projectId=carnet')).filter(
+        (r) => r.ticketId === id && r.role === 'review',
+      )
+    const moveTo = (status: string) =>
+      app.inject({
+        method: 'PATCH',
+        url: `/api/projects/carnet/tickets/${id}`,
+        payload: { status },
+      })
+    const setReviewStart = (autoStart: boolean) =>
+      app.inject({
+        method: 'PATCH',
+        url: '/api/projects/carnet',
+        payload: {
+          workflow: {
+            ...DEFAULT_WORKFLOW,
+            columns: DEFAULT_WORKFLOW.columns.map((c) =>
+              c.id === 'review' ? { ...c, autoStart } : c,
+            ),
+          },
+        },
+      })
 
-    // The project wins over the application.
-    await setProject('on')
+    expect((await setReviewStart(false)).statusCode).toBe(200)
+    await moveTo('review')
+    await new Promise((r) => setTimeout(r, 200))
+    expect(await reviewRuns()).toEqual([])
+    await moveTo('backlog')
+
+    await setReviewStart(true)
     await moveTo('review')
     await until(reviewRuns, (r) => r.length === 1)
-    await app.inject({ method: 'PATCH', url: '/api/settings', payload: { autoReview: true } })
+    await app.inject({ method: 'POST', url: `/api/runs/${(await reviewRuns())[0]!.id}/cancel` })
   })
 
   it('renvoie le ticket de Review à l’agent dev avec les remarques, en arrêtant la review', async () => {
@@ -585,6 +596,88 @@ describe('archiving', () => {
 })
 
 describe('suppression d’un projet', () => {
+  it('runs a custom workflow: preset profile, rework on send back, removed columns', async () => {
+    const patchWorkflow = (payload: object) =>
+      app.inject({ method: 'PATCH', url: '/api/projects/carnet', payload })
+    const audit = templateWorkflow('audit')
+    expect((await patchWorkflow({ workflow: audit })).statusCode).toBe(200)
+    // The template's profile joins the library.
+    const settings = await get<{ agentProfiles: AgentProfile[] }>('/api/settings')
+    expect(settings.agentProfiles.map((p) => p.id)).toContain('security-audit')
+    const project = await get<Project>('/api/projects/carnet')
+    expect(project.defaultAgents['security-audit']).toBe('claude')
+
+    // A ticket can only go in a column of the workflow.
+    const unknown = await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets',
+      payload: { title: 'Nowhere', status: 'qa' },
+    })
+    expect(unknown.statusCode).toBe(400)
+
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets',
+      payload: { title: 'Audit me' },
+    })
+    const ticket = created.json<Ticket>()
+    expect(ticket.status).toBe('backlog')
+    const transition = (payload: TransitionBody) =>
+      app.inject({
+        method: 'POST',
+        url: `/api/projects/carnet/tickets/${ticket.id}/transition`,
+        payload,
+      })
+
+    // The column's agent runs with its profile's rights.
+    const before = runner.contexts.length
+    const started = (await transition({ to: 'security' })).json<{ run: AgentRun }>().run
+    expect(started.role).toBe('security-audit')
+    await until(
+      async () => runner.contexts.length,
+      (n) => n === before + 1,
+    )
+    expect(runner.contexts.at(-1)!.access).toBe('execute')
+    expect(runner.contexts.at(-1)!.systemPrompt).toContain("Tu es l'agent d'audit sécurité.")
+
+    // Sent back from the audit: the dev agent gets the rework prompt.
+    const sentBack = await transition({ to: 'dev', run: { instructions: '- XSS in the title' } })
+    await until(
+      async () => runner.contexts.length,
+      (n) => n === before + 2,
+    )
+    expect(runner.contexts.at(-1)!.prompt).toContain('Le ticket revient de review.')
+    await app.inject({
+      method: 'POST',
+      url: `/api/runs/${sentBack.json<{ run: AgentRun }>().run.id}/cancel`,
+    })
+    await transition({ to: 'security', run: false })
+
+    // Removing the audit column needs a place for its tickets.
+    const withoutAudit = {
+      ...audit,
+      columns: audit.columns.filter((c) => c.id !== 'security'),
+    }
+    expect((await patchWorkflow({ workflow: withoutAudit })).statusCode).toBe(409)
+    const moved = await patchWorkflow({
+      workflow: withoutAudit,
+      columnMoves: { security: 'ready' },
+    })
+    expect(moved.statusCode).toBe(200)
+    expect((await get<Ticket>(`/api/projects/carnet/tickets/${ticket.id}`)).status).toBe('ready')
+
+    // A profile still launched by a column cannot leave the library.
+    const library = (await get<{ agentProfiles: AgentProfile[] }>('/api/settings')).agentProfiles
+    await patchWorkflow({ workflow: audit })
+    const removal = await app.inject({
+      method: 'PATCH',
+      url: '/api/settings',
+      payload: { agentProfiles: library.filter((p) => p.id !== 'security-audit') },
+    })
+    expect(removal.statusCode).toBe(409)
+    await patchWorkflow({ workflow: DEFAULT_WORKFLOW, columnMoves: {} })
+  })
+
   it('refuse tant que des agents tournent, puis efface le projet et ses fichiers', async () => {
     const refused = await app.inject({ method: 'DELETE', url: '/api/projects/carnet' })
     expect(refused.statusCode).toBe(409)

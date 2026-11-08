@@ -22,7 +22,11 @@ const FILE_RE = /^(\d+)-.*\.md$/
  * Attachments live in `attachments/<id>/`, keyed by id so that renaming a ticket moves nothing.
  */
 export class FsTicketStore implements TicketStore {
-  constructor(private readonly dir: string) {}
+  constructor(
+    private readonly dir: string,
+    /** End column of the project's workflow: reaching it sets `doneAt`. */
+    private readonly doneColumn: () => string = () => 'done',
+  ) {}
 
   async list(): Promise<Ticket[]> {
     const files = await this.#files()
@@ -36,7 +40,7 @@ export class FsTicketStore implements TicketStore {
   }
 
   async create(input: CreateTicketBody): Promise<Ticket> {
-    const { title, body, status } = CreateTicketBody.parse(input)
+    const { title, body, status = 'backlog' } = CreateTicketBody.parse(input)
     const tickets = await this.list()
     const now = new Date().toISOString()
     const ticket: Ticket = {
@@ -48,7 +52,7 @@ export class FsTicketStore implements TicketStore {
         Math.max(0, ...tickets.filter((t) => t.status === status).map((t) => t.position)) + 1,
       createdAt: now,
       updatedAt: now,
-      ...(status === 'done' && { doneAt: now }),
+      ...(status === this.doneColumn() && { doneAt: now }),
       body,
       attachments: [],
     }
@@ -63,8 +67,9 @@ export class FsTicketStore implements TicketStore {
     const now = new Date().toISOString()
     const next: Ticket = { ...current, ...patch, updatedAt: now }
     if (next.status !== current.status) {
-      next.doneAt = next.status === 'done' ? now : undefined
-      if (next.status !== 'done') next.archivedAt = undefined
+      const done = next.status === this.doneColumn()
+      next.doneAt = done ? now : undefined
+      if (!done) next.archivedAt = undefined
     }
     // The slug names the branch and the worktree: it stops following the title once they exist.
     if (patch.title && patch.title !== current.title && !current.branch) {

@@ -11,7 +11,14 @@ import TerminalView from '@/components/TerminalView.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { useNow } from '@/composables/useNow'
 import { clock, duration, timeAgo, tokenDetails, tokens, usd } from '@/lib/format'
-import { isActive, modeLabel, roleName, runStatusChip, runStatusLabel } from '@/lib/labels'
+import {
+  isActive,
+  modeLabel,
+  profileOf,
+  roleName,
+  runStatusChip,
+  runStatusLabel,
+} from '@/lib/labels'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
 import { useRunsStore } from '@/stores/runs'
@@ -110,7 +117,10 @@ async function sendNudge() {
   }
 }
 
-const readOnlyRole = computed(() => run.value?.role === 'spec')
+/** A read-only profile: the terminal says it does not modify the repository. */
+const readOnlyRole = computed(() =>
+  run.value ? profileOf(run.value.role)?.access === 'read' : false,
+)
 </script>
 
 <template>

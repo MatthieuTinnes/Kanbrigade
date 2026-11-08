@@ -3,23 +3,24 @@ import {
   AGENT_LABELS,
   DEFAULT_PROJECT_GIT,
   DEFAULT_ROLE_MODELS,
-  AgentRole,
-  type AutoReview,
+  templateWorkflow,
+  workflowRoles,
   type DefaultAgents,
   type RepoVisibility,
   type RoleModels,
   type TicketStoreKind,
+  type WorkflowTemplateId,
 } from '@kanbrigade/shared'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
-import AutoReviewField from '@/components/AutoReviewField.vue'
 import ProjectGitFields from '@/components/ProjectGitFields.vue'
 import ProjectToolsFields from '@/components/ProjectToolsFields.vue'
 import RepoPicker from '@/components/RepoPicker.vue'
 import StepAgentsFields from '@/components/StepAgentsFields.vue'
-import { devToolName, roleLabel, ticketStoreLabel } from '@/lib/labels'
+import WorkflowTemplates from '@/components/WorkflowTemplates.vue'
+import { devToolName, profileOf, roleLabel, ticketStoreLabel } from '@/lib/labels'
 import { useHarnessesStore } from '@/stores/harnesses'
 import { useProjectsStore } from '@/stores/projects'
 
@@ -28,16 +29,11 @@ const projects = useProjectsStore()
 const harnesses = useHarnessesStore()
 const { t } = useI18n()
 
-onMounted(async () => {
-  await harnesses.ensure()
-  // The first installed harness for each step.
-  const first = harnesses.ready[0]
-  if (first) form.defaultAgents = { spec: first, dev: first, review: first }
-})
+onMounted(() => void harnesses.ensure().catch(() => undefined))
 
 // ── Steps: free to visit, only the first one is required ──
 
-const STEPS = ['repo', 'tickets', 'agents', 'options'] as const
+const STEPS = ['repo', 'tickets', 'workflow', 'options'] as const
 const step = ref(0)
 const isLast = computed(() => step.value === STEPS.length - 1)
 
@@ -48,14 +44,23 @@ const form = reactive({
   /** Empty: the repository's default branch. */
   defaultBranch: '',
   ticketStore: 'kanbrigade' as TicketStoreKind,
-  defaultAgents: { spec: 'claude', dev: 'claude', review: 'claude' } as DefaultAgents,
+  template: 'standard' as WorkflowTemplateId,
+  /** Harness of each profile; absent: the profile's, else the first installed. */
+  defaultAgents: {} as DefaultAgents,
   models: { ...DEFAULT_ROLE_MODELS } as RoleModels,
   mise: false,
   git: { ...DEFAULT_PROJECT_GIT },
   android: false,
   autoRun: false,
-  autoReview: '' as AutoReview,
 })
+const workflow = computed(() => templateWorkflow(form.template))
+/** Profiles the chosen workflow launches. */
+const roles = computed(() => workflowRoles(workflow.value))
+
+/** Harness of a profile in the summary: the chosen one, the profile's, or the first installed. */
+function harnessOf(role: string) {
+  return form.defaultAgents[role] ?? profileOf(role)?.harness ?? harnesses.ready[0] ?? 'claude'
+}
 /** Existing repository to clone, or new repository created on the forge. */
 const mode = ref<'existing' | 'new'>('existing')
 const repo = reactive({
@@ -99,11 +104,23 @@ async function create() {
   saving.value = true
   error.value = undefined
   try {
-    const { ticketStore, defaultAgents, models, mise, android, git, autoRun, autoReview } = form
+    const { ticketStore, models, mise, android, git, autoRun } = form
+    // Only the profiles of the chosen workflow.
+    const defaultAgents = Object.fromEntries(roles.value.map((role) => [role, harnessOf(role)]))
+    const common = {
+      ticketStore,
+      workflow: workflow.value,
+      defaultAgents,
+      models,
+      mise,
+      git,
+      android,
+      autoRun,
+    }
     const project =
       mode.value === 'existing'
         ? await projects.create({
-            ...form,
+            ...common,
             repoUrl: form.repoUrl.trim(),
             defaultBranch: form.defaultBranch.trim() || undefined,
           })
@@ -112,14 +129,7 @@ async function create() {
             name: repo.name.trim(),
             namespace: repo.namespace.trim() || undefined,
             description: repo.description.trim() || undefined,
-            ticketStore,
-            defaultAgents,
-            models,
-            mise,
-            git,
-            android,
-            autoRun,
-            autoReview,
+            ...common,
           })
     await router.push({ name: 'board', params: { projectId: project.id } })
   } catch (e) {
@@ -346,20 +356,27 @@ const ctaLabel = computed(() => {
         </div>
 
         <div v-show="step === 2" class="main-body">
+          <p class="hint">{{ $t('projectNew.workflowHint') }}</p>
+          <fieldset>
+            <legend>{{ $t('projectNew.template') }}</legend>
+            <WorkflowTemplates v-model="form.template" name="new-template" />
+          </fieldset>
+          <h3 class="section-title">{{ $t('projectNew.agentsTitle') }}</h3>
           <StepAgentsFields
+            v-if="roles.length"
             v-model:agents="form.defaultAgents"
             v-model:models="form.models"
             id-prefix="new"
+            :roles="roles"
           />
-          <label class="check">
+          <p v-else class="hint">{{ $t('projectNew.noAgent') }}</p>
+          <label v-if="roles.length" class="check">
             <input v-model="form.autoRun" type="checkbox" />
-            {{ $t('projectForm.autoRun') }}
+            <span>
+              {{ $t('projectForm.autoRun') }}
+              <span class="hint block">{{ $t('projectNew.autoRunHint') }}</span>
+            </span>
           </label>
-          <AutoReviewField
-            id="new-auto-review"
-            v-model="form.autoReview"
-            :disabled="!form.autoRun"
-          />
         </div>
 
         <div v-show="step === 3" class="main-body">
@@ -407,9 +424,18 @@ const ctaLabel = computed(() => {
           </template>
           <dt>{{ $t('projectNew.tickets') }}</dt>
           <dd>{{ ticketStoreLabel(form.ticketStore) }}</dd>
-          <template v-for="role in AgentRole.options" :key="role">
+          <dt>{{ $t('projectNew.workflow') }}</dt>
+          <dd>
+            {{
+              $t('projectNew.workflowSummary', {
+                name: $t(`workflowTemplates.${form.template}.name`),
+                n: workflow.columns.length,
+              })
+            }}
+          </dd>
+          <template v-for="role in roles" :key="role">
             <dt>{{ roleLabel(role) }}</dt>
-            <dd>{{ AGENT_LABELS[form.defaultAgents[role]] }}</dd>
+            <dd>{{ AGENT_LABELS[harnessOf(role)] }}</dd>
           </template>
           <dt>{{ $t('projectNew.launch') }}</dt>
           <dd>{{ form.autoRun ? $t('projectNew.automatic') : $t('projectNew.manual') }}</dd>
@@ -437,6 +463,9 @@ const ctaLabel = computed(() => {
 </template>
 
 <style scoped>
+.hint.block {
+  display: block;
+}
 .subtitle {
   font-size: 14px;
   color: var(--subtle);

@@ -182,7 +182,7 @@ defineExpose({ focus, startMention })
               :style="{ background: columnColor(suggestion.status) }"
               aria-hidden="true"
             ></span>
-            {{ columnTitle(suggestion.status) }}
+            {{ columnTitle(suggestion.status, projects.byId(projectId)?.workflow) }}
           </span>
         </li>
       </ul>

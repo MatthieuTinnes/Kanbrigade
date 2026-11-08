@@ -85,10 +85,20 @@ handle it in `useServerEvents`.
 ### Agent runs
 
 `runs/run-service.ts` is the core: SQLite-backed queue with a parallelism limit, auto-start when a
-ticket enters Spec/Dev/Review, dev success moves the ticket to Review, and recovery on restart.
+ticket enters a column set to start its agent, a successful agent moves the ticket to its column's
+`onSuccess`, and recovery on restart.
+
+- Workflow and profiles: a project's board is its `workflow` (`packages/shared/src/column.ts`:
+  ordered columns, each with an optional agent profile, `autoStart`, `onSuccess`, `onBlocking`,
+  `chat`; an entry and an end column). Runs play an agent profile (`run.role`, the profile's id):
+  the library lives in the settings (`agentProfiles`, `agent-profile.ts`), with the built-in
+  spec, dev and review. Never test a role or a column by name: read the profile's capabilities
+  (`access`, `tools`, `git`) and the workflow (`findColumn`, `workflow.done`, `codeColumns`).
+  Templates are in `workflow-templates.ts`; a template's missing profiles come from
+  `presetProfiles`.
 
 - Async mode: `agents/acp-runner.ts` drives the harness over the Agent Client Protocol (one ACP
-  process per run, permissions by role: spec and review cannot modify the repo).
+  process per run, permissions by the profile's access: only `write` modifies the repo).
 - Sync mode: the harness CLI in a tmux session (`agents/tmux.ts`), streamed to xterm.js through
   `terminal/routes.ts`.
 - Both modes talk back through the platform MCP server (`mcp/platform-mcp.ts`, `/mcp/<per-run
@@ -143,7 +153,7 @@ ticket, no queue). The agent reads, read only, its own detached worktree of `ori
 (`Workspaces.syncChatCheckout`, fetched before every turn; the clone's checked-out branch is never
 updated and holds the `.kanban/` tickets of the repo store), and reaches the
 tickets through its own MCP server (`mcp/chat-mcp.ts`, `/mcp/chat/<per-conversation token>`). It
-only puts tickets in Backlog and Prêt, where no agent auto-starts. Projects cited with `@projet`
+only puts tickets in the workflow's columns flagged `chat`, where no agent auto-starts. Projects cited with `@projet`
 (or read through the `project_code` tool) join the conversation (`linkedProjects`): their copy is
 synced at every turn too, and the ticket tools take a `project` parameter. Each change is stored as a
 `ticket` entry of the thread with the ticket's previous state, which `undo` puts back. One ACP

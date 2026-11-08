@@ -76,7 +76,7 @@ export const StartRunBody = z.object({
   mode: AgentMode.default('async'),
   /** Extra instruction added to the agent's prompt. */
   instructions: z.string().optional(),
-  /** Model to use; absent or empty: the model of the project's step, then the application's one. */
+  /** Model to use; absent or empty: the project's model of the profile, then the profile's, then the application's one. */
   model: ModelName.optional(),
 })
 export type StartRunBody = z.input<typeof StartRunBody>

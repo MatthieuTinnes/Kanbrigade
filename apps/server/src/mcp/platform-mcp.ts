@@ -3,12 +3,13 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { ReviewRemark, type AgentRun } from '@kanbrigade/shared'
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
+import { profileTools } from '../agents/prompts.js'
 import type { RunService } from '../runs/run-service.js'
 
 /**
  * MCP server exposed by the platform. The harnesses call it in sync mode as in async
- * mode: the ticket remains the single source of truth. In sync mode, it does not expose
- * `ask_user`: the user answers the questions in the agent's CLI.
+ * mode: the ticket remains the single source of truth. Each run gets the tools of its agent
+ * profile; in sync mode, never `ask_user`: the user answers the questions in the agent's CLI.
  * Each run has its own `/mcp/<token>` URL, which identifies the ticket concerned.
  */
 export const platformMcpRoutes: FastifyPluginAsync<{ runs: RunService }> = async (
@@ -37,8 +38,10 @@ const image = (data: string, mimeType: string) => ({
   content: [{ type: 'image' as const, data, mimeType }],
 })
 
-function buildServer(runs: RunService, { id: runId, mode }: AgentRun): McpServer {
+function buildServer(runs: RunService, run: AgentRun): McpServer {
+  const { id: runId, mode } = run
   const server = new McpServer({ name: 'kanbrigade', version: '0.0.0' })
+  const tools = new Set(profileTools(runs.profile(run.role), mode))
 
   server.registerTool(
     'get_ticket',
@@ -69,20 +72,22 @@ function buildServer(runs: RunService, { id: runId, mode }: AgentRun): McpServer
     },
   )
 
-  server.registerTool(
-    'update_ticket',
-    {
-      description:
-        'Réécrit le corps markdown du ticket de cette exécution (texte complet) et/ou son titre.',
-      inputSchema: {
-        body: z.string().optional().describe('Nouveau corps markdown complet du ticket'),
-        title: z.string().min(1).optional(),
+  if (tools.has('update_ticket')) {
+    server.registerTool(
+      'update_ticket',
+      {
+        description:
+          'Réécrit le corps markdown du ticket de cette exécution (texte complet) et/ou son titre.',
+        inputSchema: {
+          body: z.string().optional().describe('Nouveau corps markdown complet du ticket'),
+          title: z.string().min(1).optional(),
+        },
       },
-    },
-    async (input) => text(await runs.mcpUpdateTicket(runId, input)),
-  )
+      async (input) => text(await runs.mcpUpdateTicket(runId, input)),
+    )
+  }
 
-  if (mode === 'async') {
+  if (tools.has('ask_user')) {
     server.registerTool(
       'ask_user',
       {
@@ -102,26 +107,30 @@ function buildServer(runs: RunService, { id: runId, mode }: AgentRun): McpServer
     )
   }
 
-  server.registerTool(
-    'set_pull_request',
-    {
-      description: 'Enregistre la pull request (ou merge request) ouverte pour ce ticket.',
-      inputSchema: { url: z.url() },
-    },
-    async ({ url }) => text(await runs.mcpSetPullRequest(runId, url)),
-  )
-
-  server.registerTool(
-    'submit_review',
-    {
-      description: 'Dépose la review du ticket : un résumé et des remarques précises.',
-      inputSchema: {
-        summary: z.string().min(1),
-        remarks: z.array(ReviewRemark).default([]),
+  if (tools.has('set_pull_request')) {
+    server.registerTool(
+      'set_pull_request',
+      {
+        description: 'Enregistre la pull request (ou merge request) ouverte pour ce ticket.',
+        inputSchema: { url: z.url() },
       },
-    },
-    async (input) => text(await runs.mcpSubmitReview(runId, input)),
-  )
+      async ({ url }) => text(await runs.mcpSetPullRequest(runId, url)),
+    )
+  }
+
+  if (tools.has('submit_review')) {
+    server.registerTool(
+      'submit_review',
+      {
+        description: 'Dépose la review du ticket : un résumé et des remarques précises.',
+        inputSchema: {
+          summary: z.string().min(1),
+          remarks: z.array(ReviewRemark).default([]),
+        },
+      },
+      async (input) => text(await runs.mcpSubmitReview(runId, input)),
+    )
+  }
 
   return server
 }

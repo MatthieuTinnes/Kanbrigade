@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isBuiltinProfile, type AgentProfile } from './agent-profile.js'
 import type { AgentRole } from './column.js'
 import type { Locale } from './locale.js'
 
@@ -6,20 +7,17 @@ import type { Locale } from './locale.js'
 const RolePrompt = z.string().max(20_000)
 
 /**
- * Role block of each agent's system prompt. The common block (MCP tools, questions, language)
- * and the git conventions are always added by Kanbrigade.
+ * Role block of each profile's system prompt in a project, by profile id; absent or empty: the
+ * profile's own. The common block (MCP tools, questions, language) and the git conventions are
+ * always added by Kanbrigade.
  */
-export const AgentPrompts = z.object({
-  spec: RolePrompt,
-  dev: RolePrompt,
-  review: RolePrompt,
-})
+export const AgentPrompts = z.record(z.string(), RolePrompt)
 export type AgentPrompts = z.infer<typeof AgentPrompts>
 
-export const DEFAULT_AGENT_PROMPTS: AgentPrompts = { spec: '', dev: '', review: '' }
+export const DEFAULT_AGENT_PROMPTS: AgentPrompts = {}
 
 /** Role blocks used when neither the project nor the application overrides them. */
-export const DEFAULT_ROLE_PROMPTS: Record<Locale, Record<AgentRole, string>> = {
+export const DEFAULT_ROLE_PROMPTS: Record<Locale, Record<'spec' | 'dev' | 'review', string>> = {
   fr: {
     spec: `Tu es l'agent spec. Tu ne modifies aucun fichier du dépôt : tu lis le code et tu rédiges la spec.
 1. Lis le ticket avec get_ticket, puis le code concerné.
@@ -68,12 +66,20 @@ export const DEFAULT_ROLE_PROMPTS: Record<Locale, Record<AgentRole, string>> = {
   },
 }
 
-/** Role block for a run: the project's prompt, else the application's, else the default. */
+/** Default role block of a profile: the built-in text of a built-in profile, else nothing. */
+export function defaultRolePrompt(role: AgentRole, locale: Locale): string {
+  return isBuiltinProfile(role)
+    ? DEFAULT_ROLE_PROMPTS[locale][role as keyof (typeof DEFAULT_ROLE_PROMPTS)['fr']]
+    : ''
+}
+
+/** Role block for a run: the project's prompt, else the profile's, else the built-in default. */
 export function resolveRolePrompt(
-  role: AgentRole,
-  app: AgentPrompts,
+  profile: Pick<AgentProfile, 'id' | 'prompt'>,
   project: AgentPrompts,
   locale: Locale,
 ): string {
-  return project[role].trim() || app[role].trim() || DEFAULT_ROLE_PROMPTS[locale][role]
+  return (
+    project[profile.id]?.trim() || profile.prompt.trim() || defaultRolePrompt(profile.id, locale)
+  )
 }

@@ -49,10 +49,19 @@ describe('isAllowed', () => {
   const call = { toolCallId: 't', kind: 'read' as const }
 
   it('refuses an untrusted external server to the read-only roles, even for a read', () => {
-    expect(isAllowed('spec', call, untrusted)).toBe(false)
-    expect(isAllowed('review', call, untrusted)).toBe(false)
-    expect(isAllowed('spec', call, trusted)).toBe(true)
-    expect(isAllowed('dev', call, untrusted)).toBe(true)
-    expect(isAllowed('spec', call)).toBe(true)
+    expect(isAllowed('read', call, untrusted)).toBe(false)
+    expect(isAllowed('execute', call, untrusted)).toBe(false)
+    expect(isAllowed('read', call, trusted)).toBe(true)
+    expect(isAllowed('write', call, untrusted)).toBe(true)
+    expect(isAllowed('read', call)).toBe(true)
+  })
+
+  it('lets only the profiles that execute run commands, and only those that write edit', () => {
+    const execute = { toolCallId: 't', kind: 'execute' as const }
+    const edit = { toolCallId: 't', kind: 'edit' as const }
+    expect(isAllowed('read', execute)).toBe(false)
+    expect(isAllowed('execute', execute)).toBe(true)
+    expect(isAllowed('execute', edit)).toBe(false)
+    expect(isAllowed('write', edit)).toBe(true)
   })
 })

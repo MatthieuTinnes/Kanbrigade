@@ -13,7 +13,12 @@ import {
   validatorCompiler,
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod'
-import { ACTIVE_RUN_STATUSES, HarnessId, MAX_ATTACHMENT_SIZE } from '@kanbrigade/shared'
+import {
+  ACTIVE_RUN_STATUSES,
+  HarnessId,
+  MAX_ATTACHMENT_SIZE,
+  withBuiltinProfiles,
+} from '@kanbrigade/shared'
 import { AcpRunner } from './agents/acp-runner.js'
 import { BrowserService } from './browser/browser-service.js'
 import { applyMiseSettings } from './agents/agent-env.js'
@@ -115,7 +120,12 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     app.log,
     () => harnesses.ready()[0] ?? 'claude',
     devTools,
+    settings,
   )
+  // A profile some project's columns still launch cannot leave the library.
+  settings.guard((patch) => {
+    if (patch.agentProfiles) projects.assertProfilesKept(withBuiltinProfiles(patch.agentProfiles))
+  })
   // A server deleted from the MCP catalog disappears from the projects.
   settings.onUpdate((s) => void projects.pruneMcpServers(s.mcpServers.map((server) => server.name)))
   const skills = new SkillService(db, events, config.skillsDir, () => settings.get())

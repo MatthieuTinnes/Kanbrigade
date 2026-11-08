@@ -2,7 +2,13 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ticketBranch, type AgentRun, type Project, type Ticket } from '@kanbrigade/shared'
+import {
+  DEFAULT_WORKFLOW,
+  ticketBranch,
+  type AgentRun,
+  type Project,
+  type Ticket,
+} from '@kanbrigade/shared'
 import type { FastifyBaseLogger } from 'fastify'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { EventBus } from '../events/event-bus.js'
@@ -20,7 +26,13 @@ const git = (cwd: string, ...args: string[]) =>
 execFileSync('git', ['init', '-q', '-b', 'main', origin])
 git(origin, 'commit', '-q', '--allow-empty', '-m', 'init')
 
-const project = { id: 'p1', status: 'ready', repoUrl: origin, defaultBranch: 'main' } as Project
+const project = {
+  id: 'p1',
+  status: 'ready',
+  repoUrl: origin,
+  defaultBranch: 'main',
+  workflow: DEFAULT_WORKFLOW,
+} as Project
 const NOW = Date.parse('2026-11-08T12:00:00Z')
 const LONG_AGO = new Date(NOW - DONE_GRACE_MS - 1).toISOString()
 

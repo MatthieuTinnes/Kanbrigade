@@ -5,7 +5,8 @@ import { Ticket } from './ticket.js'
 export const CreateTicketBody = z.object({
   title: z.string().min(1),
   body: z.string().default(''),
-  status: ColumnId.default('backlog'),
+  /** Absent: the entry column of the project's workflow. */
+  status: ColumnId.optional(),
 })
 export type CreateTicketBody = z.input<typeof CreateTicketBody>
 

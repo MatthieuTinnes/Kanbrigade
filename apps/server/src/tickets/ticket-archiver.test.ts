@@ -1,4 +1,4 @@
-import type { Project, Ticket } from '@kanbrigade/shared'
+import { DEFAULT_WORKFLOW, type Project, type Ticket } from '@kanbrigade/shared'
 import type { FastifyBaseLogger } from 'fastify'
 import { describe, expect, it } from 'vitest'
 import { TicketArchiver } from './ticket-archiver.js'
@@ -14,7 +14,10 @@ function ticket(id: number, patch: Partial<Ticket>): Ticket {
 function archiver(projects: Partial<Project>[], tickets: Ticket[]) {
   const archived: string[] = []
   const service = new TicketArchiver(
-    { list: () => projects.map((p) => ({ status: 'ready', ...p }) as Project) },
+    {
+      list: () =>
+        projects.map((p) => ({ status: 'ready', workflow: DEFAULT_WORKFLOW, ...p }) as Project),
+    },
     {
       list: async () => tickets,
       archive: async (projectId, id) => {

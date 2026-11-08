@@ -1,5 +1,6 @@
 import {
   attachmentKind,
+  findColumn,
   MAX_ATTACHMENT_SIZE,
   sanitizeAttachmentName,
   type CreateTicketBody,
@@ -38,8 +39,11 @@ export class TicketService {
     return ticket
   }
 
+  /** In the given column, else the entry column of the project's workflow. */
   async create(projectId: string, input: CreateTicketBody): Promise<Ticket> {
-    const ticket = await this.#store(projectId).create(input)
+    const status = input.status ?? this.projects.get(projectId).workflow.entry
+    this.#assertColumn(projectId, status)
+    const ticket = await this.#store(projectId).create({ ...input, status })
     this.events.publish({ type: 'ticket.created', projectId, ticket })
     void this.projects.publish(projectId)
     this.#notify(projectId, ticket, undefined)
@@ -50,6 +54,9 @@ export class TicketService {
     const store = this.#store(projectId)
     const previous = await store.get(id)
     if (!previous) throw notFound('Ticket')
+    if (patch.status !== undefined && patch.status !== previous.status) {
+      this.#assertColumn(projectId, patch.status)
+    }
     const ticket = await store.update(id, patch)
     if (!ticket) throw notFound('Ticket')
     this.events.publish({ type: 'ticket.updated', projectId, ticket })
@@ -60,7 +67,9 @@ export class TicketService {
   /** Hides a Done ticket from the board; it stays in the archives. */
   async archive(projectId: string, id: TicketId): Promise<Ticket> {
     const ticket = await this.get(projectId, id)
-    if (ticket.status !== 'done') throw conflict('Seul un ticket terminé peut être archivé')
+    if (ticket.status !== this.projects.get(projectId).workflow.done) {
+      throw conflict('Seul un ticket terminé peut être archivé')
+    }
     if (ticket.archivedAt) return ticket
     return this.update(projectId, id, { archivedAt: new Date().toISOString() })
   }
@@ -129,6 +138,12 @@ export class TicketService {
       throw new HttpError(409, 'Le dépôt du projet n’est pas encore cloné')
     }
     return this.projects.tickets(projectId)
+  }
+
+  #assertColumn(projectId: string, status: string) {
+    if (!findColumn(this.projects.get(projectId).workflow, status)) {
+      throw new HttpError(400, `Colonne « ${status} » absente du tableau du projet`)
+    }
   }
 
   #notify(projectId: string, ticket: Ticket, previous: Ticket | undefined) {

@@ -1,13 +1,14 @@
 import {
   AGENT_LABELS,
   AnswerChatQuestionBody,
-  CHAT_COLUMNS,
+  chatColumns,
+  columnTitle,
   CreateConversationBody,
-  DEFAULT_COLUMNS,
   enabledMcpServers,
+  findColumn,
   SendChatMessageBody,
   UpdateConversationBody,
-  type ChatColumn,
+  workflowRoles,
   type ChatEvent,
   type ChatEventKind,
   type ChatQuestion,
@@ -26,7 +27,13 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
 import { agentEnv } from '../agents/agent-env.js'
 import { firstLine, type AskInput } from '../agents/agent-runner.js'
-import { chatPrompt, chatSystemPrompt, firstMessage, type ChatCode } from '../agents/prompts.js'
+import {
+  chatDefaultColumn,
+  chatPrompt,
+  chatSystemPrompt,
+  firstMessage,
+  type ChatCode,
+} from '../agents/prompts.js'
 import type { Config } from '../config.js'
 import type { Db } from '../db/client.js'
 import { conversationEvents, conversations } from '../db/schema.js'
@@ -191,7 +198,7 @@ export class ChatService {
   create(projectId: string, input: CreateConversationBody): Conversation {
     const body = CreateConversationBody.parse(input)
     const project = this.projects.get(projectId)
-    const agent = body.agent ?? project.defaultAgents.spec
+    const agent = body.agent ?? chatHarness(project)
     if (!this.runner.isReady(agent)) {
       throw new HttpError(
         422,
@@ -701,17 +708,23 @@ export class ChatService {
     )
   }
 
+  /** Tickets by column, each titled with its id (the `status` of the other tools). */
   async mcpListTickets(id: string, status?: ColumnId, project?: string): Promise<string> {
     const projectId = this.#target(id, project)
+    const { workflow } = this.projects.get(projectId)
     // Archived tickets are off the board; `get_ticket` still reads them.
     const tickets = (await this.tickets.list(projectId)).filter((t) => !t.archivedAt)
-    const lines = DEFAULT_COLUMNS.filter((c) => !status || c.id === status).flatMap((column) => {
-      const inColumn = tickets
-        .filter((t) => t.status === column.id)
-        .sort((a, b) => a.position - b.position)
-      if (!inColumn.length) return status ? [`${column.title} : aucun ticket`] : []
-      return [`## ${column.title}`, ...inColumn.map((t) => `- #${t.id} ${t.title}`)]
-    })
+    const open = new Set(chatColumns(workflow).map((c) => c.id))
+    const lines = workflow.columns
+      .filter((c) => !status || c.id === status)
+      .flatMap((column) => {
+        const title = `${this.#title(projectId, column.id)} (status: "${column.id}"${open.has(column.id) ? ', ouverte à l’agent de discussion' : ''})`
+        const inColumn = tickets
+          .filter((t) => t.status === column.id)
+          .sort((a, b) => a.position - b.position)
+        if (!inColumn.length) return status ? [`${title} : aucun ticket`] : [`## ${title}`]
+        return [`## ${title}`, ...inColumn.map((t) => `- #${t.id} ${t.title}`)]
+      })
     return lines.join('\n') || 'Aucun ticket dans ce projet.'
   }
 
@@ -736,13 +749,18 @@ export class ChatService {
 
   async mcpCreateTicket(
     id: string,
-    input: { title: string; body: string; status: ChatColumn; project?: string },
+    input: { title: string; body: string; status?: ColumnId; project?: string },
   ): Promise<string> {
     const projectId = this.#target(id, input.project)
+    const status = input.status ?? chatDefaultColumn(this.projects.get(projectId))
+    if (!status) {
+      throw new HttpError(403, 'Aucune colonne du tableau n’est ouverte à l’agent de discussion')
+    }
+    this.#assertOpen(projectId, status)
     const ticket = await this.tickets.create(projectId, {
       title: input.title,
       body: input.body,
-      status: input.status,
+      status,
     })
     this.#recordAction(id, {
       type: 'created',
@@ -750,22 +768,23 @@ export class ChatService {
       ticketId: ticket.id,
       after: snapshot(ticket),
     })
-    return `Ticket #${ticket.id} créé en ${columnTitle(ticket.status)}${this.#inProject(id, projectId)}.`
+    return `Ticket #${ticket.id} créé en ${this.#title(projectId, ticket.status)}${this.#inProject(id, projectId)}.`
   }
 
   async mcpUpdateTicket(
     id: string,
-    input: { id: TicketId; title?: string; body?: string; status?: ChatColumn; project?: string },
+    input: { id: TicketId; title?: string; body?: string; status?: ColumnId; project?: string },
   ): Promise<string> {
     const projectId = this.#target(id, input.project)
     const before = await this.tickets.get(projectId, input.id)
     const move = input.status !== undefined && input.status !== before.status
-    if (move && !isChatColumn(before.status)) {
+    if (move && !this.#isOpen(projectId, before.status)) {
       throw new HttpError(
         403,
-        `Le ticket #${before.id} est en ${columnTitle(before.status)} : seul l’utilisateur peut le déplacer`,
+        `Le ticket #${before.id} est en ${this.#title(projectId, before.status)} : seul l’utilisateur peut le déplacer`,
       )
     }
+    if (move) this.#assertOpen(projectId, input.status!)
     const patch = {
       ...(input.title !== undefined && input.title !== before.title && { title: input.title }),
       ...(input.body !== undefined && input.body !== before.body && { body: input.body }),
@@ -784,6 +803,26 @@ export class ChatService {
       after: snapshot(after),
     })
     return `Ticket #${after.id} mis à jour${this.#inProject(id, projectId)}.`
+  }
+
+  /** Column open to the chat agent. */
+  #isOpen(projectId: string, status: ColumnId): boolean {
+    return Boolean(findColumn(this.projects.get(projectId).workflow, status)?.chat)
+  }
+
+  #assertOpen(projectId: string, status: ColumnId) {
+    if (this.#isOpen(projectId, status)) return
+    const open = chatColumns(this.projects.get(projectId).workflow).map((c) => `"${c.id}"`)
+    throw new HttpError(
+      403,
+      `Colonne « ${status} » fermée à l’agent de discussion${open.length ? ` : status parmi ${open.join(', ')}` : ''}`,
+    )
+  }
+
+  /** Title of a column of the project, in the agents' language. */
+  #title(projectId: string, status: ColumnId): string {
+    const column = findColumn(this.projects.get(projectId).workflow, status)
+    return column ? columnTitle(column, this.settings.get().language) : status
   }
 
   /** Project a ticket tool aims at: the one given, else the conversation's. */
@@ -827,10 +866,11 @@ export class ChatService {
     return Math.max(0, ...tickets.filter((t) => t.status === status).map((t) => t.position)) + 1
   }
 
-  /** Model of the spec step for this harness in the project, else the application's. */
+  /** Model of the project's first profile for this harness, else the application's. */
   #model(project: Project, agent: Conversation['agent']): string {
-    const forSpec = project.defaultAgents.spec === agent ? project.models.spec : ''
-    return forSpec || this.settings.get().harnessModels[agent] || ''
+    const role = chatRole(project)
+    const forRole = role && project.defaultAgents[role] === agent ? project.models[role] : ''
+    return forRole || this.settings.get().harnessModels[agent] || ''
   }
 
   #toConversation(row: ConversationRow): Conversation {
@@ -939,10 +979,17 @@ export class ChatService {
 
 const now = () => new Date().toISOString()
 
-const isChatColumn = (status: ColumnId): status is ChatColumn =>
-  (CHAT_COLUMNS as readonly ColumnId[]).includes(status)
+/** Profile whose harness and model the chat agent takes: spec, else the workflow's first one. */
+function chatRole(project: Project): string | undefined {
+  return 'spec' in project.defaultAgents ? 'spec' : workflowRoles(project.workflow)[0]
+}
 
-const columnTitle = (id: ColumnId) => DEFAULT_COLUMNS.find((c) => c.id === id)?.title ?? id
+function chatHarness(project: Project): HarnessId {
+  const role = chatRole(project)
+  return (
+    (role && project.defaultAgents[role]) || Object.values(project.defaultAgents)[0] || 'claude'
+  )
+}
 
 const sameContent = (ticket: Ticket, state: TicketSnapshot) =>
   ticket.title === state.title && ticket.body === state.body && ticket.status === state.status

@@ -21,7 +21,7 @@ const playwright: McpServerConfig = {
 }
 
 const ctx: SyncContext = {
-  role: 'dev',
+  access: 'write',
   mcpServers: [platformMcpServer('http://127.0.0.1:3000/mcp/t'), jira, playwright],
   systemPrompt: 'System',
   prompt: 'Go',

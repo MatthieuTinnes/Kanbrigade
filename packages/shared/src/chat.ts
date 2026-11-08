@@ -30,11 +30,6 @@ export const Conversation = z.object({
 })
 export type Conversation = z.infer<typeof Conversation>
 
-/** Columns the chat agent may put a ticket in: no agent starts there. */
-export const CHAT_COLUMNS = ['backlog', 'ready'] as const satisfies readonly ColumnId[]
-export const ChatColumn = z.enum(CHAT_COLUMNS)
-export type ChatColumn = z.infer<typeof ChatColumn>
-
 /** A ticket as it was around a change of the chat agent, to show and undo the change. */
 export const TicketSnapshot = z.object({
   title: z.string(),

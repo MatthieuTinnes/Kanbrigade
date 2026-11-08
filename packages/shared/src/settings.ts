@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { AgentPrompts, DEFAULT_AGENT_PROMPTS } from './agent-prompts.js'
+import { AgentProfiles, BUILTIN_PROFILES } from './agent-profile.js'
 import { DEFAULT_GIT_SETTINGS, GitSettings } from './git.js'
 import { HarnessId } from './harness.js'
 import { DEFAULT_LOCALE, Locale } from './locale.js'
@@ -25,12 +25,10 @@ export const Settings = z.object({
   gitlabUrl: z.string(),
   gitlabToken: z.string(),
   ciPollMinutes: z.number().int().min(1),
-  /** Starts the review agent when a ticket enters Review (auto-run projects); set per project. */
-  autoReview: z.boolean(),
   /** Identity and conventions of the agents' commits and PRs, can be changed per project. */
   git: GitSettings,
-  /** Role block of each agent's system prompt; empty: the default prompt. Overridable per project. */
-  agentPrompts: AgentPrompts,
+  /** Library of agent profiles the projects' columns launch; the built-in ones always included. */
+  agentProfiles: AgentProfiles,
   /** External MCP servers the projects can give their agents; header and env values are secrets. */
   mcpServers: McpServerCatalog,
   /** Apprise API server, e.g. http://apprise:8000. */
@@ -57,9 +55,8 @@ export const DEFAULT_SETTINGS: Settings = {
   gitlabUrl: '',
   gitlabToken: '',
   ciPollMinutes: 2,
-  autoReview: true,
   git: DEFAULT_GIT_SETTINGS,
-  agentPrompts: DEFAULT_AGENT_PROMPTS,
+  agentProfiles: [...BUILTIN_PROFILES],
   mcpServers: [],
   appriseUrl: '',
   appriseUrls: '',

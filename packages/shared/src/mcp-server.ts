@@ -7,8 +7,8 @@ export const PLATFORM_MCP_SERVER = 'kanbrigade'
 export const McpTransport = z.enum(['http', 'sse', 'stdio'])
 export type McpTransport = z.infer<typeof McpTransport>
 
-/** Who an external MCP server is given to: the three steps and the chat agent. */
-export const McpRole = z.enum(['spec', 'dev', 'review', 'chat'])
+/** Who an external MCP server is given to: an agent profile's id, or `chat` for the chat agent. */
+export const McpRole = z.string().min(1)
 export type McpRole = z.infer<typeof McpRole>
 
 /** HTTP header or environment variable; its value is a secret. */

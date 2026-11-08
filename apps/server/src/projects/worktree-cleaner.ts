@@ -162,8 +162,9 @@ export class WorktreeCleaner {
 
   /** Archived or in Done for long enough, with no agent nor preview running. */
   #unused(projectId: string, ticket: Ticket, now: number): boolean {
+    const done = this.projects.list().find((p) => p.id === projectId)?.workflow.done
     return (
-      ticket.status === 'done' &&
+      ticket.status === done &&
       now >= this.removableAt(ticket) &&
       !this.runs.list({ projectId, ticketId: ticket.id, status: ACTIVE_RUN_STATUSES }).length &&
       this.previews.get(projectId, ticket.id).status === 'stopped'

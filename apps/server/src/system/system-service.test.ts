@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  DEFAULT_WORKFLOW,
   SystemReport,
   type AgentRun,
   type Preview,
@@ -28,6 +29,7 @@ const project = {
   status: 'ready',
   repoUrl: origin,
   defaultBranch: 'main',
+  workflow: DEFAULT_WORKFLOW,
 } as Project
 const ticket = (id: number, status: Ticket['status']) =>
   ({

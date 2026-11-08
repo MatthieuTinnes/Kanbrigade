@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { McpRole, type McpActivations, type McpServerConfig } from '@kanbrigade/shared'
+import { type McpActivations, type McpRole, type McpServerConfig } from '@kanbrigade/shared'
 import { t } from '@/i18n'
 import { roleLabel } from '@/lib/labels'
 
-/** Roles of the project that get each server of the MCP catalog. Off by default. */
-defineProps<{ idPrefix: string; catalog: McpServerConfig[] }>()
+/**
+ * Roles of the project that get each server of the MCP catalog: the profiles of its workflow
+ * and the chat agent (`roles`). Off by default.
+ */
+defineProps<{ idPrefix: string; catalog: McpServerConfig[]; roles: McpRole[] }>()
 const activations = defineModel<McpActivations>({ required: true })
 
 const label = (role: McpRole) => (role === 'chat' ? t('mcpServers.chat') : roleLabel(role))
@@ -12,8 +15,10 @@ const label = (role: McpRole) => (role === 'chat' ? t('mcpServers.chat') : roleL
 const enabled = (server: string, role: McpRole) =>
   activations.value[server]?.includes(role) ?? false
 
+/** Roles out of the list (a profile the workflow dropped) keep their activation. */
 function toggle(server: string, role: McpRole, on: boolean) {
-  const roles = McpRole.options.filter((r) => (r === role ? on : enabled(server, r)))
+  const others = (activations.value[server] ?? []).filter((r) => r !== role)
+  const roles = on ? [...others, role] : others
   const next = { ...activations.value }
   if (roles.length) next[server] = roles
   else delete next[server]
@@ -45,7 +50,7 @@ function toggle(server: string, role: McpRole, on: boolean) {
           <template v-if="server.trustedReadOnly"> · {{ $t('mcpServers.trustedShort') }}</template>
         </span>
       </legend>
-      <label v-for="role in McpRole.options" :key="role" class="check">
+      <label v-for="role in roles" :key="role" class="check">
         <input
           :id="`${idPrefix}-mcp-${server.name}-${role}`"
           type="checkbox"

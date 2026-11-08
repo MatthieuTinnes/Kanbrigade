@@ -2,6 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
+  BUILTIN_PROFILES,
   DEFAULT_SETTINGS,
   emptyMcpServer,
   SECRET_MASK,
@@ -25,28 +26,38 @@ beforeEach(() => {
 })
 
 describe('SettingsService', () => {
-  it('applies the default agent prompts to settings saved before they existed', () => {
+  it('gives the built-in agent profiles to settings saved before the library', () => {
     db.insert(settingsTable).values({ key: 'parallelism', value: 2 }).run()
     const settings = service.get()
     expect(settings.parallelism).toBe(2)
-    expect(settings.agentPrompts).toEqual(DEFAULT_SETTINGS.agentPrompts)
+    expect(settings.agentProfiles).toEqual(DEFAULT_SETTINGS.agentProfiles)
   })
 
-  it('merges partially stored agent prompts with their defaults', () => {
+  it('carries the former application prompts over to the built-in profiles', () => {
     db.insert(settingsTable)
       .values({ key: 'agentPrompts', value: { dev: 'Write tests first.' } })
       .run()
-    expect(service.get().agentPrompts).toEqual({
-      spec: '',
-      dev: 'Write tests first.',
-      review: '',
-    })
+    const profiles = service.get().agentProfiles
+    expect(profiles.map((p) => [p.id, p.prompt])).toEqual([
+      ['spec', ''],
+      ['dev', 'Write tests first.'],
+      ['review', ''],
+    ])
   })
 
-  it('saves the agent prompts', () => {
-    const agentPrompts = { spec: '', dev: '', review: 'Be strict.' }
-    service.update({ agentPrompts })
-    expect(service.get().agentPrompts).toEqual(agentPrompts)
+  it('saves the profiles and keeps the built-in ones', () => {
+    const audit = { ...BUILTIN_PROFILES[2]!, id: 'audit', name: 'Audit', prompt: 'Be strict.' }
+    service.update({ agentProfiles: [audit] })
+    expect(service.get().agentProfiles.map((p) => p.id)).toEqual(['spec', 'dev', 'review', 'audit'])
+    expect(service.get().agentProfiles[3]).toEqual(audit)
+  })
+
+  it('refuses a change a guard rejects', () => {
+    service.guard((patch) => {
+      if (patch.parallelism === 1) throw new Error('refused')
+    })
+    expect(() => service.update({ parallelism: 1 })).toThrow('refused')
+    expect(service.get().parallelism).toBe(DEFAULT_SETTINGS.parallelism)
   })
 
   it('masks the MCP header and env values and keeps them when the mask comes back', () => {

@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import {
   DEFAULT_PROJECT_PREVIEW,
   DEFAULT_SETTINGS,
+  DEFAULT_WORKFLOW,
   type CiCheck,
   type Project,
   type ProjectGitSettings,
@@ -71,6 +72,7 @@ const project: Project = {
   forge: 'github',
   defaultBranch: 'main',
   ticketStore: 'kanbrigade',
+  workflow: DEFAULT_WORKFLOW,
   defaultAgents: { spec: 'claude', dev: 'claude', review: 'codex' },
   models: { spec: '', dev: '', review: '' },
   mise: false,
@@ -81,7 +83,6 @@ const project: Project = {
   android: false,
   preview: DEFAULT_PROJECT_PREVIEW,
   autoRun: false,
-  autoReview: '',
   archiveAfterDays: 7,
   status: 'ready',
   createdAt: '2026-10-20T10:00:00.000Z',

@@ -1,9 +1,17 @@
-import type { ColumnId, CreateTicketBody, Ticket, UpdateTicketBody } from '@kanbrigade/shared'
+import {
+  boardColumn,
+  DEFAULT_WORKFLOW,
+  type ColumnId,
+  type CreateTicketBody,
+  type Ticket,
+  type UpdateTicketBody,
+} from '@kanbrigade/shared'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api } from '@/api/client'
 import { t } from '@/i18n'
 import { attachmentError, replaceAttachmentLinks } from '@/lib/attachments'
+import { useProjectsStore } from './projects'
 
 /** What was typed in the quick dialog, handed over to the full-page form. */
 export interface TicketDraft {
@@ -40,10 +48,18 @@ export const useTicketsStore = defineStore('tickets', () => {
     return list(projectId).filter((t) => !t.archivedAt)
   }
 
-  /** Tickets of a column, in order (archived ones left out). */
+  function workflow(projectId: string) {
+    return useProjectsStore().byId(projectId)?.workflow ?? DEFAULT_WORKFLOW
+  }
+
+  /**
+   * Tickets of a column, in order (archived ones left out). A ticket whose column left the
+   * workflow shows in the entry column.
+   */
   function column(projectId: string, status: ColumnId): Ticket[] {
+    const current = workflow(projectId)
     return board(projectId)
-      .filter((t) => t.status === status)
+      .filter((t) => boardColumn(current, t.status) === status)
       .sort((a, b) => a.position - b.position)
   }
 
@@ -113,8 +129,8 @@ export const useTicketsStore = defineStore('tickets', () => {
   }
 
   /**
-   * Creates a ticket with files attached up front. With attachments, the ticket starts in Backlog
-   * and only reaches its column once they are uploaded and linked, so an auto-started agent sees
+   * Creates a ticket with files attached up front. With attachments, the ticket starts in the
+   * entry column and only reaches its column once they are uploaded and linked, so an auto-started agent sees
    * them on its first read. A failure after the creation does not throw (the ticket exists): it is
    * kept in `creationError`.
    */
@@ -123,9 +139,10 @@ export const useTicketsStore = defineStore('tickets', () => {
     body: CreateTicketBody,
     pending: PendingAttachment[],
   ): Promise<Ticket> {
-    const status = body.status ?? 'backlog'
+    const entry = workflow(projectId).entry
+    const status = body.status ?? entry
     if (!pending.length) return create(projectId, body)
-    const ticket = await create(projectId, { ...body, status: 'backlog' })
+    const ticket = await create(projectId, { ...body, status: entry })
     const fail = (message: string) => {
       creationError.value = { projectId, id: ticket.id, message }
       return ticket
@@ -161,7 +178,7 @@ export const useTicketsStore = defineStore('tickets', () => {
       return fail(t('ticketsStore.linksFailed', { error: (e as Error).message }))
     }
 
-    if (status === 'backlog') return ticket
+    if (status === entry) return ticket
     try {
       await move(projectId, ticket.id, status, column(projectId, status).length)
     } catch (e) {
