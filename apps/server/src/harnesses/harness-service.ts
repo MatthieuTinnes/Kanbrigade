@@ -153,10 +153,13 @@ export class HarnessService {
     }
   }
 
-  /** Removes the harness. Its credentials (`~/.claude`, `~/.codex`…) stay in HOME. */
-  async uninstall(id: HarnessId, inUse: boolean): Promise<Harness> {
+  /**
+   * Removes the harness. Its credentials (`~/.claude`, `~/.codex`…) stay in HOME. `inUse`: why
+   * it cannot be removed (a project, a run or a conversation uses it).
+   */
+  async uninstall(id: HarnessId, inUse?: string): Promise<Harness> {
     this.#tracker.assertIdle(id)
-    if (inUse) throw conflict('Un projet utilise encore ce harnais pour une étape')
+    if (inUse) throw conflict(inUse)
     this.#checks.delete(id)
     await rm(join(this.root, id), { recursive: true, force: true })
     this.#tracker.uninstalled(id)

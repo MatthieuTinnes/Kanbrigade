@@ -39,7 +39,7 @@ async function action(key: string, run: (key: string) => Promise<unknown>) {
             · {{ $t('devTools.available', { version: tool.targetVersion }) }}</template
           >
         </span>
-        <span v-if="tool.status === 'error'" class="bad">{{ tool.error }}</span>
+        <span v-if="tool.error" class="bad">{{ tool.error }}</span>
         <span v-if="errors[tool.key]" class="bad" role="alert">{{ errors[tool.key] }}</span>
       </div>
       <span class="chip" :class="tool.chip.class">{{ tool.chip.label }}</span>

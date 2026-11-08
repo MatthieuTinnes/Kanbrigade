@@ -154,6 +154,11 @@ describe('cycle d’une exécution', () => {
     const ticket = await get<Ticket>('/api/projects/carnet/tickets/1')
     expect(ticket.branch).toBe('ticket/1-partage-par-lien')
 
+    // The harness of a running agent cannot be removed.
+    const uninstall = await app.inject({ method: 'DELETE', url: '/api/harnesses/claude' })
+    expect(uninstall.statusCode).toBe(409)
+    expect(uninstall.json()).toEqual({ error: 'Un run en cours utilise ce harnais' })
+
     await app.inject({
       method: 'POST',
       url: `/api/questions/${question!.id}/answer`,

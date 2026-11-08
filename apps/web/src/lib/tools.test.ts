@@ -1,4 +1,4 @@
-import type { ForgeCli, ForgeTokenStatus } from '@kanbrigade/shared'
+import type { DevTool, ForgeCli, ForgeTokenStatus } from '@kanbrigade/shared'
 import { describe, expect, it } from 'vitest'
 import { devToolItem, forgeCliItem, type TerminalLogin } from './tools'
 
@@ -15,6 +15,24 @@ describe('devToolItem', () => {
     })
     expect(item).toMatchObject({ key: 'mise', avatar: 'mi', updatable: true, removable: true })
     expect(item.details).toMatch(/^mise v2026\.1\.0 · /)
+  })
+
+  it('says that a failed update left the previous version in place', () => {
+    const tool: DevTool = {
+      id: 'mise',
+      status: 'ready',
+      version: '2026.1.0',
+      targetVersion: '2026.10.0',
+      system: false,
+      error: 'HTTP 404',
+    }
+    expect(devToolItem(tool)).toMatchObject({
+      updatable: true,
+      error: 'Échec de la mise à jour, la version précédente reste en place : HTTP 404',
+    })
+    // A failed first installation: the error alone.
+    const absent = { ...tool, status: 'error' as const, version: undefined }
+    expect(devToolItem(absent).error).toBe('HTTP 404')
   })
 
   it('leaves a tool already on the server alone', () => {

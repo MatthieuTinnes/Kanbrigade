@@ -12,4 +12,6 @@ export interface DevToolInstaller {
   install(work: string): Promise<void>
   /** Removes what Kanbrigade installed. */
   uninstall(): Promise<void>
+  /** Removes the folders of the previous versions, at startup: no process uses them anymore. */
+  prune?(): Promise<void>
 }

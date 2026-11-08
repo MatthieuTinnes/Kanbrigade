@@ -38,6 +38,7 @@ export class ToolInstalls<Id extends string> {
     await mkdir(join(this.root, 'bin'), { recursive: true })
     for (const id of Object.keys(this.installers) as Id[]) {
       const installer = this.installers[id]
+      await installer.prune?.()
       if (existsSync(installer.installedPath)) {
         const version = await readFile(this.#versionFile(id), 'utf8').catch(() => '')
         this.#tracker.setInstalled(id, { version: version.trim() })

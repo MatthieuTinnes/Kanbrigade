@@ -29,7 +29,7 @@ export interface ToolItem {
   name: string
   details: string
   status: HarnessStatus
-  /** Failure of the last installation. */
+  /** Failure of the last installation or update (see `installError`). */
   error?: string
   targetVersion: string
   /** Installed by Kanbrigade, older than the version it now installs. */
@@ -43,11 +43,20 @@ export interface ToolItem {
 
 type InstallState = Pick<DevTool, 'status' | 'version' | 'targetVersion' | 'system' | 'error'>
 
+/**
+ * Failure of the last installation. A failed update leaves the previous version ready: the
+ * message says so, and the update stays on offer.
+ */
+export function installError(tool: { status: HarnessStatus; error?: string }): string | undefined {
+  if (!tool.error) return undefined
+  return tool.status === 'ready' ? t('devTools.updateFailed', { error: tool.error }) : tool.error
+}
+
 function baseItem(tool: InstallState): Omit<ToolItem, 'key' | 'avatar' | 'name' | 'details'> {
   const ready = tool.status === 'ready'
   return {
     status: tool.status,
-    error: tool.error,
+    error: installError(tool),
     targetVersion: tool.targetVersion,
     updatable: ready && !tool.system && tool.version !== tool.targetVersion,
     removable: ready && !tool.system,

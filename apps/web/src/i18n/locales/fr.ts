@@ -281,6 +281,7 @@ export const fr = {
     available: 'v{version} disponible',
     install: 'Installer',
     update: 'Mettre à jour',
+    updateFailed: 'Échec de la mise à jour, la version précédente reste en place : {error}',
     uninstall: 'Désinstaller',
   },
   startRun: {

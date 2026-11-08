@@ -5,6 +5,7 @@ import type { AndroidSdk } from '../agents/agent-env.js'
 import { exec } from '../lib/exec.js'
 import { download } from './download.js'
 import type { DevToolInstaller } from './installer.js'
+import { pruneVersions, switchLink, versionedDir } from './versioned-dir.js'
 
 /**
  * Command-line tools from Google's repository (`repository2-3.xml`), with their checksum. Not 23:
@@ -27,7 +28,10 @@ const JDK = {
 
 const STEP_TIMEOUT_MS = 10 * 60_000
 
-/** SDK (`ANDROID_HOME`) and JDK installed by Kanbrigade, in `tools/android`. */
+/**
+ * SDK (`ANDROID_HOME`) and JDK installed by Kanbrigade, in `tools/android`. `jdk` and
+ * `sdk/cmdline-tools/latest` link to the folders of the versions in use (see `switchLink`).
+ */
 export function androidPaths(root: string): Required<AndroidSdk> {
   return { home: join(root, 'android', 'sdk'), javaHome: join(root, 'android', 'jdk') }
 }
@@ -82,18 +86,32 @@ export function androidSdkInstaller(root: string): DevToolInstaller {
       const bin = join(work, 'cmdline-tools', 'bin')
       for (const file of await readdir(bin)) await chmod(join(bin, file), 0o755)
 
-      // The rest of the SDK (platforms, build-tools downloaded by Gradle) is kept.
+      // Next to the versions in use, which a running Gradle keeps; the rest of the SDK
+      // (platforms, build-tools downloaded by Gradle) is shared by every version.
       await mkdir(join(home, 'cmdline-tools'), { recursive: true })
-      await rm(javaHome, { recursive: true, force: true })
-      await rename(jdk, javaHome)
-      await rm(latest, { recursive: true, force: true })
-      await rename(join(work, 'cmdline-tools'), latest)
-
-      await acceptLicenses(join(latest, 'bin', 'sdkmanager'), home, javaHome)
+      const jdkDir = versionedDir(javaHome)
+      const toolsDir = versionedDir(latest)
+      try {
+        await rename(jdk, jdkDir)
+        await rename(join(work, 'cmdline-tools'), toolsDir)
+        await acceptLicenses(join(toolsDir, 'bin', 'sdkmanager'), home, jdkDir)
+      } catch (error) {
+        // Nothing switched: the version in use stays whole.
+        await rm(jdkDir, { recursive: true, force: true })
+        await rm(toolsDir, { recursive: true, force: true })
+        throw error
+      }
+      await switchLink(javaHome, jdkDir)
+      await switchLink(latest, toolsDir)
     },
 
     async uninstall() {
       await rm(join(root, 'android'), { recursive: true, force: true })
+    },
+
+    async prune() {
+      await pruneVersions(javaHome)
+      await pruneVersions(latest)
     },
   }
 }

@@ -30,6 +30,7 @@ import {
   harnessUpdatable,
 } from '@/lib/labels'
 import { THEME_PREFERENCES, themeLabel } from '@/lib/theme'
+import { installError } from '@/lib/tools'
 import { useForgeClisStore } from '@/stores/forgeClis'
 import { useHarnessesStore } from '@/stores/harnesses'
 import { useSettingsStore } from '@/stores/settings'
@@ -266,7 +267,7 @@ const defaultPrompts = computed(() => DEFAULT_ROLE_PROMPTS[currentLocale()])
                   · {{ $t('devTools.available', { version: h.targetVersion }) }}</template
                 >
               </span>
-              <span v-if="h.status === 'error'" class="status bad">{{ h.error }}</span>
+              <span v-if="installError(h)" class="status bad">{{ installError(h) }}</span>
               <span v-if="harnessErrors[h.id]" class="status bad" role="alert">{{
                 harnessErrors[h.id]
               }}</span>
