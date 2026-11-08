@@ -52,6 +52,8 @@ import { settingsRoutes } from './settings/routes.js'
 import { SettingsService } from './settings/settings-service.js'
 import { skillRoutes } from './skills/routes.js'
 import { SkillService } from './skills/skill-service.js'
+import { systemRoutes } from './system/routes.js'
+import { SystemService } from './system/system-service.js'
 import { terminalRoutes } from './terminal/routes.js'
 import { ticketRoutes } from './tickets/routes.js'
 import { TicketArchiver } from './tickets/ticket-archiver.js'
@@ -199,6 +201,23 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     app.log,
   )
   const archiver = new TicketArchiver(projects, tickets, app.log)
+  const system = new SystemService({
+    config,
+    settings,
+    projects,
+    tickets,
+    workspaces,
+    runs,
+    chat,
+    previews,
+    browser,
+    forge,
+    cleaner: worktreeCleaner,
+    harnesses,
+    clis,
+    devTools,
+    log: app.log,
+  })
   new AppriseNotifier(events, settings, app.log)
   app.addHook('onClose', async () => {
     await archiver.stop()
@@ -243,6 +262,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       })
       await api.register(previewRoutes, { previews })
       await api.register(skillRoutes, { skills })
+      await api.register(systemRoutes, { system })
     },
     { prefix: '/api' },
   )

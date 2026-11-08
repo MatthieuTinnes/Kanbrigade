@@ -404,6 +404,11 @@ export class ChatService {
   }
 
   /** A conversation's agent runs on the harness, or is starting. */
+  /** Conversations whose agent process is open. */
+  openSessions(): number {
+    return this.#agents.size
+  }
+
   usesHarness(agent: HarnessId): boolean {
     const ids = new Set([...this.#agents.keys(), ...this.#turns.keys()])
     return [...ids].some((id) => this.#exists(id) && this.#row(id).agent === agent)

@@ -340,6 +340,27 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
       its reason; so is a name already taken. API: `/api/skills` (list, detail, editor `POST`,
       `PUT`, `DELETE`, `git/scan`, `git`, `zip`, `<name>/update`), `skill.updated` and
       `skill.deleted` events.
+19. **System page** (Application › System, `/system`; on a phone, from the settings): the state of
+    the platform, refreshed every 15 s while the page is open.
+    - _Volumes_: used and free space of `DATA_DIR`'s filesystem, and of `tools/`'s when it is its
+      own volume (`TOOLS_DIR`); an alert shows from 80% (red from 90%), with forge polling and
+      worktree cleanup failures.
+    - _Storage_: `DATA_DIR` by category (worktrees, tools, clones, harnesses, previews, home
+      folder, other) and by project (clone, worktrees, previews, APKs), plus the largest worktrees
+      and why each one is still there. Measuring walks the whole tree with `du` (seconds on a big
+      volume): it runs the first time the page opens, then only on “Measure again”, and the result
+      is kept in memory until the next restart.
+    - _Reclaimable_ and _Clean up…_: the worktrees of done tickets the hourly cleanup has not removed
+      yet (less than an hour in Done, or uncommitted changes) and those of deleted tickets.
+      _Clean up…_ removes them right away, uncommitted changes included, with their virtualenvs; the
+      branches stay.
+    - _Installed tools_: installed and pinned version, size and state of the harnesses, forge CLIs
+      and dev tools. _Activity_: run queue, open chat sessions, previews, preview browser, last and
+      next forge polling and worktree cleanup. _Technical details_: version and commit (the
+      `KANBRIGADE_VERSION` and `KANBRIGADE_COMMIT` build arguments of the image, set by the deploy
+      workflow), Node.js, platform, memory, load, folders, database size and last migration.
+      _Copy diagnostics_ copies all of it as JSON.
+    - API: `GET /api/system`, `POST /api/system/scan`, `POST /api/system/projects/<id>/cleanup`.
 
 ## Server requirements
 

@@ -40,6 +40,7 @@ export type IconName =
   | 'arrow-left'
   | 'file'
   | 'archive'
+  | 'server'
 
 withDefaults(defineProps<{ name: IconName; size?: number; strokeWidth?: number }>(), {
   size: 22,
@@ -108,6 +109,11 @@ withDefaults(defineProps<{ name: IconName; size?: number; strokeWidth?: number }
       <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
     </template>
     <rect v-else-if="name === 'stop'" x="6" y="6" width="12" height="12" rx="2" />
+    <template v-else-if="name === 'server'">
+      <rect x="3" y="4" width="18" height="7" rx="2" />
+      <rect x="3" y="13" width="18" height="7" rx="2" />
+      <path d="M7 7.5h.01M7 16.5h.01" />
+    </template>
     <template v-else-if="name === 'chat'">
       <path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 20 12z" />
       <path d="M9 11h6M9 14h4" />

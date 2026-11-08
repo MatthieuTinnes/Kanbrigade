@@ -194,6 +194,36 @@ describe('WorktreeCleaner', () => {
     expect(hasBranch(ticketBranch(t))).toBe(false)
     expect(states.size).toBe(0)
   })
+
+  it('reports the last sweep and how many worktrees it removed', async () => {
+    tickets = [ticket(1), ticket(2, { status: 'dev' })]
+    await worktreeWithCommit(tickets[0]!)
+    await worktreeWithCommit(tickets[1]!)
+    expect(cleaner.status()).toEqual({ removed: 0 })
+
+    await cleaner.sweep(NOW)
+
+    expect(cleaner.status()).toMatchObject({ removed: 1, lastAt: expect.any(String) })
+  })
+
+  it('cleans a project on demand: no delay, uncommitted changes dropped, the rest kept', async () => {
+    const recent = ticket(1, { updatedAt: new Date().toISOString() })
+    const dirty = ticket(2)
+    const running = ticket(3)
+    const inDev = ticket(4, { status: 'dev' })
+    tickets = [recent, dirty, running, inDev]
+    activeRuns = [{ projectId: project.id, ticketId: 3 }]
+    const dirs: string[] = []
+    for (const t of tickets) dirs.push(await worktreeWithCommit(t))
+    writeFileSync(join(dirs[1]!, 'draft.txt'), 'not committed\n')
+    states = new Set([1, 4])
+
+    expect(await cleaner.clean(project.id)).toBe(2)
+
+    expect(dirs.map((dir) => existsSync(dir))).toEqual([false, false, true, true])
+    expect(hasBranch(ticketBranch(dirty))).toBe(true)
+    expect([...states]).toEqual([4])
+  })
 })
 
 describe('Workspaces.ensureWorktree', () => {

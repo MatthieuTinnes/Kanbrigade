@@ -38,7 +38,7 @@ export function timeAgo(iso: string | undefined, now = Date.now(), locale = curr
   return t('format.daysAgo', { n: Math.floor(hours / 24) }, { locale })
 }
 
-/** Time between two instants: "6 min", "1 h 12". */
+/** Time between two instants: "6 min", "1 h 12", "3 d 4 h". */
 export function duration(
   from: string | undefined,
   to?: string,
@@ -51,6 +51,9 @@ export function duration(
   if (minutes < 60) return t('format.minutes', { n: minutes }, { locale })
   const rest = minutes % 60
   const hours = Math.floor(minutes / 60)
+  if (hours >= 24) {
+    return t('format.daysHours', { d: Math.floor(hours / 24), h: hours % 24 }, { locale })
+  }
   return rest
     ? t('format.hoursMinutes', { h: hours, m: String(rest).padStart(2, '0') }, { locale })
     : t('format.hours', { h: hours }, { locale })
@@ -145,10 +148,11 @@ export function tokenDetails(usage: TokenUsage | undefined, locale = currentLoca
     .join('\n')
 }
 
-/** "12.4 MB" / « 12,4 Mo ». */
+/** "12.4 MB", "3.1 GB" / « 12,4 Mo », « 3,1 Go ». */
 export function fileSize(bytes: number, locale = currentLocale()): string {
   const mb = bytes / 1024 / 1024
   if (mb < 1) return t('format.kilobytes', { n: Math.ceil(bytes / 1024) }, { locale })
-  const n = numberFormat(locale, { maximumFractionDigits: 1 }).format(mb)
-  return t('format.megabytes', { n }, { locale })
+  const format = numberFormat(locale, { maximumFractionDigits: 1 })
+  if (mb >= 1024) return t('format.gigabytes', { n: format.format(mb / 1024) }, { locale })
+  return t('format.megabytes', { n: format.format(mb) }, { locale })
 }

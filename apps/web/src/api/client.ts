@@ -17,6 +17,9 @@ import {
   GitSkillScan,
   Skill,
   SkillDetail,
+  CleanupResult,
+  StorageScan,
+  SystemReport,
   LoginSession,
   ProjectSummary,
   Project,
@@ -84,6 +87,14 @@ const attachmentPath = (projectId: string, id: number, name: string) =>
   `${ticketPath(projectId, id)}/attachments/${encodeURIComponent(name)}`
 
 export const api = {
+  // System: disk space, tools, activity
+  system: () => request(SystemReport, '/system'),
+  scanSystem: () => request(StorageScan, '/system/scan', { method: 'POST' }),
+  cleanProject: (projectId: string) =>
+    request(CleanupResult, `/system/projects/${encodeURIComponent(projectId)}/cleanup`, {
+      method: 'POST',
+    }),
+
   // Projects
   listProjects: () => request(z.array(ProjectSummary), '/projects'),
   createProject: (body: CreateProjectBody) => request(Project, '/projects', json('POST', body)),

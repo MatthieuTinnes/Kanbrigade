@@ -16,6 +16,7 @@ import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, toRaw, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AgentPromptsFields from '@/components/AgentPromptsFields.vue'
+import AppIcon from '@/components/AppIcon.vue'
 import McpServersFields from '@/components/McpServersFields.vue'
 import SkillLibrary from '@/components/SkillLibrary.vue'
 import ToolInstallList from '@/components/ToolInstallList.vue'
@@ -152,6 +153,9 @@ const defaultPrompts = computed(() => DEFAULT_ROLE_PROMPTS[currentLocale()])
       </nav>
       <div class="row">
         <h1>{{ $t('nav.settings') }}</h1>
+        <RouterLink :to="{ name: 'system' }" class="btn btn-ghost btn-sm system-link">
+          <AppIcon name="server" :size="16" />{{ $t('sidebar.systemTitle') }}
+        </RouterLink>
         <span class="spacer"></span>
         <template v-if="dirty">
           <span class="chip chip-warn" role="status">
