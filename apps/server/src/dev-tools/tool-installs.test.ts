@@ -24,7 +24,7 @@ function fakeInstaller(): DevToolInstaller {
     detect: async () => systemVersion,
     async install() {
       if (failure) throw failure
-      await writeFile(binary, '')
+      await writeFile(binary, 'binary')
     },
     async uninstall() {
       await rm(binary, { force: true })
@@ -70,10 +70,17 @@ describe('ToolInstalls', () => {
       system: false,
       error: undefined,
       targetVersion: '2.0.0',
+      sizeBytes: undefined,
     })
     expect(await installs.ensure('fake')).toBe(true)
     expect(published).toEqual(['fake:installing', 'fake:ready'])
-    expect(installs.get('fake')).toMatchObject({ status: 'ready', version: '2.0.0', system: false })
+    expect(installs.get('fake')).toMatchObject({
+      status: 'ready',
+      version: '2.0.0',
+      system: false,
+      // Measured with the installation.
+      sizeBytes: 6,
+    })
     expect(readFileSync(join(root, 'fake.version'), 'utf8')).toBe('2.0.0\n')
 
     // Read back at the next startup.
@@ -126,7 +133,7 @@ describe('ToolInstalls', () => {
     await expect(installs.uninstall('fake')).rejects.toThrow('Installation en cours')
     await installs.ensure('fake')
     await installs.uninstall('fake')
-    expect(installs.get('fake').status).toBe('absent')
+    expect(installs.get('fake')).toMatchObject({ status: 'absent', sizeBytes: undefined })
     expect(existsSync(join(root, 'bin', 'fake'))).toBe(false)
     expect(existsSync(join(root, 'fake.version'))).toBe(false)
     expect(published.at(-1)).toBe('fake:absent')

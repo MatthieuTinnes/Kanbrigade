@@ -5,10 +5,11 @@ import type { DevToolService } from './dev-tool-service.js'
 
 const ToolParams = z.object({ id: DevToolId })
 
-export const devToolRoutes: FastifyPluginAsyncZod<{ tools: DevToolService }> = async (
-  app,
-  { tools },
-) => {
+export const devToolRoutes: FastifyPluginAsyncZod<{
+  tools: DevToolService
+  /** Why mise's tool versions cannot be pruned now: a run or a preview may use them. */
+  miseInUse: () => string | undefined
+}> = async (app, { tools, miseInUse }) => {
   app.get(
     '/dev-tools',
     {
@@ -26,6 +27,19 @@ export const devToolRoutes: FastifyPluginAsyncZod<{ tools: DevToolService }> = a
     '/dev-tools/:id/install',
     { schema: { tags: ['dev-tools'], params: ToolParams, response: { 202: DevTool } } },
     async (request, reply) => reply.code(202).send(tools.install(request.params.id)),
+  )
+
+  app.post(
+    '/dev-tools/mise/prune',
+    {
+      schema: {
+        tags: ['dev-tools'],
+        description:
+          'Supprime les versions d’outils installées par mise qu’aucun checkout n’utilise plus.',
+        response: { 200: DevTool, 409: ApiError },
+      },
+    },
+    () => tools.pruneVersions(miseInUse()),
   )
 
   app.delete(

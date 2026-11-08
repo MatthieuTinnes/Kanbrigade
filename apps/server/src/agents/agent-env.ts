@@ -8,10 +8,15 @@ import { packageManagerVariable, type PackageManager } from './package-manager.j
 /** Tools whose usual version files mise reads (`.nvmrc`, `.python-version`…). */
 const IDIOMATIC_TOOLS = 'node,python,java,ruby,go'
 
+/** Folder of the tool versions mise installs (`DATA_DIR/tools/mise`, see `applyMiseSettings`). */
+export function miseDataDir(): string {
+  const share = process.env.XDG_DATA_HOME ?? join(homedir(), '.local', 'share')
+  return process.env.MISE_DATA_DIR ?? join(share, 'mise')
+}
+
 /** Folder of mise's shims: each command there takes the tool version of the current folder. */
 export function miseShimsDir(): string {
-  const share = process.env.XDG_DATA_HOME ?? join(homedir(), '.local', 'share')
-  return join(process.env.MISE_DATA_DIR ?? join(share, 'mise'), 'shims')
+  return join(miseDataDir(), 'shims')
 }
 
 /**

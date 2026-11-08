@@ -13,7 +13,7 @@ import {
   validatorCompiler,
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod'
-import { HarnessId, MAX_ATTACHMENT_SIZE } from '@kanbrigade/shared'
+import { ACTIVE_RUN_STATUSES, HarnessId, MAX_ATTACHMENT_SIZE } from '@kanbrigade/shared'
 import { AcpRunner } from './agents/acp-runner.js'
 import { BrowserService } from './browser/browser-service.js'
 import { applyMiseSettings } from './agents/agent-env.js'
@@ -217,7 +217,16 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       await api.register(harnessRoutes, { harnesses, projects, runs, chat })
       await api.register(forgeRoutes, { forge, clis, devApks })
       await api.register(devApkRoutes, { devApks })
-      await api.register(devToolRoutes, { tools: devTools })
+      await api.register(devToolRoutes, {
+        tools: devTools,
+        miseInUse: () => {
+          if (runs.list({ status: ACTIVE_RUN_STATUSES, limit: 1 }).length) {
+            return 'Un run en cours peut utiliser ces versions'
+          }
+          const previewing = previews.list().some((p) => !['stopped', 'error'].includes(p.status))
+          return previewing ? 'Une prévisualisation en cours peut utiliser ces versions' : undefined
+        },
+      })
       await api.register(previewRoutes, { previews })
       await api.register(skillRoutes, { skills })
     },

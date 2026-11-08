@@ -39,6 +39,7 @@ export const fr = {
     dateAtTime: '{date} à {time}',
     kilobytes: '{n} Ko',
     megabytes: '{n} Mo',
+    gigabytes: '{n} Go',
     tokens: {
       input: 'Entrée : {n}',
       output: 'Sortie : {n}',
@@ -282,6 +283,10 @@ export const fr = {
     install: 'Installer',
     update: 'Mettre à jour',
     updateFailed: 'Échec de la mise à jour, la version précédente reste en place : {error}',
+    olderOnServer:
+      'Plus ancien que la v{version}, celle que Kanbrigade installe et avec laquelle il est testé',
+    prune: 'Nettoyer',
+    pruneHint: 'Supprime les versions d’outils qu’aucun checkout n’utilise plus',
     uninstall: 'Désinstaller',
   },
   startRun: {

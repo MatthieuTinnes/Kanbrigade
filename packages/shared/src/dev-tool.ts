@@ -42,5 +42,7 @@ export const DevTool = z.object({
   system: z.boolean(),
   /** Failure of the last install. */
   error: z.string().optional(),
+  /** What it takes on the disk, once measured (mise: with the tool versions it installed). */
+  sizeBytes: z.number().optional(),
 })
 export type DevTool = z.infer<typeof DevTool>

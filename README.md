@@ -93,7 +93,8 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
    for `gh` and `glab` (last onboarding step, or Settings › Forges and CI): official binaries at
    pinned versions and SHA-256 checksums (`apps/server/src/dev-tools/versions.json`), installed into
    `DATA_DIR/tools/bin/` and added to the PATH of the server and the agents. A `gh` or `glab`
-   already on the server is used as is.
+   already on the server is used as is; the settings warn when it is older than the version
+   Kanbrigade installs (and is tested with). The settings show what each tool takes on the disk.
 6. **Project tools**: a project can enable [mise](https://mise.jdx.dev). Before a dev or review
    agent, Kanbrigade then installs into `DATA_DIR/tools/mise/` the versions of Node, Python,
    Java… the repository asks for (`.nvmrc`, `.python-version`, `.tool-versions`, `mise.toml`), and
@@ -104,7 +105,9 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
    `.tool-versions`). mise itself (binary and SHA-256 checksum pinned in
    `apps/server/src/dev-tools/versions.json`) is
    installed into `DATA_DIR/tools/bin/` with the first project that enables it, and is updated in
-   Settings › Development tools.
+   Settings › Development tools. Its size there includes the tool versions it installed; “Clean
+   up” runs `mise prune`, which removes those no checkout uses anymore (deleted worktrees),
+   refused while a run or a preview is active.
    - _Android SDK_ (project option, Linux x64 server): command-line tools and Temurin JDK 17, at
      the versions and checksums pinned in `apps/server/src/dev-tools/versions.json` (JDK) and
      `apps/server/src/dev-tools/android-sdk.ts` (command-line tools), installed

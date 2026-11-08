@@ -67,6 +67,7 @@ export function chromiumInstaller(root: string): DevToolInstaller {
       await pruneVersions(dir)
     },
     prune: () => pruneVersions(dir),
+    diskPaths: () => [dir],
   }
 }
 

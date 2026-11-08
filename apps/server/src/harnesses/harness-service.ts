@@ -23,7 +23,8 @@ import type { FastifyBaseLogger } from 'fastify'
 import type { TmuxSessions } from '../agents/tmux.js'
 import { InstallTracker } from '../dev-tools/install-tracker.js'
 import type { EventBus } from '../events/event-bus.js'
-import { exec, tryExec } from '../lib/exec.js'
+import { diskUsage } from '../lib/disk-usage.js'
+import { exec } from '../lib/exec.js'
 import { conflict } from '../lib/http-error.js'
 import { AcpProcess, isAuthError } from './acp-process.js'
 import { HARNESS_DEFINITIONS, type HarnessDefinition } from './catalog.js'
@@ -260,12 +261,6 @@ function sessionModels(options: unknown): AgentModel[] {
     .flatMap((o) => ('group' in o ? o.options : [o]))
     .filter((o) => o.value !== 'default')
     .map((o) => ({ value: o.value, label: o.name, description: o.description ?? undefined }))
-}
-
-async function diskUsage(dir: string): Promise<number | undefined> {
-  const out = await tryExec('du', ['-sb', dir], { timeoutMs: 30_000 })
-  const bytes = Number(out?.split('\t')[0])
-  return Number.isFinite(bytes) ? bytes : undefined
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
