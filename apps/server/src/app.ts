@@ -43,6 +43,7 @@ import { PreviewService } from './previews/preview-service.js'
 import { previewRoutes, previewSocketRoutes } from './previews/routes.js'
 import { ProjectService } from './projects/project-service.js'
 import { projectRoutes } from './projects/routes.js'
+import { WorktreeCleaner } from './projects/worktree-cleaner.js'
 import { Workspaces } from './projects/workspaces.js'
 import { healthRoutes } from './routes/health.js'
 import { RunService } from './runs/run-service.js'
@@ -187,8 +188,18 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     config.port,
     app.log,
   )
+  const worktreeCleaner = new WorktreeCleaner(
+    projects,
+    tickets,
+    runs,
+    workspaces,
+    previews,
+    events,
+    app.log,
+  )
   new AppriseNotifier(events, settings, app.log)
   app.addHook('onClose', async () => {
+    await worktreeCleaner.stop()
     await previews.shutdown()
     await browser.shutdown()
     await forge.stop()
@@ -263,6 +274,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     forge.start()
     await runs.recover()
     chat.recover()
+    worktreeCleaner.start()
   })
 
   return app
