@@ -1,9 +1,9 @@
 {
   "mise": {
-    "version": "2026.11.4",
+    "version": "2026.11.5",
     "sha256": {
-      "x64": "0296d9cba9324106d4e0962bb94a2072902f3658813aeb3b09504947bb8ddc2b",
-      "arm64": "219d1daa41d110ed004b6a9c4029000046b23b3498f45d17c7897a166177e80b"
+      "x64": "7a5b051d6f17d335c502f8047a5175cf3103f347d91942771c60da4e302ebcb0",
+      "arm64": "3cb907fc1d3f033afab40b4a8efca4fd71440bf91b63bfca3beb3302b0f3a6d5"
     }
   },
   "gh": {
