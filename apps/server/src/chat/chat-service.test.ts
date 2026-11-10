@@ -4,7 +4,13 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import type { ChatEvent, Conversation, ConversationMatch, Ticket } from '@kanbrigade/shared'
+import type {
+  ChatEvent,
+  Conversation,
+  ConversationMatch,
+  Ticket,
+  UsageStats,
+} from '@kanbrigade/shared'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildApp, type App } from '../app.js'
 import { config } from '../config.js'
@@ -75,6 +81,10 @@ class FakeChatRunner implements ChatRunner {
             multiSelect: false,
           })
           ctx.emit('text', `Réponse : ${answer}`)
+        } else if (text.includes('USAGE')) {
+          ctx.addUsage?.({ input: 120, output: 30, cacheRead: 500 })
+          ctx.setCost(0.25)
+          ctx.emit('text', 'Fait.')
         } else if (text.includes('SLOW')) {
           await new Promise((_, reject) =>
             signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }),
@@ -511,5 +521,30 @@ describe('skills of the chat agent', () => {
       e.text.startsWith('Skills installés'),
     )
     expect(reports).toHaveLength(1)
+  })
+})
+
+describe('consommation du chat', () => {
+  it('enregistre les tokens de chaque tour dans la consommation', async () => {
+    const { id: usageId } = (
+      await post('/api/projects/carnet/conversations', {})
+    ).json<Conversation>()
+    await say(usageId, 'USAGE')
+    await say(usageId, 'USAGE')
+    const stats = await get<UsageStats>('/api/usage?projectId=carnet')
+    expect(stats.bySource.find((s) => s.source === 'chat')?.tokens).toEqual({
+      input: 240,
+      output: 60,
+      cacheRead: 1000,
+    })
+    expect(stats.byProfile).toContainEqual(
+      expect.objectContaining({ source: 'chat', profile: 'chat' }),
+    )
+    expect(stats.totals.costUsd).toBeGreaterThan(0)
+    // The turns are rows of their own, and go with the conversation.
+    expect(
+      (await app.inject({ method: 'DELETE', url: `/api/conversations/${usageId}` })).statusCode,
+    ).toBe(204)
+    expect((await get<UsageStats>('/api/usage?projectId=carnet')).totals.tokens.input).toBe(0)
   })
 })

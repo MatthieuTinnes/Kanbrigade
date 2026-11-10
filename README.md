@@ -217,6 +217,18 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
     estimated cost and its tokens (input ↓ / output ↑, cache and reasoning breakdown in a tooltip),
     summed over all its turns, resumes included. They come from the harness in asynchronous mode
     (ACP `usage`); “—” in synchronous mode or when the harness does not provide them.
+    - _Usage screen_ (“Usage” in the sidebar, `/usage`, API `GET /api/usage`): tokens and
+      estimated cost of the runs **and of the chat**, over 7, 30 (default), 90 days or everything,
+      for all projects or one (`?period=` and `?projectId=` in the URL). It shows summary tiles, a
+      daily histogram (input/output), and tables by project, agent profile, model and the ten
+      costliest tickets, each with its share. Days follow the browser’s time zone. Limits: only what
+      the harness reports is counted (a run in synchronous mode or from a harness without `usage`
+      has no tokens and is flagged as partial data); cache tokens are shown apart and left out of
+      the shares and the sort; a run is dated by its start, a chat turn by its own time, but the
+      chat only knows a conversation’s total cost, filed under the day of its last activity (an
+      approximation); and the screen reads what is in the database, so deleting a project or a
+      conversation removes its usage, and there is no separate history. It loads when opened and
+      when the filters change, without live updates.
 12. **Forge tracking** (Octokit, `@gitbeaker/rest`): by regular polling, no webhooks. For each
     ticket in Dev or Review, the server reads the PR/MR (found by its branch if the agent did not
     pass it), the state of the CI jobs and the artifacts. The first APK found in an artifact is

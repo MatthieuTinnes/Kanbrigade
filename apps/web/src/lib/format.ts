@@ -156,3 +156,16 @@ export function fileSize(bytes: number, locale = currentLocale()): string {
   if (mb >= 1024) return t('format.gigabytes', { n: format.format(mb / 1024) }, { locale })
   return t('format.megabytes', { n: format.format(mb) }, { locale })
 }
+
+/** "42 %" / « 42 % » from a ratio; "—" when there is nothing to share. */
+export function percent(ratio: number, locale = currentLocale()): string {
+  if (!Number.isFinite(ratio)) return '—'
+  return numberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(ratio)
+}
+
+/** "Oct 12" for a `YYYY-MM-DD` day, whatever the time zone of the browser. */
+export function dayShort(day: string, locale = currentLocale()): string {
+  return dateFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
+    new Date(`${day}T00:00:00Z`),
+  )
+}
