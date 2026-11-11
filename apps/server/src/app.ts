@@ -60,7 +60,8 @@ import { runRoutes } from './runs/routes.js'
 import { settingsRoutes } from './settings/routes.js'
 import { SettingsService } from './settings/settings-service.js'
 import { skillRoutes } from './skills/routes.js'
-import { SkillService } from './skills/skill-service.js'
+import { SkillLibraries } from './skills/skill-service.js'
+import { userSkillsDir } from './lib/user-dirs.js'
 import { systemRoutes } from './system/routes.js'
 import { usageRoutes } from './usage/routes.js'
 import { UsageService } from './usage/usage-service.js'
@@ -122,8 +123,8 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
   const tmux = new TmuxSessions()
   const harnesses = new HarnessService(config.harnessesDir, events, tmux, app.log)
   addToolsToPath(config.toolsDir)
-  applyGitCredentials(settings.get())
-  settings.onUpdate(applyGitCredentials)
+  applyGitCredentials(settings.instance())
+  settings.onUpdate(() => applyGitCredentials(settings.instance()))
   applyMiseSettings(join(config.toolsDir, 'mise'), [config.reposDir, config.worktreesDir])
   const clis = new ForgeCliService(config.toolsDir, events, tmux, settings, app.log)
   const devTools = new DevToolService(config.toolsDir, events, app.log)
@@ -139,15 +140,28 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     settings,
   )
   // A profile some project's columns still launch cannot leave the library.
-  settings.guard((patch) => {
-    if (patch.agentProfiles) projects.assertProfilesKept(withBuiltinProfiles(patch.agentProfiles))
+  settings.guard((patch, userId) => {
+    if (patch.agentProfiles) {
+      projects.assertProfilesKept(withBuiltinProfiles(patch.agentProfiles), userId)
+    }
   })
   // A server deleted from the MCP catalog disappears from the projects.
-  settings.onUpdate((s) => void projects.pruneMcpServers(s.mcpServers.map((server) => server.name)))
-  const skills = new SkillService(db, events, config.skillsDir, () => settings.get())
+  settings.onUpdate(
+    (s, userId) =>
+      void projects.pruneMcpServers(
+        s.mcpServers.map((server) => server.name),
+        userId,
+      ),
+  )
+  const skills = new SkillLibraries(
+    db,
+    events,
+    (userId) => userSkillsDir(config, userId),
+    () => settings.instance(),
+  )
   // A skill deleted from the library disappears from the projects.
   events.subscribe((event) => {
-    if (event.type === 'skill.deleted') void projects.pruneSkill(event.name)
+    if (event.type === 'skill.deleted') void projects.pruneSkill(event.name, event.userId)
   })
   const tickets = new TicketService(projects, events)
   const forge = new ForgeService(
@@ -244,7 +258,13 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     devTools,
     log: app.log,
   })
-  new AppriseNotifier(events, settings, app.log)
+  /** Who owns what an event is about: the WebSocket and the notifications follow it. */
+  const audience = {
+    ownerOf: (id: string) => projects.ownerOf(id),
+    projectOfRun: (id: string) => runs.projectOfRun(id),
+    projectOfConversation: (id: string) => chat.projectOf(id),
+  }
+  new AppriseNotifier(events, settings, app.log, audience)
   app.addHook('onClose', async () => {
     await archiver.stop()
     await worktreeCleaner.stop()
@@ -303,11 +323,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
   )
   await app.register(wsRoutes, {
     events,
-    audience: {
-      ownerOf: (id) => projects.ownerOf(id),
-      projectOfRun: (id) => runs.projectOfRun(id),
-      projectOfConversation: (id) => chat.projectOf(id),
-    },
+    audience,
   })
   await app.register(terminalRoutes, { runs, harnesses, clis })
   await app.register(previewSocketRoutes, { previews })

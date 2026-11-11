@@ -41,7 +41,7 @@ const image = (data: string, mimeType: string) => ({
 function buildServer(runs: RunService, run: AgentRun): McpServer {
   const { id: runId, mode } = run
   const server = new McpServer({ name: 'kanbrigade', version: '0.0.0' })
-  const tools = new Set(profileTools(runs.profile(run.role), mode))
+  const tools = new Set(profileTools(runs.profile(run.projectId, run.role), mode))
 
   server.registerTool(
     'get_ticket',

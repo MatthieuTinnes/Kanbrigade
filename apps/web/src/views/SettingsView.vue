@@ -248,11 +248,15 @@ async function logout() {
               <input
                 id="par"
                 v-model.number="form.parallelism"
+                :disabled="!auth.isAdmin"
                 class="input"
                 type="number"
                 min="1"
                 max="16"
               />
+              <span v-if="!auth.isAdmin" class="status neutral">{{
+                $t('settings.instanceHint')
+              }}</span>
             </div>
             <div class="field">
               <label for="iso">{{ $t('settings.isolation') }}</label>
@@ -318,12 +322,14 @@ async function logout() {
         <section id="forges" class="card panel">
           <h2>{{ $t('settings.forges') }}</h2>
           <ToolInstallList v-bind="forgeCliInstalls" manage />
+          <p v-if="!auth.isAdmin" class="hint">{{ $t('settings.instanceHint') }}</p>
           <div class="grid">
             <div class="field">
               <label for="gh">{{ $t('settings.githubToken') }}</label>
               <input
                 id="gh"
                 v-model="form.githubToken"
+                :disabled="!auth.isAdmin"
                 class="input"
                 type="password"
                 autocomplete="off"
@@ -341,6 +347,7 @@ async function logout() {
               <input
                 id="gl"
                 v-model="form.gitlabUrl"
+                :disabled="!auth.isAdmin"
                 class="input"
                 type="text"
                 :placeholder="$t('settings.gitlabUrlPlaceholder')"
@@ -351,6 +358,7 @@ async function logout() {
               <input
                 id="glt"
                 v-model="form.gitlabToken"
+                :disabled="!auth.isAdmin"
                 class="input"
                 type="password"
                 autocomplete="off"
@@ -364,7 +372,12 @@ async function logout() {
             </div>
             <div class="field">
               <label for="poll">{{ $t('settings.ciPoll') }}</label>
-              <select id="poll" v-model.number="form.ciPollMinutes" class="input">
+              <select
+                id="poll"
+                v-model.number="form.ciPollMinutes"
+                class="input"
+                :disabled="!auth.isAdmin"
+              >
                 <option :value="2">{{ $t('settings.everyMinutes', { n: 2 }) }}</option>
                 <option :value="5">{{ $t('settings.everyMinutes', { n: 5 }) }}</option>
                 <option :value="15">{{ $t('settings.everyMinutes', { n: 15 }) }}</option>
@@ -459,11 +472,15 @@ async function logout() {
             <input
               id="public-url"
               v-model="form.publicUrl"
+              :disabled="!auth.isAdmin"
               class="input mono"
               type="url"
               placeholder="http://192.168.1.20:3000"
             />
             <span class="status neutral">{{ $t('settings.publicUrlHint') }}</span>
+            <span v-if="!auth.isAdmin" class="status neutral">{{
+              $t('settings.instanceHint')
+            }}</span>
           </div>
           <p class="hint">{{ $t('settings.pwaHint') }}</p>
         </section>

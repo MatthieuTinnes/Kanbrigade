@@ -10,12 +10,12 @@ import {
   type GitSkillScan,
   type GitSkillsBody,
   type ImportGitSkillsBody,
-  type Settings,
+  type InstanceSettings,
   type Skill,
   type SkillDetail,
   type SkillSource,
 } from '@kanbrigade/shared'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import type { Db } from '../db/client.js'
 import { skills as skillsTable } from '../db/schema.js'
 import type { EventBus } from '../events/event-bus.js'
@@ -50,9 +50,35 @@ interface Staged {
 
 const badRequest = (message: string) => new HttpError(400, message)
 
+/** Forge settings the git imports authenticate with. */
+type ForgeSettings = Pick<InstanceSettings, 'githubToken' | 'gitlabUrl' | 'gitlabToken'>
+
 /**
- * Library of agent skills: one folder per skill in `dir`, its origin in SQLite. Changes are
- * serialized, and a skill's folder is replaced in one rename.
+ * The skill library of each user, created on first use: `dirOf` gives its folder.
+ */
+export class SkillLibraries {
+  readonly #libraries = new Map<string, SkillService>()
+
+  constructor(
+    private readonly db: Db,
+    private readonly events: EventBus,
+    private readonly dirOf: (userId: string) => string,
+    private readonly settings: () => ForgeSettings,
+  ) {}
+
+  of(userId: string): SkillService {
+    let library = this.#libraries.get(userId)
+    if (!library) {
+      library = new SkillService(this.db, this.events, this.dirOf(userId), this.settings, userId)
+      this.#libraries.set(userId, library)
+    }
+    return library
+  }
+}
+
+/**
+ * Library of agent skills of a user: one folder per skill in `dir`, its origin in SQLite.
+ * Changes are serialized, and a skill's folder is replaced in one rename.
  */
 export class SkillService {
   #queue: Promise<unknown> = Promise.resolve()
@@ -62,7 +88,8 @@ export class SkillService {
     private readonly db: Db,
     private readonly events: EventBus,
     private readonly dir: string,
-    private readonly settings: () => Settings,
+    private readonly settings: () => ForgeSettings,
+    private readonly userId: string,
   ) {
     this.#installer = new SkillInstaller(dir)
   }
@@ -86,7 +113,7 @@ export class SkillService {
   }
 
   async list(): Promise<Skill[]> {
-    const rows = this.db.select().from(skillsTable).all()
+    const rows = this.db.select().from(skillsTable).where(this.#mine()).all()
     const skills = await Promise.all(rows.map((row) => this.#toSkill(row)))
     return skills.sort((a, b) => a.name.localeCompare(b.name))
   }
@@ -136,8 +163,8 @@ export class SkillService {
     return this.#serialize(async () => {
       this.#row(name)
       await rm(join(this.dir, name), { recursive: true, force: true })
-      this.db.delete(skillsTable).where(eq(skillsTable.name, name)).run()
-      this.events.publish({ type: 'skill.deleted', name })
+      this.db.delete(skillsTable).where(this.#mine(name)).run()
+      this.events.publish({ type: 'skill.deleted', userId: this.userId, name })
     })
   }
 
@@ -265,11 +292,14 @@ export class SkillService {
     const updatedAt = new Date().toISOString()
     this.db
       .insert(skillsTable)
-      .values({ name, source, updatedAt })
-      .onConflictDoUpdate({ target: skillsTable.name, set: { source, updatedAt } })
+      .values({ userId: this.userId, name, source, updatedAt })
+      .onConflictDoUpdate({
+        target: [skillsTable.userId, skillsTable.name],
+        set: { source, updatedAt },
+      })
       .run()
     const skill = await this.#toSkill(this.#row(name))
-    this.events.publish({ type: 'skill.updated', skill })
+    this.events.publish({ type: 'skill.updated', userId: this.userId, skill })
     return skill
   }
 
@@ -347,12 +377,19 @@ export class SkillService {
     return this.db
       .select({ name: skillsTable.name })
       .from(skillsTable)
+      .where(this.#mine())
       .all()
       .map((row) => row.name)
   }
 
+  /** Rows of this library, or its skill of this name. */
+  #mine(name?: string) {
+    const library = eq(skillsTable.userId, this.userId)
+    return name === undefined ? library : and(library, eq(skillsTable.name, name))
+  }
+
   #row(name: string): Row {
-    const row = this.db.select().from(skillsTable).where(eq(skillsTable.name, name)).get()
+    const row = this.db.select().from(skillsTable).where(this.#mine(name)).get()
     if (!row) throw notFound(`Skill « ${name} »`)
     return row
   }

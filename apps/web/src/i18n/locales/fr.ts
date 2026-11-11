@@ -1168,6 +1168,7 @@ export const fr = {
       review: 'Une review est terminée',
       ticketMoved: 'Un ticket change de colonne',
     },
+    instanceHint: 'Réglé pour toute l’instance par les administrateurs.',
     signedInAs: 'Connecté en tant que {name} ({login})',
     roles: { admin: 'Administrateur', user: 'Utilisateur' },
     ssoHint:

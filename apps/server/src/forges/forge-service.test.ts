@@ -132,9 +132,16 @@ beforeEach(() => {
   service = new ForgeService(
     db,
     bus,
-    { list: () => [project], get: () => project } as unknown as ProjectService,
+    {
+      list: () => [project],
+      get: () => project,
+      ownerOf: () => 'default',
+    } as unknown as ProjectService,
     tickets as unknown as TicketService,
-    { get: () => DEFAULT_SETTINGS } as unknown as SettingsService,
+    {
+      instance: () => DEFAULT_SETTINGS,
+      forUser: () => DEFAULT_SETTINGS,
+    } as unknown as SettingsService,
     apksDir,
     { warn: () => undefined } as unknown as FastifyBaseLogger,
     async () => forge,
@@ -229,7 +236,9 @@ describe('ForgeService.createRepository', () => {
       new EventBus(),
       projects as unknown as ProjectService,
       {} as TicketService,
-      { get: () => ({ ...DEFAULT_SETTINGS, githubToken: 'jeton' }) } as unknown as SettingsService,
+      {
+        instance: () => ({ ...DEFAULT_SETTINGS, githubToken: 'jeton' }),
+      } as unknown as SettingsService,
       apksDir,
       { info: () => undefined, warn: () => undefined } as unknown as FastifyBaseLogger,
     )

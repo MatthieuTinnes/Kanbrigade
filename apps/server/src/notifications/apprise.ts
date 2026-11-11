@@ -1,5 +1,6 @@
-import type { ServerEvent } from '@kanbrigade/shared'
+import type { ServerEvent, Settings } from '@kanbrigade/shared'
 import type { FastifyBaseLogger } from 'fastify'
+import { eventAudience, type AudienceLookups } from '../events/audience.js'
 import type { EventBus } from '../events/event-bus.js'
 import type { SettingsService } from '../settings/settings-service.js'
 
@@ -18,12 +19,16 @@ export class AppriseNotifier {
     events: EventBus,
     private readonly settings: SettingsService,
     private readonly log: FastifyBaseLogger,
+    private readonly audience: AudienceLookups,
   ) {
     events.subscribe((event) => void this.#handle(event))
   }
 
+  /** Notifies the owner of the event's project, through their own Apprise settings. */
   async #handle(event: ServerEvent) {
-    const settings = this.settings.get()
+    const owner = eventAudience(event, this.audience)
+    if (typeof owner !== 'string') return
+    const settings = this.settings.forUser(owner)
     if (!settings.appriseUrl || (!settings.appriseUrls && !settings.appriseKey)) return
     const notification = this.#format(event, settings.notifyOn, settings.publicUrl)
     if (!notification) return
@@ -53,7 +58,7 @@ export class AppriseNotifier {
 
   #format(
     event: ServerEvent,
-    on: ReturnType<SettingsService['get']>['notifyOn'],
+    on: Settings['notifyOn'],
     publicUrl: string,
   ): Notification | undefined {
     switch (event.type) {

@@ -46,6 +46,25 @@ export const Settings = z.object({
 })
 export type Settings = z.infer<typeof Settings>
 
+/**
+ * Settings of the whole instance, set by the administrators in the multi-user mode; every other
+ * setting is each user's own. The forge tokens stay the instance's until each user gets their
+ * own forge accounts.
+ */
+export const INSTANCE_SETTING_KEYS = [
+  'parallelism',
+  'ciPollMinutes',
+  'publicUrl',
+  'githubToken',
+  'gitlabUrl',
+  'gitlabToken',
+] as const satisfies readonly (keyof Settings)[]
+export type InstanceSettingKey = (typeof INSTANCE_SETTING_KEYS)[number]
+export type InstanceSettings = Pick<Settings, InstanceSettingKey>
+
+export const isInstanceSetting = (key: string): key is InstanceSettingKey =>
+  (INSTANCE_SETTING_KEYS as readonly string[]).includes(key)
+
 export const DEFAULT_SETTINGS: Settings = {
   language: DEFAULT_LOCALE,
   parallelism: 4,

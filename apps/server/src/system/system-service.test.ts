@@ -73,7 +73,7 @@ beforeAll(async () => {
       migrationsDir: join(root, 'no-migrations'),
       internalUrl: 'http://127.0.0.1:3000',
     },
-    settings: { get: () => ({ parallelism: 3 }) as never },
+    settings: { instance: () => ({ parallelism: 3 }) as never },
     projects: { list: () => [project] },
     tickets: { list: async () => tickets },
     workspaces,
