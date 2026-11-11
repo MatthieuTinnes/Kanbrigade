@@ -462,7 +462,18 @@ if the SSO supports the RP-initiated logout), then set:
   provider keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`…) only serve the first admin: they are
   emptied for the other users' processes. Gradle's cache stays shared.
 - Still shared by every user: the installed tools (harnesses, `gh`, `glab`, mise, Android SDK,
-  Chromium).
+  Chromium). **Only the admins install, update and remove them**; every user logs their own
+  account in. A project enabling mise or the Android SDK still installs it with its first agent.
+- **Administration** (Users page, admins only): the users with their role, projects and last
+  login. Since the accounts come from the SSO, an admin can **disable** a user (login refused,
+  sessions closed, agents stopped, queued runs held; projects and settings kept) and enable
+  them again, or **delete** them with everything they own: projects and their files, settings,
+  skills, HOME with their harness and forge logins (their repositories on the forges are not
+  touched). An admin can neither disable nor delete their own account, and the account taken
+  over from the single-user mode cannot be deleted.
+- **Agents in parallel per user** (Settings › Harnesses, instance setting `maxRunsPerUser`):
+  within the instance's limit, so that one user does not take the whole queue; 0: no limit per
+  user.
 - **Limit**: every process still runs as the server's system user. The accounts are kept apart,
   but a user's agent, which runs code, can read the files of another user (HOME, worktrees):
   the multi-user mode suits a team that trusts each other, not strangers.
@@ -531,8 +542,8 @@ preview.
 ## Not done yet
 
 - Merging the PR from Kanbrigade (“Approve and merge”): merge on the forge.
-- User administration in the multi-user mode; per-user system isolation of the agents
-  (system user or container per user).
+- Per-user system isolation of the agents in the multi-user mode (system user or container per
+  user).
 - Mobile pairing by QR code and tokens.
 - Container isolation (dockerode + socket proxy).
 - Automatic commit of the tickets stored in `.kanban/`.

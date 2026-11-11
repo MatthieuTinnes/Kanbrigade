@@ -53,6 +53,8 @@ import {
   type UpdateSettingsBody,
   type UpdateTicketBody,
   UsageStats,
+  UserSummary,
+  type UpdateUserBody,
 } from '@kanbrigade/shared'
 import { z, type ZodType } from 'zod'
 
@@ -97,6 +99,13 @@ export const api = {
   logout: () => request(LogoutResult, '/auth/logout', { method: 'POST' }),
   /** Address of the SSO login, back to `redirect` (a path of the interface) afterwards. */
   loginUrl: (redirect: string) => `/api/auth/login?redirect=${encodeURIComponent(redirect)}`,
+
+  // Users (administrators)
+  listUsers: () => request(z.array(UserSummary), '/users'),
+  updateUser: (id: string, body: UpdateUserBody) =>
+    request(UserSummary, `/users/${encodeURIComponent(id)}`, json('PATCH', body)),
+  deleteUser: (id: string) =>
+    request(z.null(), `/users/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   // System: disk space, tools, activity
   system: () => request(SystemReport, '/system'),

@@ -259,6 +259,7 @@ export const fr = {
     notInstalled: 'non installé',
   },
   nav: {
+    users: 'Utilisateurs',
     board: 'Tableau',
     chat: 'Discuter',
     chatTitle: 'Discussion avec l’agent',
@@ -271,6 +272,7 @@ export const fr = {
     usage: 'Consommation',
   },
   devTools: {
+    askAdmin: 'Pas installé : demandez à un administrateur de l’installer.',
     system: 'déjà présent sur le serveur',
     available: 'v{version} disponible',
     install: 'Installer',
@@ -409,6 +411,7 @@ export const fr = {
     runsActive: 'Exécutions, {n} en cours',
     app: 'Application',
     appSettings: 'Réglages de l’application',
+    usersTitle: 'Utilisateurs de l’instance',
     systemTitle: 'État de la plateforme',
     usageTitle: 'Consommation de tokens et coût',
     mainNav: 'Navigation principale',
@@ -536,12 +539,33 @@ export const fr = {
     screenTitled: 'Écran de la prévisualisation : {title}',
     keyboard: 'Saisie dans la prévisualisation',
   },
+  users: {
+    title: 'Utilisateurs',
+    hint: 'Les comptes viennent du SSO : chacun est créé à sa première connexion, et son rôle suit le groupe des administrateurs. Désactivé, un utilisateur ne peut plus se connecter et ses agents s’arrêtent ; ses projets restent.',
+    columns: {
+      user: 'Utilisateur',
+      role: 'Rôle',
+      projects: 'Projets',
+      lastLogin: 'Dernière connexion',
+      actions: 'Actions',
+    },
+    disabled: 'Désactivé',
+    never: 'jamais',
+    you: 'vous',
+    enable: 'Réactiver',
+    disable: 'Désactiver',
+    delete: 'Supprimer',
+    deleteTitle: 'Supprimer {name} ?',
+    deleteBody:
+      'Ses agents sont arrêtés, puis ses projets ({n}) sont supprimés avec leurs fichiers (clones, worktrees, tickets, historique), ainsi que ses réglages, ses skills et ses comptes des harnais et des forges. Ses dépôts sur les forges ne sont pas touchés. S’il se reconnecte, il repart de zéro.',
+  },
   signIn: {
     action: 'Se connecter',
     redirecting: 'Redirection vers la page de connexion…',
     loggedOut: 'Vous êtes déconnecté.',
     errors: {
       denied: 'Le SSO a refusé la connexion.',
+      disabled: 'Votre compte a été désactivé par un administrateur.',
       forbidden: 'Votre compte n’appartient à aucun des groupes autorisés à utiliser Kanbrigade.',
       expired: 'La connexion a expiré ou a été ouverte dans un autre navigateur : recommencez.',
       failed: 'La connexion au SSO a échoué. Réessayez, ou voyez les journaux du serveur.',
@@ -1168,6 +1192,9 @@ export const fr = {
       review: 'Une review est terminée',
       ticketMoved: 'Un ticket change de colonne',
     },
+    maxRunsPerUser: 'Agents en parallèle par utilisateur',
+    maxRunsPerUserHint:
+      'Dans la limite ci-contre, pour qu’un utilisateur ne prenne pas toute la file ; 0 : pas de limite par utilisateur.',
     instanceHint: 'Réglé pour toute l’instance par les administrateurs.',
     signedInAs: 'Connecté en tant que {name} ({login})',
     roles: { admin: 'Administrateur', user: 'Utilisateur' },

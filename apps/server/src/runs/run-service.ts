@@ -126,6 +126,8 @@ export class RunService {
     private readonly config: Pick<Config, 'internalUrl'>,
     runners: AgentRunner[],
     private readonly log: FastifyBaseLogger,
+    /** A disabled user's runs wait in the queue. */
+    private readonly users: { isDisabled(userId: string): boolean } = { isDisabled: () => false },
   ) {
     this.#runners = new Map(runners.map((r) => [r.kind, r]))
     projects.setStats({
@@ -303,15 +305,25 @@ export class RunService {
     return { ticket, run: started }
   }
 
-  /** Starts the pending runs, within the limit of parallel agents. */
+  /**
+   * Starts the pending runs, within the limit of parallel agents, and of each user's
+   * (`maxRunsPerUser`, 0: none); the runs of a disabled user wait.
+   */
   schedule() {
     if (this.#closing) return
-    const limit = this.settings.instance().parallelism
-    let running = this.db
-      .select({ n: sql<number>`count(*)` })
+    const { parallelism: limit, maxRunsPerUser } = this.settings.instance()
+    const ownerOf = (projectId: string) => this.projects.ownerOf(projectId) ?? DEFAULT_USER_ID
+    const perUser = new Map<string, number>()
+    const runningRows = this.db
+      .select({ projectId: agentRuns.projectId })
       .from(agentRuns)
       .where(and(eq(agentRuns.status, 'running'), eq(agentRuns.mode, 'async')))
-      .get()!.n
+      .all()
+    for (const { projectId } of runningRows) {
+      const owner = ownerOf(projectId)
+      perUser.set(owner, (perUser.get(owner) ?? 0) + 1)
+    }
+    let running = runningRows.length
     const queued = this.db
       .select()
       .from(agentRuns)
@@ -320,9 +332,15 @@ export class RunService {
       .all()
 
     for (const row of queued) {
+      const owner = ownerOf(row.projectId)
+      if (this.users.isDisabled(owner)) continue
       // The sync mode is interactive: it does not queue.
-      if (row.mode === 'async' && running >= limit) continue
-      if (row.mode === 'async') running++
+      if (row.mode === 'async') {
+        const mine = perUser.get(owner) ?? 0
+        if (running >= limit || (maxRunsPerUser > 0 && mine >= maxRunsPerUser)) continue
+        running++
+        perUser.set(owner, mine + 1)
+      }
       this.#update(row.id, { status: 'running', startedAt: row.startedAt ?? now() })
       const run = this.#publishRun(row.id)
       const execution = row.mode === 'sync' ? this.#startSync(run) : this.#execute(run)

@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { ref, useTemplateRef } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 import type { ToolItem } from '@/lib/tools'
+import { useAuthStore } from '@/stores/auth'
 import ConfirmDialog from './ConfirmDialog.vue'
 import TerminalLoginDialog from './TerminalLoginDialog.vue'
 
 /**
  * Tools installed on demand (harnesses, forge CLIs, dev tools): install and, once installed,
- * login. `manage`: update, the tool's other actions and uninstall (settings).
+ * login. `manage`: update, the tool's other actions and uninstall (settings). Installing and
+ * managing are the administrators'; every user logs their own account in.
  */
 const props = defineProps<{
   items: ToolItem[]
@@ -16,6 +18,9 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ connected: [] }>()
+
+const auth = useAuthStore()
+const canManage = computed(() => props.manage && auth.isAdmin)
 
 const login = useTemplateRef<InstanceType<typeof TerminalLoginDialog>>('login')
 const confirm = useTemplateRef<InstanceType<typeof ConfirmDialog>>('confirm')
@@ -47,18 +52,21 @@ async function action(key: string, run: (key: string) => Promise<unknown>) {
         <span class="tool-name">{{ tool.name }}</span>
         <span class="hint">
           {{ tool.details }}
-          <template v-if="manage && tool.updatable">
+          <template v-if="canManage && tool.updatable">
             · {{ $t('devTools.available', { version: tool.targetVersion }) }}</template
           >
         </span>
         <span v-if="tool.notice" class="warn">{{ tool.notice }}</span>
         <span v-if="tool.error" class="bad">{{ tool.error }}</span>
         <span v-if="errors[tool.key]" class="bad" role="alert">{{ errors[tool.key] }}</span>
+        <span v-if="!auth.isAdmin && tool.status === 'absent'" class="hint">{{
+          $t('devTools.askAdmin')
+        }}</span>
       </div>
       <span class="chip" :class="tool.chip.class">{{ tool.chip.label }}</span>
       <div class="tool-actions">
         <button
-          v-if="tool.status === 'absent' || tool.status === 'error'"
+          v-if="auth.isAdmin && (tool.status === 'absent' || tool.status === 'error')"
           type="button"
           class="btn btn-sm btn-primary"
           @click="action(tool.key, props.install)"
@@ -67,7 +75,7 @@ async function action(key: string, run: (key: string) => Promise<unknown>) {
         </button>
         <template v-else-if="tool.status === 'ready'">
           <button
-            v-if="manage && tool.updatable"
+            v-if="canManage && tool.updatable"
             type="button"
             class="btn btn-sm"
             @click="action(tool.key, props.install)"
@@ -83,7 +91,7 @@ async function action(key: string, run: (key: string) => Promise<unknown>) {
           >
             {{ tool.login.label }}
           </button>
-          <template v-if="manage">
+          <template v-if="canManage">
             <button
               v-for="extra in tool.actions"
               :key="extra.label"
@@ -96,7 +104,7 @@ async function action(key: string, run: (key: string) => Promise<unknown>) {
             </button>
           </template>
           <button
-            v-if="manage && tool.removable"
+            v-if="canManage && tool.removable"
             type="button"
             class="btn btn-sm btn-ghost"
             @click="askUninstall(tool)"

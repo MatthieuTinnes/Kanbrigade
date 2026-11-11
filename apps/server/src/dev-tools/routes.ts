@@ -25,13 +25,19 @@ export const devToolRoutes: FastifyPluginAsyncZod<{
 
   app.post(
     '/dev-tools/:id/install',
-    { schema: { tags: ['dev-tools'], params: ToolParams, response: { 202: DevTool } } },
+    {
+      // Tools shared by every user: the administrators install and remove them.
+      config: { admin: true },
+      schema: { tags: ['dev-tools'], params: ToolParams, response: { 202: DevTool } },
+    },
     async (request, reply) => reply.code(202).send(tools.install(request.params.id)),
   )
 
   app.post(
     '/dev-tools/mise/prune',
     {
+      // Tools shared by every user: the administrators install and remove them.
+      config: { admin: true },
       schema: {
         tags: ['dev-tools'],
         description:
@@ -45,6 +51,8 @@ export const devToolRoutes: FastifyPluginAsyncZod<{
   app.delete(
     '/dev-tools/:id',
     {
+      // Tools shared by every user: the administrators install and remove them.
+      config: { admin: true },
       schema: {
         tags: ['dev-tools'],
         params: ToolParams,

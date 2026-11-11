@@ -66,6 +66,8 @@ import { SkillLibraries } from './skills/skill-service.js'
 import { userSkillsDir } from './lib/user-dirs.js'
 import { systemRoutes } from './system/routes.js'
 import { usageRoutes } from './usage/routes.js'
+import { userRoutes } from './users/routes.js'
+import { UserService } from './users/user-service.js'
 import { UsageService } from './usage/usage-service.js'
 import { SystemService } from './system/system-service.js'
 import { terminalRoutes } from './terminal/routes.js'
@@ -202,7 +204,11 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     config,
     options.runners ?? HarnessId.options.map((id) => new AcpRunner(id, harnesses)),
     app.log,
+    { isDisabled: (userId): boolean => users.isDisabled(userId) },
   )
+  const users = new UserService(db, projects, runs, config, app.log)
+  // More agents allowed, in all or per user: the queue may move on.
+  settings.onUpdate(() => runs.schedule())
   const chat = new ChatService(
     db,
     events,
@@ -330,6 +336,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       await api.register(previewRoutes, { previews, projects })
       await api.register(skillRoutes, { skills })
       await api.register(systemRoutes, { system })
+      await api.register(userRoutes, { users })
       await api.register(usageRoutes, { usage: new UsageService(db) })
     },
     { prefix: '/api' },

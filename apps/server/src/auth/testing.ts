@@ -31,6 +31,11 @@ export const IDENTITIES: Record<string, OidcIdentity> = {
     claims: { preferred_username: 'bob', groups: ['devs'] },
   },
   eve: { issuer: OIDC.issuer, subject: 'sub-eve', claims: { preferred_username: 'eve' } },
+  carol: {
+    issuer: OIDC.issuer,
+    subject: 'sub-carol',
+    claims: { preferred_username: 'carol', groups: ['devs'] },
+  },
 }
 
 /** Callback URLs the fake SSO was handed. */

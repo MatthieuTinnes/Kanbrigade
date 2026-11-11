@@ -19,6 +19,8 @@ export const Settings = z.object({
   /** Language of the interface and of the agents (not of the commits: see `git.language`). */
   language: Locale,
   parallelism: z.number().int().min(1).max(16),
+  /** Agents one user may have running at once, within `parallelism`; 0: no limit of their own. */
+  maxRunsPerUser: z.number().int().min(0).max(16),
   /** Model of each harness at the application level; absent or empty: the harness's default. */
   harnessModels: z.partialRecord(HarnessId, z.string()),
   githubToken: z.string(),
@@ -52,6 +54,7 @@ export type Settings = z.infer<typeof Settings>
  */
 export const INSTANCE_SETTING_KEYS = [
   'parallelism',
+  'maxRunsPerUser',
   'ciPollMinutes',
   'publicUrl',
 ] as const satisfies readonly (keyof Settings)[]
@@ -64,6 +67,7 @@ export const isInstanceSetting = (key: string): key is InstanceSettingKey =>
 export const DEFAULT_SETTINGS: Settings = {
   language: DEFAULT_LOCALE,
   parallelism: 4,
+  maxRunsPerUser: 0,
   harnessModels: {},
   githubToken: '',
   gitlabUrl: '',
