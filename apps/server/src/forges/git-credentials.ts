@@ -28,12 +28,21 @@ export function gitCredentialConfig(gitlabUrl: string): [string, string][] {
  * follows the settings.
  */
 export function applyGitCredentials(settings: Pick<Settings, 'gitlabUrl'>) {
+  Object.assign(process.env, gitCredentialEnv(settings))
+}
+
+/**
+ * `GIT_CONFIG_*` variables of the credential helpers for a GitLab instance, after the inherited
+ * ones: passed to a user's processes, they replace the server's for that user's instance.
+ */
+export function gitCredentialEnv(settings: Pick<Settings, 'gitlabUrl'>): Record<string, string> {
   const entries = gitCredentialConfig(gitlabInstance(settings))
+  const env: Record<string, string> = { GIT_CONFIG_COUNT: String(INHERITED + entries.length) }
   entries.forEach(([key, value], i) => {
-    process.env[`GIT_CONFIG_KEY_${INHERITED + i}`] = key
-    process.env[`GIT_CONFIG_VALUE_${INHERITED + i}`] = value
+    env[`GIT_CONFIG_KEY_${INHERITED + i}`] = key
+    env[`GIT_CONFIG_VALUE_${INHERITED + i}`] = value
   })
-  process.env.GIT_CONFIG_COUNT = String(INHERITED + entries.length)
+  return env
 }
 
 /** The server's `GIT_CONFIG_*` variables, to pass on where the environment is not inherited. */

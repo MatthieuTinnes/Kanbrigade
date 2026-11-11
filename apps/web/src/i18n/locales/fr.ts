@@ -1121,7 +1121,7 @@ export const fr = {
       'Le thème ne s’applique qu’à ce navigateur. « Système » suit le thème de l’appareil.',
     harnesses: 'Harnais',
     harnessesHint:
-      'Les outils qui font tourner les agents. Ils s’installent à la demande dans le volume de données, et leurs identifiants restent dans le dossier personnel du serveur.',
+      'Les outils qui font tourner les agents. Ils s’installent à la demande dans le volume de données, pour tous ; chacun y connecte son propre compte, gardé dans son dossier personnel.',
     forges: 'Forges et CI',
     devTools: 'Outils de développement',
     mobile: 'Appareils mobiles',
@@ -1179,7 +1179,7 @@ export const fr = {
     saved: 'Réglages enregistrés',
     uninstallTitle: 'Désinstaller {name} ?',
     uninstallBody:
-      'Ses paquets sont supprimés du volume de données ; ses identifiants restent dans le dossier personnel du serveur. Vous pourrez le réinstaller à tout moment.',
+      'Ses paquets sont supprimés du volume de données ; les identifiants de chaque utilisateur restent dans son dossier personnel. Vous pourrez le réinstaller à tout moment.',
   },
   ticket: {
     apk: {

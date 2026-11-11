@@ -1102,7 +1102,7 @@ export const en: typeof fr = {
     themeHint: 'The theme only applies to this browser. "System" follows the device’s theme.',
     harnesses: 'Harnesses',
     harnessesHint:
-      'The tools that run the agents. They are installed on demand in the data volume, and their credentials stay in the server’s home folder.',
+      'The tools that run the agents. They are installed on demand in the data volume, for everyone; each user logs their own account in, kept in their home folder.',
     forges: 'Forges and CI',
     devTools: 'Development tools',
     mobile: 'Mobile devices',
@@ -1160,7 +1160,7 @@ export const en: typeof fr = {
     saved: 'Settings saved',
     uninstallTitle: 'Uninstall {name}?',
     uninstallBody:
-      'Its packages are removed from the data volume; its credentials stay in the server’s home folder. You can reinstall it at any time.',
+      'Its packages are removed from the data volume; each user’s credentials stay in their home folder. You can reinstall it at any time.',
   },
   ticket: {
     apk: {

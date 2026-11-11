@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  DEFAULT_USER_ID,
   HarnessId,
   type AgentModel,
   type AgentModels,
@@ -20,6 +21,7 @@ import {
   type HarnessCheck,
 } from '@kanbrigade/shared'
 import type { FastifyBaseLogger } from 'fastify'
+import type { Accounts } from '../accounts/accounts.js'
 import type { TmuxSessions } from '../agents/tmux.js'
 import { InstallTracker } from '../dev-tools/install-tracker.js'
 import type { EventBus } from '../events/event-bus.js'
@@ -51,13 +53,16 @@ export interface InstalledHarness {
  */
 export class HarnessService {
   readonly #tracker: InstallTracker<HarnessId, InstalledHarness>
-  readonly #checks = new Map<HarnessId, { at: number; value: Promise<HarnessCheck> }>()
+  /** Checks of each user's login, by `<user>:<harness>`. */
+  readonly #checks = new Map<string, { at: number; value: Promise<HarnessCheck> }>()
 
   constructor(
     private readonly root: string,
     private readonly events: EventBus,
     private readonly tmux: TmuxSessions,
     log: FastifyBaseLogger,
+    /** Each user logs their own provider account in, in their HOME. */
+    private readonly accounts: Pick<Accounts, 'env' | 'home'>,
   ) {
     this.#tracker = new InstallTracker('harness', log, (id) =>
       this.events.publish({ type: 'harness.updated', harness: this.get(id) }),
@@ -141,7 +146,7 @@ export class HarnessService {
       await symlink(versionDir, link)
       await rename(link, join(harnessDir, 'current'))
       const sizeBytes = await diskUsage(target)
-      this.#checks.delete(id)
+      this.#forgetChecks(id)
       return { definition, dir: target, version: definition.version, sizeBytes }
     } catch (error) {
       await rm(target, { recursive: true, force: true })
@@ -158,7 +163,7 @@ export class HarnessService {
   async uninstall(id: HarnessId, inUse?: string): Promise<Harness> {
     this.#tracker.assertIdle(id)
     if (inUse) throw conflict(inUse)
-    this.#checks.delete(id)
+    this.#forgetChecks(id)
     await rm(join(this.root, id), { recursive: true, force: true })
     this.#tracker.uninstalled(id)
     return this.get(id)
@@ -168,23 +173,33 @@ export class HarnessService {
    * Opens an ACP session without sending a message: the harness says whether it is logged in
    * and offers its models. Kept for an hour if the login is good.
    */
-  check(id: HarnessId, force = false): Promise<HarnessCheck> {
-    const cached = this.#checks.get(id)
+  check(id: HarnessId, userId: string, force = false): Promise<HarnessCheck> {
+    const key = `${userId}:${id}`
+    const cached = this.#checks.get(key)
     if (!force && cached && Date.now() - cached.at < CHECK_TTL_MS) return cached.value
-    const value = this.#check(id).then((result) => {
-      if (!result.authenticated) this.#checks.delete(id)
+    const value = this.#check(id, userId).then((result) => {
+      if (!result.authenticated) this.#checks.delete(key)
       return result
     })
-    this.#checks.set(id, { at: Date.now(), value })
+    this.#checks.set(key, { at: Date.now(), value })
     return value
   }
 
-  async #check(id: HarnessId): Promise<HarnessCheck> {
+  /** Forgets every user's check of a harness (install, update, removal). */
+  #forgetChecks(id: HarnessId) {
+    for (const key of this.#checks.keys()) if (key.endsWith(`:${id}`)) this.#checks.delete(key)
+  }
+
+  async #check(id: HarnessId, userId: string): Promise<HarnessCheck> {
     const installed = this.installed(id)
     if (!installed) return { authenticated: false, error: 'Harnais non installé', models: [] }
     const { definition, dir } = installed
     const cwd = await mkdtemp(join(tmpdir(), 'kanbrigade-check-'))
-    const agent = new AcpProcess(definition.acp(dir, {}), cwd)
+    const launch = definition.acp(dir, {})
+    const agent = new AcpProcess(
+      { ...launch, env: { ...launch.env, ...this.accounts.env(userId) } },
+      cwd,
+    )
     try {
       await withTimeout(agent.initialize(false), 60_000)
       const session = await withTimeout(
@@ -208,38 +223,39 @@ export class HarnessService {
     }
   }
 
-  /** Models of the ready harnesses (empty lists for those that do not answer). */
-  async models(): Promise<AgentModels> {
+  /** Models of the ready harnesses for a user (empty lists for those that do not answer). */
+  async models(userId: string): Promise<AgentModels> {
     const entries = await Promise.all(
-      this.ready().map(async (id) => [id, (await this.check(id)).models] as const),
+      this.ready().map(async (id) => [id, (await this.check(id, userId)).models] as const),
     )
     return Object.fromEntries(entries)
   }
 
   // ── Provider login (terminal) ────────────────────────────────────────────
 
-  static loginSession(id: HarnessId): string {
-    return `kb-login-${id}`
+  /** tmux session of a user's login (the `default` user keeps the name it had). */
+  static loginSession(id: HarnessId, userId: string): string {
+    return userId === DEFAULT_USER_ID ? `kb-login-${id}` : `kb-login-${userId}-${id}`
   }
 
-  /** Starts the harness's login command in tmux; the UI attaches to it. */
-  async startLogin(id: HarnessId): Promise<string> {
+  /** Starts the harness's login command in tmux for a user, in their HOME; the UI attaches to it. */
+  async startLogin(id: HarnessId, userId: string): Promise<string> {
     const installed = this.installed(id)
     if (!installed) throw conflict('Harnais non installé')
-    const name = HarnessService.loginSession(id)
+    const name = HarnessService.loginSession(id, userId)
     await this.tmux.kill(name)
     await this.tmux.start({
       name,
       cwd: installed.dir,
       command: [installed.definition.cli(installed.dir), ...installed.definition.login],
-      env: { TERM: 'xterm-256color' },
+      env: { TERM: 'xterm-256color', ...this.accounts.env(userId) },
     })
-    this.#checks.delete(id)
+    this.#checks.delete(`${userId}:${id}`)
     return name
   }
 
-  async loginAlive(id: HarnessId): Promise<boolean> {
-    return this.tmux.has(HarnessService.loginSession(id))
+  async loginAlive(id: HarnessId, userId: string): Promise<boolean> {
+    return this.tmux.has(HarnessService.loginSession(id, userId))
   }
 }
 

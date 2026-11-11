@@ -15,10 +15,12 @@ import {
 } from 'fastify-type-provider-zod'
 import {
   ACTIVE_RUN_STATUSES,
+  DEFAULT_USER_ID,
   HarnessId,
   MAX_ATTACHMENT_SIZE,
   withBuiltinProfiles,
 } from '@kanbrigade/shared'
+import { Accounts } from './accounts/accounts.js'
 import { AcpRunner } from './agents/acp-runner.js'
 import { AuthService } from './auth/auth-service.js'
 import { OpenIdProvider, type OidcProvider } from './auth/oidc.js'
@@ -120,15 +122,21 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
 
   const events = new EventBus()
   const settings = new SettingsService(db)
+  // Each user's HOME and git credentials: their harness and forge accounts.
+  const accounts = new Accounts(config, settings)
   const tmux = new TmuxSessions()
-  const harnesses = new HarnessService(config.harnessesDir, events, tmux, app.log)
+  const harnesses = new HarnessService(config.harnessesDir, events, tmux, app.log, accounts)
   addToolsToPath(config.toolsDir)
-  applyGitCredentials(settings.instance())
-  settings.onUpdate(() => applyGitCredentials(settings.instance()))
+  // The server's own git operations: the default user's GitLab instance.
+  applyGitCredentials(settings.forUser(DEFAULT_USER_ID))
+  settings.onUpdate((s, userId) => userId === DEFAULT_USER_ID && applyGitCredentials(s))
   applyMiseSettings(join(config.toolsDir, 'mise'), [config.reposDir, config.worktreesDir])
-  const clis = new ForgeCliService(config.toolsDir, events, tmux, settings, app.log)
+  const clis = new ForgeCliService(config.toolsDir, events, tmux, settings, accounts, app.log)
   const devTools = new DevToolService(config.toolsDir, events, app.log)
-  const workspaces = new Workspaces(config.reposDir, config.worktreesDir)
+  /** Accounts of a project's owner, for the processes run for the project. */
+  const ownerEnv = (projectId: string): Record<string, string> =>
+    accounts.env(projects.ownerOf(projectId) ?? DEFAULT_USER_ID)
+  const workspaces = new Workspaces(config.reposDir, config.worktreesDir, ownerEnv)
   const projects = new ProjectService(
     db,
     events,
@@ -157,7 +165,8 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     db,
     events,
     (userId) => userSkillsDir(config, userId),
-    () => settings.instance(),
+    (userId) => settings.forUser(userId),
+    (userId) => accounts.cli(userId),
   )
   // A skill deleted from the library disappears from the projects.
   events.subscribe((event) => {
@@ -170,6 +179,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     projects,
     tickets,
     settings,
+    accounts,
     config.apksDir,
     app.log,
     options.forgeConnector,
@@ -183,6 +193,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     forge,
     workspaces,
     settings,
+    accounts,
     tmux,
     harnesses,
     devTools,
@@ -200,6 +211,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     forge,
     workspaces,
     settings,
+    accounts,
     options.chatRunner ?? new AcpChatRunner(harnesses),
     skills,
     config,
@@ -230,6 +242,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     config.previewsDir,
     config.port,
     app.log,
+    ownerEnv,
   )
   const worktreeCleaner = new WorktreeCleaner(
     projects,

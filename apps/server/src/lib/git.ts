@@ -5,8 +5,8 @@ import { CommandError, exec, tryExec } from './exec.js'
  * Environment read on every call: PATH (`gh`, `glab`) and credential helpers are
  * completed at server startup.
  */
-function gitEnv(): NodeJS.ProcessEnv {
-  return { ...process.env, GIT_TERMINAL_PROMPT: '0' }
+function gitEnv(env: Record<string, string> = {}): NodeJS.ProcessEnv {
+  return { ...process.env, GIT_TERMINAL_PROMPT: '0', ...env }
 }
 
 /** Hints for the most common authentication failures of the clone. */
@@ -21,20 +21,27 @@ const CLONE_HINTS: [RegExp, string][] = [
   ],
 ]
 
+/** `env`: the variables of the user the command runs for (their HOME, for the credentials). */
 export function git(
   cwd: string,
   args: string[],
   timeoutMs?: number,
   okCodes?: number[],
+  env?: Record<string, string>,
 ): Promise<string> {
-  return exec('git', args, { cwd, env: gitEnv(), timeoutMs, okCodes })
+  return exec('git', args, { cwd, env: gitEnv(env), timeoutMs, okCodes })
 }
 
 /** Clones `branch`, otherwise the repository's default branch; returns the checked-out branch. */
-export async function clone(url: string, dir: string, branch?: string): Promise<string> {
+export async function clone(
+  url: string,
+  dir: string,
+  branch?: string,
+  env?: Record<string, string>,
+): Promise<string> {
   try {
     await exec('git', ['clone', ...(branch ? ['--branch', branch] : []), url, dir], {
-      env: gitEnv(),
+      env: gitEnv(env),
       timeoutMs: 15 * 60_000,
     })
   } catch (error) {

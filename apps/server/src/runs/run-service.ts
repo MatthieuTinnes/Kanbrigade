@@ -37,6 +37,7 @@ import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import type { FastifyBaseLogger } from 'fastify'
 import { agentEnv } from '../agents/agent-env.js'
+import type { Accounts } from '../accounts/accounts.js'
 import type { AgentRunContext, AgentRunner, AskInput } from '../agents/agent-runner.js'
 import { platformMcpServer } from '../agents/mcp-servers.js'
 import { initialPrompt, resumePrompt, reworkInstructions, systemPrompt } from '../agents/prompts.js'
@@ -112,6 +113,8 @@ export class RunService {
     private readonly forge: Pick<ForgeService, 'summary'>,
     private readonly workspaces: Workspaces,
     private readonly settings: SettingsService,
+    /** The harness and forge accounts of each project's owner. */
+    private readonly accounts: Pick<Accounts, 'env'>,
     private readonly tmux: TmuxSessions,
     private readonly harnesses: Pick<HarnessService, 'installed'>,
     private readonly devTools: Pick<
@@ -603,12 +606,16 @@ export class RunService {
     git: GitSettings,
     workdir: string,
   ): Promise<Record<string, string>> {
-    return agentEnv({
-      mise: project.mise,
-      android: project.android ? this.devTools.androidSdk() : undefined,
-      git,
-      packageManager: project.mise ? await this.devTools.packageManager(workdir) : undefined,
-    })
+    return {
+      ...agentEnv({
+        mise: project.mise,
+        android: project.android ? this.devTools.androidSdk() : undefined,
+        git,
+        packageManager: project.mise ? await this.devTools.packageManager(workdir) : undefined,
+      }),
+      // The owner's HOME (harness and gh/glab logins) and git credentials.
+      ...this.accounts.env(this.projects.ownerOf(project.id) ?? DEFAULT_USER_ID),
+    }
   }
 
   /**

@@ -50,7 +50,7 @@ beforeAll(async () => {
   }
   app = await buildApp(appConfig, {
     runners: [],
-    forgeConnector: (target, settings) => connect(target, settings),
+    forgeConnector: (target, settings, account) => connect(target, settings, account),
   })
   await app.inject({
     method: 'POST',

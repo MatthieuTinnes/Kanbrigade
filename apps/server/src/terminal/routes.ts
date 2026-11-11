@@ -44,11 +44,11 @@ export const terminalRoutes: FastifyPluginAsync<{
     { websocket: true },
     async (socket, request) => {
       const id = HarnessId.safeParse(request.params.id)
-      if (!id.success || !(await harnesses.loginAlive(id.data))) {
+      if (!id.success || !(await harnesses.loginAlive(id.data, request.user!.id))) {
         socket.close(4404, 'Aucune connexion en cours pour ce harnais')
         return
       }
-      attach(socket, HarnessService.loginSession(id.data), process.cwd())
+      attach(socket, HarnessService.loginSession(id.data, request.user!.id), process.cwd())
     },
   )
 
@@ -57,11 +57,11 @@ export const terminalRoutes: FastifyPluginAsync<{
     { websocket: true },
     async (socket, request) => {
       const forge = ForgeKind.safeParse(request.params.forge)
-      if (!forge.success || !(await clis.loginAlive(forge.data))) {
+      if (!forge.success || !(await clis.loginAlive(forge.data, request.user!.id))) {
         socket.close(4404, 'Aucune connexion en cours pour cette forge')
         return
       }
-      attach(socket, ForgeCliService.loginSession(forge.data), process.cwd())
+      attach(socket, ForgeCliService.loginSession(forge.data, request.user!.id), process.cwd())
     },
   )
 }

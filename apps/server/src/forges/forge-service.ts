@@ -13,13 +13,14 @@ import {
   type ForgeTokenStatus,
   type JobStatus,
   type Project,
-  type InstanceSettings,
+  DEFAULT_USER_ID,
   type Settings,
   type Ticket,
   type TicketForgeStatus,
 } from '@kanbrigade/shared'
 import { and, eq } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
+import type { Accounts, CliAccount } from '../accounts/accounts.js'
 import type { Db } from '../db/client.js'
 import { ticketForge } from '../db/schema.js'
 import type { EventBus } from '../events/event-bus.js'
@@ -60,24 +61,28 @@ type Row = typeof ticketForge.$inferSelect
 /** Opens a client for a repository; replaced by a fake in tests. */
 export type ForgeConnector = (
   target: RepoTarget,
-  settings: InstanceSettings,
+  settings: ForgeSettings,
+  account: CliAccount,
 ) => Promise<ForgeClient>
+
+/** A user's forge settings. */
+type ForgeSettings = Pick<Settings, 'githubToken' | 'gitlabUrl' | 'gitlabToken'>
 
 /** Maximum artifacts opened per check, so as not to overload the forge. */
 const MAX_DOWNLOADS_PER_CHECK = 3
 /** First pass shortly after startup. */
 const FIRST_POLL_MS = 15_000
 
-const connectForge: ForgeConnector = async (target, settings) => {
+const connectForge: ForgeConnector = async (target, settings, account) => {
   if (target.forge === 'github') {
-    const credentials = await githubCredentials(settings)
+    const credentials = await githubCredentials(settings, account)
     if (!credentials) {
       throw new ForgeError('Aucun jeton GitHub : Réglages › Forges et CI, ou `gh auth login`')
     }
     return new GitHubClient(target, credentials.token)
   }
   const host = gitlabHost(settings, target.host)
-  const credentials = await gitlabCredentials(settings, new URL(host).host)
+  const credentials = await gitlabCredentials(settings, new URL(host).host, account)
   if (!credentials) {
     throw new ForgeError('Aucun jeton GitLab : Réglages › Forges et CI, ou `glab auth login`')
   }
@@ -111,6 +116,8 @@ export class ForgeService {
     private readonly projects: ProjectService,
     private readonly tickets: TicketService,
     private readonly settings: SettingsService,
+    /** The forge accounts (`gh`, `glab`) of each project's owner. */
+    private readonly accounts: Pick<Accounts, 'cli'>,
     private readonly apksDir: string,
     private readonly log: FastifyBaseLogger,
     private readonly connect: ForgeConnector = connectForge,
@@ -187,19 +194,23 @@ export class ForgeService {
   }
 
   /** Creates the repository on the forge (with a README so it can be cloned), then its project. */
-  async createRepository(input: CreateRepositoryBody, owner?: string): Promise<Project> {
+  async createRepository(
+    input: CreateRepositoryBody,
+    owner: string = DEFAULT_USER_ID,
+  ): Promise<Project> {
     const body = CreateRepositoryBody.parse(input)
     // Checked before creating the repository, so as not to leave an orphan repository.
     this.projects.availableId(body.name, owner)
-    const settings = this.settings.instance()
+    const settings = this.settings.forUser(owner)
+    const account = this.accounts.cli(owner)
     const repo = await (async () => {
       if (body.forge === 'github') {
-        const credentials = await githubCredentials(settings)
+        const credentials = await githubCredentials(settings, account)
         if (!credentials) throw new ForgeError('Aucun jeton GitHub : Réglages › Forges et CI')
         return createGithubRepository(credentials.token, body)
       }
       const host = gitlabInstance(settings)
-      const credentials = await gitlabCredentials(settings, new URL(host).host)
+      const credentials = await gitlabCredentials(settings, new URL(host).host, account)
       if (!credentials) throw new ForgeError('Aucun jeton GitLab : Réglages › Forges et CI')
       return createGitlabRepository(host, credentials.token, body)
     })().catch((error: unknown) => {
@@ -215,24 +226,25 @@ export class ForgeService {
   }
 
   /**
-   * Repositories readable with the forge tokens, most recently active first, with the project
-   * `owner` already has for each.
+   * Repositories readable with the forge tokens of `owner`, most recently active first, with
+   * the project they already have for each.
    */
-  async listRepositories(owner?: string): Promise<ForgeRepositories> {
-    const settings = this.settings.instance()
+  async listRepositories(owner: string = DEFAULT_USER_ID): Promise<ForgeRepositories> {
+    const settings = this.settings.forUser(owner)
+    const account = this.accounts.cli(owner)
     const gitlabUrl = gitlabInstance(settings)
     const sources: [ForgeKind, () => Promise<RepositoryInfo[] | undefined>][] = [
       [
         'github',
         async () => {
-          const credentials = await githubCredentials(settings)
+          const credentials = await githubCredentials(settings, account)
           return credentials && listGithubRepositories(credentials.token)
         },
       ],
       [
         'gitlab',
         async () => {
-          const credentials = await gitlabCredentials(settings, new URL(gitlabUrl).host)
+          const credentials = await gitlabCredentials(settings, new URL(gitlabUrl).host, account)
           return credentials && listGitlabRepositories(gitlabUrl, credentials.token)
         },
       ],
@@ -255,10 +267,14 @@ export class ForgeService {
     return { repositories, errors }
   }
 
-  /** `force`: reloads the `gh`/`glab` tokens instead of the ones kept for a few minutes. */
-  async tokenStatus(force = false): Promise<ForgeTokenStatus[]> {
+  /**
+   * Forge tokens of a user and state of their `gh`/`glab` login. `force`: reloads the CLI
+   * tokens instead of the ones kept for a few minutes.
+   */
+  async tokenStatus(userId: string, force = false): Promise<ForgeTokenStatus[]> {
     if (force) forgetCliTokens()
-    const settings = this.settings.instance()
+    const settings = this.settings.forUser(userId)
+    const account = this.accounts.cli(userId)
     const check = async (
       forge: ForgeKind,
       host: string,
@@ -267,7 +283,7 @@ export class ForgeService {
     ): Promise<ForgeTokenStatus> => {
       const cli: ForgeCliState = !(await cliInstalled(FORGE_CLIS[forge].command))
         ? 'absent'
-        : (await forgeCliToken(forge, host))
+        : (await forgeCliToken(forge, host, account))
           ? 'connected'
           : 'disconnected'
       const base = { forge, cli, cliHost: host }
@@ -286,8 +302,8 @@ export class ForgeService {
     const gitlabUrl = gitlabInstance(settings)
     const gitlabHost = new URL(gitlabUrl).host
     return Promise.all([
-      check('github', 'github.com', await githubCredentials(settings), githubLogin),
-      check('gitlab', gitlabHost, await gitlabCredentials(settings, gitlabHost), (token) =>
+      check('github', 'github.com', await githubCredentials(settings, account), githubLogin),
+      check('gitlab', gitlabHost, await gitlabCredentials(settings, gitlabHost, account), (token) =>
         gitlabLogin(gitlabUrl, token),
       ),
     ])
@@ -335,7 +351,7 @@ export class ForgeService {
       if (project.status !== 'ready') continue
       const tickets = await this.tickets.list(project.id).catch(() => [])
       // The profiles of the project's owner say which columns push code.
-      const owner = this.projects.ownerOf(project.id)
+      const owner = this.projects.ownerOf(project.id) ?? DEFAULT_USER_ID
       const code = codeColumns(project.workflow, this.settings.forUser(owner).agentProfiles)
       for (const ticket of tickets) {
         if (this.#closing) return { tracked, error }
@@ -369,7 +385,9 @@ export class ForgeService {
   async #check(projectId: string, ticketId: number): Promise<TicketForgeStatus | undefined> {
     const project = this.projects.get(projectId)
     const ticket = await this.tickets.get(projectId, ticketId)
-    const settings = this.settings.instance()
+    // The forge accounts of the project's owner.
+    const owner = this.projects.ownerOf(projectId) ?? DEFAULT_USER_ID
+    const settings = this.settings.forUser(owner)
     const previous = this.#row(projectId, ticketId)
     const target = resolveRepoTarget(project, {
       gitlabUrl: settings.gitlabUrl,
@@ -382,7 +400,7 @@ export class ForgeService {
     let next: Row
     let newApk = false
     try {
-      const client = await this.connect(target, settings)
+      const client = await this.connect(target, settings, this.accounts.cli(owner))
       pr = known
         ? await client.getPullRequest(known)
         : ticket.branch
