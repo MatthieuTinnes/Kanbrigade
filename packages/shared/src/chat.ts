@@ -1,6 +1,10 @@
 import { z } from 'zod'
+import { AgentProfile } from './agent-profile.js'
 import { AgentKind, AnswerQuestionBody, ModelName, QuestionOption } from './agent-run.js'
-import { ColumnId } from './column.js'
+import { ColumnId, Workflow } from './column.js'
+import { McpRole, McpServerConfig } from './mcp-server.js'
+import { DefaultAgents } from './project.js'
+import { SkillSource } from './skill.js'
 import { TicketId } from './ticket.js'
 
 /**
@@ -51,6 +55,92 @@ export const ChatTicketAction = z.object({
 })
 export type ChatTicketAction = z.infer<typeof ChatTicketAction>
 
+/** A skill as it was around a change of the chat agent: enough to put it back. */
+export const SkillSnapshot = z.object({
+  content: z.string(),
+  source: SkillSource,
+  /** Files of the skill's folder, `SKILL.md` included. */
+  files: z.array(z.string()),
+})
+export type SkillSnapshot = z.infer<typeof SkillSnapshot>
+
+/** A project's workflow and the harness of its profiles, around a change of the chat agent. */
+export const WorkflowSnapshot = z.object({ workflow: Workflow, defaultAgents: DefaultAgents })
+export type WorkflowSnapshot = z.infer<typeof WorkflowSnapshot>
+
+/** Ticket a new workflow moved out of a removed column (`columnMoves`). */
+export const ChatTicketMove = z.object({ ticketId: TicketId, from: ColumnId, to: ColumnId })
+export type ChatTicketMove = z.infer<typeof ChatTicketMove>
+
+/** Roles of each project of the owner that had a deleted MCP server or skill, to put them back. */
+const ProjectRoles = z.record(z.string(), z.array(McpRole))
+
+const settingsChange = {
+  type: z.enum(['created', 'updated', 'deleted']),
+  undone: z.boolean(),
+}
+
+/**
+ * Setting of the project owner changed by the chat agent, shown with « Annuler ». `before` is
+ * absent for a creation, `after` for a deletion. Header and env values of the MCP servers are
+ * masked in the events sent to the browser.
+ */
+export const ChatSettingsAction = z.discriminatedUnion('target', [
+  z.object({
+    target: z.literal('mcpServer'),
+    ...settingsChange,
+    name: z.string(),
+    before: McpServerConfig.optional(),
+    after: McpServerConfig.optional(),
+    projects: ProjectRoles.optional(),
+  }),
+  z.object({
+    target: z.literal('skill'),
+    ...settingsChange,
+    name: z.string(),
+    before: SkillSnapshot.optional(),
+    after: SkillSnapshot.optional(),
+    projects: ProjectRoles.optional(),
+  }),
+  z.object({
+    target: z.literal('agentProfile'),
+    ...settingsChange,
+    name: z.string(),
+    before: AgentProfile.optional(),
+    after: AgentProfile.optional(),
+  }),
+  /** Roles of a project that get a catalog server (`name`). */
+  z.object({
+    target: z.literal('projectMcpServers'),
+    ...settingsChange,
+    projectId: z.string(),
+    name: z.string(),
+    before: z.array(McpRole),
+    after: z.array(McpRole),
+  }),
+  /** Roles of a project that get a library skill (`name`). */
+  z.object({
+    target: z.literal('projectSkills'),
+    ...settingsChange,
+    projectId: z.string(),
+    name: z.string(),
+    before: z.array(McpRole),
+    after: z.array(McpRole),
+  }),
+  z.object({
+    target: z.literal('workflow'),
+    ...settingsChange,
+    projectId: z.string(),
+    /** Name of the project. */
+    name: z.string(),
+    before: WorkflowSnapshot,
+    after: WorkflowSnapshot,
+    moves: z.array(ChatTicketMove),
+  }),
+])
+export type ChatSettingsAction = z.infer<typeof ChatSettingsAction>
+export type ChatSettingsTarget = ChatSettingsAction['target']
+
 /** Question the agent asks in the thread (its native question tool). */
 export const ChatQuestion = z.object({
   header: z.string().optional(),
@@ -68,6 +158,7 @@ export const ChatEventKind = z.enum([
   'status',
   'error',
   'ticket',
+  'settings',
   'question',
 ])
 export type ChatEventKind = z.infer<typeof ChatEventKind>
@@ -82,6 +173,7 @@ export const ChatEvent = z.object({
   /** Tool name for `tool` and `mcp`. */
   tool: z.string().optional(),
   ticket: ChatTicketAction.optional(),
+  settings: ChatSettingsAction.optional(),
   question: ChatQuestion.optional(),
   at: z.string(),
 })

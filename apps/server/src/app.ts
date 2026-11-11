@@ -132,6 +132,8 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
   // The server's own git operations: the default user's GitLab instance.
   applyGitCredentials(settings.forUser(DEFAULT_USER_ID))
   settings.onUpdate((s, userId) => userId === DEFAULT_USER_ID && applyGitCredentials(s))
+  // The open settings pages read them again (changed from the chat, say).
+  settings.onUpdate((_, userId) => events.publish({ type: 'settings.updated', userId }))
   applyMiseSettings(join(config.toolsDir, 'mise'), [config.reposDir, config.worktreesDir])
   const clis = new ForgeCliService(config.toolsDir, events, tmux, settings, accounts, app.log)
   const devTools = new DevToolService(config.toolsDir, events, app.log)

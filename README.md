@@ -245,7 +245,8 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
     (`/p/<project>/chat`, and on a phone through the Chat tab), or from a ticket page (Chat), which
     then attaches the ticket to the message.
     - _What it can do_: read the code (without modifying or running anything, like the spec agent)
-      and all the project’s tickets, create tickets and rewrite their title or body. It only puts a
+      and all the project’s tickets, create tickets and rewrite their title or body, and change
+      the settings (see _Settings from the chat_). It only puts a
       ticket in the columns open to it (Backlog and Ready by default), where no agent starts by
       itself: you are the one who sends it further from the board.
     - _Up-to-date code_: the agent reads its own copy of the remote repository’s main branch
@@ -284,9 +285,34 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
       create or change tickets there (always in the columns open to it, with Undo). The panel’s header
       lists the chat’s projects, and ticket cards show their project when it is not the chat’s.
       The agent can also read a project you did not cite (`project_code`): it then joins the chat.
+    - _Settings from the chat_: the agent also sets Kanbrigade up, for the owner of the chat’s
+      project and their projects (« add the Context7 MCP and enable it for this project’s dev »,
+      « create a read-only _qa_ profile », « add a QA column between Review and Done »): the MCP
+      catalog, the skill library (written in the chat or imported from a git repository), the
+      agent profiles, the MCP servers and skills each role of a project gets, and a project’s
+      workflow (columns, agents, `autoStart`, `onSuccess`, `onBlocking`, `chat`, entry and end
+      columns, or a template). The changes go through the same checks as the settings pages (a
+      built-in profile or one a column still launches stays; an invalid workflow is refused with
+      its validation message), and the open settings pages and board follow them. When a removed
+      column still holds tickets, the agent asks you where they go; they move there without
+      starting any agent. It never reads a secret in clear (header and env values of the MCP
+      servers come back masked, to it and in the thread) and never reaches the instance’s
+      settings, the forge tokens, the accounts, Apprise, the git identity, nor another user’s
+      settings. Each change shows up in the change card with “Undo”, which puts the previous state
+      back: a deleted MCP server or skill comes back with its roles in the projects, a workflow
+      with its harnesses and the tickets it moved, back in their column. A deleted skill imported
+      from git is imported again; one from a zip with other files than `SKILL.md` cannot be put
+      back.
     - _MCP server_: `/mcp/chat/<per-conversation token>`, with `list_projects`, `project_code`,
       `list_tickets`, `get_ticket`, `get_attachment`, `create_ticket` and `update_ticket` (the
-      ticket tools take a `project` parameter to target another project).
+      ticket tools take a `project` parameter to target another project), and the settings tools:
+      `list_mcp_servers`, `create_mcp_server`, `update_mcp_server`, `delete_mcp_server`,
+      `list_skills`, `get_skill`, `create_skill`, `edit_skill`, `delete_skill`,
+      `import_git_skills` (without `paths` it lists a repository’s skills, with them it imports
+      them), `list_agent_profiles`, `create_agent_profile`, `update_agent_profile`,
+      `delete_agent_profile`, `set_project_mcp_servers`, `set_project_skills`, `get_workflow`,
+      `list_workflow_templates` and `set_workflow` (a whole workflow or a `template`, with
+      `columnMoves` and `defaultAgents`); the project ones take the same `project` parameter.
 14. **Preview**: the “Preview” button of a ticket page runs its application on the server, from its
     worktree, and shows it in the “Preview” page (`/p/<project>/tickets/<id>/preview`). No
     container and no domain: the application listens on a local port of the server, a headless

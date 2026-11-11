@@ -196,7 +196,7 @@ export class ProjectService {
       )
     }
     this.db.update(projects).set(values).where(eq(projects.id, id)).run()
-    await this.#moveTickets(id, stranded)
+    await this.moveTickets(id, stranded)
     const project = this.get(id)
     await this.#publish(project)
     this.#requireTools(project)
@@ -267,7 +267,7 @@ export class ProjectService {
   }
 
   /** Moves the stranded tickets to the end of their new column, without starting any agent. */
-  async #moveTickets(projectId: string, stranded: { id: number; to: string }[]) {
+  async moveTickets(projectId: string, stranded: { id: number; to: string }[]) {
     if (!stranded.length) return
     const store = this.tickets(projectId)
     const ends = new Map<string, number>()

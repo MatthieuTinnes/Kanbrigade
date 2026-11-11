@@ -50,7 +50,14 @@ class FakeChatRunner implements ChatRunner {
     return {
       prompt: async (text, signal) => {
         this.prompts.push(text)
-        if (text.includes('CREATE')) {
+        const calls = [...text.matchAll(/^TOOL (\S+) (.*)$/gm)]
+        if (calls.length) {
+          // One tool call per `TOOL <name> <json arguments>` line, in order.
+          for (const [, name, args] of calls) {
+            const result = await callTool(ctx, name!, JSON.parse(args!) as Record<string, unknown>)
+            ctx.emit(result.error ? 'error' : 'text', result.text)
+          }
+        } else if (text.includes('CREATE')) {
           const result = await callTool(ctx, 'create_ticket', {
             title: 'Partage par lien',
             body: '## Contexte\nPartager une liste.',
@@ -572,5 +579,226 @@ describe('consommation du chat', () => {
       (await app.inject({ method: 'DELETE', url: `/api/conversations/${usageId}` })).statusCode,
     ).toBe(204)
     expect((await get<UsageStats>('/api/usage?projectId=carnet')).totals.tokens.input).toBe(0)
+  })
+})
+
+describe('settings from the chat', () => {
+  let id = ''
+  const tool = (name: string, args: object) => `TOOL ${name} ${JSON.stringify(args)}`
+  /** Sends the tool calls and returns the agent's replies to them, one per call. */
+  async function run(...lines: string[]) {
+    const before = (await thread(id)).length
+    await say(id, lines.join('\n'))
+    return (await thread(id)).slice(before).filter((e) => e.kind === 'text' || e.kind === 'error')
+  }
+  const lastSettings = async () => (await thread(id)).filter((e) => e.kind === 'settings').at(-1)!
+  const undo = (eventId: number) => post(`/api/conversations/${id}/events/${eventId}/undo`)
+  const storedServers = () => {
+    const db = new Database(join(dir, 'data', 'kanbrigade.db'), { readonly: true })
+    try {
+      const row = db.prepare(`SELECT value FROM user_settings WHERE key = 'mcpServers'`).get() as {
+        value: string
+      }
+      return JSON.parse(row.value) as { name: string; headers: { value: string }[] }[]
+    } finally {
+      db.close()
+    }
+  }
+
+  beforeAll(async () => {
+    await post('/api/projects', { repoUrl: join(dir, 'repo'), name: 'labo', autoRun: false })
+    await until(
+      () => get<{ status: string }>('/api/projects/labo'),
+      (p) => p.status === 'ready',
+    )
+    id = (await post('/api/projects/labo/conversations', {})).json<Conversation>().id
+  })
+
+  it('manages the MCP catalog without ever giving back a secret in clear', async () => {
+    const secret = 'Bearer s3cr3t'
+    const [created] = await run(
+      tool('create_mcp_server', {
+        name: 'context7',
+        url: 'https://mcp.context7.com/mcp',
+        headers: [{ name: 'Authorization', value: secret }],
+      }),
+    )
+    expect(created).toMatchObject({ kind: 'text' })
+    expect(created!.text).toContain('Serveur MCP « context7 » ajouté')
+    expect(created!.text).not.toContain(secret)
+    const event = await lastSettings()
+    expect(event.settings).toMatchObject({ target: 'mcpServer', type: 'created', undone: false })
+    expect(JSON.stringify(event)).not.toContain(secret)
+
+    // The mask sent back keeps the stored value.
+    const [listed, updated] = await run(
+      tool('list_mcp_servers', {}),
+      tool('update_mcp_server', {
+        name: 'context7',
+        description: 'Docs des librairies',
+        headers: [{ name: 'Authorization', value: '••••••••' }],
+      }),
+    )
+    expect(listed!.text).toContain('context7')
+    expect(listed!.text).not.toContain(secret)
+    expect(updated!.text).not.toContain(secret)
+    expect(storedServers().find((s) => s.name === 'context7')!.headers[0]!.value).toBe(secret)
+    // Only the message of the user (this test's) holds it.
+    const entries = (await thread(id)).filter((e) => e.kind !== 'user')
+    expect(JSON.stringify(entries)).not.toContain(secret)
+
+    const [enabled] = await run(
+      tool('set_project_mcp_servers', { name: 'context7', role: 'dev', enabled: true }),
+    )
+    expect(enabled!.kind).toBe('text')
+    expect((await get<{ mcpServers: object }>('/api/projects/labo')).mcpServers).toMatchObject({
+      context7: ['dev'],
+    })
+
+    // Deleted then undone: the server and its roles in the projects come back, secret included.
+    const [deleted] = await run(tool('delete_mcp_server', { name: 'context7' }))
+    expect(deleted!.kind).toBe('text')
+    await until(
+      () => get<{ mcpServers: object }>('/api/projects/labo'),
+      (p) => !('context7' in p.mcpServers),
+    )
+    expect((await undo((await lastSettings()).id)).statusCode).toBe(200)
+    expect(storedServers().find((s) => s.name === 'context7')!.headers[0]!.value).toBe(secret)
+    expect((await get<{ mcpServers: object }>('/api/projects/labo')).mcpServers).toMatchObject({
+      context7: ['dev'],
+    })
+  })
+
+  it('manages the skills and their roles, and undoes a deletion', async () => {
+    const content =
+      '---\nname: migrations\ndescription: Nos conventions de migration\n---\n\nUne migration par changement.\n'
+    const [created, enabled, read] = await run(
+      tool('create_skill', { content }),
+      tool('set_project_skills', { name: 'migrations', role: 'chat', enabled: true }),
+      tool('get_skill', { name: 'migrations' }),
+    )
+    expect(created!.text).toContain('Skill « migrations » créé')
+    expect(enabled!.kind).toBe('text')
+    expect(read!.text).toContain('Une migration par changement.')
+
+    const [edited] = await run(
+      tool('edit_skill', { name: 'migrations', content: content.replace('Une', 'Toujours une') }),
+    )
+    expect(edited!.text).toBe('Skill « migrations » modifié.')
+
+    await run(tool('delete_skill', { name: 'migrations' }))
+    expect((await app.inject({ method: 'GET', url: '/api/skills/migrations' })).statusCode).toBe(
+      404,
+    )
+    await until(
+      () => get<{ skills: object }>('/api/projects/labo'),
+      (p) => !('migrations' in p.skills),
+    )
+    expect((await undo((await lastSettings()).id)).statusCode).toBe(200)
+    expect((await get<{ content: string }>('/api/skills/migrations')).content).toContain(
+      'Toujours une migration',
+    )
+    expect((await get<{ skills: object }>('/api/projects/labo')).skills).toMatchObject({
+      migrations: ['chat'],
+    })
+  })
+
+  it('manages the agent profiles, refusing to delete a built-in one', async () => {
+    const [created, builtin, invalid] = await run(
+      tool('create_agent_profile', { id: 'qa', name: 'QA', access: 'read', tools: ['ask_user'] }),
+      tool('delete_agent_profile', { id: 'dev' }),
+      tool('create_agent_profile', { id: 'pusher', name: 'Pusher', access: 'read', git: true }),
+    )
+    expect(created!.kind).toBe('text')
+    expect(builtin).toMatchObject({ kind: 'error' })
+    expect(builtin!.text).toContain('Le profil « dev » est intégré')
+    expect(invalid).toMatchObject({ kind: 'error' })
+    expect(invalid!.text).toContain('Pousser une branche demande l’écriture')
+    const settings = await get<{ agentProfiles: { id: string }[] }>('/api/settings')
+    expect(settings.agentProfiles.map((p) => p.id)).toContain('qa')
+    expect(settings.agentProfiles.map((p) => p.id)).not.toContain('pusher')
+  })
+
+  it('replaces the workflow, moves the tickets of a removed column, and undoes it all', async () => {
+    const standard = (await get<{ workflow: { columns: object[] } }>('/api/projects/labo')).workflow
+    const qa = { id: 'qa', title: 'QA', agent: 'qa', autoStart: false, chat: false }
+    const withQa = {
+      ...standard,
+      columns: [...standard.columns.slice(0, -1), qa, standard.columns.at(-1)],
+    }
+
+    const [invalid, added] = await run(
+      tool('set_workflow', { workflow: { ...standard, done: 'backlog' } }),
+      tool('set_workflow', { workflow: withQa }),
+    )
+    expect(invalid).toMatchObject({ kind: 'error' })
+    expect(invalid!.text).toContain('La colonne de fin doit être différente de celle d’entrée')
+    expect(added!.kind).toBe('text')
+    const read = await run(tool('get_workflow', {}))
+    expect(read[0]!.text).toContain('"label": "QA"')
+
+    // A profile in use stays in the library.
+    const [inUse] = await run(tool('delete_agent_profile', { id: 'qa' }))
+    expect(inUse).toMatchObject({ kind: 'error' })
+    expect(inUse!.text).toContain('Le profil « qa » sert encore dans le projet labo')
+
+    const ticket = (
+      await post('/api/projects/labo/tickets', { title: 'Recette', status: 'qa' })
+    ).json<Ticket>()
+    const [stranded, moved] = await run(
+      tool('set_workflow', { template: 'standard' }),
+      tool('set_workflow', { template: 'standard', columnMoves: { qa: 'review' } }),
+    )
+    expect(stranded).toMatchObject({ kind: 'error' })
+    expect(stranded!.text).toContain('La colonne « qa » contient encore des tickets')
+    expect(moved!.text).toContain('1 ticket déplacé')
+    expect((await get<Ticket>(`/api/projects/labo/tickets/${ticket.id}`)).status).toBe('review')
+    const event = await lastSettings()
+    expect(event.settings).toMatchObject({
+      target: 'workflow',
+      moves: [{ ticketId: ticket.id, from: 'qa', to: 'review' }],
+    })
+
+    expect((await undo(event.id)).json<ChatEvent>().settings?.undone).toBe(true)
+    const project = await get<{ workflow: { columns: { id: string }[] } }>('/api/projects/labo')
+    expect(project.workflow.columns.map((c) => c.id)).toContain('qa')
+    expect((await get<Ticket>(`/api/projects/labo/tickets/${ticket.id}`)).status).toBe('qa')
+    expect((await undo(event.id)).statusCode).toBe(409)
+
+    await say(id, 'Merci')
+    expect(runner.prompts.at(-1)).toContain('ta modification du workflow du projet labo')
+  })
+
+  it('reaches neither the instance settings nor another user’s projects', async () => {
+    const ctx = runner.opened.at(-1)!
+    const client = new Client({ name: 'fake', version: '0' })
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(new URL(ctx.mcpUrl).pathname, baseUrl)),
+    )
+    const { tools } = await client.listTools()
+    await client.close()
+    const schemas = JSON.stringify(tools.map((t) => t.inputSchema))
+    for (const key of [
+      'parallelism',
+      'maxRunsPerUser',
+      'ciPollMinutes',
+      'publicUrl',
+      'githubToken',
+    ]) {
+      expect(schemas).not.toContain(key)
+    }
+
+    const before = await get<{ parallelism: number }>('/api/settings')
+    const replies = await run(
+      tool('set_workflow', { template: 'fast', project: 'voisin' }),
+      tool('list_mcp_servers', { project: 'voisin' }),
+      tool('update_settings', { parallelism: 16 }),
+    )
+    expect(replies.map((r) => r.kind)).toEqual(['error', 'error', 'error'])
+    expect(replies[0]!.text).toContain('Projet « voisin » introuvable')
+    expect(replies[1]!.text).toContain('Projet « voisin » introuvable')
+    expect((await get<{ parallelism: number }>('/api/settings')).parallelism).toBe(
+      before.parallelism,
+    )
   })
 })

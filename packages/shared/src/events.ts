@@ -49,6 +49,8 @@ export const ServerEvent = z.discriminatedUnion('type', [
   /** Skill of the library of `userId`. */
   z.object({ type: z.literal('skill.updated'), userId: z.string(), skill: Skill }),
   z.object({ type: z.literal('skill.deleted'), userId: z.string(), name: z.string() }),
+  /** The settings of `userId` changed: the browser reads them again (they hold secrets). */
+  z.object({ type: z.literal('settings.updated'), userId: z.string() }),
   z.object({
     type: z.literal('pr.merged'),
     ...ProjectScoped,

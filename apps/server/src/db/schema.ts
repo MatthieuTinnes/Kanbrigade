@@ -3,6 +3,7 @@ import {
   DEFAULT_WORKFLOW,
   type AgentPrompts,
   type ChatQuestion,
+  type ChatSettingsAction,
   type ChatTicketAction,
   type DefaultAgents,
   type HarnessId,
@@ -322,11 +323,13 @@ export const conversationEvents = sqliteTable(
       .notNull()
       .references(() => conversations.id, { onDelete: 'cascade' }),
     kind: text('kind', {
-      enum: ['user', 'text', 'tool', 'mcp', 'status', 'error', 'ticket', 'question'],
+      enum: ['user', 'text', 'tool', 'mcp', 'status', 'error', 'ticket', 'settings', 'question'],
     }).notNull(),
     text: text('text').notNull(),
     tool: text('tool'),
     ticket: text('ticket', { mode: 'json' }).$type<ChatTicketAction>(),
+    /** Stored with the MCP servers' secrets in clear, to undo; masked on the way out. */
+    settings: text('settings', { mode: 'json' }).$type<ChatSettingsAction>(),
     question: text('question', { mode: 'json' }).$type<ChatQuestion>(),
     at: text('at').notNull().default(now),
   },

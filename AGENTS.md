@@ -156,7 +156,11 @@ tickets through its own MCP server (`mcp/chat-mcp.ts`, `/mcp/chat/<per-conversat
 only puts tickets in the workflow's columns flagged `chat`, where no agent auto-starts. Projects cited with `@projet`
 (or read through the `project_code` tool) join the conversation (`linkedProjects`): their copy is
 synced at every turn too, and the ticket tools take a `project` parameter. Each change is stored as a
-`ticket` entry of the thread with the ticket's previous state, which `undo` puts back. One ACP
+`ticket` entry of the thread with the ticket's previous state, which `undo` puts back. The same
+server changes the settings of the project's owner (MCP catalog, skills, agent profiles, project
+activations and workflows) through `chat/chat-settings.ts`, which calls the services the settings
+routes use; each change is a `settings` entry (`ChatSettingsAction`) undone the same way, stored
+with the MCP secrets in clear and masked on the way out. One ACP
 process per conversation stays open between messages (`chat/chat-runner.ts`, built on
 `agents/acp-session.ts`, which `AcpRunner` shares) and stops after 15 minutes idle; the next message
 resumes the session. `chat/chat-service.test.ts` drives it with a fake runner that calls the real

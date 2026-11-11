@@ -52,6 +52,7 @@ export function eventProject(
     case 'devTool.updated':
     case 'skill.updated':
     case 'skill.deleted':
+    case 'settings.updated':
       return null
     default: {
       const unhandled: never = event
@@ -68,8 +69,14 @@ export function eventAudience(
   event: ServerEvent,
   lookups: AudienceLookups,
 ): string | null | undefined {
-  // The skill library is each user's own.
-  if (event.type === 'skill.updated' || event.type === 'skill.deleted') return event.userId
+  // The skill library and the settings are each user's own.
+  if (
+    event.type === 'skill.updated' ||
+    event.type === 'skill.deleted' ||
+    event.type === 'settings.updated'
+  ) {
+    return event.userId
+  }
   const projectId = eventProject(event, lookups)
   if (projectId === null) return null
   return projectId === undefined ? undefined : lookups.ownerOf(projectId)
