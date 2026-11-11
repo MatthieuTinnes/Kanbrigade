@@ -2,6 +2,7 @@
 import { AGENT_LABELS, type AgentRun } from '@kanbrigade/shared'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import AppIcon from '@/components/AppIcon.vue'
 import { useNow } from '@/composables/useNow'
 import { useI18n } from 'vue-i18n'
 import { clock, duration, tokenDetails, tokens, usd } from '@/lib/format'
@@ -77,6 +78,12 @@ function resultText(run: AgentRun): string {
           <option value="">{{ $t('sidebar.allProjects') }}</option>
           <option v-for="p in projects.projects" :key="p.id" :value="p.id">{{ p.name }}</option>
         </select>
+        <RouterLink
+          :to="{ name: 'usage', query: projectId ? { projectId } : {} }"
+          class="btn btn-ghost btn-sm"
+        >
+          <AppIcon name="chart" :size="16" />{{ $t('usage.open') }}
+        </RouterLink>
         <span class="spacer"></span>
         <span class="queue">
           {{ $t('runs.queue', { n: settings.settings?.parallelism ?? '…' }) }} ·

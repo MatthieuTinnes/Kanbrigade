@@ -58,6 +58,8 @@ import { SettingsService } from './settings/settings-service.js'
 import { skillRoutes } from './skills/routes.js'
 import { SkillService } from './skills/skill-service.js'
 import { systemRoutes } from './system/routes.js'
+import { usageRoutes } from './usage/routes.js'
+import { UsageService } from './usage/usage-service.js'
 import { SystemService } from './system/system-service.js'
 import { terminalRoutes } from './terminal/routes.js'
 import { ticketRoutes } from './tickets/routes.js'
@@ -273,6 +275,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       await api.register(previewRoutes, { previews })
       await api.register(skillRoutes, { skills })
       await api.register(systemRoutes, { system })
+      await api.register(usageRoutes, { usage: new UsageService(db) })
     },
     { prefix: '/api' },
   )

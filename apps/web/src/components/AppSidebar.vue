@@ -162,6 +162,13 @@ const groups = computed<NavGroup[]>(() => {
           live: runs.activeCount,
         },
         {
+          to: { name: 'usage' },
+          label: t('nav.usage'),
+          title: t('sidebar.usageTitle'),
+          icon: 'chart',
+          active: name === 'usage',
+        },
+        {
           to: { name: 'projects' },
           label: t('nav.projects'),
           title: `${t('nav.projects')}, ${projects.projects.length}`,

@@ -273,6 +273,33 @@ export const conversations = sqliteTable(
   ],
 )
 
+/** Tokens of each turn of a chat agent, to file a long conversation's usage under the right day. */
+export const conversationUsage = sqliteTable(
+  'conversation_usage',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    conversationId: text('conversation_id')
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    agent: text('agent').$type<HarnessId>().notNull(),
+    /** Model asked for (empty: the harness default). */
+    model: text('model').notNull().default(''),
+    inputTokens: integer('input_tokens'),
+    outputTokens: integer('output_tokens'),
+    cacheReadTokens: integer('cache_read_tokens'),
+    cacheWriteTokens: integer('cache_write_tokens'),
+    thoughtTokens: integer('thought_tokens'),
+    at: text('at').notNull().default(now),
+  },
+  (t) => [
+    index('conversation_usage_project_idx').on(t.projectId, t.at),
+    index('conversation_usage_conversation_idx').on(t.conversationId),
+  ],
+)
+
 export const conversationEvents = sqliteTable(
   'conversation_events',
   {

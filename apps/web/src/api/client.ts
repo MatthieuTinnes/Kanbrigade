@@ -50,6 +50,7 @@ import {
   type UpdateProjectBody,
   type UpdateSettingsBody,
   type UpdateTicketBody,
+  UsageStats,
 } from '@kanbrigade/shared'
 import { z, type ZodType } from 'zod'
 
@@ -94,6 +95,15 @@ export const api = {
     request(CleanupResult, `/system/projects/${encodeURIComponent(projectId)}/cleanup`, {
       method: 'POST',
     }),
+
+  // Usage: tokens and cost of the runs and the chat
+  usage: (query: { from?: string; to?: string; projectId?: string; tz?: number } = {}) => {
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined && value !== '') params.set(key, String(value))
+    }
+    return request(UsageStats, `/usage?${params}`)
+  },
 
   // Projects
   listProjects: () => request(z.array(ProjectSummary), '/projects'),

@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   clock,
   dateTime,
+  dayShort,
   duration,
   fileSize,
+  percent,
   timeAgo,
   tokenCount,
   tokenDetails,
@@ -102,5 +104,16 @@ describe('dateTime', () => {
   it('affiche la date et l’heure', () => {
     expect(dateTime('2026-10-12T18:10:00', 'fr')).toBe('12 oct. 2026 à 18:10')
     expect(dateTime('2026-10-12T18:10:00', 'en')).toBe('Oct 12, 2026 at 18:10')
+  })
+})
+
+describe('usage formats', () => {
+  it('formats a share as a percentage, and nothing to share as a dash', () => {
+    expect(percent(0.425, 'en')).toBe('43%')
+    expect(percent(NaN, 'en')).toBe('—')
+  })
+
+  it('formats a day without the browser time zone shifting it', () => {
+    expect(dayShort('2026-03-01', 'en')).toBe('Mar 1')
   })
 })

@@ -41,6 +41,7 @@ export type IconName =
   | 'file'
   | 'archive'
   | 'server'
+  | 'chart'
 
 withDefaults(defineProps<{ name: IconName; size?: number; strokeWidth?: number }>(), {
   size: 22,
@@ -109,6 +110,10 @@ withDefaults(defineProps<{ name: IconName; size?: number; strokeWidth?: number }
       <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
     </template>
     <rect v-else-if="name === 'stop'" x="6" y="6" width="12" height="12" rx="2" />
+    <template v-else-if="name === 'chart'">
+      <path d="M4 20h16" />
+      <path d="M7 20v-7M12 20V5M17 20v-10" />
+    </template>
     <template v-else-if="name === 'server'">
       <rect x="3" y="4" width="18" height="7" rx="2" />
       <rect x="3" y="13" width="18" height="7" rx="2" />

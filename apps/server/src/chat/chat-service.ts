@@ -22,6 +22,7 @@ import {
   type Ticket,
   type TicketId,
   type TicketSnapshot,
+  type TokenUsage,
 } from '@kanbrigade/shared'
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
@@ -36,7 +37,7 @@ import {
 } from '../agents/prompts.js'
 import type { Config } from '../config.js'
 import type { Db } from '../db/client.js'
-import { conversationEvents, conversations } from '../db/schema.js'
+import { conversationEvents, conversations, conversationUsage } from '../db/schema.js'
 import type { EventBus } from '../events/event-bus.js'
 import type { ForgeService } from '../forges/forge-service.js'
 import { secretToken, shortId } from '../lib/ids.js'
@@ -607,8 +608,29 @@ export class ChatService {
         this.#update(row.id, { costUsd: baseCost + usd })
         this.#publish(row.id)
       },
+      addUsage: (usage) => this.#recordUsage(row.id, usage),
       ask: (input) => this.#ask(row.id, input),
     }
+  }
+
+  /** One row per turn, so a conversation spanning days is filed under the right ones. */
+  #recordUsage(id: string, usage: TokenUsage) {
+    const row = this.db.select().from(conversations).where(eq(conversations.id, id)).get()
+    if (!row) return
+    this.db
+      .insert(conversationUsage)
+      .values({
+        conversationId: id,
+        projectId: row.projectId,
+        agent: row.agent,
+        model: row.model,
+        inputTokens: usage.input,
+        outputTokens: usage.output,
+        cacheReadTokens: usage.cacheRead,
+        cacheWriteTokens: usage.cacheWrite,
+        thoughtTokens: usage.thought,
+      })
+      .run()
   }
 
   /** Stops the agent's process after a while without messages. */
