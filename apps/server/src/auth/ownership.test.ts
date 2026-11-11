@@ -310,6 +310,41 @@ describe('settings and skills of each user', () => {
   })
 })
 
+describe('accounts of each user', () => {
+  it('keeps each user’s forge tokens', async () => {
+    const saved = await as(bob).send('PATCH', '/api/settings', { githubToken: 'ghp_bob' })
+    expect(saved.statusCode).toBe(200)
+    expect(saved.json<PublicSettings>().githubToken).toBe('••••••••')
+    expect((await as(alice).get('/api/settings')).json<PublicSettings>().githubToken).toBe('')
+  })
+
+  it('runs the agents of a project in its owner’s HOME', async () => {
+    const bobId = (await as(bob).get('/api/auth/session')).json<AuthSession>().user!.id
+    const run = (
+      await as(bob).send('POST', '/api/projects/carnet-2/tickets/1/runs', {
+        role: 'spec',
+        mode: 'async',
+      })
+    ).json<AgentRun>()
+    const [question] = await until(
+      async () => (await as(bob).get('/api/questions')).json<AgentQuestion[]>(),
+      (questions) => questions.length > 0,
+    )
+    const ctx = started.find((c) => c.run.id === run.id)!
+    expect(ctx.env.HOME).toBe(join(dir, 'data', 'users', bobId, 'home'))
+    expect(ctx.env.XDG_CONFIG_HOME).toBe(join(dir, 'data', 'users', bobId, 'home', '.config'))
+    // The first admin's agents keep the server's HOME, with the logins made before.
+    expect(started.find((c) => c.run.projectId === 'carnet')!.env.HOME).toBeUndefined()
+
+    await as(bob).send('POST', `/api/questions/${question!.id}/answer`, { answer: 'Yes' })
+    await until(
+      async () => (await as(bob).get(`/api/runs/${run.id}`)).json<AgentRun>(),
+      (r) => r.status === 'succeeded',
+    )
+    await new Promise((r) => setTimeout(r, 300))
+  })
+})
+
 describe('ownership guard', () => {
   it('refuses a route whose parameters it cannot place', () => {
     const server = Fastify()

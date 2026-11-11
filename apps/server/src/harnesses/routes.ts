@@ -42,7 +42,7 @@ export const harnessRoutes: FastifyPluginAsyncZod<{
   app.get(
     '/harnesses/models',
     { schema: { tags: ['harnesses'], response: { 200: AgentModels } } },
-    () => harnesses.models(),
+    (request) => harnesses.models(request.user!.id),
   )
 
   app.post(
@@ -73,7 +73,7 @@ export const harnessRoutes: FastifyPluginAsyncZod<{
         response: { 200: HarnessCheck },
       },
     },
-    (request) => harnesses.check(request.params.id, request.query.force),
+    (request) => harnesses.check(request.params.id, request.user!.id, request.query.force),
   )
 
   /** Opens the provider login in tmux; the terminal is `/ws/harnesses/:id/login`. */
@@ -86,6 +86,8 @@ export const harnessRoutes: FastifyPluginAsyncZod<{
         response: { 200: LoginSession },
       },
     },
-    async (request) => ({ session: await harnesses.startLogin(request.params.id) }),
+    async (request) => ({
+      session: await harnesses.startLogin(request.params.id, request.user!.id),
+    }),
   )
 }

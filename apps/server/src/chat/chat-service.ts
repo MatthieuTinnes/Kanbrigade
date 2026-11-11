@@ -47,6 +47,7 @@ import { conflict, HttpError, notFound } from '../lib/http-error.js'
 import { attachmentContent, ticketText, type AttachmentContent } from '../mcp/ticket-tools.js'
 import type { ProjectService } from '../projects/project-service.js'
 import type { ChatCheckout, Workspaces } from '../projects/workspaces.js'
+import type { Accounts } from '../accounts/accounts.js'
 import type { SettingsService } from '../settings/settings-service.js'
 import type { SkillLibraries } from '../skills/skill-service.js'
 import type { TicketService } from '../tickets/ticket-service.js'
@@ -112,6 +113,8 @@ export class ChatService {
     private readonly forge: Pick<ForgeService, 'summary'>,
     private readonly workspaces: Workspaces,
     private readonly settings: SettingsService,
+    /** The harness accounts of each project's owner. */
+    private readonly accounts: Pick<Accounts, 'env'>,
     private readonly runner: ChatRunner,
     private readonly skills: Pick<SkillLibraries, 'of'>,
     private readonly config: Pick<Config, 'internalUrl'>,
@@ -604,7 +607,10 @@ export class ChatService {
       agent: row.agent,
       cwd: this.workspaces.chatDir(project.id),
       additionalDirectories: this.#linked(row).map((p) => this.workspaces.chatDir(p)),
-      env: agentEnv(),
+      env: {
+        ...agentEnv(),
+        ...this.accounts.env(this.projects.ownerOf(project.id) ?? DEFAULT_USER_ID),
+      },
       mcpUrl: `${this.config.internalUrl}/mcp/chat/${row.mcpToken}`,
       mcpServers: enabledMcpServers(
         this.#settings(project.id).mcpServers,

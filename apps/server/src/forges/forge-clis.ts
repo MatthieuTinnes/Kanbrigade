@@ -1,8 +1,8 @@
 import { chmod, rename, rm } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { FORGE_CLIS, ForgeKind, type ForgeCli } from '@kanbrigade/shared'
+import { DEFAULT_USER_ID, FORGE_CLIS, ForgeKind, type ForgeCli } from '@kanbrigade/shared'
 import type { FastifyBaseLogger } from 'fastify'
+import type { Accounts } from '../accounts/accounts.js'
 import type { TmuxSessions } from '../agents/tmux.js'
 import { download } from '../dev-tools/download.js'
 import type { DevToolInstaller } from '../dev-tools/installer.js'
@@ -103,6 +103,8 @@ export class ForgeCliService {
     private readonly events: EventBus,
     private readonly tmux: TmuxSessions,
     private readonly settings: SettingsService,
+    /** Each user logs their own account in, in their HOME. */
+    private readonly accounts: Pick<Accounts, 'env' | 'home'>,
     log: FastifyBaseLogger,
   ) {
     this.#tools = new ToolInstalls(
@@ -143,33 +145,38 @@ export class ForgeCliService {
 
   // ── Forge login (terminal) ───────────────────────────────────────────────
 
-  static loginSession(forge: ForgeKind): string {
-    return `kb-login-${FORGE_CLIS[forge].command}`
+  /** tmux session of a user's login (the `default` user keeps the name it had). */
+  static loginSession(forge: ForgeKind, userId: string): string {
+    const { command } = FORGE_CLIS[forge]
+    return userId === DEFAULT_USER_ID ? `kb-login-${command}` : `kb-login-${userId}-${command}`
   }
 
-  /** Starts `auth login` in tmux; the UI attaches to it (`/ws/forges/:forge/login`). */
-  async startLogin(forge: ForgeKind): Promise<string> {
+  /**
+   * Starts `auth login` in tmux for a user, in their HOME; the UI attaches to it
+   * (`/ws/forges/:forge/login`).
+   */
+  async startLogin(forge: ForgeKind, userId: string): Promise<string> {
     const { command } = FORGE_CLIS[forge]
     if (this.get(forge).status !== 'ready') throw conflict(`${command} n’est pas installé`)
-    const name = ForgeCliService.loginSession(forge)
+    const name = ForgeCliService.loginSession(forge, userId)
     await this.tmux.kill(name)
     await this.tmux.start({
       name,
-      cwd: homedir(),
-      command: [command, 'auth', 'login', '--hostname', this.#host(forge)],
-      env: { TERM: 'xterm-256color' },
+      cwd: this.accounts.home(userId),
+      command: [command, 'auth', 'login', '--hostname', this.#host(forge, userId)],
+      env: { TERM: 'xterm-256color', ...this.accounts.env(userId) },
     })
     forgetCliTokens()
     return name
   }
 
-  loginAlive(forge: ForgeKind): Promise<boolean> {
-    return this.tmux.has(ForgeCliService.loginSession(forge))
+  loginAlive(forge: ForgeKind, userId: string): Promise<boolean> {
+    return this.tmux.has(ForgeCliService.loginSession(forge, userId))
   }
 
-  #host(forge: ForgeKind): string {
+  #host(forge: ForgeKind, userId: string): string {
     return forge === 'github'
       ? 'github.com'
-      : new URL(gitlabInstance(this.settings.instance())).host
+      : new URL(gitlabInstance(this.settings.forUser(userId))).host
   }
 }

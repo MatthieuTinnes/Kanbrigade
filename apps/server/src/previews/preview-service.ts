@@ -94,6 +94,8 @@ export class PreviewService {
     /** Kanbrigade's port, never taken for the app's. */
     private readonly serverPort: number,
     private readonly log: FastifyBaseLogger,
+    /** Variables of the project owner's accounts (HOME, git credentials). */
+    private readonly envOf: (projectId: string) => Record<string, string> = () => ({}),
   ) {
     this.#sweep = setInterval(() => this.#stopIdle(), 60_000).unref()
     events.subscribe((event) => {
@@ -300,7 +302,7 @@ export class PreviewService {
       android: project.android ? this.devTools.androidSdk() : undefined,
       packageManager,
     })
-    return { ...base, ...tools, PATH: tools.PATH ?? '' }
+    return { ...base, ...tools, ...this.envOf(project.id), PATH: tools.PATH ?? '' }
   }
 
   /** Runs a command to its end, its output in the preview's log. */

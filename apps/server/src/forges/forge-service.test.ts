@@ -17,6 +17,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDatabase } from '../db/client.js'
 import { EventBus } from '../events/event-bus.js'
 import type { ProjectService } from '../projects/project-service.js'
+import { SERVER_ACCOUNT } from '../accounts/accounts.js'
 import type { SettingsService } from '../settings/settings-service.js'
 import type { TicketService } from '../tickets/ticket-service.js'
 import type { ArtifactRef, ForgeClient, PullRequestInfo } from './forge-client.js'
@@ -142,6 +143,7 @@ beforeEach(() => {
       instance: () => DEFAULT_SETTINGS,
       forUser: () => DEFAULT_SETTINGS,
     } as unknown as SettingsService,
+    { cli: () => SERVER_ACCOUNT },
     apksDir,
     { warn: () => undefined } as unknown as FastifyBaseLogger,
     async () => forge,
@@ -237,8 +239,9 @@ describe('ForgeService.createRepository', () => {
       projects as unknown as ProjectService,
       {} as TicketService,
       {
-        instance: () => ({ ...DEFAULT_SETTINGS, githubToken: 'jeton' }),
+        forUser: () => ({ ...DEFAULT_SETTINGS, githubToken: 'jeton' }),
       } as unknown as SettingsService,
+      { cli: () => SERVER_ACCOUNT },
       apksDir,
       { info: () => undefined, warn: () => undefined } as unknown as FastifyBaseLogger,
     )

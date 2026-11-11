@@ -124,12 +124,30 @@ describe('SettingsService', () => {
     expect(() => service.update('bob', { parallelism: 5 }, { admin: false })).toThrow(
       /administrateurs/,
     )
-    service.update(U, { githubToken: 'ghp_secret' }, ADMIN)
-    // Sent back masked or unchanged, as the settings page does: accepted, nothing changes.
+    service.update(U, { publicUrl: 'http://kb.lan' }, ADMIN)
+    // Sent back unchanged, as the settings page does: accepted, nothing changes.
     expect(() =>
-      service.update('bob', { githubToken: SECRET_MASK, ciPollMinutes: 2 }, { admin: false }),
+      service.update('bob', { publicUrl: 'http://kb.lan', ciPollMinutes: 2 }, { admin: false }),
     ).not.toThrow()
-    expect(service.instance()).toMatchObject({ githubToken: 'ghp_secret', ciPollMinutes: 2 })
+    expect(service.instance()).toMatchObject({ publicUrl: 'http://kb.lan', ciPollMinutes: 2 })
+  })
+
+  it('keeps each user’s forge tokens', () => {
+    db.insert(users)
+      .values({ id: 'bob', issuer: 'https://sso', subject: 'bob', login: 'bob', name: 'Bob' })
+      .run()
+    service.update(U, { githubToken: 'ghp_alice' }, ADMIN)
+    service.update(
+      'bob',
+      { githubToken: 'ghp_bob', gitlabUrl: 'https://git.bob' },
+      { admin: false },
+    )
+    expect(service.forUser(U)).toMatchObject({ githubToken: 'ghp_alice', gitlabUrl: '' })
+    expect(service.forUser('bob')).toMatchObject({
+      githubToken: 'ghp_bob',
+      gitlabUrl: 'https://git.bob',
+    })
+    expect(service.getPublic('bob').githubToken).toBe(SECRET_MASK)
   })
 
   it('rejects a reserved, invalid or duplicate MCP server name', () => {

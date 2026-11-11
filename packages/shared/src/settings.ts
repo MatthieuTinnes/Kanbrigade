@@ -48,16 +48,12 @@ export type Settings = z.infer<typeof Settings>
 
 /**
  * Settings of the whole instance, set by the administrators in the multi-user mode; every other
- * setting is each user's own. The forge tokens stay the instance's until each user gets their
- * own forge accounts.
+ * setting, forge tokens included, is each user's own.
  */
 export const INSTANCE_SETTING_KEYS = [
   'parallelism',
   'ciPollMinutes',
   'publicUrl',
-  'githubToken',
-  'gitlabUrl',
-  'gitlabToken',
 ] as const satisfies readonly (keyof Settings)[]
 export type InstanceSettingKey = (typeof INSTANCE_SETTING_KEYS)[number]
 export type InstanceSettings = Pick<Settings, InstanceSettingKey>

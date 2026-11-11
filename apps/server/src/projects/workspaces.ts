@@ -30,6 +30,8 @@ export class Workspaces {
   constructor(
     private readonly reposDir: string,
     private readonly worktreesDir: string,
+    /** Variables of the project owner's accounts, for the clones and fetches (`Accounts.env`). */
+    private readonly envOf: (projectId: string) => Record<string, string> = () => ({}),
   ) {}
 
   repoDir(projectId: string): string {
@@ -47,7 +49,12 @@ export class Workspaces {
   /** Clones the project's main branch, else the repository's; returns the checked-out branch. */
   async clone(project: Pick<Project, 'id' | 'repoUrl' | 'defaultBranch'>): Promise<string> {
     await mkdir(this.reposDir, { recursive: true })
-    return clone(project.repoUrl, this.repoDir(project.id), project.defaultBranch || undefined)
+    return clone(
+      project.repoUrl,
+      this.repoDir(project.id),
+      project.defaultBranch || undefined,
+      this.envOf(project.id),
+    )
   }
 
   /** Erases the project's clone and worktrees. */
@@ -117,7 +124,13 @@ export class Workspaces {
     if (existsSync(dir)) return { dir, branch }
 
     await mkdir(join(this.worktreesDir, project.id), { recursive: true })
-    await git(repo, ['fetch', '--quiet', 'origin'], 5 * 60_000).catch(() => undefined)
+    await git(
+      repo,
+      ['fetch', '--quiet', 'origin'],
+      5 * 60_000,
+      undefined,
+      this.envOf(project.id),
+    ).catch(() => undefined)
     if (await branchExists(repo, `refs/heads/${branch}`)) {
       await git(repo, ['worktree', 'add', dir, branch])
     } else if (ticket.branch && (await branchExists(repo, `refs/remotes/origin/${branch}`))) {
@@ -141,7 +154,7 @@ export class Workspaces {
     const dir = this.chatDir(project.id)
     let fetchError: string | undefined
     try {
-      await git(repo, ['fetch', '--quiet', 'origin'], 2 * 60_000)
+      await git(repo, ['fetch', '--quiet', 'origin'], 2 * 60_000, undefined, this.envOf(project.id))
     } catch (error) {
       fetchError = (error as Error).message.trim().split('\n').slice(-3).join('\n')
     }

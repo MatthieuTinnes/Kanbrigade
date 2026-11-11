@@ -10,7 +10,7 @@ import {
   type GitSkillScan,
   type GitSkillsBody,
   type ImportGitSkillsBody,
-  type InstanceSettings,
+  type Settings,
   type Skill,
   type SkillDetail,
   type SkillSource,
@@ -19,6 +19,7 @@ import { and, eq } from 'drizzle-orm'
 import type { Db } from '../db/client.js'
 import { skills as skillsTable } from '../db/schema.js'
 import type { EventBus } from '../events/event-bus.js'
+import { SERVER_ACCOUNT, type CliAccount } from '../accounts/accounts.js'
 import { githubCredentials, gitlabCredentials } from '../forges/credentials.js'
 import { gitlabInstance } from '../forges/gitlab-instance.js'
 import { HARNESS_DEFINITIONS } from '../harnesses/catalog.js'
@@ -50,8 +51,8 @@ interface Staged {
 
 const badRequest = (message: string) => new HttpError(400, message)
 
-/** Forge settings the git imports authenticate with. */
-type ForgeSettings = Pick<InstanceSettings, 'githubToken' | 'gitlabUrl' | 'gitlabToken'>
+/** Forge settings of the user the git imports authenticate with. */
+type ForgeSettings = Pick<Settings, 'githubToken' | 'gitlabUrl' | 'gitlabToken'>
 
 /**
  * The skill library of each user, created on first use: `dirOf` gives its folder.
@@ -63,13 +64,21 @@ export class SkillLibraries {
     private readonly db: Db,
     private readonly events: EventBus,
     private readonly dirOf: (userId: string) => string,
-    private readonly settings: () => ForgeSettings,
+    private readonly settings: (userId: string) => ForgeSettings,
+    private readonly account: (userId: string) => CliAccount,
   ) {}
 
   of(userId: string): SkillService {
     let library = this.#libraries.get(userId)
     if (!library) {
-      library = new SkillService(this.db, this.events, this.dirOf(userId), this.settings, userId)
+      library = new SkillService(
+        this.db,
+        this.events,
+        this.dirOf(userId),
+        () => this.settings(userId),
+        userId,
+        () => this.account(userId),
+      )
       this.#libraries.set(userId, library)
     }
     return library
@@ -90,6 +99,8 @@ export class SkillService {
     private readonly dir: string,
     private readonly settings: () => ForgeSettings,
     private readonly userId: string,
+    /** The user's `gh`/`glab` accounts, for private repositories. */
+    private readonly account: () => CliAccount = () => SERVER_ACCOUNT,
   ) {
     this.#installer = new SkillInstaller(dir)
   }
@@ -317,7 +328,8 @@ export class SkillService {
   ): Promise<T> {
     const checkout = await this.#staging()
     try {
-      const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', ...(await this.#authEnv(source.url)) }
+      const base = { ...process.env, GIT_TERMINAL_PROMPT: '0', ...this.account().env }
+      const env = { ...base, ...(await this.#authEnv(source.url, base)) }
       const git = (args: string[]) =>
         exec('git', args, { cwd: checkout, env, timeoutMs: 5 * 60_000 })
       try {
@@ -341,21 +353,21 @@ export class SkillService {
    * Token of the forge (settings, environment, then `gh`/`glab`) as an HTTP header of git, for
    * private repositories. Passed through `GIT_CONFIG_*`, never on the command line.
    */
-  async #authEnv(url: string): Promise<Record<string, string>> {
+  async #authEnv(url: string, base: NodeJS.ProcessEnv): Promise<Record<string, string>> {
     const host = httpsHost(url)
     if (!host) return {}
     const settings = this.settings()
     const gitlab = new URL(gitlabInstance(settings))
     let header: string | undefined
     if (host === 'github.com') {
-      const credentials = await githubCredentials(settings)
+      const credentials = await githubCredentials(settings, this.account())
       if (credentials) header = basic(`x-access-token:${credentials.token}`)
     } else if (host === gitlab.host) {
-      const credentials = await gitlabCredentials(settings, gitlab.host)
+      const credentials = await gitlabCredentials(settings, gitlab.host, this.account())
       if (credentials) header = basic(`oauth2:${credentials.token}`)
     }
     if (!header) return {}
-    const count = Number(process.env.GIT_CONFIG_COUNT) || 0
+    const count = Number(base.GIT_CONFIG_COUNT) || 0
     return {
       GIT_CONFIG_COUNT: String(count + 1),
       [`GIT_CONFIG_KEY_${count}`]: `http.https://${host}/.extraHeader`,

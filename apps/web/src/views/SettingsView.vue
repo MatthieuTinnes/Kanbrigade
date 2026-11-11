@@ -322,14 +322,12 @@ async function logout() {
         <section id="forges" class="card panel">
           <h2>{{ $t('settings.forges') }}</h2>
           <ToolInstallList v-bind="forgeCliInstalls" manage />
-          <p v-if="!auth.isAdmin" class="hint">{{ $t('settings.instanceHint') }}</p>
           <div class="grid">
             <div class="field">
               <label for="gh">{{ $t('settings.githubToken') }}</label>
               <input
                 id="gh"
                 v-model="form.githubToken"
-                :disabled="!auth.isAdmin"
                 class="input"
                 type="password"
                 autocomplete="off"
@@ -347,7 +345,6 @@ async function logout() {
               <input
                 id="gl"
                 v-model="form.gitlabUrl"
-                :disabled="!auth.isAdmin"
                 class="input"
                 type="text"
                 :placeholder="$t('settings.gitlabUrlPlaceholder')"
@@ -358,7 +355,6 @@ async function logout() {
               <input
                 id="glt"
                 v-model="form.gitlabToken"
-                :disabled="!auth.isAdmin"
                 class="input"
                 type="password"
                 autocomplete="off"
@@ -382,6 +378,9 @@ async function logout() {
                 <option :value="5">{{ $t('settings.everyMinutes', { n: 5 }) }}</option>
                 <option :value="15">{{ $t('settings.everyMinutes', { n: 15 }) }}</option>
               </select>
+              <span v-if="!auth.isAdmin" class="status neutral">{{
+                $t('settings.instanceHint')
+              }}</span>
             </div>
           </div>
           <i18n-t keypath="settings.forgesHint" tag="p" class="hint" scope="global">

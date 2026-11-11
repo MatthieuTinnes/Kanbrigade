@@ -445,15 +445,27 @@ if the SSO supports the RP-initiated logout), then set:
 - **Projects from before the multi-user mode** belong to the implicit `default` user: the first
   admin to log in takes it over, and with it these projects.
 - The System page (every user's projects, the server's disk) is for the admins only.
-- **Each user has their own settings**: language, harness models, git identity and
-  conventions, agent profiles, MCP server catalog, notifications (Apprise), and their own skill
-  library. A project's agents (runs and chat) start with its owner's, and the notifications of a
-  project go to its owner. The **instance's settings** (agents in parallel, CI polling, server
-  address from the phone, and for now the forge tokens and the GitLab instance) are shared:
-  everyone reads them, only the admins change them (`INSTANCE_SETTING_KEYS`; the settings page
-  shows them read-only to the others).
-- Still shared by every user: the forge tokens, the accounts of the harnesses and of the forge
-  CLIs, and the installed tools.
+- **Each user has their own settings**: language, harness models, forge tokens and GitLab
+  instance, git identity and conventions, agent profiles, MCP server catalog, notifications
+  (Apprise), and their own skill library. A project's agents (runs and chat) start with its
+  owner's, and the notifications of a project go to its owner. The **instance's settings**
+  (agents in parallel, CI polling, server address from the phone) are shared: everyone reads
+  them, only the admins change them (`INSTANCE_SETTING_KEYS`; the settings page shows them
+  read-only to the others).
+- **Each user has their own harness and forge accounts**, in their own HOME,
+  `DATA_DIR/users/<user>/home` (the first admin keeps the server's, with the logins made before
+  the multi-user mode). Every process run for a user gets it (`accounts/accounts.ts`): agents
+  and chat of their projects, harness and `gh`/`glab` logins and checks, clones and fetches,
+  skill imports from git, previews; with their XDG folders and git's credential helpers for
+  their GitLab instance. The PR tracking, the repository list and the token status use the
+  project owner's tokens and CLI logins. The server's own `GITHUB_TOKEN`, `GITLAB_TOKEN` and
+  provider keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`…) only serve the first admin: they are
+  emptied for the other users' processes. Gradle's cache stays shared.
+- Still shared by every user: the installed tools (harnesses, `gh`, `glab`, mise, Android SDK,
+  Chromium).
+- **Limit**: every process still runs as the server's system user. The accounts are kept apart,
+  but a user's agent, which runs code, can read the files of another user (HOME, worktrees):
+  the multi-user mode suits a team that trusts each other, not strangers.
 
 ## Server requirements
 
@@ -499,7 +511,8 @@ Everything lives in `DATA_DIR` (`./data` in dev, `/data` volume in Docker): `kan
 (SQLite), `projects/<project>/tickets/` (and their attachments in `attachments/<id>/`),
 `repos/<project>/`, `worktrees/<project>/ticket-<id>-<slug>/` (and `worktrees/<project>/.chat/`,
 the chat agent’s copy of the code), `apks/<project>/` (latest APK of each ticket), `skills/<name>/`
-(skill library), `users/<user>/skills/<name>/` (the other users' libraries), `harnesses/`, `tools/bin/` (`gh`, `glab`, `mise`), `tools/mise/` (tool versions
+(skill library), `users/<user>/skills/<name>/` and `users/<user>/home/` (the other users' libraries
+and HOME, with their harness and forge logins), `harnesses/`, `tools/bin/` (`gh`, `glab`, `mise`), `tools/mise/` (tool versions
 installed by mise and their shims), `tools/android/` (Android SDK and JDK), `tools/chromium/`
 (preview browser), `previews/` (Python virtualenvs of the previews). In deployment, `tools/` can be
 a separate volume (`TOOLS_DIR` in `deploy/.env.example`). Gradle’s cache is in `HOME`
@@ -518,7 +531,8 @@ preview.
 ## Not done yet
 
 - Merging the PR from Kanbrigade (“Approve and merge”): merge on the forge.
-- Per-user harness and forge accounts in the multi-user mode; user administration.
+- User administration in the multi-user mode; per-user system isolation of the agents
+  (system user or container per user).
 - Mobile pairing by QR code and tokens.
 - Container isolation (dockerode + socket proxy).
 - Automatic commit of the tickets stored in `.kanban/`.

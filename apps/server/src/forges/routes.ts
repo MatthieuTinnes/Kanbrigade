@@ -143,7 +143,7 @@ export const forgeRoutes: FastifyPluginAsyncZod<{
         response: { 200: z.array(ForgeTokenStatus) },
       },
     },
-    (request) => forge.tokenStatus(request.query.force),
+    (request) => forge.tokenStatus(request.user!.id, request.query.force),
   )
 
   app.get(
@@ -180,6 +180,6 @@ export const forgeRoutes: FastifyPluginAsyncZod<{
         response: { 200: LoginSession, 409: ApiError },
       },
     },
-    async (request) => ({ session: await clis.startLogin(request.params.forge) }),
+    async (request) => ({ session: await clis.startLogin(request.params.forge, request.user!.id) }),
   )
 }
