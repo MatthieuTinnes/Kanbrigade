@@ -527,6 +527,17 @@ export const en: typeof fr = {
     screenTitled: 'Preview screen: {title}',
     keyboard: 'Typing in the preview',
   },
+  signIn: {
+    action: 'Log in',
+    redirecting: 'Redirecting to the login page…',
+    loggedOut: 'You are logged out.',
+    errors: {
+      denied: 'The SSO refused the login.',
+      forbidden: 'Your account is in none of the groups allowed to use Kanbrigade.',
+      expired: 'The login expired or was started in another browser: try again.',
+      failed: 'The login to the SSO failed. Try again, or see the server logs.',
+    },
+  },
   app: {
     offline: 'Connection to the server lost, reconnecting…',
   },
@@ -1138,11 +1149,13 @@ export const en: typeof fr = {
       review: 'A review is done',
       ticketMoved: 'A ticket changes column',
     },
-    auth: 'Authentication',
-    authPassword: 'Kanbrigade password',
-    authProxy: 'Delegated to the reverse proxy (Authelia, Authentik…)',
-    authHint:
-      'Not enforced yet: meanwhile, only expose Kanbrigade behind your authenticated reverse proxy or on the local network.',
+    signedInAs: 'Signed in as {name} ({login})',
+    roles: { admin: 'Administrator', user: 'User' },
+    ssoHint:
+      'Your account comes from the SSO: the name, email and role (member of the admin group) are updated at each login.',
+    logout: 'Log out',
+    singleUserHint:
+      'Single-user mode: no authentication. Only expose Kanbrigade on the local network or behind an authenticated reverse proxy, or turn on the multi-user mode (MULTI_USER) with an OpenID Connect SSO: see the README.',
     saved: 'Settings saved',
     uninstallTitle: 'Uninstall {name}?',
     uninstallBody:

@@ -1,4 +1,5 @@
 import { resolve } from 'node:path'
+import { readAuthConfig, type AuthConfig } from './auth/auth-config.js'
 
 const dataDir = resolve(process.env.DATA_DIR ?? './data')
 const port = Number(process.env.PORT ?? 3000)
@@ -30,6 +31,8 @@ export const config = {
   webDistDir: process.env.WEB_DIST_DIR ? resolve(process.env.WEB_DIST_DIR) : undefined,
   /** Address at which the agents reach the platform MCP server. */
   internalUrl: process.env.INTERNAL_URL ?? `http://127.0.0.1:${port}`,
+  /** Single user, or several users logged in through the OIDC SSO (`MULTI_USER`). */
+  auth: readAuthConfig(process.env) as AuthConfig,
 }
 
 export type Config = typeof config

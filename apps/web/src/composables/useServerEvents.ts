@@ -1,5 +1,6 @@
 import { ServerEvent } from '@kanbrigade/shared'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useAuthStore } from '@/stores/auth'
 import { useChatStore } from '@/stores/chat'
 import { useForgeStore } from '@/stores/forge'
 import { useDevApksStore } from '@/stores/devApks'
@@ -16,6 +17,7 @@ import { useTicketsStore } from '@/stores/tickets'
 /** WebSocket connection to the event stream, with automatic reconnection. */
 export function useServerEvents() {
   const connected = ref(false)
+  const auth = useAuthStore()
   const projects = useProjectsStore()
   const tickets = useTicketsStore()
   const runs = useRunsStore()
@@ -115,6 +117,8 @@ export function useServerEvents() {
     }
     socket.onclose = () => {
       connected.value = false
+      // Refused for want of a session: no point retrying, the login screen takes over.
+      if (auth.multiUser) void auth.check()
       if (!closed) retry = setTimeout(connect, 2000)
     }
   }

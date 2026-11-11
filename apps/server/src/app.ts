@@ -20,6 +20,9 @@ import {
   withBuiltinProfiles,
 } from '@kanbrigade/shared'
 import { AcpRunner } from './agents/acp-runner.js'
+import { AuthService } from './auth/auth-service.js'
+import { OpenIdProvider, type OidcProvider } from './auth/oidc.js'
+import { authRoutes, registerAuthGuard } from './auth/routes.js'
 import { BrowserService } from './browser/browser-service.js'
 import { applyMiseSettings } from './agents/agent-env.js'
 import { DevApkService } from './apks/dev-apk-service.js'
@@ -74,6 +77,8 @@ export interface AppOptions {
   forgeConnector?: ForgeConnector
   /** Chat agents; replaced by a fake in the tests. */
   chatRunner?: ChatRunner
+  /** SSO of the multi-user mode; replaced by a fake in the tests. */
+  oidc?: OidcProvider
 }
 
 export async function buildApp(config: Config, options: AppOptions = {}) {
@@ -102,6 +107,14 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
   })
 
   const db = openDatabase(config)
+
+  const auth = new AuthService(
+    db,
+    config.auth,
+    config.auth.multiUser ? (options.oidc ?? new OpenIdProvider(config.auth.oidc)) : undefined,
+    app.log,
+  )
+  registerAuthGuard(app, auth)
 
   const events = new EventBus()
   const settings = new SettingsService(db)
@@ -254,6 +267,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
   await app.register(
     async (api) => {
       await api.register(healthRoutes)
+      await api.register(authRoutes, { auth })
       await api.register(projectRoutes, { projects })
       await api.register(ticketRoutes, { projects, tickets, runs, workspaces })
       await api.register(runRoutes, { runs })
