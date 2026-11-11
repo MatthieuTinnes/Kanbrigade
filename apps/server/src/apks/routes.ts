@@ -1,12 +1,14 @@
 import { DevApk } from '@kanbrigade/shared'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
+import { ownedProjects } from '../auth/ownership.js'
+import type { ProjectService } from '../projects/project-service.js'
 import type { DevApkService } from './dev-apk-service.js'
 
-export const devApkRoutes: FastifyPluginAsyncZod<{ devApks: DevApkService }> = async (
-  app,
-  { devApks },
-) => {
+export const devApkRoutes: FastifyPluginAsyncZod<{
+  devApks: DevApkService
+  projects: ProjectService
+}> = async (app, { devApks, projects }) => {
   app.get(
     '/dev-apks',
     {
@@ -19,6 +21,9 @@ export const devApkRoutes: FastifyPluginAsyncZod<{ devApks: DevApkService }> = a
         response: { 200: z.array(DevApk) },
       },
     },
-    (request) => devApks.list(request.query.projectId),
+    (request) => {
+      const mine = ownedProjects(projects, request)
+      return devApks.list(request.query.projectId).filter((apk) => mine.has(apk.projectId))
+    },
   )
 }

@@ -183,10 +183,10 @@ export class ForgeService {
   }
 
   /** Creates the repository on the forge (with a README so it can be cloned), then its project. */
-  async createRepository(input: CreateRepositoryBody): Promise<Project> {
+  async createRepository(input: CreateRepositoryBody, owner?: string): Promise<Project> {
     const body = CreateRepositoryBody.parse(input)
     // Checked before creating the repository, so as not to leave an orphan repository.
-    this.projects.availableId(body.name)
+    this.projects.availableId(body.name, owner)
     const settings = this.settings.get()
     const repo = await (async () => {
       if (body.forge === 'github') {
@@ -204,15 +204,17 @@ export class ForgeService {
     })
     this.log.info({ url: repo.webUrl }, 'repository created')
     // All project settings follow; `CreateProjectBody` drops the repo ones (forge, visibility…).
-    return this.projects.create({
-      ...body,
-      repoUrl: repo.repoUrl,
-      defaultBranch: repo.defaultBranch,
-    })
+    return this.projects.create(
+      { ...body, repoUrl: repo.repoUrl, defaultBranch: repo.defaultBranch },
+      owner,
+    )
   }
 
-  /** Repositories readable with the forge tokens, most recently active first. */
-  async listRepositories(): Promise<ForgeRepositories> {
+  /**
+   * Repositories readable with the forge tokens, most recently active first, with the project
+   * `owner` already has for each.
+   */
+  async listRepositories(owner?: string): Promise<ForgeRepositories> {
     const settings = this.settings.get()
     const gitlabUrl = gitlabInstance(settings)
     const sources: [ForgeKind, () => Promise<RepositoryInfo[] | undefined>][] = [
@@ -241,7 +243,7 @@ export class ForgeService {
         }),
       ),
     )
-    const projects = new Map(this.projects.list().map((p) => [repoKey(p.repoUrl), p.id]))
+    const projects = new Map(this.projects.list(owner).map((p) => [repoKey(p.repoUrl), p.id]))
     const repositories = lists
       .flatMap((list) => list ?? [])
       .map((repo) => ({ ...repo, projectId: projects.get(repoKey(repo.repoUrl)) }))

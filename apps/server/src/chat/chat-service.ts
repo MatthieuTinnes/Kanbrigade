@@ -140,6 +140,15 @@ export class ChatService {
     return this.#toConversation(this.#row(id))
   }
 
+  /** Project of a conversation; undefined if it does not exist. */
+  projectOf(id: string): string | undefined {
+    return this.db
+      .select({ projectId: conversations.projectId })
+      .from(conversations)
+      .where(eq(conversations.id, id))
+      .get()?.projectId
+  }
+
   findByMcpToken(token: string): Conversation | undefined {
     const row = this.db.select().from(conversations).where(eq(conversations.mcpToken, token)).get()
     return row && this.#toConversation(row)
@@ -267,7 +276,7 @@ export class ChatService {
     }
     if (conversation.status !== 'idle') throw conflict('L’agent est encore en train de répondre')
     const attached = await this.#attached(conversation.projectId, body.ticketIds)
-    const known = new Set(this.projects.list().map((p) => p.id))
+    const known = new Set(this.#projects(conversation.projectId).map((p) => p.id))
     const cited = [...new Set(body.projectIds)].filter(
       (p) =>
         known.has(p) && p !== conversation.projectId && !conversation.linkedProjectIds.includes(p),
@@ -563,7 +572,7 @@ export class ChatService {
 
   /** Projects cited in the conversation that still exist. */
   #linked(row: ConversationRow): string[] {
-    const known = new Set(this.projects.list().map((p) => p.id))
+    const known = new Set(this.#projects(row.projectId).map((p) => p.id))
     return row.linkedProjects.filter((p) => known.has(p) && p !== row.projectId)
   }
 
@@ -696,7 +705,7 @@ export class ChatService {
     const row = this.#row(id)
     const linked = this.#linked(row)
     const lines = await Promise.all(
-      this.projects.list().map(async (p) => {
+      this.#projects(row.projectId).map(async (p) => {
         const role =
           p.id === row.projectId
             ? 'projet de la discussion'
@@ -715,7 +724,7 @@ export class ChatService {
 
   /** Syncs another project's copy for the agent; the project is then synced at every turn. */
   async mcpProjectCode(id: string, projectId: string): Promise<string> {
-    const project = this.#project(projectId)
+    const project = this.#project(id, projectId)
     const row = this.#row(id)
     if (project.id !== row.projectId && !row.linkedProjects.includes(project.id)) {
       this.#update(id, { linkedProjects: [...row.linkedProjects, project.id] })
@@ -849,18 +858,24 @@ export class ChatService {
 
   /** Project a ticket tool aims at: the one given, else the conversation's. */
   #target(id: string, project?: string): string {
-    return project ? this.#project(project).id : this.#row(id).projectId
+    return project ? this.#project(id, project).id : this.#row(id).projectId
   }
 
-  #project(projectId: string): Project {
-    try {
-      return this.projects.get(projectId)
-    } catch {
+  /** The projects a conversation can reach: its owner's. */
+  #projects(projectId: string): Project[] {
+    return this.projects.list(this.projects.ownerOf(projectId))
+  }
+
+  /** Project a tool of the conversation aims at; another user's is unknown to it. */
+  #project(id: string, projectId: string): Project {
+    const owner = this.projects.ownerOf(this.#row(id).projectId)
+    if (owner === undefined || this.projects.ownerOf(projectId) !== owner) {
       throw new HttpError(
         404,
         `Projet « ${projectId} » introuvable : list_projects donne les identifiants`,
       )
     }
+    return this.projects.get(projectId)
   }
 
   #inProject(id: string, projectId: string): string {

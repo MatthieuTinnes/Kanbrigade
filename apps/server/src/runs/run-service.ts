@@ -75,6 +75,8 @@ interface DeferredQuestion {
 
 export interface RunFilter {
   projectId?: string
+  /** Only the runs of these projects (a user's). */
+  projectIds?: readonly string[]
   ticketId?: number
   status?: readonly AgentRunStatus[]
   limit?: number
@@ -134,6 +136,7 @@ export class RunService {
   list(filter: RunFilter = {}): AgentRun[] {
     const where: SQL[] = []
     if (filter.projectId) where.push(eq(agentRuns.projectId, filter.projectId))
+    if (filter.projectIds) where.push(inArray(agentRuns.projectId, [...filter.projectIds]))
     if (filter.ticketId) where.push(eq(agentRuns.ticketId, filter.ticketId))
     if (filter.status?.length) where.push(inArray(agentRuns.status, filter.status))
     return this.db
@@ -148,6 +151,25 @@ export class RunService {
 
   get(id: string): AgentRun {
     return toRun(this.#row(id))
+  }
+
+  /** Project of a run; undefined if the run does not exist. */
+  projectOfRun(id: string): string | undefined {
+    return this.db
+      .select({ projectId: agentRuns.projectId })
+      .from(agentRuns)
+      .where(eq(agentRuns.id, id))
+      .get()?.projectId
+  }
+
+  /** Project of a question's run; undefined if the question does not exist. */
+  projectOfQuestion(id: string): string | undefined {
+    return this.db
+      .select({ projectId: agentRuns.projectId })
+      .from(questions)
+      .innerJoin(agentRuns, eq(agentRuns.id, questions.runId))
+      .where(eq(questions.id, id))
+      .get()?.projectId
   }
 
   findByMcpToken(token: string): AgentRun | undefined {

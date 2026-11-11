@@ -4,6 +4,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, type RouteLocationRaw } from 'vue-router'
 import AppIcon, { type IconName } from './AppIcon.vue'
 import { t } from '@/i18n'
+import { useAuthStore } from '@/stores/auth'
 import { useChatStore } from '@/stores/chat'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
@@ -12,6 +13,7 @@ import { useRunsStore } from '@/stores/runs'
 const STORAGE_KEY = 'kanbrigade.sidebar'
 
 const route = useRoute()
+const auth = useAuthStore()
 const projects = useProjectsStore()
 const questions = useQuestionsStore()
 const runs = useRunsStore()
@@ -189,13 +191,18 @@ const groups = computed<NavGroup[]>(() => {
           icon: 'gear',
           active: name === 'settings',
         },
-        {
-          to: { name: 'system' },
-          label: t('nav.system'),
-          title: t('sidebar.systemTitle'),
-          icon: 'server',
-          active: name === 'system',
-        },
+        // Every user's projects and the server's disk: the administrators only.
+        ...(auth.isAdmin
+          ? [
+              {
+                to: { name: 'system' },
+                label: t('nav.system'),
+                title: t('sidebar.systemTitle'),
+                icon: 'server' as const,
+                active: name === 'system',
+              },
+            ]
+          : []),
       ],
     },
   ]

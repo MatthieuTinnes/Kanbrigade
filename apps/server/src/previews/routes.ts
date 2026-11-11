@@ -8,13 +8,15 @@ import {
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { TicketParams as Params } from '../lib/route-params.js'
+import { ownedProjects } from '../auth/ownership.js'
 import type { TabViewer } from '../browser/browser-tab.js'
+import type { ProjectService } from '../projects/project-service.js'
 import type { PreviewService } from './preview-service.js'
 
-export const previewRoutes: FastifyPluginAsyncZod<{ previews: PreviewService }> = async (
-  app,
-  { previews },
-) => {
+export const previewRoutes: FastifyPluginAsyncZod<{
+  previews: PreviewService
+  projects: ProjectService
+}> = async (app, { previews, projects }) => {
   const path = '/projects/:projectId/tickets/:id/preview'
 
   app.get(
@@ -27,7 +29,10 @@ export const previewRoutes: FastifyPluginAsyncZod<{ previews: PreviewService }> 
         response: { 200: z.array(Preview) },
       },
     },
-    () => previews.list(),
+    (request) => {
+      const mine = ownedProjects(projects, request)
+      return previews.list().filter((preview) => mine.has(preview.projectId))
+    },
   )
 
   app.get(

@@ -13,7 +13,9 @@ import {
 } from '@kanbrigade/shared'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
+import { ownedProjects } from '../auth/ownership.js'
 import { notFound } from '../lib/http-error.js'
+import type { ProjectService } from '../projects/project-service.js'
 import { TicketParams } from '../lib/route-params.js'
 import type { DevApkService } from '../apks/dev-apk-service.js'
 import type { ForgeCliService } from './forge-clis.js'
@@ -25,7 +27,8 @@ export const forgeRoutes: FastifyPluginAsyncZod<{
   forge: ForgeService
   clis: ForgeCliService
   devApks: DevApkService
-}> = async (app, { forge, clis, devApks }) => {
+  projects: ProjectService
+}> = async (app, { forge, clis, devApks, projects }) => {
   app.get(
     '/forge',
     {
@@ -36,7 +39,10 @@ export const forgeRoutes: FastifyPluginAsyncZod<{
         response: { 200: z.array(TicketForgeStatus) },
       },
     },
-    (request) => forge.list(request.query.projectId),
+    (request) => {
+      const mine = ownedProjects(projects, request)
+      return forge.list(request.query.projectId).filter((status) => mine.has(status.projectId))
+    },
   )
 
   app.get(
@@ -49,7 +55,7 @@ export const forgeRoutes: FastifyPluginAsyncZod<{
         response: { 200: ForgeRepositories },
       },
     },
-    () => forge.listRepositories(),
+    (request) => forge.listRepositories(request.user!.id),
   )
 
   app.post(
@@ -63,7 +69,8 @@ export const forgeRoutes: FastifyPluginAsyncZod<{
         response: { 202: Project, 409: ApiError, 422: ApiError },
       },
     },
-    async (request, reply) => reply.code(202).send(await forge.createRepository(request.body)),
+    async (request, reply) =>
+      reply.code(202).send(await forge.createRepository(request.body, request.user!.id)),
   )
 
   app.get(

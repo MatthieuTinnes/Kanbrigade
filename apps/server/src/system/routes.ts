@@ -10,6 +10,8 @@ export const systemRoutes: FastifyPluginAsyncZod<{ system: SystemService }> = as
   app.get(
     '/system',
     {
+      // Every user's projects and the instance's disk: the administrators only.
+      config: { admin: true },
       schema: {
         tags: ['system'],
         description:
@@ -23,6 +25,8 @@ export const systemRoutes: FastifyPluginAsyncZod<{ system: SystemService }> = as
   app.post(
     '/system/scan',
     {
+      // Every user's projects and the instance's disk: the administrators only.
+      config: { admin: true },
       schema: {
         tags: ['system'],
         description: 'Mesure à nouveau la place occupée sur le disque (plusieurs secondes).',
@@ -35,6 +39,8 @@ export const systemRoutes: FastifyPluginAsyncZod<{ system: SystemService }> = as
   app.post(
     '/system/projects/:projectId/cleanup',
     {
+      // Every user's projects and the instance's disk: the administrators only.
+      config: { admin: true },
       schema: {
         tags: ['system'],
         description:

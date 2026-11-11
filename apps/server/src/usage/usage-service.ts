@@ -13,6 +13,8 @@ export interface UsageFilter {
   from?: string
   to?: string
   projectId?: string
+  /** Only the projects of this user. */
+  owner?: string
   /** Minutes east of UTC. */
   tz?: number
 }
@@ -119,11 +121,16 @@ export class UsageService {
     const tz = filter.tz ?? 0
     const to = filter.to ? new Date(filter.to).toISOString() : undefined
     const from = new Date(filter.from ?? Date.now() - DEFAULT_DAYS * DAY_MS).toISOString()
-    const { projectId } = filter
+    const { projectId, owner } = filter
 
     const runDate = sql`coalesce(${agentRuns.startedAt}, ${agentRuns.createdAt})`
     const range = (column: SQL | ReturnType<typeof sql>, project: SQL | undefined) =>
-      and(gte(column, from), to ? lt(column, to) : undefined, projectId ? project : undefined)
+      and(
+        gte(column, from),
+        to ? lt(column, to) : undefined,
+        projectId ? project : undefined,
+        owner === undefined ? undefined : eq(projects.userId, owner),
+      )
 
     // Runs: one row per day, project, ticket, profile, harness and model.
     const runDay = dayOf(runDate, tz)

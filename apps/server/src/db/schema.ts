@@ -1,4 +1,5 @@
 import {
+  DEFAULT_USER_ID,
   DEFAULT_WORKFLOW,
   type AgentPrompts,
   type ChatQuestion,
@@ -28,51 +29,63 @@ import {
 const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
 const createdAt = () => text('created_at').notNull().default(now)
 
-export const projects = sqliteTable('projects', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  repoUrl: text('repo_url').notNull(),
-  forge: text('forge', { enum: ['github', 'gitlab', 'other'] }).notNull(),
-  defaultBranch: text('default_branch').notNull().default('main'),
-  ticketStore: text('ticket_store', { enum: ['kanbrigade', 'repo'] })
-    .notNull()
-    .default('kanbrigade'),
-  /** Columns of the board and the agent profile each one launches. */
-  workflow: text('workflow', { mode: 'json' })
-    .$type<Workflow>()
-    .notNull()
-    .default(DEFAULT_WORKFLOW),
-  /** Harness of each agent profile, by profile id. */
-  defaultAgents: text('default_agents', { mode: 'json' }).$type<DefaultAgents>().notNull(),
-  /** Model of each agent profile, by profile id. */
-  models: text('models', { mode: 'json' }).$type<RoleModels>().notNull().default({}),
-  /** Tool versions of the project through mise. */
-  mise: integer('mise', { mode: 'boolean' }).notNull().default(false),
-  /** Git identity and conventions of the agents; empty field: the application setting. */
-  git: text('git', { mode: 'json' })
-    .$type<ProjectGitSettings>()
-    .notNull()
-    .default({ userName: '', userEmail: '', commitFormat: '', language: '' }),
-  /** Role block of each profile's system prompt, by profile id; empty: the profile's own. */
-  agentPrompts: text('agent_prompts', { mode: 'json' }).$type<AgentPrompts>().notNull().default({}),
-  /** Roles that get each server of the MCP catalog, by server name. */
-  mcpServers: text('mcp_servers', { mode: 'json' }).$type<McpActivations>().notNull().default({}),
-  /** Roles that get each library skill, by skill name. */
-  skills: text('skills', { mode: 'json' }).$type<SkillActivations>().notNull().default({}),
-  /** Android SDK and JDK 17 for the agents. */
-  android: integer('android', { mode: 'boolean' }).notNull().default(false),
-  /** How the tickets' app runs for a preview in the server's browser. */
-  preview: text('preview', { mode: 'json' })
-    .$type<ProjectPreview>()
-    .notNull()
-    .default({ type: 'auto', root: '', install: '', command: '', port: 0 }),
-  autoRun: integer('auto_run', { mode: 'boolean' }).notNull().default(true),
-  /** Days in Done before a ticket is archived; 0: never. */
-  archiveAfterDays: integer('archive_after_days').notNull().default(7),
-  status: text('status', { enum: ['cloning', 'ready', 'error'] }).notNull(),
-  error: text('error'),
-  createdAt: createdAt(),
-})
+export const projects = sqliteTable(
+  'projects',
+  {
+    id: text('id').primaryKey(),
+    /**
+     * Owner (`users.id`). No foreign key: adding one would rebuild the table, and the cascades
+     * would empty the runs; a user's projects are deleted through `ProjectService`, files included.
+     */
+    userId: text('user_id').notNull().default(DEFAULT_USER_ID),
+    name: text('name').notNull(),
+    repoUrl: text('repo_url').notNull(),
+    forge: text('forge', { enum: ['github', 'gitlab', 'other'] }).notNull(),
+    defaultBranch: text('default_branch').notNull().default('main'),
+    ticketStore: text('ticket_store', { enum: ['kanbrigade', 'repo'] })
+      .notNull()
+      .default('kanbrigade'),
+    /** Columns of the board and the agent profile each one launches. */
+    workflow: text('workflow', { mode: 'json' })
+      .$type<Workflow>()
+      .notNull()
+      .default(DEFAULT_WORKFLOW),
+    /** Harness of each agent profile, by profile id. */
+    defaultAgents: text('default_agents', { mode: 'json' }).$type<DefaultAgents>().notNull(),
+    /** Model of each agent profile, by profile id. */
+    models: text('models', { mode: 'json' }).$type<RoleModels>().notNull().default({}),
+    /** Tool versions of the project through mise. */
+    mise: integer('mise', { mode: 'boolean' }).notNull().default(false),
+    /** Git identity and conventions of the agents; empty field: the application setting. */
+    git: text('git', { mode: 'json' })
+      .$type<ProjectGitSettings>()
+      .notNull()
+      .default({ userName: '', userEmail: '', commitFormat: '', language: '' }),
+    /** Role block of each profile's system prompt, by profile id; empty: the profile's own. */
+    agentPrompts: text('agent_prompts', { mode: 'json' })
+      .$type<AgentPrompts>()
+      .notNull()
+      .default({}),
+    /** Roles that get each server of the MCP catalog, by server name. */
+    mcpServers: text('mcp_servers', { mode: 'json' }).$type<McpActivations>().notNull().default({}),
+    /** Roles that get each library skill, by skill name. */
+    skills: text('skills', { mode: 'json' }).$type<SkillActivations>().notNull().default({}),
+    /** Android SDK and JDK 17 for the agents. */
+    android: integer('android', { mode: 'boolean' }).notNull().default(false),
+    /** How the tickets' app runs for a preview in the server's browser. */
+    preview: text('preview', { mode: 'json' })
+      .$type<ProjectPreview>()
+      .notNull()
+      .default({ type: 'auto', root: '', install: '', command: '', port: 0 }),
+    autoRun: integer('auto_run', { mode: 'boolean' }).notNull().default(true),
+    /** Days in Done before a ticket is archived; 0: never. */
+    archiveAfterDays: integer('archive_after_days').notNull().default(7),
+    status: text('status', { enum: ['cloning', 'ready', 'error'] }).notNull(),
+    error: text('error'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('projects_user_idx').on(t.userId)],
+)
 
 /** Agent runs. The `queued` rows form the queue: no Redis. */
 export const agentRuns = sqliteTable(

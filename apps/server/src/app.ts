@@ -22,6 +22,7 @@ import {
 import { AcpRunner } from './agents/acp-runner.js'
 import { AuthService } from './auth/auth-service.js'
 import { OpenIdProvider, type OidcProvider } from './auth/oidc.js'
+import { registerOwnershipGuard } from './auth/ownership.js'
 import { authRoutes, registerAuthGuard } from './auth/routes.js'
 import { BrowserService } from './browser/browser-service.js'
 import { applyMiseSettings } from './agents/agent-env.js'
@@ -255,6 +256,13 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     db.$client.close()
   })
 
+  registerOwnershipGuard(app, {
+    ownerOf: (id) => projects.ownerOf(id),
+    projectOfRun: (id) => runs.projectOfRun(id),
+    projectOfQuestion: (id) => runs.projectOfQuestion(id),
+    projectOfConversation: (id) => chat.projectOf(id),
+  })
+
   // The OpenAPI schema is the reference for non-TypeScript clients (Kotlin mobile app…).
   await app.register(fastifySwagger, {
     openapi: { info: { title: 'Kanbrigade API', version: '0.0.0' } },
@@ -270,12 +278,12 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       await api.register(authRoutes, { auth })
       await api.register(projectRoutes, { projects })
       await api.register(ticketRoutes, { projects, tickets, runs, workspaces })
-      await api.register(runRoutes, { runs })
+      await api.register(runRoutes, { runs, projects })
       await api.register(chatRoutes, { chat })
       await api.register(settingsRoutes, { settings })
       await api.register(harnessRoutes, { harnesses, projects, runs, chat })
-      await api.register(forgeRoutes, { forge, clis, devApks })
-      await api.register(devApkRoutes, { devApks })
+      await api.register(forgeRoutes, { forge, clis, devApks, projects })
+      await api.register(devApkRoutes, { devApks, projects })
       await api.register(devToolRoutes, {
         tools: devTools,
         miseInUse: () => {
@@ -286,14 +294,21 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
           return previewing ? 'Une prévisualisation en cours peut utiliser ces versions' : undefined
         },
       })
-      await api.register(previewRoutes, { previews })
+      await api.register(previewRoutes, { previews, projects })
       await api.register(skillRoutes, { skills })
       await api.register(systemRoutes, { system })
       await api.register(usageRoutes, { usage: new UsageService(db) })
     },
     { prefix: '/api' },
   )
-  await app.register(wsRoutes, { events })
+  await app.register(wsRoutes, {
+    events,
+    audience: {
+      ownerOf: (id) => projects.ownerOf(id),
+      projectOfRun: (id) => runs.projectOfRun(id),
+      projectOfConversation: (id) => chat.projectOf(id),
+    },
+  })
   await app.register(terminalRoutes, { runs, harnesses, clis })
   await app.register(previewSocketRoutes, { previews })
   await app.register(platformMcpRoutes, { runs })

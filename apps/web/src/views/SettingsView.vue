@@ -162,7 +162,11 @@ async function logout() {
       </nav>
       <div class="row">
         <h1>{{ $t('nav.settings') }}</h1>
-        <RouterLink :to="{ name: 'system' }" class="btn btn-ghost btn-sm system-link">
+        <RouterLink
+          v-if="auth.isAdmin"
+          :to="{ name: 'system' }"
+          class="btn btn-ghost btn-sm system-link"
+        >
           <AppIcon name="server" :size="16" />{{ $t('sidebar.systemTitle') }}
         </RouterLink>
         <span class="spacer"></span>

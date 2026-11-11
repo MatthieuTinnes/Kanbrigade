@@ -11,6 +11,7 @@ import type {
   Ticket,
   UsageStats,
 } from '@kanbrigade/shared'
+import Database from 'better-sqlite3'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildApp, type App } from '../app.js'
 import { config } from '../config.js'
@@ -74,6 +75,13 @@ class FakeChatRunner implements ChatRunner {
           })
           const unknown = await callTool(ctx, 'list_tickets', { project: 'inconnu' })
           ctx.emit('text', [projects.text, created.text, unknown.text].join('\n'))
+        } else if (text.includes('FOREIGN')) {
+          const results = await Promise.all([
+            callTool(ctx, 'list_projects', {}),
+            callTool(ctx, 'list_tickets', { project: 'voisin' }),
+            callTool(ctx, 'project_code', { project: 'voisin' }),
+          ])
+          ctx.emit('text', results.map((r) => r.text).join('\n'))
         } else if (text.includes('ASK')) {
           const answer = await ctx.ask({
             question: 'Le lien doit-il expirer ?',
@@ -403,6 +411,24 @@ describe('agent de discussion', () => {
     expect(runner.prompts.at(-1)).not.toContain('Projets cités')
     expect(runner.prompts.at(-1)).toContain('du projet atelier (supprimé)')
     expect(runner.opened.at(-1)!.additionalDirectories).toEqual([otherCode])
+  })
+
+  it('never reaches the projects of another user', async () => {
+    // Another user's project, as the multi-user mode stores it.
+    const db = new Database(join(dir, 'data', 'kanbrigade.db'))
+    db.prepare(
+      `INSERT INTO projects (id, user_id, name, repo_url, forge, default_agents, status)
+       VALUES ('voisin', 'someone-else', 'voisin', '/nowhere', 'other', '{}', 'ready')`,
+    ).run()
+    db.close()
+
+    const conversation = await say(id, 'FOREIGN voir @voisin', [], ['voisin'])
+    expect(conversation.linkedProjectIds).not.toContain('voisin')
+    const reply = (await thread(id)).at(-1)!.text
+    expect(reply).not.toContain('project: "voisin"')
+    expect(reply.match(/Projet « voisin » introuvable/g)).toHaveLength(2)
+    expect((await app.inject({ method: 'GET', url: '/api/projects/voisin' })).statusCode).toBe(404)
+    expect((await get<{ id: string }[]>('/api/projects')).map((p) => p.id)).not.toContain('voisin')
   })
 
   it('renames and pins the conversation without moving it in the history', async () => {

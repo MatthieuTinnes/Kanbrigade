@@ -17,6 +17,6 @@ export const usageRoutes: FastifyPluginAsyncZod<{ usage: UsageService }> = async
         response: { 200: UsageStats },
       },
     },
-    (request) => usage.stats(request.query),
+    (request) => usage.stats({ ...request.query, owner: request.user!.id }),
   )
 }

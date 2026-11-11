@@ -17,7 +17,7 @@ export const projectRoutes: FastifyPluginAsyncZod<{ projects: ProjectService }> 
   app.get(
     '/projects',
     { schema: { tags: ['projects'], response: { 200: z.array(ProjectSummary) } } },
-    () => projects.summaries(),
+    (request) => projects.summaries(request.user!.id),
   )
 
   app.get(
@@ -29,7 +29,7 @@ export const projectRoutes: FastifyPluginAsyncZod<{ projects: ProjectService }> 
   app.post(
     '/projects',
     { schema: { tags: ['projects'], body: CreateProjectBody, response: { 202: Project } } },
-    async (request, reply) => reply.code(202).send(projects.create(request.body)),
+    async (request, reply) => reply.code(202).send(projects.create(request.body, request.user!.id)),
   )
 
   app.patch(
