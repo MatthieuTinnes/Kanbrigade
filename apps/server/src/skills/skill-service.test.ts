@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { DEFAULT_SETTINGS, type ServerEvent } from '@kanbrigade/shared'
+import { DEFAULT_SETTINGS, DEFAULT_USER_ID, type ServerEvent } from '@kanbrigade/shared'
 import { strToU8, zipSync, type Zippable } from 'fflate'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase } from '../db/client.js'
@@ -54,7 +54,7 @@ beforeEach(() => {
   const bus = new EventBus()
   events = []
   bus.subscribe((event) => events.push(event))
-  service = new SkillService(db, bus, skillsDir, () => DEFAULT_SETTINGS)
+  service = new SkillService(db, bus, skillsDir, () => DEFAULT_SETTINGS, DEFAULT_USER_ID)
 })
 
 describe('parseSkillFile', () => {

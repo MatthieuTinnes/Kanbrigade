@@ -7,41 +7,67 @@ import {
   type McpServerConfig,
   SECRET_MASK,
   Settings,
+  INSTANCE_SETTING_KEYS,
+  isInstanceSetting,
+  type InstanceSettingKey,
+  type InstanceSettings,
   type PublicSettings,
   type UpdateSettingsBody,
 } from '@kanbrigade/shared'
+import { eq } from 'drizzle-orm'
 import type { Db } from '../db/client.js'
-import { settings as settingsTable } from '../db/schema.js'
+import { settings as settingsTable, userSettings } from '../db/schema.js'
+import { HttpError } from '../lib/http-error.js'
 
 const SECRET_KEYS = ['githubToken', 'gitlabToken', 'appriseUrls'] as const
 
 /** Settings from before the on-demand harnesses, carried over into `harnessModels`. */
 const LEGACY_MODEL_KEYS = { claudeModel: 'claude', codexModel: 'codex' } as const
 
+export interface UpdateOptions {
+  /** May change the instance's settings; the others may only send them back unchanged. */
+  admin: boolean
+}
+
+/**
+ * Settings, as each user sees them: the instance's (`INSTANCE_SETTING_KEYS`, the `settings`
+ * table, set by the administrators) completed by the user's own (`user_settings`).
+ */
 export class SettingsService {
-  readonly #listeners: ((settings: Settings) => void)[] = []
-  readonly #guards: ((patch: UpdateSettingsBody) => void)[] = []
+  readonly #listeners: ((settings: Settings, userId: string) => void)[] = []
+  readonly #guards: ((patch: UpdateSettingsBody, userId: string) => void)[] = []
 
   constructor(private readonly db: Db) {}
 
-  /** Called after each change of the settings. */
-  onUpdate(listener: (settings: Settings) => void) {
+  /** Called after each change, with the settings of the user who made it. */
+  onUpdate(listener: (settings: Settings, userId: string) => void) {
     this.#listeners.push(listener)
   }
 
   /** Checked before each change: throws to refuse it (a profile still in use, say). */
-  guard(check: (patch: UpdateSettingsBody) => void) {
+  guard(check: (patch: UpdateSettingsBody, userId: string) => void) {
     this.#guards.push(check)
   }
 
-  get(): Settings {
-    const stored = Object.fromEntries(
-      this.db
-        .select()
-        .from(settingsTable)
-        .all()
-        .map((row) => [row.key, row.value]),
-    )
+  /** The instance's settings, shared by every user. */
+  instance(): InstanceSettings {
+    const settings = this.forUser(undefined)
+    return Object.fromEntries(
+      INSTANCE_SETTING_KEYS.map((key) => [key, settings[key]]),
+    ) as InstanceSettings
+  }
+
+  /** Settings of a user (undefined: the defaults for the user's part). */
+  forUser(userId: string | undefined): Settings {
+    const instance = this.db.select().from(settingsTable).all()
+    const own =
+      userId === undefined
+        ? []
+        : this.db.select().from(userSettings).where(eq(userSettings.userId, userId)).all()
+    const stored: Record<string, unknown> = Object.fromEntries([
+      ...own.filter((row) => !isInstanceSetting(row.key)).map((row) => [row.key, row.value]),
+      ...instance.filter((row) => isInstanceSetting(row.key)).map((row) => [row.key, row.value]),
+    ])
     const merged = { ...DEFAULT_SETTINGS, ...stored }
     merged.notifyOn = { ...DEFAULT_SETTINGS.notifyOn, ...(stored.notifyOn as object | undefined) }
     merged.git = { ...DEFAULT_SETTINGS.git, ...(stored.git as object | undefined) }
@@ -61,9 +87,9 @@ export class SettingsService {
     return parsed.success ? parsed.data : DEFAULT_SETTINGS
   }
 
-  /** Settings for the browser: the stored secrets are masked. */
-  getPublic(): PublicSettings {
-    const current = this.get()
+  /** Settings of a user for the browser: the stored secrets are masked. */
+  getPublic(userId: string): PublicSettings {
+    const current = this.forUser(userId)
     for (const key of SECRET_KEYS) if (current[key]) current[key] = SECRET_MASK
     current.mcpServers = current.mcpServers.map((server) => ({
       ...server,
@@ -73,24 +99,46 @@ export class SettingsService {
     return current
   }
 
-  update(patch: UpdateSettingsBody): PublicSettings {
-    for (const check of this.#guards) check(patch)
+  /**
+   * Saves a user's changes. The instance's settings are refused (403) to a non-admin who
+   * changes them; sent back unchanged, as the settings page does, they are ignored.
+   */
+  update(userId: string, patch: UpdateSettingsBody, options: UpdateOptions): PublicSettings {
+    const before = this.forUser(userId)
+    const changed = (key: InstanceSettingKey) => {
+      const value = patch[key]
+      if (value === undefined || value === SECRET_MASK) return false
+      return JSON.stringify(value) !== JSON.stringify(before[key])
+    }
+    if (!options.admin && INSTANCE_SETTING_KEYS.some(changed)) {
+      throw new HttpError(403, 'Réglage de l’instance : réservé aux administrateurs')
+    }
+    for (const check of this.#guards) check(patch, userId)
     if (patch.mcpServers) {
-      patch = { ...patch, mcpServers: unmaskServers(patch.mcpServers, this.get().mcpServers) }
+      patch = { ...patch, mcpServers: unmaskServers(patch.mcpServers, before.mcpServers) }
     }
     for (const [key, value] of Object.entries(patch)) {
       if (value === undefined) continue
       // The mask sent back by the browser means "unchanged".
       if ((SECRET_KEYS as readonly string[]).includes(key) && value === SECRET_MASK) continue
-      this.db
-        .insert(settingsTable)
-        .values({ key, value })
-        .onConflictDoUpdate({ target: settingsTable.key, set: { value } })
-        .run()
+      if (isInstanceSetting(key)) {
+        if (!options.admin) continue
+        this.db
+          .insert(settingsTable)
+          .values({ key, value })
+          .onConflictDoUpdate({ target: settingsTable.key, set: { value } })
+          .run()
+      } else {
+        this.db
+          .insert(userSettings)
+          .values({ userId, key, value })
+          .onConflictDoUpdate({ target: [userSettings.userId, userSettings.key], set: { value } })
+          .run()
+      }
     }
-    const current = this.get()
-    for (const listener of this.#listeners) listener(current)
-    return this.getPublic()
+    const current = this.forUser(userId)
+    for (const listener of this.#listeners) listener(current, userId)
+    return this.getPublic(userId)
   }
 }
 

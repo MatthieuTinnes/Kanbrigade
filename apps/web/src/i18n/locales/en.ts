@@ -1149,6 +1149,7 @@ export const en: typeof fr = {
       review: 'A review is done',
       ticketMoved: 'A ticket changes column',
     },
+    instanceHint: 'Set for the whole instance by the administrators.',
     signedInAs: 'Signed in as {name} ({login})',
     roles: { admin: 'Administrator', user: 'User' },
     ssoHint:

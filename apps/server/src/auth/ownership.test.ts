@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -9,12 +9,14 @@ import {
   Conversation,
   DEFAULT_USER_ID,
   ProjectSummary,
+  PublicSettings,
+  Skill,
   ServerEvent,
   UsageStats,
 } from '@kanbrigade/shared'
 import Fastify from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { AgentRunner } from '../agents/agent-runner.js'
+import type { AgentRunContext, AgentRunner } from '../agents/agent-runner.js'
 import { buildApp, type App } from '../app.js'
 import type { ChatRunner } from '../chat/chat-runner.js'
 import { registerOwnershipGuard } from './ownership.js'
@@ -26,11 +28,15 @@ let app: App
 let alice = ''
 let bob = ''
 
+/** Contexts the agent was started with. */
+const started: AgentRunContext[] = []
+
 /** Agent that asks a question and waits for the answer: its run stays open during the tests. */
 const asking: AgentRunner = {
   kind: 'claude',
   isReady: () => true,
   run: async (ctx) => {
+    started.push(ctx)
     const answer = await ctx.ask({
       question: 'Go?',
       options: [{ label: 'Yes' }],
@@ -220,6 +226,87 @@ describe('projects of each user', () => {
   it('keeps the system page for the admins', async () => {
     expect((await as(bob).get('/api/system')).statusCode).toBe(403)
     expect((await as(alice).get('/api/system')).statusCode).toBe(200)
+  })
+})
+
+describe('settings and skills of each user', () => {
+  const settingsOf = async (cookie: string) =>
+    (await as(cookie).get('/api/settings')).json<PublicSettings>()
+
+  it('keeps each user’s settings, over the instance’s shared ones', async () => {
+    const audit = { ...(await settingsOf(bob)).agentProfiles[2]!, id: 'audit', name: 'Audit' }
+    const saved = await as(bob).send('PATCH', '/api/settings', {
+      language: 'en',
+      agentProfiles: [audit],
+    })
+    expect(saved.statusCode).toBe(200)
+    expect((await as(alice).send('PATCH', '/api/settings', { language: 'fr' })).statusCode).toBe(
+      200,
+    )
+    expect(await settingsOf(bob)).toMatchObject({ language: 'en' })
+    expect((await settingsOf(bob)).agentProfiles.map((p) => p.id)).toContain('audit')
+    expect(await settingsOf(alice)).toMatchObject({ language: 'fr' })
+    expect((await settingsOf(alice)).agentProfiles.map((p) => p.id)).not.toContain('audit')
+
+    // The instance's settings: the admins change them, everyone reads them.
+    expect((await as(bob).send('PATCH', '/api/settings', { parallelism: 7 })).statusCode).toBe(403)
+    expect((await as(alice).send('PATCH', '/api/settings', { parallelism: 7 })).statusCode).toBe(
+      200,
+    )
+    expect(await settingsOf(bob)).toMatchObject({ parallelism: 7 })
+    // The settings page sends everything back: accepted as long as the instance's are unchanged.
+    const page = { ...(await settingsOf(bob)), language: 'fr' }
+    expect((await as(bob).send('PATCH', '/api/settings', page)).statusCode).toBe(200)
+    await as(bob).send('PATCH', '/api/settings', { language: 'en' })
+  })
+
+  it('starts a project’s agents with its owner’s settings', async () => {
+    const run = (
+      await as(alice).send('POST', '/api/projects/carnet/tickets/1/runs', {
+        role: 'spec',
+        mode: 'async',
+      })
+    ).json<AgentRun>()
+    const [question] = await until(
+      async () => (await as(alice).get('/api/questions')).json<AgentQuestion[]>(),
+      (questions) => questions.length > 0,
+    )
+    expect(started.at(-1)).toMatchObject({ locale: 'fr' })
+    await as(alice).send('POST', `/api/questions/${question!.id}/answer`, { answer: 'Yes' })
+    await until(
+      async () => (await as(alice).get(`/api/runs/${run.id}`)).json<AgentRun>(),
+      (r) => r.status === 'succeeded',
+    )
+    await new Promise((r) => setTimeout(r, 300))
+  })
+
+  it('gives each user their own skill library', async () => {
+    const skill = (description: string) => ({
+      content: `---\nname: notes\ndescription: ${description}\n---\n\nTake notes.\n`,
+    })
+    const socket = await app.injectWS('/ws', { headers: { cookie: alice } })
+    const received: ServerEvent[] = []
+    socket.on('message', (data: Buffer) => received.push(JSON.parse(String(data))))
+
+    expect((await as(bob).send('POST', '/api/skills', skill('Bob’s'))).statusCode).toBe(201)
+    expect((await as(alice).get('/api/skills')).json<Skill[]>()).toEqual([])
+    expect((await as(alice).send('POST', '/api/skills', skill('Alice’s'))).statusCode).toBe(201)
+    const descriptions = async (cookie: string) =>
+      (await as(cookie).get('/api/skills')).json<Skill[]>().map((s) => s.description)
+    expect(await descriptions(alice)).toEqual(['Alice’s'])
+    expect(await descriptions(bob)).toEqual(['Bob’s'])
+    // The first admin keeps the library of the single-user mode; the others get their own folder.
+    const bobId = (await as(bob).get('/api/auth/session')).json<AuthSession>().user!.id
+    expect(existsSync(join(dir, 'data', 'skills', 'notes', 'SKILL.md'))).toBe(true)
+    expect(existsSync(join(dir, 'data', 'users', bobId, 'skills', 'notes', 'SKILL.md'))).toBe(true)
+
+    await until(
+      async () => received,
+      (events) => events.some((e) => e.type === 'skill.updated'),
+    )
+    const skillEvents = received.filter((e) => e.type === 'skill.updated')
+    expect(skillEvents.map((e) => e.skill.description)).toEqual(['Alice’s'])
+    socket.terminate()
   })
 })
 

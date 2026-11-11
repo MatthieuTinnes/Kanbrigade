@@ -334,15 +334,21 @@ export const conversationEvents = sqliteTable(
 )
 
 /**
- * Skills of the library: their files live in `DATA_DIR/skills/<name>/`, and the frontmatter of
- * `SKILL.md` holds the name and the description. The row records where the skill comes from.
+ * Skills of each user's library: their files live in the user's skill folder
+ * (`DATA_DIR/skills/<name>/` for the `default` user), and the frontmatter of `SKILL.md` holds
+ * the name and the description. The row records where the skill comes from.
  */
-export const skills = sqliteTable('skills', {
-  name: text('name').primaryKey(),
-  source: text('source', { mode: 'json' }).$type<SkillSource>().notNull(),
-  createdAt: createdAt(),
-  updatedAt: text('updated_at').notNull().default(now),
-})
+export const skills = sqliteTable(
+  'skills',
+  {
+    userId: text('user_id').notNull().default(DEFAULT_USER_ID),
+    name: text('name').notNull(),
+    source: text('source', { mode: 'json' }).$type<SkillSource>().notNull(),
+    createdAt: createdAt(),
+    updatedAt: text('updated_at').notNull().default(now),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.name] })],
+)
 
 /**
  * Users, created at their first SSO login and identified by the issuer and subject of their
@@ -381,7 +387,21 @@ export const sessions = sqliteTable(
   (t) => [index('sessions_user_idx').on(t.userId), index('sessions_expires_idx').on(t.expiresAt)],
 )
 
+/** Settings of the instance (`INSTANCE_SETTING_KEYS`). */
 export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),
   value: text('value', { mode: 'json' }).notNull(),
 })
+
+/** Each user's own settings: every key but the instance's. */
+export const userSettings = sqliteTable(
+  'user_settings',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    value: text('value', { mode: 'json' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.key] })],
+)

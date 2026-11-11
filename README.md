@@ -338,8 +338,10 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
     messages, notifications and MCP tool descriptions stay in French for now.
 18. **Skill library** (Settings › Skills): skills in the [Agent Skills](https://agentskills.io)
     format, a folder with a `SKILL.md` (`name` and `description` frontmatter) and its scripts or
-    resources, stored in `DATA_DIR/skills/<name>/`. The name (lowercase letters, digits and
-    hyphens, 64 characters maximum) is unique; name and description are only read from the
+    resources, stored in `DATA_DIR/skills/<name>/` (in the multi-user mode, each user has their
+    own library, in `DATA_DIR/users/<user>/skills/<name>/`; the first admin keeps
+    `DATA_DIR/skills/`). The name (lowercase letters, digits and hyphens, 64 characters maximum)
+    is unique in a library; name and description are only read from the
     `SKILL.md`, SQLite (`skills` table) keeps the origin and the dates. Skills committed to a
     repository already work, since the agent runs in the worktree.
     - _Enabling_ (Project settings › Skills): for each skill of the library, the roles that get it
@@ -436,16 +438,22 @@ if the SSO supports the RP-initiated logout), then set:
 - **Each user has their own projects**, and with them their tickets, runs, questions, chat
   conversations, previews, APKs, PR tracking and usage. Another user's project answers 404 like a
   missing one, from the API as from the WebSockets, and the event stream (`/ws`) only carries the
-  events of the user's projects (plus the instance's: tools, skill library). The chat agent only
+  events of the user's projects, of their skill library and of the instance's tools. The chat agent only
   reaches the projects of the conversation's owner (`list_projects`, `project_code`, `@project`).
   Project ids stay unique across users (they name the clone and worktree folders): a project
   named like another user's gets a suffix (`carnet-2`).
 - **Projects from before the multi-user mode** belong to the implicit `default` user: the first
   admin to log in takes it over, and with it these projects.
 - The System page (every user's projects, the server's disk) is for the admins only.
-- Still shared by every user: the settings (harness models, forge tokens, git identity, profiles,
-  MCP servers, notifications), the skill library and the accounts of the harnesses and the forge
-  CLIs.
+- **Each user has their own settings**: language, harness models, git identity and
+  conventions, agent profiles, MCP server catalog, notifications (Apprise), and their own skill
+  library. A project's agents (runs and chat) start with its owner's, and the notifications of a
+  project go to its owner. The **instance's settings** (agents in parallel, CI polling, server
+  address from the phone, and for now the forge tokens and the GitLab instance) are shared:
+  everyone reads them, only the admins change them (`INSTANCE_SETTING_KEYS`; the settings page
+  shows them read-only to the others).
+- Still shared by every user: the forge tokens, the accounts of the harnesses and of the forge
+  CLIs, and the installed tools.
 
 ## Server requirements
 
@@ -491,7 +499,7 @@ Everything lives in `DATA_DIR` (`./data` in dev, `/data` volume in Docker): `kan
 (SQLite), `projects/<project>/tickets/` (and their attachments in `attachments/<id>/`),
 `repos/<project>/`, `worktrees/<project>/ticket-<id>-<slug>/` (and `worktrees/<project>/.chat/`,
 the chat agent’s copy of the code), `apks/<project>/` (latest APK of each ticket), `skills/<name>/`
-(skill library), `harnesses/`, `tools/bin/` (`gh`, `glab`, `mise`), `tools/mise/` (tool versions
+(skill library), `users/<user>/skills/<name>/` (the other users' libraries), `harnesses/`, `tools/bin/` (`gh`, `glab`, `mise`), `tools/mise/` (tool versions
 installed by mise and their shims), `tools/android/` (Android SDK and JDK), `tools/chromium/`
 (preview browser), `previews/` (Python virtualenvs of the previews). In deployment, `tools/` can be
 a separate volume (`TOOLS_DIR` in `deploy/.env.example`). Gradle’s cache is in `HOME`
@@ -510,8 +518,7 @@ preview.
 ## Not done yet
 
 - Merging the PR from Kanbrigade (“Approve and merge”): merge on the forge.
-- Per-user settings, skills and harness and forge accounts in the multi-user mode; user
-  administration.
+- Per-user harness and forge accounts in the multi-user mode; user administration.
 - Mobile pairing by QR code and tokens.
 - Container isolation (dockerode + socket proxy).
 - Automatic commit of the tickets stored in `.kanban/`.

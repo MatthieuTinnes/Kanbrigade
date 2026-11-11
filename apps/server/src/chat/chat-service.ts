@@ -4,6 +4,8 @@ import {
   chatColumns,
   columnTitle,
   CreateConversationBody,
+  DEFAULT_USER_ID,
+  type Settings,
   enabledMcpServers,
   findColumn,
   SendChatMessageBody,
@@ -46,7 +48,7 @@ import { attachmentContent, ticketText, type AttachmentContent } from '../mcp/ti
 import type { ProjectService } from '../projects/project-service.js'
 import type { ChatCheckout, Workspaces } from '../projects/workspaces.js'
 import type { SettingsService } from '../settings/settings-service.js'
-import type { SkillService } from '../skills/skill-service.js'
+import type { SkillLibraries } from '../skills/skill-service.js'
 import type { TicketService } from '../tickets/ticket-service.js'
 import type { ChatAgentContext, ChatAgentSession, ChatRunner } from './chat-runner.js'
 
@@ -111,7 +113,7 @@ export class ChatService {
     private readonly workspaces: Workspaces,
     private readonly settings: SettingsService,
     private readonly runner: ChatRunner,
-    private readonly skills: Pick<SkillService, 'installFor'>,
+    private readonly skills: Pick<SkillLibraries, 'of'>,
     private readonly config: Pick<Config, 'internalUrl'>,
     private readonly log: FastifyBaseLogger,
   ) {
@@ -304,7 +306,7 @@ export class ChatService {
           newCode,
           cited: cited.map((p) => codes.get(p)).filter((c) => c !== undefined),
         },
-        this.settings.get().language,
+        this.#settings(conversation.projectId).language,
       ),
     )
     this.#executions.add(execution)
@@ -543,13 +545,10 @@ export class ChatService {
    */
   async #installSkills(id: string, project: Project, dir: string) {
     try {
-      const { installed, shadowed } = await this.skills.installFor(
-        dir,
-        project.skills,
-        'chat',
-        this.#row(id).agent,
-        { keepOtherDirs: true },
-      )
+      const owner = this.projects.ownerOf(project.id) ?? DEFAULT_USER_ID
+      const { installed, shadowed } = await this.skills
+        .of(owner)
+        .installFor(dir, project.skills, 'chat', this.#row(id).agent, { keepOtherDirs: true })
       const summary = JSON.stringify({ installed, shadowed })
       // Said once, and again when it changes: the skills are reinstalled at every turn.
       if (this.#skillSummaries.get(id) === summary) return
@@ -580,7 +579,7 @@ export class ChatService {
   async #open(id: string, signal: AbortSignal) {
     const row = this.#row(id)
     const project = this.projects.get(row.projectId)
-    const systemPrompt = chatSystemPrompt(project, this.settings.get().language)
+    const systemPrompt = chatSystemPrompt(project, this.#settings(project.id).language)
     if (row.sessionId) {
       try {
         const session = await this.runner.open(this.#context(row, project, row.sessionId), signal)
@@ -607,7 +606,11 @@ export class ChatService {
       additionalDirectories: this.#linked(row).map((p) => this.workspaces.chatDir(p)),
       env: agentEnv(),
       mcpUrl: `${this.config.internalUrl}/mcp/chat/${row.mcpToken}`,
-      mcpServers: enabledMcpServers(this.settings.get().mcpServers, project.mcpServers, 'chat'),
+      mcpServers: enabledMcpServers(
+        this.#settings(project.id).mcpServers,
+        project.mcpServers,
+        'chat',
+      ),
       model: row.model || undefined,
       resumeSessionId,
       emit: (kind, text, tool) => this.#emitAgent(row.id, kind, text, tool),
@@ -853,12 +856,17 @@ export class ChatService {
   /** Title of a column of the project, in the agents' language. */
   #title(projectId: string, status: ColumnId): string {
     const column = findColumn(this.projects.get(projectId).workflow, status)
-    return column ? columnTitle(column, this.settings.get().language) : status
+    return column ? columnTitle(column, this.#settings(projectId).language) : status
   }
 
   /** Project a ticket tool aims at: the one given, else the conversation's. */
   #target(id: string, project?: string): string {
     return project ? this.#project(id, project).id : this.#row(id).projectId
+  }
+
+  /** Settings of the project's owner: language, models and MCP servers of the chat agent. */
+  #settings(projectId: string): Settings {
+    return this.settings.forUser(this.projects.ownerOf(projectId) ?? DEFAULT_USER_ID)
   }
 
   /** The projects a conversation can reach: its owner's. */
@@ -907,7 +915,7 @@ export class ChatService {
   #model(project: Project, agent: Conversation['agent']): string {
     const role = chatRole(project)
     const forRole = role && project.defaultAgents[role] === agent ? project.models[role] : ''
-    return forRole || this.settings.get().harnessModels[agent] || ''
+    return forRole || this.#settings(project.id).harnessModels[agent] || ''
   }
 
   #toConversation(row: ConversationRow): Conversation {

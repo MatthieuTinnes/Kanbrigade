@@ -7,7 +7,8 @@ export interface AudienceLookups {
 }
 
 /**
- * Project an event is about, or null for what every user sees (installed tools, skill library).
+ * Project an event is about, or null for what is not a project's: the installed tools, which
+ * every user sees, and the skill libraries (each user's, see `eventAudience`).
  * The switch is exhaustive: a new event type must say who receives it.
  */
 export function eventProject(
@@ -67,6 +68,8 @@ export function eventAudience(
   event: ServerEvent,
   lookups: AudienceLookups,
 ): string | null | undefined {
+  // The skill library is each user's own.
+  if (event.type === 'skill.updated' || event.type === 'skill.deleted') return event.userId
   const projectId = eventProject(event, lookups)
   if (projectId === null) return null
   return projectId === undefined ? undefined : lookups.ownerOf(projectId)

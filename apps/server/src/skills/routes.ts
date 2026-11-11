@@ -11,12 +11,12 @@ import {
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { HttpError } from '../lib/http-error.js'
-import { archiveTooLarge, type SkillService } from './skill-service.js'
+import { archiveTooLarge, type SkillLibraries } from './skill-service.js'
 
 const Params = z.object({ name: z.string() })
 const tags = ['skills']
 
-export const skillRoutes: FastifyPluginAsyncZod<{ skills: SkillService }> = async (
+export const skillRoutes: FastifyPluginAsyncZod<{ skills: SkillLibraries }> = async (
   app,
   { skills },
 ) => {
@@ -29,7 +29,7 @@ export const skillRoutes: FastifyPluginAsyncZod<{ skills: SkillService }> = asyn
         response: { 200: z.array(Skill) },
       },
     },
-    () => skills.list(),
+    (request) => skills.of(request.user!.id).list(),
   )
 
   app.get(
@@ -42,7 +42,7 @@ export const skillRoutes: FastifyPluginAsyncZod<{ skills: SkillService }> = asyn
         response: { 200: SkillDetail, 404: ApiError },
       },
     },
-    (request) => skills.get(request.params.name),
+    (request) => skills.of(request.user!.id).get(request.params.name),
   )
 
   app.post(
@@ -55,7 +55,8 @@ export const skillRoutes: FastifyPluginAsyncZod<{ skills: SkillService }> = asyn
         response: { 201: Skill, 400: ApiError, 409: ApiError },
       },
     },
-    async (request, reply) => reply.code(201).send(await skills.create(request.body.content)),
+    async (request, reply) =>
+      reply.code(201).send(await skills.of(request.user!.id).create(request.body.content)),
   )
 
   app.put(
@@ -71,7 +72,7 @@ export const skillRoutes: FastifyPluginAsyncZod<{ skills: SkillService }> = asyn
         response: { 200: Skill, 400: ApiError, 404: ApiError },
       },
     },
-    (request) => skills.edit(request.params.name, request.body.content),
+    (request) => skills.of(request.user!.id).edit(request.params.name, request.body.content),
   )
 
   app.delete(
@@ -80,7 +81,7 @@ export const skillRoutes: FastifyPluginAsyncZod<{ skills: SkillService }> = asyn
       schema: { tags, params: Params, response: { 204: z.null(), 404: ApiError } },
     },
     async (request, reply) => {
-      await skills.delete(request.params.name)
+      await skills.of(request.user!.id).delete(request.params.name)
       return reply.code(204).send(null)
     },
   )
@@ -96,7 +97,7 @@ export const skillRoutes: FastifyPluginAsyncZod<{ skills: SkillService }> = asyn
         response: { 200: GitSkillScan, 400: ApiError },
       },
     },
-    (request) => skills.scanGit(request.body),
+    (request) => skills.of(request.user!.id).scanGit(request.body),
   )
 
   app.post(
@@ -109,7 +110,8 @@ export const skillRoutes: FastifyPluginAsyncZod<{ skills: SkillService }> = asyn
         response: { 201: z.array(Skill), 400: ApiError, 409: ApiError },
       },
     },
-    async (request, reply) => reply.code(201).send(await skills.importGit(request.body)),
+    async (request, reply) =>
+      reply.code(201).send(await skills.of(request.user!.id).importGit(request.body)),
   )
 
   app.post(
@@ -122,7 +124,7 @@ export const skillRoutes: FastifyPluginAsyncZod<{ skills: SkillService }> = asyn
         response: { 200: Skill, 400: ApiError, 404: ApiError, 409: ApiError },
       },
     },
-    (request) => skills.update(request.params.name),
+    (request) => skills.of(request.user!.id).update(request.params.name),
   )
 
   app.post(
@@ -147,7 +149,7 @@ export const skillRoutes: FastifyPluginAsyncZod<{ skills: SkillService }> = asyn
         if ((error as { code?: string }).code === 'FST_REQ_FILE_TOO_LARGE') throw archiveTooLarge()
         throw error
       }
-      return reply.code(201).send(await skills.importZip(data))
+      return reply.code(201).send(await skills.of(request.user!.id).importZip(data))
     },
   )
 }

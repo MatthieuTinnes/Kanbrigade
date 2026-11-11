@@ -168,6 +168,8 @@ export class ForgeCliService {
   }
 
   #host(forge: ForgeKind): string {
-    return forge === 'github' ? 'github.com' : new URL(gitlabInstance(this.settings.get())).host
+    return forge === 'github'
+      ? 'github.com'
+      : new URL(gitlabInstance(this.settings.instance())).host
   }
 }

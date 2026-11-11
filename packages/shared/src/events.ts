@@ -46,8 +46,9 @@ export const ServerEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('forgeCli.updated'), cli: ForgeCli }),
   z.object({ type: z.literal('devTool.updated'), tool: DevTool }),
   z.object({ type: z.literal('preview.updated'), preview: Preview }),
-  z.object({ type: z.literal('skill.updated'), skill: Skill }),
-  z.object({ type: z.literal('skill.deleted'), name: z.string() }),
+  /** Skill of the library of `userId`. */
+  z.object({ type: z.literal('skill.updated'), userId: z.string(), skill: Skill }),
+  z.object({ type: z.literal('skill.deleted'), userId: z.string(), name: z.string() }),
   z.object({
     type: z.literal('pr.merged'),
     ...ProjectScoped,

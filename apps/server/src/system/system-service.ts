@@ -49,7 +49,7 @@ const MAX_ENTRIES = 8
 
 export interface SystemDeps {
   config: Pick<Config, 'dataDir' | 'toolsDir' | 'dbFile' | 'migrationsDir' | 'internalUrl'>
-  settings: Pick<SettingsService, 'get'>
+  settings: Pick<SettingsService, 'instance'>
   projects: Pick<ProjectService, 'list'>
   tickets: Pick<TicketService, 'list'>
   workspaces: Pick<Workspaces, 'ticketWorktrees' | 'status'>
@@ -265,7 +265,7 @@ export class SystemService {
         running: count('running'),
         queued: count('queued'),
         waitingInput: count('waiting_input'),
-        parallelism: this.deps.settings.get().parallelism,
+        parallelism: this.deps.settings.instance().parallelism,
       },
       chatSessions: this.deps.chat.openSessions(),
       previews: this.deps.previews.list().filter((p) => p.status !== 'stopped').length,

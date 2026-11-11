@@ -55,7 +55,7 @@ export class ProjectService {
     private readonly defaultHarness: () => HarnessId,
     private readonly devTools: Pick<DevToolService, 'ensure'>,
     /** The agent profiles of the library, completed by the templates' presets when needed. */
-    private readonly settings: Pick<SettingsService, 'get' | 'update'>,
+    private readonly settings: Pick<SettingsService, 'forUser' | 'update'>,
   ) {}
 
   /** Wired afterwards: the run service itself depends on the projects. */
@@ -113,7 +113,7 @@ export class ProjectService {
     const body = CreateProjectBody.parse(input)
     const name = body.name ?? repoName(body.repoUrl)
     const id = this.availableId(name, owner)
-    const workflow = this.#withProfiles(body.workflow)
+    const workflow = this.#withProfiles(body.workflow, owner)
 
     this.db
       .insert(projects)
@@ -127,7 +127,7 @@ export class ProjectService {
         defaultBranch: body.defaultBranch ?? '',
         ticketStore: body.ticketStore,
         workflow,
-        defaultAgents: this.#harnesses(workflow, body.defaultAgents),
+        defaultAgents: this.#harnesses(workflow, body.defaultAgents, owner),
         models: body.models,
         mise: body.mise,
         git: body.git,
@@ -187,10 +187,12 @@ export class ProjectService {
     let stranded: { id: number; to: string }[] = []
     if (values.workflow) {
       stranded = await this.#stranded(current, values.workflow, columnMoves)
-      values.workflow = this.#withProfiles(values.workflow)
+      const owner = this.ownerOf(id) ?? DEFAULT_USER_ID
+      values.workflow = this.#withProfiles(values.workflow, owner)
       values.defaultAgents = this.#harnesses(
         values.workflow,
         values.defaultAgents ?? current.defaultAgents,
+        owner,
       )
     }
     this.db.update(projects).set(values).where(eq(projects.id, id)).run()
@@ -202,11 +204,11 @@ export class ProjectService {
   }
 
   /**
-   * Refuses a library without a profile some project's workflow still launches. Called before
-   * the settings change.
+   * Refuses a library of `owner` without a profile one of their projects' workflow still
+   * launches. Called before the settings change.
    */
-  assertProfilesKept(profiles: readonly AgentProfile[]) {
-    for (const project of this.list()) {
+  assertProfilesKept(profiles: readonly AgentProfile[], owner: string) {
+    for (const project of this.list(owner)) {
       const missing = workflowRoles(project.workflow).find((role) => !findProfile(profiles, role))
       if (missing) {
         throw conflict(
@@ -216,9 +218,9 @@ export class ProjectService {
     }
   }
 
-  /** Adds to the library the presets of the profiles the workflow names but it lacks. */
-  #withProfiles(workflow: Workflow): Workflow {
-    const settings = this.settings.get()
+  /** Adds to the owner's library the presets of the profiles the workflow names but it lacks. */
+  #withProfiles(workflow: Workflow, owner: string): Workflow {
+    const settings = this.settings.forUser(owner)
     const library = settings.agentProfiles
     const missing = workflowRoles(workflow).filter((role) => !findProfile(library, role))
     if (!missing.length) return workflow
@@ -228,13 +230,13 @@ export class ProjectService {
       if (!preset) throw new HttpError(400, `Profil d’agent « ${role} » inconnu`)
       return preset
     })
-    this.settings.update({ agentProfiles: [...library, ...added] })
+    this.settings.update(owner, { agentProfiles: [...library, ...added] }, { admin: false })
     return workflow
   }
 
   /** Harness of each profile the workflow launches: the chosen one, the profile's, or the default. */
-  #harnesses(workflow: Workflow, chosen: DefaultAgents): DefaultAgents {
-    const library = this.settings.get().agentProfiles
+  #harnesses(workflow: Workflow, chosen: DefaultAgents, owner: string): DefaultAgents {
+    const library = this.settings.forUser(owner).agentProfiles
     const harnesses = { ...chosen }
     for (const role of workflowRoles(workflow)) {
       harnesses[role] ??= findProfile(library, role)?.harness ?? this.defaultHarness()
@@ -280,10 +282,10 @@ export class ProjectService {
     }
   }
 
-  /** Drops the activations of the servers no longer in the MCP catalog. */
-  async pruneMcpServers(catalog: string[]) {
+  /** Drops from the projects of `owner` the servers no longer in their MCP catalog. */
+  async pruneMcpServers(catalog: string[], owner: string) {
     const known = new Set(catalog)
-    for (const project of this.list()) {
+    for (const project of this.list(owner)) {
       const names = Object.keys(project.mcpServers)
       if (names.every((name) => known.has(name))) continue
       const mcpServers = Object.fromEntries(
@@ -294,9 +296,9 @@ export class ProjectService {
     }
   }
 
-  /** Drops the activations of a skill deleted from the library. */
-  async pruneSkill(name: string) {
-    for (const project of this.list()) {
+  /** Drops from the projects of `owner` a skill deleted from their library. */
+  async pruneSkill(name: string, owner: string) {
+    for (const project of this.list(owner)) {
       if (!(name in project.skills)) continue
       const skills = Object.fromEntries(
         Object.entries(project.skills).filter(([skill]) => skill !== name),

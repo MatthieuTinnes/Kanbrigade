@@ -13,6 +13,7 @@ import {
   type ForgeTokenStatus,
   type JobStatus,
   type Project,
+  type InstanceSettings,
   type Settings,
   type Ticket,
   type TicketForgeStatus,
@@ -57,7 +58,10 @@ import {
 type Row = typeof ticketForge.$inferSelect
 
 /** Opens a client for a repository; replaced by a fake in tests. */
-export type ForgeConnector = (target: RepoTarget, settings: Settings) => Promise<ForgeClient>
+export type ForgeConnector = (
+  target: RepoTarget,
+  settings: InstanceSettings,
+) => Promise<ForgeClient>
 
 /** Maximum artifacts opened per check, so as not to overload the forge. */
 const MAX_DOWNLOADS_PER_CHECK = 3
@@ -187,7 +191,7 @@ export class ForgeService {
     const body = CreateRepositoryBody.parse(input)
     // Checked before creating the repository, so as not to leave an orphan repository.
     this.projects.availableId(body.name, owner)
-    const settings = this.settings.get()
+    const settings = this.settings.instance()
     const repo = await (async () => {
       if (body.forge === 'github') {
         const credentials = await githubCredentials(settings)
@@ -215,7 +219,7 @@ export class ForgeService {
    * `owner` already has for each.
    */
   async listRepositories(owner?: string): Promise<ForgeRepositories> {
-    const settings = this.settings.get()
+    const settings = this.settings.instance()
     const gitlabUrl = gitlabInstance(settings)
     const sources: [ForgeKind, () => Promise<RepositoryInfo[] | undefined>][] = [
       [
@@ -254,7 +258,7 @@ export class ForgeService {
   /** `force`: reloads the `gh`/`glab` tokens instead of the ones kept for a few minutes. */
   async tokenStatus(force = false): Promise<ForgeTokenStatus[]> {
     if (force) forgetCliTokens()
-    const settings = this.settings.get()
+    const settings = this.settings.instance()
     const check = async (
       forge: ForgeKind,
       host: string,
@@ -317,7 +321,7 @@ export class ForgeService {
         })
         .finally(() => {
           this.#polling = undefined
-          this.#schedule(this.settings.get().ciPollMinutes * 60_000)
+          this.#schedule(this.settings.instance().ciPollMinutes * 60_000)
         })
     }, delayMs)
     this.#timer.unref()
@@ -330,7 +334,9 @@ export class ForgeService {
     for (const project of this.projects.list()) {
       if (project.status !== 'ready') continue
       const tickets = await this.tickets.list(project.id).catch(() => [])
-      const code = codeColumns(project.workflow, this.settings.get().agentProfiles)
+      // The profiles of the project's owner say which columns push code.
+      const owner = this.projects.ownerOf(project.id)
+      const code = codeColumns(project.workflow, this.settings.forUser(owner).agentProfiles)
       for (const ticket of tickets) {
         if (this.#closing) return { tracked, error }
         if (!this.#shouldPoll(project.id, ticket, code)) continue
@@ -363,7 +369,7 @@ export class ForgeService {
   async #check(projectId: string, ticketId: number): Promise<TicketForgeStatus | undefined> {
     const project = this.projects.get(projectId)
     const ticket = await this.tickets.get(projectId, ticketId)
-    const settings = this.settings.get()
+    const settings = this.settings.instance()
     const previous = this.#row(projectId, ticketId)
     const target = resolveRepoTarget(project, {
       gitlabUrl: settings.gitlabUrl,
