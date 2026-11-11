@@ -252,6 +252,7 @@ export const en: typeof fr = {
     notInstalled: 'not installed',
   },
   nav: {
+    users: 'Users',
     board: 'Board',
     chat: 'Chat',
     chatTitle: 'Chat with the agent',
@@ -264,6 +265,7 @@ export const en: typeof fr = {
     usage: 'Usage',
   },
   devTools: {
+    askAdmin: 'Not installed: ask an administrator to install it.',
     system: 'already on the server',
     available: 'v{version} available',
     install: 'Install',
@@ -401,6 +403,7 @@ export const en: typeof fr = {
     runsActive: 'Runs, {n} running',
     app: 'Application',
     appSettings: 'Application settings',
+    usersTitle: 'Users of the instance',
     systemTitle: 'Platform status',
     usageTitle: 'Token usage and cost',
     mainNav: 'Main navigation',
@@ -527,12 +530,33 @@ export const en: typeof fr = {
     screenTitled: 'Preview screen: {title}',
     keyboard: 'Typing in the preview',
   },
+  users: {
+    title: 'Users',
+    hint: 'The accounts come from the SSO: each one is created at its first login, and its role follows the admin group. A disabled user can no longer log in and their agents stop; their projects stay.',
+    columns: {
+      user: 'User',
+      role: 'Role',
+      projects: 'Projects',
+      lastLogin: 'Last login',
+      actions: 'Actions',
+    },
+    disabled: 'Disabled',
+    never: 'never',
+    you: 'you',
+    enable: 'Enable',
+    disable: 'Disable',
+    delete: 'Delete',
+    deleteTitle: 'Delete {name}?',
+    deleteBody:
+      'Their agents are stopped, then their projects ({n}) are deleted with their files (clones, worktrees, tickets, history), as well as their settings, skills and harness and forge accounts. Their repositories on the forges are not touched. If they log in again, they start afresh.',
+  },
   signIn: {
     action: 'Log in',
     redirecting: 'Redirecting to the login page…',
     loggedOut: 'You are logged out.',
     errors: {
       denied: 'The SSO refused the login.',
+      disabled: 'Your account was disabled by an administrator.',
       forbidden: 'Your account is in none of the groups allowed to use Kanbrigade.',
       expired: 'The login expired or was started in another browser: try again.',
       failed: 'The login to the SSO failed. Try again, or see the server logs.',
@@ -1149,6 +1173,9 @@ export const en: typeof fr = {
       review: 'A review is done',
       ticketMoved: 'A ticket changes column',
     },
+    maxRunsPerUser: 'Agents in parallel per user',
+    maxRunsPerUserHint:
+      'Within the limit next to it, so that one user does not take the whole queue; 0: no limit per user.',
     instanceHint: 'Set for the whole instance by the administrators.',
     signedInAs: 'Signed in as {name} ({login})',
     roles: { admin: 'Administrator', user: 'User' },

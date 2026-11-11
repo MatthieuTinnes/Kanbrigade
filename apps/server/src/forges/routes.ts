@@ -160,13 +160,21 @@ export const forgeRoutes: FastifyPluginAsyncZod<{
 
   app.post(
     '/forge-clis/:forge/install',
-    { schema: { tags: ['forges'], params: CliParams, response: { 202: ForgeCli } } },
+    {
+      // Tools shared by every user: the administrators install and remove them.
+      config: { admin: true },
+      schema: { tags: ['forges'], params: CliParams, response: { 202: ForgeCli } },
+    },
     async (request, reply) => reply.code(202).send(clis.install(request.params.forge)),
   )
 
   app.delete(
     '/forge-clis/:forge',
-    { schema: { tags: ['forges'], params: CliParams, response: { 200: ForgeCli, 409: ApiError } } },
+    {
+      // Tools shared by every user: the administrators install and remove them.
+      config: { admin: true },
+      schema: { tags: ['forges'], params: CliParams, response: { 200: ForgeCli, 409: ApiError } },
+    },
     (request) => clis.uninstall(request.params.forge),
   )
 

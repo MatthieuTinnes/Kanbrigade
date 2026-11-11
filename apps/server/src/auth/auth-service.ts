@@ -153,7 +153,13 @@ export class AuthService {
       .select({ user: users })
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))
-      .where(and(eq(sessions.id, hash(token)), gt(sessions.expiresAt, new Date().toISOString())))
+      .where(
+        and(
+          eq(sessions.id, hash(token)),
+          gt(sessions.expiresAt, new Date().toISOString()),
+          eq(users.disabled, false),
+        ),
+      )
       .get()
     return row ? toUser(row.user) : null
   }
@@ -227,6 +233,12 @@ export class AuthService {
     }
 
     const user = this.#upsertUser(identity, profile)
+    if (
+      this.db.select({ disabled: users.disabled }).from(users).where(eq(users.id, user.id)).get()
+        ?.disabled
+    ) {
+      throw new AuthFailure('disabled', `${profile.login} is disabled`)
+    }
     const token = secretToken()
     this.db
       .insert(sessions)

@@ -365,6 +365,8 @@ export const users = sqliteTable(
     email: text('email').notNull().default(''),
     /** From the SSO groups, refreshed at each login. */
     role: text('role').$type<UserRole>().notNull().default('user'),
+    /** Disabled by an admin: refused at login, their agents do not start. */
+    disabled: integer('disabled', { mode: 'boolean' }).notNull().default(false),
     createdAt: createdAt(),
     lastLoginAt: text('last_login_at'),
   },

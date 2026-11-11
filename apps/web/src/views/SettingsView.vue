@@ -169,6 +169,13 @@ async function logout() {
         >
           <AppIcon name="server" :size="16" />{{ $t('sidebar.systemTitle') }}
         </RouterLink>
+        <RouterLink
+          v-if="auth.isAdmin && auth.multiUser"
+          :to="{ name: 'users' }"
+          class="btn btn-ghost btn-sm system-link"
+        >
+          <AppIcon name="users" :size="16" />{{ $t('sidebar.usersTitle') }}
+        </RouterLink>
         <span class="spacer"></span>
         <template v-if="dirty">
           <span class="chip chip-warn" role="status">
@@ -257,6 +264,19 @@ async function logout() {
               <span v-if="!auth.isAdmin" class="status neutral">{{
                 $t('settings.instanceHint')
               }}</span>
+            </div>
+            <div v-if="auth.multiUser" class="field">
+              <label for="per-user">{{ $t('settings.maxRunsPerUser') }}</label>
+              <input
+                id="per-user"
+                v-model.number="form.maxRunsPerUser"
+                :disabled="!auth.isAdmin"
+                class="input"
+                type="number"
+                min="0"
+                max="16"
+              />
+              <span class="status neutral">{{ $t('settings.maxRunsPerUserHint') }}</span>
             </div>
             <div class="field">
               <label for="iso">{{ $t('settings.isolation') }}</label>

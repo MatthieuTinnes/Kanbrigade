@@ -47,13 +47,19 @@ export const harnessRoutes: FastifyPluginAsyncZod<{
 
   app.post(
     '/harnesses/:id/install',
-    { schema: { tags: ['harnesses'], params: HarnessParams, response: { 202: Harness } } },
+    {
+      // Tools shared by every user: the administrators install and remove them.
+      config: { admin: true },
+      schema: { tags: ['harnesses'], params: HarnessParams, response: { 202: Harness } },
+    },
     async (request, reply) => reply.code(202).send(harnesses.install(request.params.id)),
   )
 
   app.delete(
     '/harnesses/:id',
     {
+      // Tools shared by every user: the administrators install and remove them.
+      config: { admin: true },
       schema: {
         tags: ['harnesses'],
         params: HarnessParams,

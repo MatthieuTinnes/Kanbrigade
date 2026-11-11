@@ -75,6 +75,7 @@ export const router = createRouter({
     { path: '/runs', name: 'runs', component: () => import('./views/RunsView.vue') },
     { path: '/usage', name: 'usage', component: () => import('./views/UsageView.vue') },
     { path: '/system', name: 'system', component: () => import('./views/SystemView.vue') },
+    { path: '/users', name: 'users', component: () => import('./views/UsersView.vue') },
     {
       path: '/runs/:runId',
       name: 'run',
@@ -109,14 +110,17 @@ export const router = createRouter({
   scrollBehavior: (to) => (to.hash ? { el: to.hash } : undefined),
 })
 
-// The system page is the administrators' (the API refuses it to the others).
+// The system and users pages, and the onboarding (it installs a first harness), are the
+// administrators' (the API refuses them to the others).
 router.beforeEach((to) => {
-  if (to.name === 'system' && !useAuthStore().isAdmin) return { name: 'home' }
+  const adminOnly = ['system', 'users', 'onboarding'].includes(String(to.name))
+  if (adminOnly && !useAuthStore().isAdmin) return { name: 'home' }
 })
 
-// As long as no harness is installed, the agents cannot do anything: onboarding.
+// As long as no harness is installed, the agents cannot do anything: onboarding, for the
+// administrators who install them.
 router.beforeEach(async (to) => {
-  if (to.name === 'onboarding' || to.name === 'settings') return
+  if (to.name === 'onboarding' || to.name === 'settings' || !useAuthStore().isAdmin) return
   const harnesses = useHarnessesStore()
   try {
     await harnesses.ensure()

@@ -19,6 +19,17 @@ export const User = z.object({
 })
 export type User = z.infer<typeof User>
 
+/** A user as the administrators see them. */
+export const UserSummary = User.extend({
+  /** Refused at login, sessions closed, agents stopped and no longer started; projects kept. */
+  disabled: z.boolean(),
+  projectCount: z.number().int(),
+})
+export type UserSummary = z.infer<typeof UserSummary>
+
+export const UpdateUserBody = z.object({ disabled: z.boolean() })
+export type UpdateUserBody = z.infer<typeof UpdateUserBody>
+
 /** Who is using the interface. `user` is null when a login is needed. */
 export const AuthSession = z.object({
   /** `MULTI_USER` is set: every user logs in through the SSO. */
@@ -34,5 +45,5 @@ export const LogoutResult = z.object({
 export type LogoutResult = z.infer<typeof LogoutResult>
 
 /** Why the SSO login failed, passed back to the interface as `?authError=`. */
-export const AuthError = z.enum(['denied', 'forbidden', 'expired', 'failed'])
+export const AuthError = z.enum(['denied', 'forbidden', 'disabled', 'expired', 'failed'])
 export type AuthError = z.infer<typeof AuthError>

@@ -191,6 +191,18 @@ const groups = computed<NavGroup[]>(() => {
           icon: 'gear',
           active: name === 'settings',
         },
+        // The users of the multi-user mode: the administrators only.
+        ...(auth.isAdmin && auth.multiUser
+          ? [
+              {
+                to: { name: 'users' },
+                label: t('nav.users'),
+                title: t('sidebar.usersTitle'),
+                icon: 'users' as const,
+                active: name === 'users',
+              },
+            ]
+          : []),
         // Every user's projects and the server's disk: the administrators only.
         ...(auth.isAdmin
           ? [
