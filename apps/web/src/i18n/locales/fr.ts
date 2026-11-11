@@ -536,6 +536,17 @@ export const fr = {
     screenTitled: 'Écran de la prévisualisation : {title}',
     keyboard: 'Saisie dans la prévisualisation',
   },
+  signIn: {
+    action: 'Se connecter',
+    redirecting: 'Redirection vers la page de connexion…',
+    loggedOut: 'Vous êtes déconnecté.',
+    errors: {
+      denied: 'Le SSO a refusé la connexion.',
+      forbidden: 'Votre compte n’appartient à aucun des groupes autorisés à utiliser Kanbrigade.',
+      expired: 'La connexion a expiré ou a été ouverte dans un autre navigateur : recommencez.',
+      failed: 'La connexion au SSO a échoué. Réessayez, ou voyez les journaux du serveur.',
+    },
+  },
   app: {
     offline: 'Connexion au serveur perdue, reconnexion…',
   },
@@ -1157,11 +1168,13 @@ export const fr = {
       review: 'Une review est terminée',
       ticketMoved: 'Un ticket change de colonne',
     },
-    auth: 'Authentification',
-    authPassword: 'Mot de passe Kanbrigade',
-    authProxy: 'Déléguée au reverse proxy (Authelia, Authentik…)',
-    authHint:
-      'Pas encore appliquée : en attendant, n’exposez Kanbrigade que derrière votre reverse proxy authentifié ou sur le réseau local.',
+    signedInAs: 'Connecté en tant que {name} ({login})',
+    roles: { admin: 'Administrateur', user: 'Utilisateur' },
+    ssoHint:
+      'Votre compte vient du SSO : le nom, l’e-mail et le rôle (membre du groupe des administrateurs) y sont mis à jour à chaque connexion.',
+    logout: 'Se déconnecter',
+    singleUserHint:
+      'Mode mono-utilisateur : pas d’authentification. N’exposez Kanbrigade que sur le réseau local ou derrière un reverse proxy authentifié, ou activez le mode multi-utilisateurs (MULTI_USER) avec un SSO OpenID Connect : voir le README.',
     saved: 'Réglages enregistrés',
     uninstallTitle: 'Désinstaller {name} ?',
     uninstallBody:

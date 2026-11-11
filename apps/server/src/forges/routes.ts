@@ -102,6 +102,8 @@ export const forgeRoutes: FastifyPluginAsyncZod<{
   app.get(
     '/apks/:token/:fileName',
     {
+      // Opened from the phone through the QR code, without a session: the token is the key.
+      config: { public: true },
       schema: {
         tags: ['forges'],
         description:

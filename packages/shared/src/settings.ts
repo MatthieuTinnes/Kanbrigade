@@ -43,7 +43,6 @@ export const Settings = z.object({
    * link of the APK QR code and of the notifications. Empty: the browser's address.
    */
   publicUrl: z.string(),
-  authMode: z.enum(['password', 'proxy']),
 })
 export type Settings = z.infer<typeof Settings>
 
@@ -70,7 +69,6 @@ export const DEFAULT_SETTINGS: Settings = {
     ticketMoved: false,
   },
   publicUrl: '',
-  authMode: 'password',
 }
 
 /** Settings sent back to the browser: tokens are never sent back in clear. */

@@ -11,6 +11,7 @@ import {
   type RoleModels,
   type SkillActivations,
   type SkillSource,
+  type UserRole,
   type Workflow,
 } from '@kanbrigade/shared'
 import { sql } from 'drizzle-orm'
@@ -329,6 +330,43 @@ export const skills = sqliteTable('skills', {
   createdAt: createdAt(),
   updatedAt: text('updated_at').notNull().default(now),
 })
+
+/**
+ * Users, created at their first SSO login and identified by the issuer and subject of their
+ * ID token. The `default` row is the implicit user of the single-user mode.
+ */
+export const users = sqliteTable(
+  'users',
+  {
+    id: text('id').primaryKey(),
+    issuer: text('issuer').notNull(),
+    subject: text('subject').notNull(),
+    login: text('login').notNull(),
+    name: text('name').notNull(),
+    email: text('email').notNull().default(''),
+    /** From the SSO groups, refreshed at each login. */
+    role: text('role').$type<UserRole>().notNull().default('user'),
+    createdAt: createdAt(),
+    lastLoginAt: text('last_login_at'),
+  },
+  (t) => [uniqueIndex('users_identity_idx').on(t.issuer, t.subject)],
+)
+
+/** Browser sessions; the cookie holds the token, the row only its SHA-256. */
+export const sessions = sqliteTable(
+  'sessions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** ID token of the login, the hint of the SSO's logout. */
+    idToken: text('id_token'),
+    expiresAt: text('expires_at').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('sessions_user_idx').on(t.userId), index('sessions_expires_idx').on(t.expiresAt)],
+)
 
 export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),

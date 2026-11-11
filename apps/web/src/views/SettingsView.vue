@@ -22,6 +22,7 @@ import ToolInstallList from '@/components/ToolInstallList.vue'
 import { currentLocale } from '@/i18n'
 import { commitFormatLabel } from '@/lib/labels'
 import { THEME_PREFERENCES, themeLabel } from '@/lib/theme'
+import { useAuthStore } from '@/stores/auth'
 import { useForgeClisStore } from '@/stores/forgeClis'
 import { useHarnessesStore } from '@/stores/harnesses'
 import { useSettingsStore } from '@/stores/settings'
@@ -33,6 +34,7 @@ import {
 } from '@/composables/useToolInstalls'
 
 const store = useSettingsStore()
+const auth = useAuthStore()
 const { t } = useI18n()
 const theme = useTheme()
 const harnesses = useHarnessesStore()
@@ -142,6 +144,14 @@ const NOTIFY_KEYS = ['question', 'apk', 'pr', 'ciFailed', 'review', 'ticketMoved
 
 /** Agent profiles already saved: their id is locked. */
 const savedProfileIds = computed(() => store.settings?.agentProfiles.map((p) => p.id) ?? [])
+
+async function logout() {
+  try {
+    await auth.logout()
+  } catch (e) {
+    error.value = (e as Error).message
+  }
+}
 </script>
 
 <template>
@@ -495,18 +505,26 @@ const savedProfileIds = computed(() => store.settings?.agentProfiles.map((p) => 
 
         <section id="access" class="card panel">
           <h2>{{ $t('settings.access') }}</h2>
-          <fieldset>
-            <legend>{{ $t('settings.auth') }}</legend>
-            <label class="check">
-              <input v-model="form.authMode" type="radio" value="password" />
-              {{ $t('settings.authPassword') }}
-            </label>
-            <label class="check">
-              <input v-model="form.authMode" type="radio" value="proxy" />
-              {{ $t('settings.authProxy') }}
-            </label>
-          </fieldset>
-          <p class="hint">{{ $t('settings.authHint') }}</p>
+          <template v-if="auth.multiUser && auth.user">
+            <p>
+              <i18n-t keypath="settings.signedInAs" tag="span">
+                <template #name>
+                  <strong>{{ auth.user.name }}</strong>
+                </template>
+                <template #login>
+                  <span class="mono">{{ auth.user.login }}</span>
+                </template>
+              </i18n-t>
+              <span class="chip chip-info role">{{ $t(`settings.roles.${auth.user.role}`) }}</span>
+            </p>
+            <p class="hint">{{ $t('settings.ssoHint') }}</p>
+            <div>
+              <button type="button" class="btn" @click="logout">
+                {{ $t('settings.logout') }}
+              </button>
+            </div>
+          </template>
+          <p v-else class="hint">{{ $t('settings.singleUserHint') }}</p>
         </section>
       </div>
     </form>
@@ -515,6 +533,9 @@ const savedProfileIds = computed(() => store.settings?.agentProfiles.map((p) => 
 </template>
 
 <style scoped>
+.role {
+  margin-left: 8px;
+}
 .page-header .error-text {
   margin: 0;
 }

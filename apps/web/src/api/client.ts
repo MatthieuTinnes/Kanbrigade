@@ -3,6 +3,7 @@ import {
   AgentQuestion,
   AgentRun,
   ApiError,
+  AuthSession,
   ChatEvent,
   Conversation,
   ConversationMatch,
@@ -21,6 +22,7 @@ import {
   StorageScan,
   SystemReport,
   LoginSession,
+  LogoutResult,
   ProjectSummary,
   Project,
   PublicSettings,
@@ -69,6 +71,8 @@ async function request<T>(schema: ZodType<T>, path: string, init?: RequestInit):
     // FormData sets its own multipart content type, with the boundary.
     headers: typeof init?.body === 'string' ? { 'content-type': 'application/json' } : undefined,
   })
+  // The session ended (expired, closed elsewhere): the login screen takes over.
+  if (response.status === 401 && !path.startsWith('/auth/')) window.location.reload()
   if (!response.ok) {
     const body = ApiError.safeParse(await response.json().catch(() => undefined))
     throw new RequestError(response.status, body.success ? body.data.error : response.statusText)
@@ -88,6 +92,12 @@ const attachmentPath = (projectId: string, id: number, name: string) =>
   `${ticketPath(projectId, id)}/attachments/${encodeURIComponent(name)}`
 
 export const api = {
+  // Authentication: SSO login of the multi-user mode
+  session: () => request(AuthSession, '/auth/session'),
+  logout: () => request(LogoutResult, '/auth/logout', { method: 'POST' }),
+  /** Address of the SSO login, back to `redirect` (a path of the interface) afterwards. */
+  loginUrl: (redirect: string) => `/api/auth/login?redirect=${encodeURIComponent(redirect)}`,
+
   // System: disk space, tools, activity
   system: () => request(SystemReport, '/system'),
   scanSystem: () => request(StorageScan, '/system/scan', { method: 'POST' }),

@@ -396,6 +396,46 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
       _Copy diagnostics_ copies all of it as JSON.
     - API: `GET /api/system`, `POST /api/system/scan`, `POST /api/system/projects/<id>/cleanup`.
 
+## Authentication
+
+By default Kanbrigade is **single-user**: no login, every request is the implicit `default`
+user. Only expose it on the local network or behind an authenticated reverse proxy: the UI starts
+agents that run code.
+
+`MULTI_USER=true` turns on the **multi-user mode**: every user logs in through an **OpenID
+Connect SSO** (Authelia, Authentik, Keycloak, Zitadel, Google…), with the authorization code flow
+and PKCE. Register Kanbrigade in the SSO as a client with the redirect URI
+`https://<kanbrigade>/api/auth/callback` (and `https://<kanbrigade>/` as post-logout redirect URI
+if the SSO supports the RP-initiated logout), then set:
+
+| Variable                 | Default                                       | Role                                                                                                 |
+| ------------------------ | --------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `MULTI_USER`             | unset                                         | `true`: multi-user mode                                                                              |
+| `OIDC_ISSUER`            | required                                      | Issuer URL (its `/.well-known/openid-configuration` is read at the first login)                      |
+| `OIDC_CLIENT_ID`         | required                                      | Client id                                                                                            |
+| `OIDC_CLIENT_SECRET`     | empty                                         | Client secret; empty: public client                                                                  |
+| `OIDC_TOKEN_AUTH_METHOD` | `client_secret_basic` (`none` without secret) | Or `client_secret_post`, as registered in the SSO                                                    |
+| `OIDC_REDIRECT_URI`      | required                                      | `https://<kanbrigade>/api/auth/callback`, as the browser sees it                                     |
+| `OIDC_SCOPES`            | `openid profile email groups`                 | Scopes asked for                                                                                     |
+| `OIDC_GROUPS_CLAIM`      | `groups`                                      | Claim of the groups: a dotted path for nested ones (Keycloak: `realm_access.roles`)                  |
+| `OIDC_ADMIN_GROUP`       | `admins`                                      | Members of this group are administrators                                                             |
+| `OIDC_ALLOWED_GROUPS`    | empty                                         | Comma-separated: only their members (and the admins) may log in; empty: anyone the SSO authenticates |
+
+- Users are created at their first login, identified by the issuer and the subject of their ID
+  token. Their name, email and role (member of `OIDC_ADMIN_GROUP` or not) follow the SSO at each
+  login; the groups come from the ID token or the userinfo endpoint.
+- The session is an HTTP-only `SameSite=Lax` cookie (`Secure` over HTTPS) valid for 7 days, stored
+  hashed in SQLite; logging in again is a redirect as long as the SSO's session lives. Logging out
+  (Settings › Access) closes it, and the SSO's session too if it has an `end_session_endpoint`.
+- Behind the login: `/api` (OpenAPI documentation included) and the WebSockets (`/ws…`). Left
+  open: `/api/health`, `/api/auth/*`, the APK links of the QR codes (`/api/apks/<token>/…`, the
+  random token is the key), the interface's files (it shows the login screen) and the MCP servers
+  (`/mcp/…`, authenticated by their per-run or per-conversation token).
+- With an SSO that anyone can log in to (Google, GitHub…), set `OIDC_ALLOWED_GROUPS`, or restrict
+  the client in the SSO.
+- For now every logged-in user sees and shares the same projects, settings and accounts: per-user
+  data comes next.
+
 ## Server requirements
 
 The agents use the credentials and tools of the user running the server:
@@ -459,9 +499,9 @@ preview.
 ## Not done yet
 
 - Merging the PR from Kanbrigade (“Approve and merge”): merge on the forge.
-- Authentication (password or reverse proxy), mobile pairing by QR code and tokens.
-  **Until then, only expose Kanbrigade behind an authenticated reverse proxy or on the local
-  network**: the UI can start agents that run code.
+- Per-user projects, settings, skills and harness and forge accounts in the multi-user mode;
+  user administration.
+- Mobile pairing by QR code and tokens.
 - Container isolation (dockerode + socket proxy).
 - Automatic commit of the tickets stored in `.kanban/`.
 - Web Push in the browser (Apprise covers the phone).
