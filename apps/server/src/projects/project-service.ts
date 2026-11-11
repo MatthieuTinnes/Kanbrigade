@@ -2,6 +2,7 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   CreateProjectBody,
+  DEFAULT_USER_ID,
   detectForge,
   findProfile,
   presetProfiles,
@@ -17,7 +18,7 @@ import {
   type UpdateProjectBody,
   type Workflow,
 } from '@kanbrigade/shared'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
 import type { Db } from '../db/client.js'
 import { projects } from '../db/schema.js'
@@ -40,6 +41,8 @@ export interface ProjectStats {
 
 export class ProjectService {
   readonly #stores = new Map<string, TicketStore>()
+  /** Owner of each project, still known while `project.deleted` is published. */
+  readonly #owners = new Map<string, string>()
   #stats?: ProjectStats
 
   constructor(
@@ -60,8 +63,28 @@ export class ProjectService {
     this.#stats = stats
   }
 
-  list(): Project[] {
-    return this.db.select().from(projects).all().map(toProject)
+  /** Projects of a user (`owner`), or of everyone. */
+  list(owner?: string): Project[] {
+    return this.db
+      .select()
+      .from(projects)
+      .where(owner === undefined ? undefined : eq(projects.userId, owner))
+      .all()
+      .map(toProject)
+  }
+
+  /** Id of the user who owns the project; undefined if it does not exist. */
+  ownerOf(id: string): string | undefined {
+    let owner = this.#owners.get(id)
+    if (owner === undefined) {
+      owner = this.db
+        .select({ userId: projects.userId })
+        .from(projects)
+        .where(eq(projects.id, id))
+        .get()?.userId
+      if (owner !== undefined) this.#owners.set(id, owner)
+    }
+    return owner
   }
 
   get(id: string): Project {
@@ -70,8 +93,8 @@ export class ProjectService {
     return toProject(row)
   }
 
-  async summaries(): Promise<ProjectSummary[]> {
-    return Promise.all(this.list().map((p) => this.summary(p)))
+  async summaries(owner?: string): Promise<ProjectSummary[]> {
+    return Promise.all(this.list(owner).map((p) => this.summary(p)))
   }
 
   async summary(project: Project): Promise<ProjectSummary> {
@@ -85,17 +108,18 @@ export class ProjectService {
     }
   }
 
-  /** Saves the project then clones the repository in the background. */
-  create(input: CreateProjectBody): Project {
+  /** Saves the project of `owner` then clones the repository in the background. */
+  create(input: CreateProjectBody, owner: string = DEFAULT_USER_ID): Project {
     const body = CreateProjectBody.parse(input)
     const name = body.name ?? repoName(body.repoUrl)
-    const id = this.availableId(name)
+    const id = this.availableId(name, owner)
     const workflow = this.#withProfiles(body.workflow)
 
     this.db
       .insert(projects)
       .values({
         id,
+        userId: owner,
         name,
         repoUrl: body.repoUrl,
         forge: detectForge(body.repoUrl),
@@ -124,14 +148,33 @@ export class ProjectService {
     return project
   }
 
-  /** Free id for a project of this name, otherwise a 400 or 409 error. */
-  availableId(name: string): string {
+  /**
+   * Free id for a project of this name: 400 if the name gives none, 409 if `owner` already has
+   * it. Ids are unique across users (they name the clone and worktree folders): another user's
+   * project of the same name gets a suffix, without revealing it.
+   */
+  availableId(name: string, owner: string = DEFAULT_USER_ID): string {
     const id = slugify(name)
     if (!ProjectId.safeParse(id).success) throw new HttpError(400, 'Nom de projet invalide')
-    if (this.db.select().from(projects).where(eq(projects.id, id)).get()) {
+    const taken = (candidate: string) =>
+      this.db
+        .select({ userId: projects.userId })
+        .from(projects)
+        .where(eq(projects.id, candidate))
+        .get()
+    if (
+      this.db
+        .select()
+        .from(projects)
+        .where(and(eq(projects.id, id), eq(projects.userId, owner)))
+        .get()
+    ) {
       throw conflict(`Le projet « ${id} » existe déjà`)
     }
-    return id
+    for (let n = 1; ; n++) {
+      const candidate = n === 1 ? id : `${id.slice(0, 60)}-${n}`
+      if (!taken(candidate)) return candidate
+    }
   }
 
   /**
@@ -284,6 +327,7 @@ export class ProjectService {
     this.db.delete(projects).where(eq(projects.id, id)).run()
     this.#stores.delete(id)
     this.events.publish({ type: 'project.deleted', projectId: id })
+    this.#owners.delete(id)
     try {
       await Promise.all([
         this.workspaces.remove(id),
@@ -337,9 +381,9 @@ export class ProjectService {
   }
 }
 
+/** The owner stays on the server: the API and the events never carry it. */
 function toProject(row: ProjectRow): Project {
-  return {
-    ...row,
-    error: row.error ?? undefined,
-  }
+  const project: Project & { userId?: string } = { ...row, error: row.error ?? undefined }
+  delete project.userId
+  return project
 }

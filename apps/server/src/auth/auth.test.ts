@@ -1,76 +1,13 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { AuthSession, DEFAULT_USER_ID } from '@kanbrigade/shared'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildApp, type App } from '../app.js'
-import { config, type Config } from '../config.js'
-import type { OidcConfig } from './auth-config.js'
 import { readAuthConfig } from './auth-config.js'
 import { LOGIN_COOKIE, SESSION_COOKIE, safeRedirect, ssoProfile } from './auth-service.js'
-import type { OidcIdentity, OidcProvider } from './oidc.js'
-
-const OIDC: OidcConfig = {
-  issuer: 'https://sso.test',
-  clientId: 'kanbrigade',
-  clientSecret: 'secret',
-  tokenAuthMethod: 'client_secret_basic',
-  redirectUri: 'https://kanbrigade.test/api/auth/callback',
-  scopes: 'openid profile email groups',
-  groupsClaim: 'groups',
-  adminGroup: 'admins',
-  allowedGroups: ['devs'],
-}
-
-/** Who the fake SSO logs in, by authorization code. */
-const IDENTITIES: Record<string, OidcIdentity> = {
-  alice: {
-    issuer: OIDC.issuer,
-    subject: 'sub-alice',
-    claims: { preferred_username: 'alice', name: 'Alice', email: 'a@t', groups: ['admins'] },
-    idToken: 'id-token-alice',
-  },
-  bob: {
-    issuer: OIDC.issuer,
-    subject: 'sub-bob',
-    claims: { preferred_username: 'bob', groups: ['devs'] },
-  },
-  eve: { issuer: OIDC.issuer, subject: 'sub-eve', claims: { preferred_username: 'eve' } },
-}
-
-/** Callback URLs the fake SSO was handed. */
-const exchanged: URL[] = []
-
-const fakeSso: OidcProvider = {
-  authorizationUrl: async (checks) =>
-    new URL(`https://sso.test/authorize?state=${checks.state}&nonce=${checks.nonce}`),
-  exchange: async (callbackUrl) => {
-    exchanged.push(callbackUrl)
-    const identity = IDENTITIES[callbackUrl.searchParams.get('code') ?? '']
-    if (!identity) throw new Error('invalid_grant')
-    return identity
-  },
-  endSessionUrl: async (idToken, back) =>
-    new URL(`https://sso.test/logout?id_token_hint=${idToken ?? ''}&back=${back}`),
-}
-
-function testConfig(dataDir: string, auth: Config['auth']): Config {
-  return {
-    ...config,
-    logLevel: 'silent',
-    dataDir,
-    dbFile: join(dataDir, 'kanbrigade.db'),
-    projectsDir: join(dataDir, 'projects'),
-    reposDir: join(dataDir, 'repos'),
-    worktreesDir: join(dataDir, 'worktrees'),
-    harnessesDir: join(dataDir, 'harnesses'),
-    toolsDir: join(dataDir, 'tools'),
-    skillsDir: join(dataDir, 'skills'),
-    migrationsDir: resolve(import.meta.dirname, '../../drizzle'),
-    webDistDir: undefined,
-    auth,
-  }
-}
+import type { OidcIdentity } from './oidc.js'
+import { exchanged, fakeSso, OIDC, testConfig } from './testing.js'
 
 const dir = mkdtempSync(join(tmpdir(), 'kanbrigade-auth-'))
 let app: App
@@ -141,6 +78,8 @@ describe('multi-user mode', () => {
 
     const me = await session({ cookie: alice })
     expect(me.user).toMatchObject({ login: 'alice', name: 'Alice', email: 'a@t', role: 'admin' })
+    // First admin: takes over the single-user mode's data.
+    expect(me.user?.id).toBe(DEFAULT_USER_ID)
     expect(
       (await app.inject({ url: '/api/projects', headers: { cookie: alice } })).statusCode,
     ).toBe(200)

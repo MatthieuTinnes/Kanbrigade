@@ -433,8 +433,19 @@ if the SSO supports the RP-initiated logout), then set:
   (`/mcp/…`, authenticated by their per-run or per-conversation token).
 - With an SSO that anyone can log in to (Google, GitHub…), set `OIDC_ALLOWED_GROUPS`, or restrict
   the client in the SSO.
-- For now every logged-in user sees and shares the same projects, settings and accounts: per-user
-  data comes next.
+- **Each user has their own projects**, and with them their tickets, runs, questions, chat
+  conversations, previews, APKs, PR tracking and usage. Another user's project answers 404 like a
+  missing one, from the API as from the WebSockets, and the event stream (`/ws`) only carries the
+  events of the user's projects (plus the instance's: tools, skill library). The chat agent only
+  reaches the projects of the conversation's owner (`list_projects`, `project_code`, `@project`).
+  Project ids stay unique across users (they name the clone and worktree folders): a project
+  named like another user's gets a suffix (`carnet-2`).
+- **Projects from before the multi-user mode** belong to the implicit `default` user: the first
+  admin to log in takes it over, and with it these projects.
+- The System page (every user's projects, the server's disk) is for the admins only.
+- Still shared by every user: the settings (harness models, forge tokens, git identity, profiles,
+  MCP servers, notifications), the skill library and the accounts of the harnesses and the forge
+  CLIs.
 
 ## Server requirements
 
@@ -499,8 +510,8 @@ preview.
 ## Not done yet
 
 - Merging the PR from Kanbrigade (“Approve and merge”): merge on the forge.
-- Per-user projects, settings, skills and harness and forge accounts in the multi-user mode;
-  user administration.
+- Per-user settings, skills and harness and forge accounts in the multi-user mode; user
+  administration.
 - Mobile pairing by QR code and tokens.
 - Container isolation (dockerode + socket proxy).
 - Automatic commit of the tickets stored in `.kanban/`.

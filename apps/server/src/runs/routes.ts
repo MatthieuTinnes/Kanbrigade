@@ -9,11 +9,16 @@ import {
 } from '@kanbrigade/shared'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
+import { ownedProjects } from '../auth/ownership.js'
+import type { ProjectService } from '../projects/project-service.js'
 import type { RunService } from './run-service.js'
 
 const Params = z.object({ id: z.string() })
 
-export const runRoutes: FastifyPluginAsyncZod<{ runs: RunService }> = async (app, { runs }) => {
+export const runRoutes: FastifyPluginAsyncZod<{
+  runs: RunService
+  projects: ProjectService
+}> = async (app, { runs, projects }) => {
   app.get(
     '/runs',
     {
@@ -31,7 +36,7 @@ export const runRoutes: FastifyPluginAsyncZod<{ runs: RunService }> = async (app
         response: { 200: z.array(AgentRun) },
       },
     },
-    (request) => runs.list(request.query),
+    (request) => runs.list({ ...request.query, projectIds: [...ownedProjects(projects, request)] }),
   )
 
   app.get(
@@ -97,7 +102,10 @@ export const runRoutes: FastifyPluginAsyncZod<{ runs: RunService }> = async (app
         response: { 200: z.array(AgentQuestion) },
       },
     },
-    (request) => runs.pendingQuestions(request.query.projectId),
+    (request) => {
+      const mine = ownedProjects(projects, request)
+      return runs.pendingQuestions(request.query.projectId).filter((q) => mine.has(q.projectId))
+    },
   )
 
   app.post(

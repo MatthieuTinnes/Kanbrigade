@@ -262,9 +262,30 @@ export class AuthService {
       role: profile.role,
       lastLoginAt: now,
     }
+    const identityOf = { issuer: identity.issuer, subject: identity.subject }
+    const known = this.db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.issuer, identity.issuer), eq(users.subject, identity.subject)))
+      .get()
+    // The first admin to log in takes over the implicit user of the single-user mode: the
+    // projects created before the multi-user mode are theirs.
+    if (!known && profile.role === 'admin') {
+      const adopted = this.db
+        .update(users)
+        .set({ ...identityOf, ...fields })
+        .where(and(eq(users.id, DEFAULT_USER_ID), eq(users.issuer, '')))
+        .returning()
+        .get()
+      if (adopted) {
+        this.log.info({ user: profile.login }, 'single-user data adopted')
+        this.#defaultUser = undefined
+        return toUser(adopted)
+      }
+    }
     const row = this.db
       .insert(users)
-      .values({ id: shortId(), issuer: identity.issuer, subject: identity.subject, ...fields })
+      .values({ id: shortId(), ...identityOf, ...fields })
       .onConflictDoUpdate({ target: [users.issuer, users.subject], set: fields })
       .returning()
       .get()

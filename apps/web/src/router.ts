@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from './stores/auth'
 import { useHarnessesStore } from './stores/harnesses'
 import { useProjectsStore } from './stores/projects'
 
@@ -106,6 +107,11 @@ export const router = createRouter({
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
   scrollBehavior: (to) => (to.hash ? { el: to.hash } : undefined),
+})
+
+// The system page is the administrators' (the API refuses it to the others).
+router.beforeEach((to) => {
+  if (to.name === 'system' && !useAuthStore().isAdmin) return { name: 'home' }
 })
 
 // As long as no harness is installed, the agents cannot do anything: onboarding.
