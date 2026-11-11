@@ -183,6 +183,13 @@
       "when": 1794429922901,
       "tag": "0025_user_disabled",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1794434567551,
+      "tag": "0026_chat_settings",
+      "breakpoints": true
     }
   ]
 }

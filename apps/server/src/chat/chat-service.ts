@@ -14,6 +14,7 @@ import {
   type ChatEvent,
   type ChatEventKind,
   type ChatQuestion,
+  type ChatSettingsAction,
   type ChatTicketAction,
   type ColumnId,
   type Conversation,
@@ -52,6 +53,12 @@ import type { SettingsService } from '../settings/settings-service.js'
 import type { SkillLibraries } from '../skills/skill-service.js'
 import type { TicketService } from '../tickets/ticket-service.js'
 import type { ChatAgentContext, ChatAgentSession, ChatRunner } from './chat-runner.js'
+import {
+  ChatSettings,
+  publicSettingsAction,
+  type SettingsChange,
+  type SettingsScope,
+} from './chat-settings.js'
 
 type ConversationRow = typeof conversations.$inferSelect
 type EventRow = typeof conversationEvents.$inferSelect
@@ -59,8 +66,23 @@ type EventRow = typeof conversationEvents.$inferSelect
 /** An idle agent process is stopped after this delay; the next message resumes its session. */
 const IDLE_MS = 15 * 60_000
 
-/** Platform tools whose call is shown as a ticket card rather than a tool line. */
-const CARD_TOOLS = new Set(['create_ticket', 'update_ticket'])
+/** Platform tools whose call is shown as a change card rather than a tool line. */
+const CARD_TOOLS = new Set([
+  'create_ticket',
+  'update_ticket',
+  'create_mcp_server',
+  'update_mcp_server',
+  'delete_mcp_server',
+  'create_skill',
+  'edit_skill',
+  'delete_skill',
+  'create_agent_profile',
+  'update_agent_profile',
+  'delete_agent_profile',
+  'set_project_mcp_servers',
+  'set_project_skills',
+  'set_workflow',
+])
 
 const DEFAULT_TITLE = 'Nouvelle discussion'
 
@@ -104,6 +126,8 @@ export class ChatService {
   /** Skills last reported in each conversation's thread. */
   readonly #skillSummaries = new Map<string, string>()
   #closing = false
+  /** Settings tools of the chat agent: its project owner's MCP catalog, skills, profiles, workflows. */
+  readonly settingsTools: ChatSettings
 
   constructor(
     private readonly db: Db,
@@ -120,6 +144,7 @@ export class ChatService {
     private readonly config: Pick<Config, 'internalUrl'>,
     private readonly log: FastifyBaseLogger,
   ) {
+    this.settingsTools = new ChatSettings(settings, projects, skills)
     events.subscribe((event) => {
       if (event.type !== 'project.deleted') return
       for (const [id, agent] of this.#agents) {
@@ -358,6 +383,7 @@ export class ChatService {
   async undo(id: string, eventId: number): Promise<ChatEvent> {
     const conversation = this.get(id)
     const event = this.#event(id, eventId)
+    if (event.settings) return this.#undoSettings(id, eventId)
     const action = event.ticket
     if (!action) throw notFound('Modification de ticket')
     if (action.undone) throw conflict('Cette modification est déjà annulée')
@@ -398,6 +424,23 @@ export class ChatService {
     )
     this.#undone.set(id, notes)
     const updated = this.#updateEvent(eventId, { ticket: { ...action, undone: true } })
+    this.#publish(id)
+    return updated
+  }
+
+  /** Undoes a change of the settings; read from the row, where the secrets are in clear. */
+  async #undoSettings(id: string, eventId: number): Promise<ChatEvent> {
+    const action = this.db
+      .select({ settings: conversationEvents.settings })
+      .from(conversationEvents)
+      .where(eq(conversationEvents.id, eventId))
+      .get()!.settings!
+    if (action.undone) throw conflict('Cette modification est déjà annulée')
+    const note = await this.settingsTools.undo(this.#owner(id), action)
+    const notes = this.#undone.get(id) ?? []
+    notes.push(note)
+    this.#undone.set(id, notes)
+    const updated = this.#updateEvent(eventId, { settings: { ...action, undone: true } })
     this.#publish(id)
     return updated
   }
@@ -845,6 +888,26 @@ export class ChatService {
     return `Ticket #${after.id} mis à jour${this.#inProject(id, projectId)}.`
   }
 
+  /** What the settings tools of the conversation reach: its project owner's. */
+  settingsScope(id: string): SettingsScope {
+    return {
+      owner: this.#owner(id),
+      project: (project) => this.projects.get(this.#target(id, project)),
+      record: (change, text) => this.#recordSettings(id, change, text),
+    }
+  }
+
+  /** Owner of the conversation's project. */
+  #owner(id: string): string {
+    return this.projects.ownerOf(this.#row(id).projectId) ?? DEFAULT_USER_ID
+  }
+
+  #recordSettings(id: string, change: SettingsChange, text: string) {
+    const settings = { ...change, undone: false } as ChatSettingsAction
+    this.#emit(id, 'settings', text, undefined, { settings })
+    this.#publish(id)
+  }
+
   /** Column open to the chat agent. */
   #isOpen(projectId: string, status: ColumnId): boolean {
     return Boolean(findColumn(this.projects.get(projectId).workflow, status)?.chat)
@@ -992,7 +1055,7 @@ export class ChatService {
     kind: ChatEventKind,
     text: string,
     tool?: string,
-    data: Partial<Pick<EventRow, 'ticket' | 'question'>> = {},
+    data: Partial<Pick<EventRow, 'ticket' | 'settings' | 'question'>> = {},
   ): ChatEvent {
     if (!this.#exists(id)) throw notFound('Discussion')
     const row = this.db
@@ -1015,7 +1078,10 @@ export class ChatService {
     return toEvent(row)
   }
 
-  #updateEvent(eventId: number, patch: Pick<Partial<EventRow>, 'ticket' | 'question'>): ChatEvent {
+  #updateEvent(
+    eventId: number,
+    patch: Pick<Partial<EventRow>, 'ticket' | 'settings' | 'question'>,
+  ): ChatEvent {
     const row = this.db
       .update(conversationEvents)
       .set(patch)
@@ -1092,6 +1158,7 @@ function toEvent(row: EventRow): ChatEvent {
     text: row.text,
     tool: row.tool ?? undefined,
     ticket: row.ticket ?? undefined,
+    settings: row.settings ? publicSettingsAction(row.settings) : undefined,
     question: row.question ?? undefined,
     at: row.at,
   }

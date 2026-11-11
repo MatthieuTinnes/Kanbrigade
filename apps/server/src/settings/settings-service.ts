@@ -91,11 +91,7 @@ export class SettingsService {
   getPublic(userId: string): PublicSettings {
     const current = this.forUser(userId)
     for (const key of SECRET_KEYS) if (current[key]) current[key] = SECRET_MASK
-    current.mcpServers = current.mcpServers.map((server) => ({
-      ...server,
-      headers: server.headers.map(mask),
-      env: server.env.map(mask),
-    }))
+    current.mcpServers = current.mcpServers.map(maskMcpServer)
     return current
   }
 
@@ -150,6 +146,11 @@ function legacyProfiles(agentPrompts: unknown): AgentProfile[] {
 
 const mask = (entry: McpKeyValue): McpKeyValue =>
   entry.value ? { ...entry, value: SECRET_MASK } : entry
+
+/** An MCP server of the catalog with its header and env values masked. */
+export function maskMcpServer(server: McpServerConfig): McpServerConfig {
+  return { ...server, headers: server.headers.map(mask), env: server.env.map(mask) }
+}
 
 /** Header and env values sent back masked keep their stored value (same server, same name). */
 function unmaskServers(servers: McpServerConfig[], stored: McpServerConfig[]): McpServerConfig[] {

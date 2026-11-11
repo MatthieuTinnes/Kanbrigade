@@ -63,8 +63,10 @@ watch(
   () => store.settings,
   (settings) => {
     if (!settings) return
+    // Changed elsewhere (by the chat agent, say) while being edited: the edits stay.
+    const editing = form.value !== undefined && JSON.stringify(form.value) !== original.value
     original.value = JSON.stringify(settings)
-    if (!keepForm) form.value = structuredClone(toRaw(settings))
+    if (!keepForm && !editing) form.value = structuredClone(toRaw(settings))
   },
   // Sync: runs while `keepForm` is still set.
   { immediate: true, flush: 'sync' },

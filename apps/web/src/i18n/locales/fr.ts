@@ -364,6 +364,21 @@ export const fr = {
     tooLong: 'Description trop longue pour afficher les changements.',
     emptyBody: 'Description vide',
   },
+  chatSettings: {
+    types: { created: 'Créé', updated: 'Modifié', deleted: 'Supprimé' },
+    targets: {
+      mcpServer: 'Serveur MCP',
+      skill: 'Skill',
+      agentProfile: 'Profil d’agent',
+      projectMcpServers: 'Serveur MCP du projet',
+      projectSkills: 'Skill du projet',
+      workflow: 'Workflow',
+    },
+    chatRole: 'Discussion',
+    noRole: 'aucun rôle',
+    moved: '{n} ticket déplacé | {n} tickets déplacés',
+    undoLabel: 'Annuler le changement de {name}',
+  },
   repoPicker: {
     forgeError: '{forge} : {error}',
     label: 'Dépôt de vos forges',
@@ -393,6 +408,7 @@ export const fr = {
   chatThread: {
     readCount: 'A lu {n} élément | A lu {n} éléments',
     changes: '{n} changement sur le tableau | {n} changements sur le tableau',
+    allChanges: '{n} changement | {n} changements',
     undoAll: 'Tout annuler',
     answered: 'Question de l’agent · répondue',
     unanswered: 'Question de l’agent · sans réponse',

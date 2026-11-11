@@ -11,6 +11,7 @@ import { usePreviewsStore } from '@/stores/previews'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
 import { useRunsStore } from '@/stores/runs'
+import { useSettingsStore } from '@/stores/settings'
 import { useSkillsStore } from '@/stores/skills'
 import { useTicketsStore } from '@/stores/tickets'
 
@@ -30,6 +31,7 @@ export function useServerEvents() {
   const previews = usePreviewsStore()
   const chat = useChatStore()
   const skills = useSkillsStore()
+  const settings = useSettingsStore()
   let socket: WebSocket | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
   let closed = false
@@ -80,6 +82,10 @@ export function useServerEvents() {
         return skills.upsert(event.skill)
       case 'skill.deleted':
         return skills.remove(event.name)
+      case 'settings.updated':
+        // The event carries no settings (they hold secrets): read them again once loaded.
+        if (settings.settings) void settings.load()
+        return
     }
   }
 
@@ -95,6 +101,7 @@ export function useServerEvents() {
       devTools.load(),
       previews.load(),
       ...(skills.loaded ? [skills.load()] : []),
+      ...(settings.settings ? [settings.load()] : []),
     ])
     await Promise.all([
       ...Object.keys(tickets.byProject).map((id) => tickets.load(id)),

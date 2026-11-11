@@ -356,6 +356,21 @@ export const en: typeof fr = {
     tooLong: 'Description too long to show the changes.',
     emptyBody: 'Empty description',
   },
+  chatSettings: {
+    types: { created: 'Created', updated: 'Changed', deleted: 'Deleted' },
+    targets: {
+      mcpServer: 'MCP server',
+      skill: 'Skill',
+      agentProfile: 'Agent profile',
+      projectMcpServers: 'Project MCP server',
+      projectSkills: 'Project skill',
+      workflow: 'Workflow',
+    },
+    chatRole: 'Chat',
+    noRole: 'no role',
+    moved: '{n} ticket moved | {n} tickets moved',
+    undoLabel: 'Undo the change of {name}',
+  },
   repoPicker: {
     forgeError: '{forge}: {error}',
     label: 'Repository from your forges',
@@ -385,6 +400,7 @@ export const en: typeof fr = {
   chatThread: {
     readCount: 'Read {n} item | Read {n} items',
     changes: '{n} change on the board | {n} changes on the board',
+    allChanges: '{n} change | {n} changes',
     undoAll: 'Undo all',
     answered: 'Agent’s question · answered',
     unanswered: 'Agent’s question · no answer',

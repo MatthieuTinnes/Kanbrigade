@@ -147,6 +147,14 @@ const dirty = computed(
   () => original.value !== undefined && JSON.stringify(edit) !== original.value,
 )
 
+// Changed elsewhere (by the chat agent, say): the form follows while nothing is being edited.
+watch(
+  () => project.value,
+  (p) => {
+    if (p && !dirty.value && !saving.value) reset(p)
+  },
+)
+
 watch(dirty, (value) => {
   if (value) saved.value = false
 })

@@ -56,11 +56,11 @@ type Item =
   | { kind: 'user'; id: number; event: ChatEvent }
   | AgentTurn
 
-const GROUPED = { tool: 'tools', mcp: 'tools', ticket: 'tickets' } as const
+const GROUPED = { tool: 'tools', mcp: 'tools', ticket: 'tickets', settings: 'tickets' } as const
 
 /**
  * The thread as turns: each message of the user, then the agent's answer, where consecutive tool
- * calls fold into one line and consecutive ticket changes into one card.
+ * calls fold into one line and consecutive changes (tickets, settings) into one card.
  */
 const items = computed<Item[]>(() => {
   const result: Item[] = []
@@ -178,7 +178,7 @@ async function copy(turn: AgentTurn) {
 
             <ChatTicketGroup
               v-else-if="block.kind === 'tickets'"
-              :events="block.events.filter((e) => e.ticket)"
+              :events="block.events.filter((e) => e.ticket || e.settings)"
               :project-id="conversation.projectId"
             />
 

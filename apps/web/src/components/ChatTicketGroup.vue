@@ -2,17 +2,27 @@
 import type { ChatEvent } from '@kanbrigade/shared'
 import { computed, ref } from 'vue'
 import AppIcon from './AppIcon.vue'
+import ChatSettingsChange from './ChatSettingsChange.vue'
 import ChatTicketChange from './ChatTicketChange.vue'
 import { useChatStore } from '@/stores/chat'
 
-/** Tickets the agent created or changed in a row: one card, each change undone on its own. */
+/**
+ * Tickets and settings the agent created or changed in a row: one card, each change undone on
+ * its own.
+ */
 const props = defineProps<{ events: ChatEvent[]; projectId: string }>()
 
 const chat = useChatStore()
 const undoing = ref(false)
 const error = ref<string>()
 
-const standing = computed(() => props.events.filter((e) => e.ticket && !e.ticket.undone))
+/** Not only the board once settings changed too. */
+const countKey = computed(() =>
+  props.events.some((e) => e.settings) ? 'chatThread.allChanges' : 'chatThread.changes',
+)
+const standing = computed(() =>
+  props.events.filter((e) => (e.ticket && !e.ticket.undone) || (e.settings && !e.settings.undone)),
+)
 
 async function undoAll() {
   undoing.value = true
@@ -31,10 +41,10 @@ async function undoAll() {
 </script>
 
 <template>
-  <section class="group" :aria-label="$t('chatThread.changes', events.length)">
+  <section class="group" :aria-label="$t(countKey, events.length)">
     <header>
       <AppIcon name="board" :size="16" />
-      <span class="count">{{ $t('chatThread.changes', events.length) }}</span>
+      <span class="count">{{ $t(countKey, events.length) }}</span>
       <button
         v-if="standing.length > 1"
         type="button"
@@ -45,12 +55,10 @@ async function undoAll() {
         {{ $t('chatThread.undoAll') }}
       </button>
     </header>
-    <ChatTicketChange
-      v-for="event in events"
-      :key="event.id"
-      :event="event"
-      :project-id="projectId"
-    />
+    <template v-for="event in events" :key="event.id">
+      <ChatSettingsChange v-if="event.settings" :event="event" :project-id="projectId" />
+      <ChatTicketChange v-else :event="event" :project-id="projectId" />
+    </template>
     <p v-if="error" class="error-text" role="alert">{{ error }}</p>
   </section>
 </template>
