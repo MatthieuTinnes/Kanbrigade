@@ -125,27 +125,60 @@ export function tokenCount(n: number, locale = currentLocale()): string {
   return `${numberFormat(locale, { maximumFractionDigits: 1 }).format(value)}${unit}`
 }
 
-/** "12.3k ↓ / 4.1k ↑": input then output; "—" when the harness gives no usage. */
+/**
+ * Tokens sent to the model: the harnesses count the non-cached input apart from the cache reads
+ * and writes, yet all of them make up the prompt.
+ */
+export function promptTokens(usage: TokenUsage): number {
+  return usage.input + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0)
+}
+
+/** Whether the harness reports cache tokens. */
+export function hasCache(usage: TokenUsage): boolean {
+  return usage.cacheRead !== undefined || usage.cacheWrite !== undefined
+}
+
+/** "12.3k ↓ / 4.1k ↑": prompt then output; "—" when the harness gives no usage. */
 export function tokens(usage: TokenUsage | undefined, locale = currentLocale()): string {
   if (!usage) return '—'
-  return `${tokenCount(usage.input, locale)} ↓ / ${tokenCount(usage.output, locale)} ↑`
+  return `${tokenCount(promptTokens(usage), locale)} ↓ / ${tokenCount(usage.output, locale)} ↑`
 }
 
 /** Details of the tokens, one line per known kind, for a tooltip. */
 export function tokenDetails(usage: TokenUsage | undefined, locale = currentLocale()): string {
   if (!usage) return ''
   const n = (value: number) => numberFormat(locale, {}).format(value)
+  const cache: [string, number | undefined][] = hasCache(usage)
+    ? [
+        ['format.tokens.uncached', usage.input],
+        ['format.tokens.cacheRead', usage.cacheRead],
+        ['format.tokens.cacheWrite', usage.cacheWrite],
+      ]
+    : []
   const lines: [string, number | undefined][] = [
-    ['format.tokens.input', usage.input],
+    ['format.tokens.input', promptTokens(usage)],
+    ...cache,
     ['format.tokens.output', usage.output],
-    ['format.tokens.cacheRead', usage.cacheRead],
-    ['format.tokens.cacheWrite', usage.cacheWrite],
     ['format.tokens.thought', usage.thought],
   ]
   return lines
     .filter(([, value]) => value !== undefined)
     .map(([key, value]) => t(key, { n: n(value!) }, { locale }))
     .join('\n')
+}
+
+/** "1.4k uncached · 80.3M cache read · 1.8M cache written"; "" without cache tokens. */
+export function promptDetail(usage: TokenUsage, locale = currentLocale()): string {
+  if (!hasCache(usage)) return ''
+  return t(
+    'format.tokens.promptDetail',
+    {
+      uncached: tokenCount(usage.input, locale),
+      read: tokenCount(usage.cacheRead ?? 0, locale),
+      written: tokenCount(usage.cacheWrite ?? 0, locale),
+    },
+    { locale },
+  )
 }
 
 /** "12.4 MB", "3.1 GB" / « 12,4 Mo », « 3,1 Go ». */

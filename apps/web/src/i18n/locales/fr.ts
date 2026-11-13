@@ -44,9 +44,11 @@ export const fr = {
     gigabytes: '{n} Go',
     tokens: {
       input: 'Entrée : {n}',
+      uncached: '· hors cache : {n}',
       output: 'Sortie : {n}',
-      cacheRead: 'Lecture du cache : {n}',
-      cacheWrite: 'Écriture du cache : {n}',
+      cacheRead: '· lus en cache : {n}',
+      cacheWrite: '· écrits en cache : {n}',
+      promptDetail: '{uncached} hors cache · {read} lus en cache · {written} écrits en cache',
       thought: 'Réflexion : {n}',
     },
   },
@@ -1354,8 +1356,6 @@ export const fr = {
     tiles: {
       input: 'Tokens d’entrée',
       output: 'Tokens de sortie',
-      cache: 'Tokens de cache',
-      cacheDetail: '{read} lus · {written} écrits',
       cost: 'Coût estimé',
       runs: 'Runs',
     },
@@ -1383,7 +1383,7 @@ export const fr = {
     empty: 'Aucune consommation sur cette période.',
     partial: 'Certains runs n’ont pas de données de tokens (mode terminal ou harness sans usage).',
     costNote:
-      'Le coût d’une discussion est rangé au jour de sa dernière activité : approximation. Les tokens de cache ne comptent pas dans les parts.',
+      'Le coût d’une discussion est rangé au jour de sa dernière activité : approximation. Les tokens d’entrée comptent tout ce qui est envoyé au modèle, cache compris.',
     open: 'Voir la consommation',
   },
   system: {

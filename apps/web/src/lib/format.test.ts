@@ -7,6 +7,8 @@ import {
   fileSize,
   percent,
   timeAgo,
+  promptDetail,
+  promptTokens,
   tokenCount,
   tokenDetails,
   tokens,
@@ -81,9 +83,26 @@ describe('tokens', () => {
     expect(tokens(undefined)).toBe('—')
   })
 
+  it('counts the cache in the prompt sent to the model', () => {
+    const usage = { input: 1_400, output: 520_500, cacheRead: 80_300_000, cacheWrite: 1_800_000 }
+    expect(promptTokens(usage)).toBe(82_101_400)
+    expect(promptTokens({ input: 1_400, output: 10 })).toBe(1_400)
+    expect(tokens(usage, 'en')).toBe('82.1M ↓ / 520.5k ↑')
+    expect(promptDetail(usage, 'fr')).toBe(
+      '1,4k hors cache · 80,3M lus en cache · 1,8M écrits en cache',
+    )
+    expect(promptDetail({ input: 1_400, output: 10, cacheRead: 5_000 }, 'en')).toBe(
+      '1.4k uncached · 5k cache read · 0 cache written',
+    )
+    expect(promptDetail({ input: 1_400, output: 10 }, 'en')).toBe('')
+  })
+
   it('details the known kinds only', () => {
     expect(tokenDetails({ input: 12_345, output: 4_100, cacheRead: 50_000 }, 'en')).toBe(
-      'Input: 12,345\nOutput: 4,100\nCache read: 50,000',
+      'Input: 62,345\n· uncached: 12,345\n· cache read: 50,000\nOutput: 4,100',
+    )
+    expect(tokenDetails({ input: 12_345, output: 4_100, thought: 300 }, 'en')).toBe(
+      'Input: 12,345\nOutput: 4,100\nThought: 300',
     )
     expect(tokenDetails(undefined)).toBe('')
   })

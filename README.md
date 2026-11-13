@@ -214,19 +214,22 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
       is denied and the thread says so.
 11. **Queue**: `queued` runs in SQLite, with a limit of parallel agents. After a restart, a paused
     run resumes its session when its question is answered. The Runs tab and a run’s page show its
-    estimated cost and its tokens (input ↓ / output ↑, cache and reasoning breakdown in a tooltip),
-    summed over all its turns, resumes included. They come from the harness in asynchronous mode
-    (ACP `usage`); “—” in synchronous mode or when the harness does not provide them.
+    estimated cost and its tokens (input ↓ / output ↑, with the input split into uncached, cache read
+    and cache written, and the reasoning, in a tooltip), summed over all its turns, resumes
+    included. They come from the harness in asynchronous mode (ACP `usage`); “—” in synchronous
+    mode or when the harness does not provide them.
     - _Usage screen_ (“Usage” in the sidebar, `/usage`, API `GET /api/usage`): tokens and
       estimated cost of the runs **and of the chat**, over 7, 30 (default), 90 days or everything,
       for all projects or one (`?period=` and `?projectId=` in the URL). It shows summary tiles, a
       daily histogram (input/output), and tables by project, agent profile, model and the ten
       costliest tickets, each with its share. Days follow the browser’s time zone. Limits: only what
       the harness reports is counted (a run in synchronous mode or from a harness without `usage`
-      has no tokens and is flagged as partial data); cache tokens are shown apart and left out of
-      the shares and the sort; a run is dated by its start, a chat turn by its own time, but the
-      chat only knows a conversation’s total cost, filed under the day of its last activity (an
-      approximation); and the screen reads what is in the database, so deleting a project or a
+      has no tokens and is flagged as partial data); the input shown everywhere is the total sent to
+      the model (uncached input + cache read + cache written, the harnesses report them apart), with
+      the breakdown under the input tile; the histogram and the shares count that input plus the
+      output, while the server still sorts the tables by uncached input and output; a run is dated
+      by its start, a chat turn by its own time, but the chat only knows a conversation’s total
+      cost, filed under the day of its last activity (an approximation); and the screen reads what is in the database, so deleting a project or a
       conversation removes its usage, and there is no separate history. It loads when opened and
       when the filters change, without live updates.
 12. **Forge tracking** (Octokit, `@gitbeaker/rest`): by regular polling, no webhooks. For each

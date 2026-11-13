@@ -4,7 +4,16 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
-import { dayShort, percent, tokenCount, tokenDetails, tokens, usd } from '@/lib/format'
+import {
+  dayShort,
+  percent,
+  promptDetail,
+  promptTokens,
+  tokenCount,
+  tokenDetails,
+  tokens,
+  usd,
+} from '@/lib/format'
 import { roleLabel } from '@/lib/labels'
 import { useProjectsStore } from '@/stores/projects'
 
@@ -69,21 +78,16 @@ const empty = computed(
   () =>
     !!total.value &&
     total.value.runs === 0 &&
-    total.value.tokens.input === 0 &&
+    promptTokens(total.value.tokens) === 0 &&
     total.value.tokens.output === 0 &&
     total.value.costUsd === 0,
 )
 
-const weight = (u: TokenUsage) => u.input + u.output
+const weight = (u: TokenUsage) => promptTokens(u) + u.output
 const totalWeight = computed(() => (total.value ? weight(total.value.tokens) : 0))
 const share = (u: TokenUsage) => percent(totalWeight.value ? weight(u) / totalWeight.value : NaN)
 
-const cacheTotal = computed(() => {
-  const u = total.value?.tokens
-  return u && (u.cacheRead !== undefined || u.cacheWrite !== undefined)
-    ? (u.cacheRead ?? 0) + (u.cacheWrite ?? 0)
-    : undefined
-})
+const inputDetail = computed(() => (total.value ? promptDetail(total.value.tokens) : ''))
 
 // Histogram
 const BAR = 12
@@ -93,7 +97,7 @@ const days = computed(() => stats.value?.byDay ?? [])
 const peak = computed(() => Math.max(1, ...days.value.map((d) => weight(d.tokens))))
 const bars = computed(() =>
   days.value.map((d, i) => {
-    const input = (d.tokens.input / peak.value) * HEIGHT
+    const input = (promptTokens(d.tokens) / peak.value) * HEIGHT
     const output = (d.tokens.output / peak.value) * HEIGHT
     return { day: d, x: i * (BAR + GAP), input, output }
   }),
@@ -104,7 +108,7 @@ const shown = computed(() => (active.value === undefined ? undefined : days.valu
 const barLabel = (d: UsageStats['byDay'][number]) =>
   t('usage.chart.bar', {
     day: dayShort(d.day),
-    input: tokenCount(d.tokens.input),
+    input: tokenCount(promptTokens(d.tokens)),
     output: tokenCount(d.tokens.output),
     cost: usd(d.costUsd),
   })
@@ -153,23 +157,12 @@ const modelName = (m: UsageStats['byModel'][number]) =>
           <section class="tiles" :aria-busy="loading">
             <div class="card tile" :title="tokenDetails(total.tokens) || undefined">
               <span class="label">{{ $t('usage.tiles.input') }}</span>
-              <strong>{{ tokenCount(total.tokens.input) }}</strong>
+              <strong>{{ tokenCount(promptTokens(total.tokens)) }}</strong>
+              <span v-if="inputDetail" class="detail">{{ inputDetail }}</span>
             </div>
             <div class="card tile" :title="tokenDetails(total.tokens) || undefined">
               <span class="label">{{ $t('usage.tiles.output') }}</span>
               <strong>{{ tokenCount(total.tokens.output) }}</strong>
-            </div>
-            <div class="card tile" :title="tokenDetails(total.tokens) || undefined">
-              <span class="label">{{ $t('usage.tiles.cache') }}</span>
-              <strong>{{ cacheTotal === undefined ? '—' : tokenCount(cacheTotal) }}</strong>
-              <span v-if="cacheTotal !== undefined" class="detail">
-                {{
-                  $t('usage.tiles.cacheDetail', {
-                    read: tokenCount(total.tokens.cacheRead ?? 0),
-                    written: tokenCount(total.tokens.cacheWrite ?? 0),
-                  })
-                }}
-              </span>
             </div>
             <div class="card tile">
               <span class="label">{{ $t('usage.tiles.cost') }}</span>
