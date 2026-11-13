@@ -41,9 +41,11 @@ export const en: typeof fr = {
     gigabytes: '{n} GB',
     tokens: {
       input: 'Input: {n}',
+      uncached: '· uncached: {n}',
       output: 'Output: {n}',
-      cacheRead: 'Cache read: {n}',
-      cacheWrite: 'Cache write: {n}',
+      cacheRead: '· cache read: {n}',
+      cacheWrite: '· cache written: {n}',
+      promptDetail: '{uncached} uncached · {read} cache read · {written} cache written',
       thought: 'Thought: {n}',
     },
   },
@@ -1332,8 +1334,6 @@ export const en: typeof fr = {
     tiles: {
       input: 'Input tokens',
       output: 'Output tokens',
-      cache: 'Cache tokens',
-      cacheDetail: '{read} read · {written} written',
       cost: 'Estimated cost',
       runs: 'Runs',
     },
@@ -1361,7 +1361,7 @@ export const en: typeof fr = {
     empty: 'No usage in this period.',
     partial: 'Some runs have no token data (terminal mode or harness without usage).',
     costNote:
-      'A chat conversation’s cost is filed under the day of its last activity: an approximation. Cache tokens are left out of the shares.',
+      'A chat conversation’s cost is filed under the day of its last activity: an approximation. Input tokens count everything sent to the model, cache included.',
     open: 'See usage',
   },
   system: {
