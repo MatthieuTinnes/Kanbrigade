@@ -87,7 +87,7 @@ export const ForgeCli = z.object({
   system: z.boolean(),
   /** Failure of the last install. */
   error: z.string().optional(),
-  /** What it takes on the disk, once measured (mise: with the tool versions it installed). */
+  /** What it takes on the disk, once measured. */
   sizeBytes: z.number().optional(),
 })
 export type ForgeCli = z.infer<typeof ForgeCli>

@@ -11,6 +11,13 @@ export const GIT_LANGUAGE_SUGGESTIONS: Record<Locale, string[]> = {
   en: ['English', 'French', 'Spanish', 'German', 'Italian', 'Portuguese'],
 }
 
+/**
+ * Whether a value may be handed to git as an argument (repository URL, branch): one starting
+ * with a dash would be read as an option (`--upload-pack=…` runs a command).
+ */
+export const isGitArgument = (value: string) => !value.startsWith('-')
+export const GIT_ARGUMENT_ERROR = 'Ne peut pas commencer par un tiret'
+
 /** Language of the commit messages and of the PR title and description, spelled out. */
 const Language = z.string().trim().max(60)
 

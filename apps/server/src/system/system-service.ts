@@ -30,6 +30,7 @@ import type { ProjectService } from '../projects/project-service.js'
 import type { WorktreeCleaner } from '../projects/worktree-cleaner.js'
 import type { Workspaces } from '../projects/workspaces.js'
 import type { RunService } from '../runs/run-service.js'
+import { VERSION } from '../lib/version.js'
 import type { SettingsService } from '../settings/settings-service.js'
 import type { TicketService } from '../tickets/ticket-service.js'
 import { fileSize, folderSizes, volumeUsage } from './disk-usage.js'
@@ -318,7 +319,7 @@ export class SystemService {
       ['', '-wal', '-shm'].map((suffix) => fileSize(`${config.dbFile}${suffix}`)),
     )
     return {
-      version: process.env.KANBRIGADE_VERSION || 'dev',
+      version: VERSION,
       commit: build.commit,
       node: process.version,
       platform: process.platform,

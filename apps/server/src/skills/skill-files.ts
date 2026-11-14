@@ -2,7 +2,7 @@ import { copyFile, lstat, mkdir, readdir, readFile } from 'node:fs/promises'
 import { join, posix, relative, sep } from 'node:path'
 import { MAX_SKILL_DESCRIPTION_LENGTH, SkillName } from '@kanbrigade/shared'
 import { Unzip, UnzipInflate } from 'fflate'
-import matter from 'gray-matter'
+import { parseFrontmatter } from '../lib/frontmatter.js'
 import { HttpError } from '../lib/http-error.js'
 
 export const SKILL_FILE = 'SKILL.md'
@@ -18,15 +18,14 @@ const invalid = (message: string) => new HttpError(400, message)
 
 /** Name and description from the frontmatter of a `SKILL.md`; a clear error when invalid. */
 export function parseSkillFile(content: string): { name: SkillName; description: string } {
-  if (!matter.test(content)) {
+  if (!content.startsWith('---')) {
     throw invalid(
       'SKILL.md doit commencer par un frontmatter YAML (entre deux lignes ---) avec name et description',
     )
   }
   let data: Record<string, unknown>
   try {
-    // Options given: gray-matter caches the result otherwise, even a failed parse.
-    data = matter(content, {}).data
+    data = parseFrontmatter(content).data
   } catch (error) {
     throw invalid(`Frontmatter de SKILL.md illisible : ${(error as Error).message.split('\n')[0]}`)
   }

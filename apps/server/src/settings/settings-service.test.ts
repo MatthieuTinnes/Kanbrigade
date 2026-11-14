@@ -33,6 +33,18 @@ beforeEach(() => {
 })
 
 describe('SettingsService', () => {
+  it('only resets the stored setting the schema no longer accepts', () => {
+    const warnings: unknown[] = []
+    service = new SettingsService(db, { warn: (...args: unknown[]) => warnings.push(args) })
+    db.insert(userSettings).values({ userId: U, key: 'githubToken', value: 'ghp_kept' }).run()
+    db.insert(userSettings).values({ userId: U, key: 'harnessModels', value: 42 }).run()
+    const settings = service.forUser(U)
+    expect(settings.githubToken).toBe('ghp_kept')
+    expect(settings.harnessModels).toEqual(DEFAULT_SETTINGS.harnessModels)
+    service.forUser(U)
+    expect(warnings).toHaveLength(1)
+  })
+
   it('gives the built-in agent profiles to settings saved before the library', () => {
     db.insert(settingsTable).values({ key: 'parallelism', value: 2 }).run()
     const settings = service.forUser(U)

@@ -1,7 +1,8 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import { ReviewRemark, type AgentRun } from '@kanbrigade/shared'
+import { ACTIVE_RUN_STATUSES, HttpUrl, ReviewRemark, type AgentRun } from '@kanbrigade/shared'
 import type { FastifyPluginAsync } from 'fastify'
+import { VERSION } from '../lib/version.js'
 import { z } from 'zod'
 import { profileTools } from '../agents/prompts.js'
 import type { RunService } from '../runs/run-service.js'
@@ -19,6 +20,10 @@ export const platformMcpRoutes: FastifyPluginAsync<{ runs: RunService }> = async
   app.all<{ Params: { token: string } }>('/mcp/:token', async (request, reply) => {
     const run = runs.findByMcpToken(request.params.token)
     if (!run) return reply.code(401).send({ error: 'Jeton MCP inconnu' })
+    // The token lives as long as its run: a finished run's agent changes nothing anymore.
+    if (!ACTIVE_RUN_STATUSES.includes(run.status)) {
+      return reply.code(401).send({ error: 'Exécution terminée : jeton MCP expiré' })
+    }
 
     const server = buildServer(runs, run)
     // Stateless mode: one server and one transport per request.
@@ -40,7 +45,7 @@ const image = (data: string, mimeType: string) => ({
 
 function buildServer(runs: RunService, run: AgentRun): McpServer {
   const { id: runId, mode } = run
-  const server = new McpServer({ name: 'kanbrigade', version: '0.0.0' })
+  const server = new McpServer({ name: 'kanbrigade', version: VERSION })
   const tools = new Set(profileTools(runs.profile(run.projectId, run.role), mode))
 
   server.registerTool(
@@ -112,7 +117,7 @@ function buildServer(runs: RunService, run: AgentRun): McpServer {
       'set_pull_request',
       {
         description: 'Enregistre la pull request (ou merge request) ouverte pour ce ticket.',
-        inputSchema: { url: z.url() },
+        inputSchema: { url: HttpUrl },
       },
       async ({ url }) => text(await runs.mcpSetPullRequest(runId, url)),
     )

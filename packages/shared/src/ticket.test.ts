@@ -7,6 +7,7 @@ import {
   slugify,
   ticketBranch,
   ticketCheckboxes,
+  TicketMeta,
 } from './ticket.js'
 
 describe('slugify', () => {
@@ -62,5 +63,33 @@ describe('attachments', () => {
     expect(sanitizeAttachmentName('.env')).toBe('env')
     expect(sanitizeAttachmentName('a..b.txt')).toBe('a.b.txt')
     expect(sanitizeAttachmentName('..')).toBe('')
+  })
+})
+
+describe('TicketMeta', () => {
+  const meta = {
+    id: 1,
+    title: 'Login',
+    status: 'dev',
+    position: 1,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  }
+
+  it('only takes an http(s) pull request URL', () => {
+    for (const prUrl of [
+      'https://github.com/me/app/pull/3',
+      'http://gitlab.lan/me/app/-/merge_requests/2',
+    ]) {
+      expect(TicketMeta.safeParse({ ...meta, prUrl }).success).toBe(true)
+    }
+    for (const prUrl of ['javascript:alert(1)', 'data:text/html,<script>alert(1)</script>']) {
+      expect(TicketMeta.safeParse({ ...meta, prUrl }).success).toBe(false)
+    }
+  })
+
+  it('refuses a branch git would read as an option', () => {
+    expect(TicketMeta.safeParse({ ...meta, branch: 'ticket/1-login' }).success).toBe(true)
+    expect(TicketMeta.safeParse({ ...meta, branch: '--orphan' }).success).toBe(false)
   })
 })
