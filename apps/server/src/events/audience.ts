@@ -11,10 +11,7 @@ export interface AudienceLookups {
  * every user sees, and the skill libraries (each user's, see `eventAudience`).
  * The switch is exhaustive: a new event type must say who receives it.
  */
-export function eventProject(
-  event: ServerEvent,
-  lookups: AudienceLookups,
-): string | null | undefined {
+function eventProject(event: ServerEvent, lookups: AudienceLookups): string | null | undefined {
   switch (event.type) {
     case 'project.updated':
       return event.project.id

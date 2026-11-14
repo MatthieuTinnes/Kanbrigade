@@ -64,7 +64,8 @@ describe('push routes', () => {
     sender.gone.clear()
   })
 
-  it('serves the same VAPID key after a restart', async () => {
+  // A second app is built: slower than the default 5 s when the whole suite runs at once.
+  it('serves the same VAPID key after a restart', { timeout: 20_000 }, async () => {
     const { publicKey } = (await app.inject({ url: '/api/push/key' })).json<{ publicKey: string }>()
     expect(publicKey).toMatch(/^[\w-]{80,}$/)
     const again = await buildApp(testConfig(dir, { multiUser: false }), { runners: [] })

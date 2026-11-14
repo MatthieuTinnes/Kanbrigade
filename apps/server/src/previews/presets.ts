@@ -23,7 +23,7 @@ export interface PreviewPlan {
 }
 
 /** Preview settings that cannot work with this repository: a 422 when the route sees it. */
-export class PreviewConfigError extends HttpError {
+class PreviewConfigError extends HttpError {
   constructor(message: string) {
     super(422, message)
   }

@@ -8,7 +8,7 @@ import { HttpError } from '../lib/http-error.js'
 export const SKILL_FILE = 'SKILL.md'
 
 /** Size of a skill's files once extracted or copied, and of an archive's content. */
-export const MAX_SKILL_CONTENT_SIZE = 50 * 1024 * 1024
+const MAX_SKILL_CONTENT_SIZE = 50 * 1024 * 1024
 const MAX_SKILL_FILES = 2000
 
 /** Folders never copied into the library nor searched for skills. */
@@ -133,7 +133,7 @@ export function archiveEntryPath(name: string): string | undefined {
 }
 
 /** Entries of the zip's central directory that are symbolic links (Unix mode `S_IFLNK`). */
-export function zipSymlinks(data: Uint8Array): Set<string> {
+function zipSymlinks(data: Uint8Array): Set<string> {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
   let end = -1
   for (let i = data.length - 22; i >= Math.max(0, data.length - 65_557); i--) {

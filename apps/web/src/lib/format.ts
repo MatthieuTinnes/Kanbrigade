@@ -134,7 +134,7 @@ export function promptTokens(usage: TokenUsage): number {
 }
 
 /** Whether the harness reports cache tokens. */
-export function hasCache(usage: TokenUsage): boolean {
+function hasCache(usage: TokenUsage): boolean {
   return usage.cacheRead !== undefined || usage.cacheWrite !== undefined
 }
 

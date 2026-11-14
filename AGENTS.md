@@ -21,6 +21,7 @@ pnpm typecheck           # tsc + vue-tsc
 pnpm test                # Vitest in every package
 pnpm lint                # ESLint
 pnpm format              # Prettier (format:check in check mode)
+pnpm knip                # unused files, exports and dependencies
 pnpm --filter @kanbrigade/server db:generate   # Drizzle migration after editing src/db/schema.ts
 pnpm tools:bump          # latest versions of the tools installed on demand (--group, --dry-run)
 ```
@@ -32,10 +33,10 @@ pnpm --filter @kanbrigade/server exec vitest run src/runs/run-service.test.ts
 pnpm --filter @kanbrigade/server exec vitest run -t "test name"
 ```
 
-CI (`.github/workflows/deploy.yml`) runs `lint`, `typecheck` and `test`, then builds the Docker image
-and deploys: push to `main` → preprod, version tag `x.y.z` → prod. Releases are cut by the manual
-`Release` workflow (`.github/workflows/release.yml`, run from `main` with a `patch`/`minor`/`major`
-bump, or `dry_run` to preview): it tags the next semver version, publishes a GitHub release whose
+CI (`.github/workflows/deploy.yml`) runs `lint`, `format:check`, `knip`, `typecheck` and `test`,
+then builds the Docker image and deploys: push to `main` → preprod, version tag `x.y.z` → prod.
+Releases are cut by the manual `Release` workflow (`.github/workflows/release.yml`, run from `main`
+with a `patch`/`minor`/`major` bump, or `dry_run` to preview): it tags the next semver version, publishes a GitHub release whose
 notes git-cliff generates from the Conventional Commits since the last tag (`cliff.toml`), and
 dispatches the prod deploy of that tag. The weekly `Bump tools` workflow
 (`.github/workflows/bump-tools.yml`) runs `pnpm tools:bump` (latest upstream versions and

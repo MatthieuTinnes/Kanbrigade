@@ -12,10 +12,10 @@ import {
 } from '@kanbrigade/shared'
 
 /** What the agent of a step did last. */
-export type StepRun = 'running' | 'question' | 'succeeded' | 'failed'
+type StepRun = 'running' | 'question' | 'succeeded' | 'failed'
 
 /** Situation of the ticket, a `lifecycle.state.*` sentence. */
-export type LifecycleState =
+type LifecycleState =
   | 'waiting'
   | 'running'
   | 'question'
@@ -27,7 +27,7 @@ export type LifecycleState =
   | 'done'
 
 /** The primary button: open the active run, or move the ticket (`lifecycle.action.*`). */
-export type NextAction =
+type NextAction =
   | { kind: 'view' | 'answer' }
   | {
       kind: 'move'
@@ -60,7 +60,7 @@ export interface LifecycleInput {
   forge?: TicketForgeStatus
 }
 
-export function stepRun(run: AgentRun): StepRun {
+function stepRun(run: AgentRun): StepRun {
   if (run.status === 'waiting_input') return 'question'
   if (ACTIVE_RUN_STATUSES.includes(run.status)) return 'running'
   return run.status === 'succeeded' ? 'succeeded' : 'failed'

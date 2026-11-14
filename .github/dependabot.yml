@@ -1,0 +1,25 @@
+# Actions are pinned by commit SHA (a moved tag would run other code with the deploy secrets):
+# Dependabot bumps the SHA and its version comment. The harnesses and the tools installed on
+# demand are bumped by the `Bump tools` workflow instead.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: ci
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: chore
