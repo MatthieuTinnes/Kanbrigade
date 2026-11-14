@@ -15,6 +15,8 @@ import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import DiffViewer from '@/components/DiffViewer.vue'
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
+import TicketMenu from '@/components/TicketMenu.vue'
+import TicketMetadata from '@/components/TicketMetadata.vue'
 import TicketAttachments from '@/components/TicketAttachments.vue'
 import TicketLifecycle from '@/components/TicketLifecycle.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
@@ -75,7 +77,7 @@ const devApks = useDevApksStore()
 const previews = usePreviewsStore()
 const settings = useSettingsStore()
 
-const tab = ref<'description' | 'review' | 'diff' | 'frontmatter'>('description')
+const tab = ref<'description' | 'review' | 'diff' | 'metadata'>('description')
 const error = ref<string>()
 const saveStatus = ref<string>()
 const diff = ref<TicketDiff>()
@@ -356,6 +358,7 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
         <a v-if="ticket.prUrl" :href="ticket.prUrl" target="_blank" rel="noopener" class="btn">
           {{ pr ? $t('ticket.openPrNumber', { pr }) : $t('ticket.openPr') }}
         </a>
+        <TicketMenu @delete="confirmDelete?.open()" />
       </div>
       <div class="mono file-meta">
         {{ project.ticketStore === 'repo' ? '.kanban' : 'tickets' }}/{{ ticket.id }}-{{
@@ -409,10 +412,10 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
           <button
             type="button"
             role="tab"
-            :aria-selected="tab === 'frontmatter'"
-            @click="tab = 'frontmatter'"
+            :aria-selected="tab === 'metadata'"
+            @click="tab = 'metadata'"
           >
-            Frontmatter
+            {{ $t('ticket.metadata.tab') }}
           </button>
         </div>
 
@@ -481,33 +484,7 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
           </template>
         </section>
 
-        <section v-if="tab === 'frontmatter'" aria-label="Frontmatter" class="card frontmatter">
-          <dl class="facts">
-            <dt>id</dt>
-            <dd>{{ ticket.id }}</dd>
-            <dt>title</dt>
-            <dd>{{ ticket.title }}</dd>
-            <dt>status</dt>
-            <dd>{{ ticket.status }}</dd>
-            <dt>position</dt>
-            <dd>{{ ticket.position }}</dd>
-            <dt>branch</dt>
-            <dd>{{ ticket.branch ?? '—' }}</dd>
-            <dt>prUrl</dt>
-            <dd>{{ ticket.prUrl ?? '—' }}</dd>
-            <dt>createdAt</dt>
-            <dd>{{ ticket.createdAt }}</dd>
-            <dt>updatedAt</dt>
-            <dd>{{ ticket.updatedAt }}</dd>
-            <dt>doneAt</dt>
-            <dd>{{ ticket.doneAt ?? '—' }}</dd>
-            <dt>archivedAt</dt>
-            <dd>{{ ticket.archivedAt ?? '—' }}</dd>
-          </dl>
-          <button type="button" class="btn btn-danger btn-md" @click="confirmDelete?.open()">
-            {{ $t('ticket.delete') }}
-          </button>
-        </section>
+        <TicketMetadata v-if="tab === 'metadata'" :ticket="ticket" :project="project" :now="now" />
       </div>
 
       <aside :aria-label="$t('ticket.details')" class="page-aside">
@@ -792,17 +769,6 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
 }
 .del {
   color: var(--danger);
-}
-.frontmatter {
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  align-items: flex-start;
-}
-.frontmatter dt {
-  font-family: var(--mono);
-  font-size: 12px;
 }
 .side {
   padding: 16px;
