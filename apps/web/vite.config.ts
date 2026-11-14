@@ -10,6 +10,10 @@ export default defineConfig({
     vue(),
     // Installable PWA: answer the agents and follow the board from the phone.
     VitePWA({
+      // Own service worker (src/sw/sw.ts): the precache plus the Web Push notifications.
+      strategies: 'injectManifest',
+      srcDir: 'src/sw',
+      filename: 'sw.ts',
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
@@ -25,10 +29,6 @@ export default defineConfig({
           { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' },
           { src: '/icon-maskable.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
         ],
-      },
-      workbox: {
-        // The API, the WebSocket and the MCP server never go through the cache.
-        navigateFallbackDenylist: [/^\/api/, /^\/ws/, /^\/mcp/],
       },
     }),
   ],

@@ -26,6 +26,9 @@ import {
   ProjectSummary,
   Project,
   PublicSettings,
+  PushDevice,
+  PushKey,
+  PushTestResult,
   Review,
   RunEvent,
   Ticket,
@@ -50,6 +53,7 @@ import {
   type StartRunBody,
   type TransitionBody,
   type UpdateProjectBody,
+  type PushSubscriptionBody,
   type UpdateSettingsBody,
   type UpdateTicketBody,
   UsageStats,
@@ -247,6 +251,15 @@ export const api = {
     request(PublicSettings, '/settings', json('PATCH', body)),
   forgeTokens: (force = false) =>
     request(z.array(ForgeTokenStatus), `/settings/forges${force ? '?force=true' : ''}`),
+
+  // Web Push notifications: the devices of the user
+  pushKey: () => request(PushKey, '/push/key'),
+  pushDevices: () => request(z.array(PushDevice), '/push/devices'),
+  addPushDevice: (body: PushSubscriptionBody) =>
+    request(PushDevice, '/push/devices', json('POST', body)),
+  removePushDevice: (id: string) =>
+    request(z.null(), `/push/devices/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  testPush: () => request(PushTestResult, '/push/test', { method: 'POST' }),
 
   // Forge CLIs (gh, glab)
   listForgeClis: () => request(z.array(ForgeCli), '/forge-clis'),

@@ -68,7 +68,8 @@ MCP servers, and serves the Vue build in production. `AppOptions` lets tests inj
 same `/api/apks/<token>/<file>` links (and QR codes) as CI APKs.
 
 Services publish changes on `EventBus` (`events/event-bus.ts`), which `/ws` relays to the browser
-and `AppriseNotifier` turns into notifications. When adding state the UI shows, emit an event and
+and `PushNotifier` (`notifications/`) turns into Web Push notifications to the project owner's
+devices (`push_subscriptions`; the service worker is `apps/web/src/sw/sw.ts`). When adding state the UI shows, emit an event and
 handle it in `useServerEvents`.
 
 ### Data

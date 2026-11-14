@@ -19,7 +19,7 @@ import type { Db } from '../db/client.js'
 import { settings as settingsTable, userSettings } from '../db/schema.js'
 import { HttpError } from '../lib/http-error.js'
 
-const SECRET_KEYS = ['githubToken', 'gitlabToken', 'appriseUrls'] as const
+const SECRET_KEYS = ['githubToken', 'gitlabToken'] as const
 
 /** Settings from before the on-demand harnesses, carried over into `harnessModels`. */
 const LEGACY_MODEL_KEYS = { claudeModel: 'claude', codexModel: 'codex' } as const

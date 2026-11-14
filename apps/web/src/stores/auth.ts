@@ -2,6 +2,7 @@ import type { AuthSession } from '@kanbrigade/shared'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api } from '@/api/client'
+import { usePushStore } from '@/stores/push'
 
 /** Who uses the interface: the SSO user in multi-user mode, else the implicit one. */
 export const useAuthStore = defineStore('auth', () => {
@@ -18,6 +19,10 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function logout() {
+    // The next user of this browser must not get this user's notifications.
+    await usePushStore()
+      .forgetThisDevice()
+      .catch(() => undefined)
     const { redirect } = await api.logout()
     window.location.assign(redirect)
   }

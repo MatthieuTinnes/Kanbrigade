@@ -1174,14 +1174,9 @@ export const en: typeof fr = {
     licenses: 'licenses',
     publicUrl: 'Server address from the phone',
     publicUrlHint:
-      'Link of the APK QR code and of the notifications: local network, Tailscale or reverse proxy. Empty: the address of this browser.',
+      'Link of the APK QR code: local network, Tailscale or reverse proxy. Empty: the address of this browser.',
     pwaHint:
       'The interface is a PWA: open it on the phone, then "Add to Home Screen". QR code pairing and revocable tokens come with authentication.',
-    appriseUrl: 'Apprise API server',
-    appriseUrls: 'Apprise URLs',
-    appriseKey: 'Configuration key',
-    appriseHint:
-      'Fill in the Apprise URLs (separated by spaces) for a stateless delivery, or leave them empty to use the configuration saved under this key on the Apprise server.',
     notifyWhen: 'Notify me when',
     notify: {
       question: 'An agent asks a question',
@@ -1206,6 +1201,30 @@ export const en: typeof fr = {
     uninstallTitle: 'Uninstall {name}?',
     uninstallBody:
       'Its packages are removed from the data volume; each user’s credentials stay in their home folder. You can reinstall it at any time.',
+  },
+  push: {
+    enabled: 'This device receives the notifications',
+    disabled: 'This device does not receive the notifications',
+    enable: 'Turn on for this device',
+    disable: 'Turn off for this device',
+    denied:
+      'Kanbrigade’s notifications are blocked in this browser: allow them in the site settings, then try again.',
+    insecure:
+      'Notifications need an HTTPS connection (or localhost): open Kanbrigade through its HTTPS address.',
+    unsupported:
+      'This browser does not support push notifications. On iPhone and iPad (iOS 16.4 or later), first add Kanbrigade to the home screen and open it from there.',
+    noServiceWorker:
+      'The service worker is not running: notifications only work with the production build, not with the development server.',
+    failed: 'Could not turn on the notifications',
+    thisDevice: 'This device',
+    unknownDevice: 'Unknown device',
+    since: 'Added on {date}',
+    remove: 'Stop notifying {name}',
+    noDevice: 'No device receives your notifications.',
+    test: 'Send a test notification',
+    testSent:
+      'No device received the notification | Notification sent to {n} device | Notification sent to {n} devices',
+    hint: 'Turn the notifications on for each device, for instance the phone where Kanbrigade is installed. Their content is end-to-end encrypted up to the browser.',
   },
   ticket: {
     apk: {

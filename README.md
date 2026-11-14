@@ -300,7 +300,7 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
       column still holds tickets, the agent asks you where they go; they move there without
       starting any agent. It never reads a secret in clear (header and env values of the MCP
       servers come back masked, to it and in the thread) and never reaches the instance’s
-      settings, the forge tokens, the accounts, Apprise, the git identity, nor another user’s
+      settings, the forge tokens, the accounts, the notifications, the git identity, nor another user’s
       settings. Each change shows up in the change card with “Undo”, which puts the previous state
       back: a deleted MCP server or skill comes back with its roles in the projects, a workflow
       with its harnesses and the tickets it moved, back in their column. A deleted skill imported
@@ -350,9 +350,22 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
       watching, when the ticket moves to Done and when the server restarts. Rendering follows the
       bandwidth (5 to 15 frames per second): fine to test a UI, not to judge an animation. No
       sound, no file upload, no DevTools.
-15. **Notifications**: through an [Apprise API](https://github.com/caronc/apprise-api) server
-    (ntfy, Telegram, Gotify, email…) for questions, PRs created or merged, failed CI, ready APKs
-    and reviews.
+15. **Notifications** (Settings › Notifications): Web Push, with no outside service to set up.
+    Each user turns them on per device (“Turn on for this device”: the browser asks for the
+    permission), on the phone where the PWA is installed as on a computer, and picks the events:
+    agent questions, PRs created or merged, failed CI, ready APKs, finished reviews and,
+    optionally, tickets that change column (not their edits). A notification goes to the devices
+    of the project’s owner, in their language, and opens the ticket’s page when clicked (in the
+    open app if there is one). The section lists the user’s devices (with this one marked) to
+    remove one, and sends a test notification. The server signs its messages with VAPID keys
+    generated at the first start (`DATA_DIR/vapid.json`: keep it, the subscriptions depend on
+    it) and drops a device whose subscription expired; logging out removes this browser’s
+    subscription. Needs HTTPS (or localhost) and, on iPhone and iPad, iOS 16.4 or later with
+    Kanbrigade added to the home screen; the content is end-to-end encrypted up to the browser,
+    the push services (Google, Mozilla, Apple) only relay it. `VAPID_SUBJECT` sets the contact
+    the push services get (an `https:` URL or a `mailto:` address; default: the server address
+    from the phone if it is HTTPS, else the project’s page). Only the production build has the
+    service worker: notifications do not work with `pnpm dev`.
 16. **Dark mode**: Settings › Language and appearance, either System (default, follows the
     device), Light or Dark. The choice is stored per browser (`localStorage`), with no server
     setting.
@@ -364,7 +377,7 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
     their summaries in this language; the language of commits and PRs stays the one of Settings ›
     Commits and PRs. Before the settings are loaded, the UI uses the last language known to this
     browser, otherwise the browser’s own (`fr*`: French, otherwise English). Server error
-    messages, notifications and MCP tool descriptions stay in French for now.
+    messages and MCP tool descriptions stay in French for now.
 18. **Skill library** (Settings › Skills): skills in the [Agent Skills](https://agentskills.io)
     format, a folder with a `SKILL.md` (`name` and `description` frontmatter) and its scripts or
     resources, stored in `DATA_DIR/skills/<name>/` (in the multi-user mode, each user has their
@@ -476,7 +489,7 @@ if the SSO supports the RP-initiated logout), then set:
 - The System page (every user's projects, the server's disk) is for the admins only.
 - **Each user has their own settings**: language, harness models, forge tokens and GitLab
   instance, git identity and conventions, agent profiles, MCP server catalog, notifications
-  (Apprise), and their own skill library. A project's agents (runs and chat) start with its
+  (their devices and events), and their own skill library. A project's agents (runs and chat) start with its
   owner's, and the notifications of a project go to its owner. The **instance's settings**
   (agents in parallel, CI polling, server address from the phone) are shared: everyone reads
   them, only the admins change them (`INSTANCE_SETTING_KEYS`; the settings page shows them
@@ -549,7 +562,7 @@ setting “Allow GitHub Actions to create and approve pull requests”.
 
 Everything lives in `DATA_DIR` (`./data` in dev, `/data` volume in Docker): `kanbrigade.db`
 (SQLite), `projects/<project>/tickets/` (and their attachments in `attachments/<id>/`),
-`repos/<project>/`, `worktrees/<project>/ticket-<id>-<slug>/` (and `worktrees/<project>/.chat/`,
+`vapid.json` (Web Push keys), `repos/<project>/`, `worktrees/<project>/ticket-<id>-<slug>/` (and `worktrees/<project>/.chat/`,
 the chat agent’s copy of the code), `apks/<project>/` (latest APK of each ticket), `skills/<name>/`
 (skill library), `users/<user>/skills/<name>/` and `users/<user>/home/` (the other users' libraries
 and HOME, with their harness and forge logins), `harnesses/`, `tools/bin/` (`gh`, `glab`, `mise`), `tools/mise/` (tool versions
@@ -576,4 +589,3 @@ preview.
 - Mobile pairing by QR code and tokens.
 - Container isolation (dockerode + socket proxy).
 - Automatic commit of the tickets stored in `.kanban/`.
-- Web Push in the browser (Apprise covers the phone).

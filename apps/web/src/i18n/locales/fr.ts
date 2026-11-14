@@ -1193,14 +1193,9 @@ export const fr = {
     licenses: 'licences',
     publicUrl: 'Adresse du serveur depuis le téléphone',
     publicUrlHint:
-      'Lien du QR code de l’APK et des notifications : réseau local, Tailscale ou reverse proxy. Vide : l’adresse de ce navigateur.',
+      'Lien du QR code de l’APK : réseau local, Tailscale ou reverse proxy. Vide : l’adresse de ce navigateur.',
     pwaHint:
       'L’interface est une PWA : ouvrez-la sur le téléphone puis « Ajouter à l’écran d’accueil ». L’appairage par QR code et les jetons révocables arrivent avec l’authentification.',
-    appriseUrl: 'Serveur Apprise API',
-    appriseUrls: 'URLs Apprise',
-    appriseKey: 'Clé de configuration',
-    appriseHint:
-      'Renseignez les URLs Apprise (séparées par des espaces) pour un envoi sans état, ou laissez-les vides pour utiliser la configuration enregistrée sous cette clé sur le serveur Apprise.',
     notifyWhen: 'Me prévenir quand',
     notify: {
       question: 'Un agent pose une question',
@@ -1225,6 +1220,30 @@ export const fr = {
     uninstallTitle: 'Désinstaller {name} ?',
     uninstallBody:
       'Ses paquets sont supprimés du volume de données ; les identifiants de chaque utilisateur restent dans son dossier personnel. Vous pourrez le réinstaller à tout moment.',
+  },
+  push: {
+    enabled: 'Cet appareil reçoit les notifications',
+    disabled: 'Cet appareil ne reçoit pas les notifications',
+    enable: 'Activer sur cet appareil',
+    disable: 'Désactiver sur cet appareil',
+    denied:
+      'Les notifications de Kanbrigade sont bloquées dans ce navigateur : autorisez-les dans les réglages du site, puis réessayez.',
+    insecure:
+      'Les notifications demandent une connexion HTTPS (ou localhost) : ouvrez Kanbrigade par son adresse HTTPS.',
+    unsupported:
+      'Ce navigateur ne gère pas les notifications push. Sur iPhone et iPad (iOS 16.4 ou plus), ajoutez d’abord Kanbrigade à l’écran d’accueil et ouvrez-le depuis là.',
+    noServiceWorker:
+      'Le service worker n’est pas actif : les notifications ne fonctionnent qu’avec le build de production, pas avec le serveur de développement.',
+    failed: 'Impossible d’activer les notifications',
+    thisDevice: 'Cet appareil',
+    unknownDevice: 'Appareil inconnu',
+    since: 'Ajouté le {date}',
+    remove: 'Ne plus notifier {name}',
+    noDevice: 'Aucun appareil ne reçoit vos notifications.',
+    test: 'Envoyer une notification de test',
+    testSent:
+      'Aucun appareil n’a reçu la notification | Notification envoyée à {n} appareil | Notification envoyée à {n} appareils',
+    hint: 'Activez les notifications sur chaque appareil, par exemple le téléphone où Kanbrigade est installé. Leur contenu est chiffré de bout en bout jusqu’au navigateur.',
   },
   ticket: {
     apk: {
