@@ -10,8 +10,6 @@ export const fr = {
     cancel: 'Annuler',
     close: 'Fermer',
     save: 'Enregistrer',
-    saving: 'Enregistrement…',
-    saved: 'Enregistré',
     unsaved: 'Modifications non enregistrées',
     delete: 'Supprimer',
     edit: 'Modifier',

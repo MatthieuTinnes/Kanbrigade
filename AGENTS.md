@@ -64,8 +64,12 @@ API docs: http://localhost:3000/api/docs (OpenAPI generated from the zod schemas
 MCP servers, and serves the Vue build in production. `AppOptions` lets tests inject fake
 `AgentRunner`s, a fake `ChatRunner` and a fake `ForgeConnector`. Each domain folder (`projects/`,
 `tickets/`, `runs/`, `chat/`, `forges/`, `harnesses/`, `dev-tools/`, `apks/`, `previews/`,
-`settings/`, `skills/`, `system/`) has a `*-service.ts` and a `routes.ts`. `apks/` holds the APKs the dev agent builds in Android projects, served through the
-same `/api/apks/<token>/<file>` links (and QR codes) as CI APKs.
+`settings/`, `skills/`, `system/`, `users/`, `usage/`, `notifications/`) has a `*-service.ts`
+and a `routes.ts`. `apks/` holds the APKs the dev agent builds in Android projects, served through
+the same `/api/apks/<token>/<file>` links (and QR codes) as CI APKs. `auth/` holds the sessions and
+the OIDC login (`auth-service.ts`), the per-user ownership guard (`ownership.ts`) and the
+cross-site and security-header guards (`browser-guards.ts`); `accounts/` gives each user's
+processes their HOME and credentials; `browser/` drives the previews' Chromium.
 
 Services publish changes on `EventBus` (`events/event-bus.ts`), which `/ws` relays to the browser
 and `PushNotifier` (`notifications/`) turns into Web Push notifications to the project owner's

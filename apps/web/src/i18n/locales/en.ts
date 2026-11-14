@@ -7,8 +7,6 @@ export const en: typeof fr = {
     cancel: 'Cancel',
     close: 'Close',
     save: 'Save',
-    saving: 'Saving…',
-    saved: 'Saved',
     unsaved: 'Unsaved changes',
     delete: 'Delete',
     edit: 'Edit',

@@ -139,7 +139,6 @@ export const ChatSettingsAction = z.discriminatedUnion('target', [
   }),
 ])
 export type ChatSettingsAction = z.infer<typeof ChatSettingsAction>
-export type ChatSettingsTarget = ChatSettingsAction['target']
 
 /** Question the agent asks in the thread (its native question tool). */
 export const ChatQuestion = z.object({

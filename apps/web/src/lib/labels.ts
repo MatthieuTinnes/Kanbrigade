@@ -11,7 +11,6 @@ import {
   type AgentRun,
   type AgentRunStatus,
   type CiCheckState,
-  type CiState,
   type Column,
   type ColumnId,
   type CommitFormat,
@@ -99,10 +98,6 @@ export function columnLabel(column: Pick<Column, 'title'> | undefined, id: Colum
 
 export function commitFormatLabel(format: CommitFormat): string {
   return t(`commitFormat.${format}`)
-}
-
-export function ciLabel(state: CiState): string {
-  return t(`ci.${state}`)
 }
 
 export function isActive(run: Pick<AgentRun, 'status'>): boolean {
