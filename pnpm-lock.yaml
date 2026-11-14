@@ -224,8 +224,8 @@ importers:
         specifier: ^11.3.4
         version: 11.3.4
       '@gitbeaker/rest':
-        specifier: ^43.8.0
-        version: 43.8.0
+        specifier: ^44.0.5
+        version: 44.0.5
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2
         version: 1.32.2(zod@4.6.7)
@@ -1458,17 +1458,17 @@ packages:
   '@fontsource/jetbrains-mono@5.3.0':
     resolution: {integrity: sha512-fqDfB5I9f1p1TV486aUgB9t8zP84P0O1FtQR5Ol9vjwPy+S+EIGlVYm1cvj2W5shcZMTg2nZFdVMoH5wFu8a1A==}
 
-  '@gitbeaker/core@43.8.0':
-    resolution: {integrity: sha512-H+LfKuf4dExBinb79c+CXViRBvTVQNf5BYLNSizm2SiqdED5JruhKX88payefleY0szp7G/mySlFSXPyGRH1dQ==}
-    engines: {node: '>=18.20.0'}
+  '@gitbeaker/core@44.0.5':
+    resolution: {integrity: sha512-gXFLTS0eqF/KfRCDDGdLkH2SJ8T4qHCOpDMGN1sKqchgkEhjaJFDCxEaHreac28CxUurNBj/MYHItxMQDXZ2sA==}
+    engines: {node: '>=v24.16.0'}
 
-  '@gitbeaker/requester-utils@43.8.0':
-    resolution: {integrity: sha512-d/SiJdxijc+aH5ZBQOw83XLxNSXqsBZNm5k3nPu1EHxGxK0fajXmxdMl0/vNXbKRggnIquFCxURkrQSEzfjqxQ==}
-    engines: {node: '>=18.20.0'}
+  '@gitbeaker/requester-utils@44.0.5':
+    resolution: {integrity: sha512-YIiNQHy2OnF4QyZ8UNijoZUEC8FH33SRY0kMjUvg1JZDngQ/IRD9d4k869Obt650PAQcgAV9FSzmc5xytb94JQ==}
+    engines: {node: '>=v24.16.0'}
 
-  '@gitbeaker/rest@43.8.0':
-    resolution: {integrity: sha512-xxqsNsUXaFang9b2e/NTIgqUeuUlifA2Opy1mOVqTDuJZZNIOTgUNyziwBJoleBhMC0XuvY3JNVMWthufcVjRw==}
-    engines: {node: '>=18.20.0'}
+  '@gitbeaker/rest@44.0.5':
+    resolution: {integrity: sha512-3Gfzaucb9i4TSi9HSI5Frf9Eqf512Z820vLGmSVr1eWGC2NFUWQQQMUdbNViPAl/4nCmcad9x9gQdxv0kLZ0WQ==}
+    engines: {node: '>=v24.16.0'}
 
   '@hono/node-server@2.1.8':
     resolution: {integrity: sha512-jdf7FHh6A1lzjpHHQUgxsg2GeER2vMetnAOfeActzcoli6jamlK+NAwL6Dsr5Fl3BS3tYUQzCdtZjU8Qxv7bEA==}
@@ -3871,13 +3871,12 @@ packages:
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
 
-  picomatch-browser@2.2.6:
-    resolution: {integrity: sha512-0ypsOQt9D4e3hziV8O4elD9uN0z/jtUEfxVRtNaAAtXIyUx9m/SzlO020i8YNL2aL/E6blOvvHQcin6HZlFy/w==}
-    engines: {node: '>=8.6'}
-
   picomatch@4.0.7:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
+
+  picoquery@2.5.0:
+    resolution: {integrity: sha512-j1kgOFxtaCyoFCkpoYG2Oj3OdGakadO7HZ7o5CqyRazlmBekKhbDoUnNnXASE07xSY4nDImWZkrZv7toSxMi/g==}
 
   pinia@4.1.0:
     resolution: {integrity: sha512-+5/HMuVjYQfKlCD5xQ7zfXn1xUzYFEa7pd0DQK5SaMfZCaFRTHlaH/c02N1FoGOdlzSiwf5EOPgJx//1QDw6gw==}
@@ -4014,8 +4013,8 @@ packages:
     resolution: {integrity: sha512-hek2mFQpPuI4E1BBKrSto+BU3e3x4xuarsbiwr3+lf7p44juvFMV0XFWQAP3xUyqXA4RrXLIoaSUGbSt056ZMw==}
     engines: {node: '>= 0.6'}
 
-  rate-limiter-flexible@8.3.0:
-    resolution: {integrity: sha512-mzwlfipDLlRinPgELqVDJetke6Snq26nL565m8nLWXIcWgosYSeNRgqwh7ZrZ4MfYs8CNfmLvR5SBVz3rISQsQ==}
+  rate-limiter-flexible@11.4.1:
+    resolution: {integrity: sha512-rT3HoDh6M+xhmmFKoqwMfIVO+Qw5GpoMZbvt9tgVLAj2H2NsHiEAtEIdZ72rKMXutQ/TntxrYc/BkzjizdrcGw==}
 
   raw-body@3.0.2:
     resolution: {integrity: sha512-K5zQjDllxWkf7Z5xJdV0/B0WTNqx6vxG70zJE4N0kBs4LovmEYWJzQGxC9bS9RAKu3bgM40lrd5zoLJ12MQ5BA==}
@@ -5916,23 +5915,23 @@ snapshots:
 
   '@fontsource/jetbrains-mono@5.3.0': {}
 
-  '@gitbeaker/core@43.8.0':
+  '@gitbeaker/core@44.0.5':
     dependencies:
-      '@gitbeaker/requester-utils': 43.8.0
-      qs: 6.16.1
+      '@gitbeaker/requester-utils': 44.0.5
+      picoquery: 2.5.0
       xcase: 2.0.1
 
-  '@gitbeaker/requester-utils@43.8.0':
+  '@gitbeaker/requester-utils@44.0.5':
     dependencies:
-      picomatch-browser: 2.2.6
-      qs: 6.16.1
-      rate-limiter-flexible: 8.3.0
+      picomatch: 4.0.7
+      picoquery: 2.5.0
+      rate-limiter-flexible: 11.4.1
       xcase: 2.0.1
 
-  '@gitbeaker/rest@43.8.0':
+  '@gitbeaker/rest@44.0.5':
     dependencies:
-      '@gitbeaker/core': 43.8.0
-      '@gitbeaker/requester-utils': 43.8.0
+      '@gitbeaker/core': 44.0.5
+      '@gitbeaker/requester-utils': 44.0.5
 
   '@hono/node-server@2.1.8(hono@4.13.18)':
     dependencies:
@@ -8246,9 +8245,9 @@ snapshots:
 
   picocolors@1.1.1: {}
 
-  picomatch-browser@2.2.6: {}
-
   picomatch@4.0.7: {}
+
+  picoquery@2.5.0: {}
 
   pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.44(typescript@6.0.3)):
     dependencies:
@@ -8379,7 +8378,7 @@ snapshots:
 
   range-parser@1.3.0: {}
 
-  rate-limiter-flexible@8.3.0: {}
+  rate-limiter-flexible@11.4.1: {}
 
   raw-body@3.0.2:
     dependencies:

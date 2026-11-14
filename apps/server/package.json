@@ -23,7 +23,7 @@
     "@fastify/swagger": "^9.9.4",
     "@fastify/swagger-ui": "^6.1.2",
     "@fastify/websocket": "^11.3.4",
-    "@gitbeaker/rest": "^43.8.0",
+    "@gitbeaker/rest": "^44.0.5",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@octokit/rest": "^22.0.1",
     "better-sqlite3": "^13.0.3",
