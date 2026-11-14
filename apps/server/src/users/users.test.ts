@@ -63,6 +63,7 @@ beforeAll(async () => {
   app = await buildApp(testConfig(join(dir, 'data'), { multiUser: true, oidc: OIDC }), {
     runners: [busy],
     oidc: fakeSso,
+    localRepos: true,
   })
   await app.ready()
   alice = await loginAs(app, 'alice')

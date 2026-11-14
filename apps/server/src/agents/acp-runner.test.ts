@@ -11,7 +11,8 @@ import {
 import { describe, expect, it } from 'vitest'
 import type { HarnessDefinition } from '../harnesses/catalog.js'
 import type { HarnessService } from '../harnesses/harness-service.js'
-import { AcpRunner } from './acp-runner.js'
+import type * as acp from '@agentclientprotocol/sdk'
+import { AcpRunner, isAllowed } from './acp-runner.js'
 import type { AgentRunContext, AskInput } from './agent-runner.js'
 
 const fixture = new URL('./fixtures/fake-acp-agent.mjs', import.meta.url).pathname
@@ -250,5 +251,32 @@ describe('AcpRunner', () => {
     const [ctx] = context('dev', 'SCENARIO:slow', { signal: controller.signal })
     setTimeout(() => controller.abort(), 300)
     await expect(runner.run(ctx)).rejects.toThrow()
+  })
+})
+
+describe('isAllowed', () => {
+  const call = (kind: acp.ToolKind, toolName?: string): acp.ToolCallUpdate => ({
+    toolCallId: '1',
+    kind,
+    title: toolName ?? kind,
+    ...(toolName && { _meta: { claudeCode: { toolName } } }),
+  })
+
+  it('gives the read-only profiles the reading tools, questions and skills only', () => {
+    for (const access of ['read', 'execute'] as const) {
+      expect(isAllowed(access, call('read'))).toBe(true)
+      expect(isAllowed(access, call('search'))).toBe(true)
+      expect(isAllowed(access, call('other', 'AskUserQuestion'))).toBe(true)
+      expect(isAllowed(access, call('other', 'Skill'))).toBe(true)
+      expect(isAllowed(access, call('edit'))).toBe(false)
+      // Writes a notebook, under the kind of any tool.
+      expect(isAllowed(access, call('other', 'NotebookEdit'))).toBe(false)
+      // An MCP tool whose server was not recognized from its name.
+      expect(isAllowed(access, call('other', 'acme.create_issue'))).toBe(false)
+      expect(isAllowed(access, { toolCallId: '1' })).toBe(false)
+    }
+    expect(isAllowed('execute', call('execute'))).toBe(true)
+    expect(isAllowed('read', call('execute'))).toBe(false)
+    expect(isAllowed('write', call('other', 'NotebookEdit'))).toBe(true)
   })
 })

@@ -53,15 +53,22 @@ describe('APK', () => {
     expect(names).toEqual(['apk', 'app-debug'])
   })
 
-  it('extrait l’APK de l’archive, en préférant le build debug', () => {
+  it('extrait l’APK de l’archive, en préférant le build debug', async () => {
     const zip = zipSync({
       'outputs/apk/release/app-release-unsigned.apk': new Uint8Array([1]),
       'outputs/apk/debug/app-debug.apk': new Uint8Array([2, 2]),
       'outputs/mapping.txt': new Uint8Array([3]),
     })
-    const apk = extractApk(zip)
+    const apk = await extractApk(zip)
     expect(apk?.fileName).toBe('app-debug.apk')
     expect([...apk!.data]).toEqual([2, 2])
-    expect(extractApk(zipSync({ 'rapport.html': new Uint8Array([1]) }))).toBeUndefined()
+    expect(await extractApk(zipSync({ 'rapport.html': new Uint8Array([1]) }))).toBeUndefined()
+  })
+
+  it('inflates a large APK off the main thread', async () => {
+    const big = new Uint8Array(2 * 1024 * 1024).fill(7)
+    const apk = await extractApk(zipSync({ 'app-debug.apk': big }))
+    expect(apk?.data).toHaveLength(big.length)
+    expect(apk?.data.every((byte) => byte === 7)).toBe(true)
   })
 })

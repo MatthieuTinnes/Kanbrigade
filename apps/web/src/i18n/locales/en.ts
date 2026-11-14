@@ -690,6 +690,8 @@ export const en: typeof fr = {
       question: 'Pending question',
     },
     cloning: 'Cloning the repository…',
+    invalidTickets:
+      'Unreadable ticket file, left off the board until it is fixed: | {n} unreadable ticket files, left off the board until they are fixed:',
     columns: 'Columns',
     emptyColumn: 'No ticket in this column.',
     view: 'View',

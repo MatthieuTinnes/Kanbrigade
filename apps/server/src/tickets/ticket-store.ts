@@ -1,5 +1,7 @@
 import type {
+  ColumnId,
   CreateTicketBody,
+  InvalidTicketFile,
   Ticket,
   TicketAttachment,
   TicketId,
@@ -7,22 +9,37 @@ import type {
   UpdateTicketBody,
 } from '@kanbrigade/shared'
 
-/** Changes of a ticket: the API's, plus its archiving (`undefined` unarchives). */
-export type TicketPatch = UpdateTicketBody & Partial<Pick<TicketMeta, 'archivedAt'>>
+/**
+ * Changes of a ticket: the API's, plus its archiving (`undefined` unarchives). `position: 'end'`
+ * puts it after the other tickets of its column, computed with the change (two tickets moved at
+ * once do not take the same place).
+ */
+export type TicketPatch = Omit<UpdateTicketBody, 'position'> &
+  Partial<Pick<TicketMeta, 'archivedAt'>> & { position?: number | 'end' }
+
+/** A ticket before and after a change, read and written in one go. */
+export interface TicketChange {
+  before: Ticket
+  after: Ticket
+}
 
 /**
  * Ticket storage. First implementation: a markdown folder in the data volume;
  * the second one will live in the project's repository (`.kanban/`).
  */
 export interface TicketStore {
+  /** The tickets that can be read: an invalid file is left out (see `scan`). */
   list(): Promise<Ticket[]>
+  /** The tickets, and the files left out because they cannot be read. */
+  scan(): Promise<{ tickets: Ticket[]; invalid: InvalidTicketFile[] }>
   get(id: TicketId): Promise<Ticket | undefined>
-  create(input: CreateTicketBody): Promise<Ticket>
+  /** At the end of its column. */
+  create(input: CreateTicketBody & { status: ColumnId }): Promise<Ticket>
   /**
-   * Reaching Done sets `doneAt`; leaving it clears `doneAt` and `archivedAt` (the ticket goes
-   * back on the board).
+   * Reaching the end column sets `doneAt`; leaving it clears `doneAt` and `archivedAt` (the ticket
+   * goes back on the board).
    */
-  update(id: TicketId, patch: TicketPatch): Promise<Ticket | undefined>
+  update(id: TicketId, patch: TicketPatch): Promise<TicketChange | undefined>
   /** Deletes the ticket and its attachments. */
   delete(id: TicketId): Promise<boolean>
 

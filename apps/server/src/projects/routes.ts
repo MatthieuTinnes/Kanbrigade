@@ -1,19 +1,25 @@
 import {
   ApiError,
   CreateProjectBody,
+  isRemoteRepoUrl,
   Project,
   ProjectSummary,
   UpdateProjectBody,
 } from '@kanbrigade/shared'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
+import { HttpError } from '../lib/http-error.js'
 import { ProjectParams } from '../lib/route-params.js'
 import type { ProjectService } from './project-service.js'
 
-export const projectRoutes: FastifyPluginAsyncZod<{ projects: ProjectService }> = async (
-  app,
-  { projects },
-) => {
+export const projectRoutes: FastifyPluginAsyncZod<{
+  projects: ProjectService
+  /**
+   * Multi-user mode: a project clones a remote repository only. A path of the server would let
+   * a user clone the repository or the worktree of another user.
+   */
+  remoteReposOnly: boolean
+}> = async (app, { projects, remoteReposOnly }) => {
   app.get(
     '/projects',
     { schema: { tags: ['projects'], response: { 200: z.array(ProjectSummary) } } },
@@ -29,7 +35,12 @@ export const projectRoutes: FastifyPluginAsyncZod<{ projects: ProjectService }> 
   app.post(
     '/projects',
     { schema: { tags: ['projects'], body: CreateProjectBody, response: { 202: Project } } },
-    async (request, reply) => reply.code(202).send(projects.create(request.body, request.user!.id)),
+    async (request, reply) => {
+      if (remoteReposOnly && !isRemoteRepoUrl(request.body.repoUrl)) {
+        throw new HttpError(400, 'Le dépôt doit être une URL distante (https:// ou SSH)')
+      }
+      return reply.code(202).send(projects.create(request.body, request.user!.id))
+    },
   )
 
   app.patch(

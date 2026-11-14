@@ -1,5 +1,5 @@
 import { basename } from 'node:path'
-import { unzipSync } from 'fflate'
+import { unzip, unzipSync, type Unzipped } from 'fflate'
 import type { ArtifactRef } from './forge-client.js'
 
 /** Download link of a published APK (`/api/apks/<token>/<file>`), for the UI and its QR codes. */
@@ -28,9 +28,13 @@ const MAX_APK_BYTES = MAX_ARTIFACT_BYTES
 
 /**
  * First APK of the archive (a debug or universal build is preferred). Only that one is inflated,
- * into a buffer of its declared size, which caps the memory a crafted archive can take.
+ * into a buffer of its declared size, which caps the memory a crafted archive can take, and in a
+ * worker thread: hundreds of megabytes would freeze the server meanwhile. Listing the archive
+ * only reads its directory.
  */
-export function extractApk(zip: Uint8Array): { fileName: string; data: Uint8Array } | undefined {
+export async function extractApk(
+  zip: Uint8Array,
+): Promise<{ fileName: string; data: Uint8Array } | undefined> {
   const names: string[] = []
   unzipSync(zip, {
     filter: (file) => {
@@ -41,11 +45,18 @@ export function extractApk(zip: Uint8Array): { fileName: string; data: Uint8Arra
       return false
     },
   })
-  names.sort((a, b) => rank(a) - rank(b) || a.length - b.length || a.localeCompare(b))
+  names.sort((a, b) => apkRank(a) - apkRank(b) || a.length - b.length || a.localeCompare(b))
   const name = names[0]
   if (!name) return undefined
-  const data = unzipSync(zip, { filter: (file) => file.name === name })[name]
+  const files = await new Promise<Unzipped>((resolve, reject) =>
+    unzip(zip, { filter: (file) => file.name === name }, (error, data) =>
+      error ? reject(error) : resolve(data),
+    ),
+  )
+  const data = files[name]
   return data && { fileName: basename(name), data }
 }
 
-const rank = (name: string) => (/universal|debug/i.test(name) ? 0 : 1)
+/** Order of preference of the APKs of a build: debug or universal first, unsigned last. */
+export const apkRank = (path: string) =>
+  /unsigned/i.test(basename(path)) ? 2 : /universal|debug/i.test(basename(path)) ? 0 : 1

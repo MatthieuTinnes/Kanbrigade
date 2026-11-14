@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { Readable, Writable } from 'node:stream'
 import * as acp from '@agentclientprotocol/sdk'
-import { agentEnv, withServerNode } from '../agents/agent-env.js'
+import { agentEnv, inheritedEnv, withServerNode } from '../agents/agent-env.js'
 import { VERSION } from '../lib/version.js'
 import type { Launch } from './catalog.js'
 
@@ -25,7 +25,7 @@ export class AcpProcess {
     this.#proc = spawn(command, args, {
       cwd,
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env, ...agentEnv(), ...launch.env },
+      env: { ...inheritedEnv(), ...agentEnv(), ...launch.env },
     })
     // The last error lines explain a harness that stops.
     this.#proc.stderr!.on('data', (chunk: Buffer) => {

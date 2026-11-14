@@ -1,5 +1,5 @@
 import { AGENT_LABELS, type HarnessId, type McpServerConfig } from '@kanbrigade/shared'
-import { AcpSession, READ_KINDS, type AcpSessionContext } from '../agents/acp-session.js'
+import { AcpSession, isReadOnlyTool, type AcpSessionContext } from '../agents/acp-session.js'
 import type { HarnessService } from '../harnesses/harness-service.js'
 
 export interface ChatAgentContext extends AcpSessionContext {
@@ -52,8 +52,7 @@ export class AcpChatRunner implements ChatRunner {
         model: ctx.model,
         resumeSessionId: ctx.resumeSessionId,
         // Read only: the tools of an external server only if it is trusted.
-        allow: (toolCall, server) =>
-          server ? server.trustedReadOnly : READ_KINDS.has(toolCall.kind ?? 'other'),
+        allow: (toolCall, server) => (server ? server.trustedReadOnly : isReadOnlyTool(toolCall)),
         agentLabel: 'de discussion',
       },
       ctx,

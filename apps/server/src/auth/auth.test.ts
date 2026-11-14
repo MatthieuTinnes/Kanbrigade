@@ -138,6 +138,21 @@ describe('multi-user mode', () => {
   })
 })
 
+describe('repositories of the multi-user mode', () => {
+  it('only clones remote repositories, not the paths of the server', async () => {
+    const { session: alice } = await login('alice')
+    for (const repoUrl of ['/data/repos/bob/carnet', 'file:///data/repos/bob/carnet', '../x']) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/projects',
+        headers: { cookie: alice },
+        payload: { repoUrl },
+      })
+      expect(response.statusCode, repoUrl).toBe(400)
+    }
+  })
+})
+
 describe('single-user mode', () => {
   it('needs no login: every request is the default user', async () => {
     const single = await buildApp(testConfig(join(dir, 'single'), { multiUser: false }), {

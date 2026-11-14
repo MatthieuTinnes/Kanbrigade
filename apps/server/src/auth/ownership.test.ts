@@ -93,6 +93,7 @@ beforeAll(async () => {
     runners: [asking],
     chatRunner: quietChat,
     oidc: fakeSso,
+    localRepos: true,
   })
   await app.ready()
   alice = await loginAs(app, 'alice')

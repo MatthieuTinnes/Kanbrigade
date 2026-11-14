@@ -79,7 +79,7 @@ export function compareVersions(a: string, b: string): number | undefined {
  * Failure of the last installation. A failed update leaves the previous version ready: the
  * message says so, and the update stays on offer.
  */
-export function installError(tool: { status: HarnessStatus; error?: string }): string | undefined {
+function installError(tool: { status: HarnessStatus; error?: string }): string | undefined {
   if (!tool.error) return undefined
   return tool.status === 'ready' ? t('devTools.updateFailed', { error: tool.error }) : tool.error
 }

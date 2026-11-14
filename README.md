@@ -34,7 +34,9 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
    menu groups its entries by scope (current project, all projects, application) and collapses to
    icons with the `[` key.
 2. **Tickets**: one markdown file per ticket (`<id>-<slug>.md`, metadata in frontmatter), in the
-   data volume or in the repository’s `.kanban/` folder (`TicketStore` interface).
+   data volume or in the repository’s `.kanban/` folder (`TicketStore` interface). A file that
+   cannot be read (invalid frontmatter, say) is left off the board, which lists it with the reason
+   until it is fixed; the other tickets stay usable.
    - _Creation_: the board’s “New ticket” button opens a small dialog (title, description, column)
      for quick creation. Its “Open full page” button switches, without losing what was typed, to
      the “New ticket” page (`/p/<project>/tickets/new`, column preselected with
@@ -182,7 +184,8 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
      through `ask_user`, whose answer is sent on the next turn;
    - _synchronous_: the harness CLI in a tmux session, streamed to xterm.js (you can close the tab
      and reattach; on a phone, read-only log). The agent asks its questions in the conversation and
-     the user answers them in the CLI.
+     the user answers them in the CLI. Quitting the CLI ends the run as a success: like an
+     asynchronous agent, the ticket moves to its column's `onSuccess`.
 
    When starting from the ticket’s timeline, the panel lets you change the agent, the mode, the
    model (the harness’s list, or free input if it provides none) and add instructions; without a
@@ -204,14 +207,20 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
     - _Injection_: in asynchronous mode, the servers are added to `session/new` as well as to
       `session/resume` / `session/load` (a run resumed after a restart gets them back); a
       transport the harness does not advertise (`mcpCapabilities`) is skipped with a message in the
-      thread, without failing the run. In synchronous mode, each CLI gets them in its own format:
-      `--mcp-config` (Claude), `-c mcp_servers.<name>.*` (Codex, which does not support `sse`),
-      `OPENCODE_CONFIG_CONTENT` (OpenCode), `--additional-mcp-config` (Copilot). The chat agent
-      gets a change at its next session.
+      thread, without failing the run. In synchronous mode, each CLI gets them in its own format,
+      the secrets kept off the command line (which `ps` shows to every process): a file of the
+      session given to `--mcp-config` (Claude) and `--additional-mcp-config @<file>` (Copilot),
+      `-c mcp_servers.<name>.*` with the headers and variables read from the environment
+      (`env_http_headers`, `env_vars`) for Codex (which does not support `sse`),
+      `OPENCODE_CONFIG_CONTENT` (OpenCode). The session's environment reaches tmux through a file
+      read then deleted, and its folder (private, in the system's temporary folder) goes when the
+      CLI quits. The chat agent gets a change at its next session.
     - _Permissions_: the dev agent gets every tool. The spec, review and chat agents only call the
       tools of an external server (recognized by their name, `mcp__<server>__<tool>` or
       equivalent) if that server is flagged “Trusted for the read-only roles”; otherwise the call
-      is denied and the thread says so.
+      is denied and the thread says so. Of the harness's own tools they get those that read,
+      search, think or fetch, plus questions and skills (a review also runs commands): a tool of
+      no such kind (an MCP tool of a server not recognized, Claude's `NotebookEdit`) is denied.
 11. **Queue**: `queued` runs in SQLite, with a limit of parallel agents. After a restart, a paused
     run resumes its session when its question is answered. The Runs tab and a run’s page show its
     estimated cost and its tokens (input ↓ / output ↑, with the input split into uncached, cache read
@@ -448,6 +457,12 @@ By default Kanbrigade is **single-user**: no login, every request is the implici
 user. Only expose it on the local network or behind an authenticated reverse proxy: the UI starts
 agents that run code.
 
+In this mode Kanbrigade only answers the host names it is meant to be reached at, against DNS
+rebinding (a site of an attacker whose name points at Kanbrigade's address would otherwise read the
+API from the visitor's browser): `localhost`, the IP addresses, the host of the public address
+(Settings) and the comma-separated names of `ALLOWED_HOSTS` (say `kanban.lan`; `*` accepts any).
+Behind a reverse proxy, it must forward the `Host` of the request (Traefik and Caddy do by default).
+
 `MULTI_USER=true` turns on the **multi-user mode**: every user logs in through an **OpenID
 Connect SSO** (Authelia, Authentik, Keycloak, Zitadel, Google…), with the authorization code flow
 and PKCE. Register Kanbrigade in the SSO as a client with the redirect URI
@@ -486,6 +501,8 @@ if the SSO supports the RP-initiated logout), then set:
   reaches the projects of the conversation's owner (`list_projects`, `project_code`, `@project`).
   Project ids stay unique across users (they name the clone and worktree folders): a project
   named like another user's gets a suffix (`carnet-2`).
+- A project clones a **remote repository** (`https://`, `ssh://`, `git://` or `user@host:path`): a
+  path of the server (`/data/…`, `file://`) would reach the clone or the worktree of another user.
 - **Projects from before the multi-user mode** belong to the implicit `default` user: the first
   admin to log in takes it over, and with it these projects.
 - The System page (every user's projects, the server's disk) is for the admins only.
@@ -542,6 +559,13 @@ In Docker, `HOME` points to `/data/home`: all of this lives in the volume, with 
 Settings › Harnesses, Settings › Forges and CI, Settings › Commits and PRs). For the rest:
 `docker compose exec kanbrigade …`.
 
+The agents, their tmux sessions and the previews only inherit a list of the server's variables
+(`PATH`, `HOME`, locale, proxies and certificates, `MISE_*`, `GIT_*`, the Java and Android
+ones, and the providers' and forges' keys and folders: `ANTHROPIC_*`, `CLAUDE_*`, `OPENAI_*`,
+`CODEX_*`, `OPENCODE_*`, `COPILOT_*`, `GH_*`, `GITHUB_*`, `GLAB_*`, `GITLAB_*`), not the rest
+of its environment. `AGENT_ENV` adds names or prefixes ending with `*`, comma-separated (say
+`AWS_*,GOOGLE_APPLICATION_CREDENTIALS` for Claude on Bedrock or Vertex).
+
 ## Scripts
 
 | Command                                        | Purpose                                                        |
@@ -551,6 +575,7 @@ Settings › Harnesses, Settings › Forges and CI, Settings › Commits and PRs
 | `pnpm typecheck`                               | TypeScript check (including `vue-tsc`)                         |
 | `pnpm test`                                    | Vitest tests (including an integration test of a run's cycle)  |
 | `pnpm lint` / `pnpm format`                    | ESLint / Prettier                                              |
+| `pnpm knip`                                    | unused files, exports and dependencies (run by the CI)         |
 | `pnpm --filter @kanbrigade/server db:generate` | Drizzle migration after editing `src/db/schema.ts`             |
 | `pnpm tools:bump`                              | latest versions and checksums of the tools installed on demand |
 

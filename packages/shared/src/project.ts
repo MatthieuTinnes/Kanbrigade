@@ -82,11 +82,19 @@ export const Project = z.object({
 })
 export type Project = z.infer<typeof Project>
 
+/**
+ * A ticket file that cannot be read (a `.kanban/` file edited by hand, say): left off the board
+ * until it is fixed.
+ */
+export const InvalidTicketFile = z.object({ file: z.string(), error: z.string() })
+export type InvalidTicketFile = z.infer<typeof InvalidTicketFile>
+
 export const ProjectSummary = Project.extend({
   ticketCount: z.number(),
   runningCount: z.number(),
   questionCount: z.number(),
   worktreeCount: z.number(),
+  invalidTickets: z.array(InvalidTicketFile),
 })
 export type ProjectSummary = z.infer<typeof ProjectSummary>
 

@@ -9,7 +9,27 @@ import { acpSupports, platformMcpServer, toAcpMcpServer, toolServer } from './mc
 import { platformToolName, summarizeToolInput } from './tool-summary.js'
 
 /** Tool kinds granted to agents that do not modify the repository. */
-export const READ_KINDS = new Set<acp.ToolKind>(['read', 'search', 'think', 'fetch', 'other'])
+const READ_KINDS = new Set<acp.ToolKind>(['read', 'search', 'think', 'fetch'])
+
+/**
+ * Tools of kind `other` that such agents still need, by name: Claude's questions and skills.
+ * `other` itself is not granted: it is the kind of the MCP tools (a server `toolServer` does not
+ * recognize from the name, or the harness's own configuration), and of tools that write
+ * (Claude's `NotebookEdit`). The other harnesses only ask before the shell, writes, fetches and
+ * MCP tools.
+ */
+const READ_ONLY_TOOLS = new Set(['AskUserQuestion', 'Skill'])
+
+/** Whether a tool call only reads: what the agents that do not modify the repository get. */
+export function isReadOnlyTool(
+  toolCall: Pick<acp.ToolCallUpdate, 'kind' | 'title' | '_meta'> & { name?: string | null },
+): boolean {
+  const kind = toolCall.kind ?? 'other'
+  if (READ_KINDS.has(kind)) return true
+  const claude = (toolCall._meta?.claudeCode ?? {}) as { toolName?: unknown }
+  const name = typeof claude.toolName === 'string' ? claude.toolName : toolCall.name
+  return kind === 'other' && READ_ONLY_TOOLS.has(name ?? '')
+}
 
 /** Tool name shown for an ACP kind, when the harness does not name the tool. */
 const KIND_TOOLS: Partial<Record<acp.ToolKind, string>> = {

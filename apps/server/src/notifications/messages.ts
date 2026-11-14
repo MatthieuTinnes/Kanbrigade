@@ -37,7 +37,7 @@ const TEXTS: Record<Locale, Texts> = {
   },
 }
 
-export const ticketPath = (projectId: string, ticketId: number) =>
+const ticketPath = (projectId: string, ticketId: number) =>
   `/p/${encodeURIComponent(projectId)}/tickets/${ticketId}`
 
 /** The message a user's devices get for an event, or undefined if they don't want it. */

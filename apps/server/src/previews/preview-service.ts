@@ -13,7 +13,7 @@ import {
   type TicketId,
 } from '@kanbrigade/shared'
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify'
-import { agentEnv } from '../agents/agent-env.js'
+import { agentEnv, inheritedEnv } from '../agents/agent-env.js'
 import type { PackageManager } from '../agents/package-manager.js'
 import type { BrowserService } from '../browser/browser-service.js'
 import type { BrowserTab, TabViewer } from '../browser/browser-tab.js'
@@ -33,19 +33,6 @@ const IDLE_MS = 30 * 60_000
 const READY_TIMEOUT_MS = 3 * 60_000
 const LOG_LIMIT = 200_000
 const STOP_GRACE_MS = 5_000
-
-/** Kanbrigade's own variables, that would mislead the app (`NODE_ENV=production` skips devDependencies). */
-const SERVER_ENV = [
-  'PORT',
-  'HOST',
-  'NODE_ENV',
-  'LOG_LEVEL',
-  'DATA_DIR',
-  'TOOLS_DIR',
-  'WEB_DIST_DIR',
-  'MIGRATIONS_DIR',
-  'INTERNAL_URL',
-]
 
 /** First local addresses the app's server prints (`Local: http://localhost:5173/`). */
 const LOCAL_URL = /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d{2,5})/g
@@ -291,12 +278,9 @@ export class PreviewService {
     project: Project,
     packageManager?: PackageManager,
   ): Record<string, string> & { PATH: string } {
-    const base = Object.fromEntries(
-      Object.entries(process.env).filter(
-        (entry): entry is [string, string] =>
-          entry[1] !== undefined && !SERVER_ENV.includes(entry[0]),
-      ),
-    )
+    // The agents' list: none of Kanbrigade's own variables (`NODE_ENV=production` would skip
+    // the devDependencies, `PORT` would move the app).
+    const base = inheritedEnv()
     const tools = agentEnv({
       mise: project.mise,
       android: project.android ? this.devTools.androidSdk() : undefined,

@@ -609,7 +609,8 @@ describe('suppression d’un projet', () => {
     const settings = await get<{ agentProfiles: AgentProfile[] }>('/api/settings')
     expect(settings.agentProfiles.map((p) => p.id)).toContain('security-audit')
     const project = await get<Project>('/api/projects/carnet')
-    expect(project.defaultAgents['security-audit']).toBe('claude')
+    // No harness installed here: the profile names none, its run takes the first ready one.
+    expect(project.defaultAgents['security-audit']).toBeUndefined()
 
     // A ticket can only go in a column of the workflow.
     const unknown = await app.inject({
@@ -637,6 +638,7 @@ describe('suppression d’un projet', () => {
     const before = runner.contexts.length
     const started = (await transition({ to: 'security' })).json<{ run: AgentRun }>().run
     expect(started.role).toBe('security-audit')
+    expect(started.agent).toBe('claude')
     await until(
       async () => runner.contexts.length,
       (n) => n === before + 1,

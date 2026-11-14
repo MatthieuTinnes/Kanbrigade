@@ -18,7 +18,7 @@ export const OIDC: OidcConfig = {
 }
 
 /** Who the fake SSO logs in, by authorization code. */
-export const IDENTITIES: Record<string, OidcIdentity> = {
+const IDENTITIES: Record<string, OidcIdentity> = {
   alice: {
     issuer: OIDC.issuer,
     subject: 'sub-alice',

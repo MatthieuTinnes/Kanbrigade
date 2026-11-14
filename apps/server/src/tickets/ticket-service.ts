@@ -51,16 +51,14 @@ export class TicketService {
   }
 
   async update(projectId: string, id: TicketId, patch: TicketPatch): Promise<Ticket> {
-    const store = this.#store(projectId)
-    const previous = await store.get(id)
-    if (!previous) throw notFound('Ticket')
-    if (patch.status !== undefined && patch.status !== previous.status) {
-      this.#assertColumn(projectId, patch.status)
-    }
-    const ticket = await store.update(id, patch)
-    if (!ticket) throw notFound('Ticket')
+    if (patch.status !== undefined) this.#assertColumn(projectId, patch.status)
+    // The previous state comes from the change itself: read apart, two moves at once would
+    // both see the ticket arrive.
+    const change = await this.#store(projectId).update(id, patch)
+    if (!change) throw notFound('Ticket')
+    const { before, after: ticket } = change
     this.events.publish({ type: 'ticket.updated', projectId, ticket })
-    if (ticket.status !== previous.status) this.#notify(projectId, ticket, previous)
+    if (ticket.status !== before.status) this.#notify(projectId, ticket, before)
     return ticket
   }
 

@@ -3,7 +3,7 @@ import { createI18n } from 'vue-i18n'
 import { en } from './locales/en'
 import { fr } from './locales/fr'
 
-export const LOCALE_STORAGE_KEY = 'kanbrigade.locale'
+const LOCALE_STORAGE_KEY = 'kanbrigade.locale'
 
 /** Locale of the `Intl` formats. */
 export const INTL_LOCALES: Record<Locale, string> = { fr: 'fr-FR', en: 'en-US' }
@@ -14,7 +14,7 @@ export function browserLocale(language: string | undefined): Locale {
 }
 
 /** Before the settings are loaded: the last known language, else the browser's. */
-export function fallbackLocale(): Locale {
+function fallbackLocale(): Locale {
   try {
     const stored = Locale.safeParse(localStorage.getItem(LOCALE_STORAGE_KEY))
     if (stored.success) return stored.data

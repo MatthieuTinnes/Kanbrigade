@@ -6,7 +6,7 @@ import {
   type RepoAccess,
 } from '@kanbrigade/shared'
 import type { HarnessService } from '../harnesses/harness-service.js'
-import { AcpSession, READ_KINDS } from './acp-session.js'
+import { AcpSession, isReadOnlyTool } from './acp-session.js'
 import {
   firstLine,
   type AgentRunContext,
@@ -77,8 +77,7 @@ export function isAllowed(
 ): boolean {
   if (access === 'write') return true
   if (server) return server.trustedReadOnly
-  const kind = toolCall.kind ?? 'other'
   // A review runs the tests; a read-only profile runs nothing.
-  if (access === 'execute' && kind === 'execute') return true
-  return READ_KINDS.has(kind)
+  if (access === 'execute' && toolCall.kind === 'execute') return true
+  return isReadOnlyTool(toolCall)
 }

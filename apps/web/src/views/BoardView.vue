@@ -198,6 +198,14 @@ async function unarchive(ticket: Ticket) {
       {{ $t('projects.cloneError', { error: project.error }) }}
     </p>
     <p v-if="error" class="notice error-text" role="alert">{{ error }}</p>
+    <div v-if="project?.invalidTickets.length" class="notice error-text invalid-tickets">
+      {{ $t('board.invalidTickets', project.invalidTickets.length) }}
+      <ul>
+        <li v-for="invalid in project.invalidTickets" :key="invalid.file">
+          <code>{{ invalid.file }}</code> — {{ invalid.error }}
+        </li>
+      </ul>
+    </div>
 
     <!-- Mobile: one column at a time -->
     <template v-if="isMobile">
@@ -447,6 +455,10 @@ async function unarchive(ticket: Ticket) {
 }
 .notice {
   margin: 12px 24px 0;
+}
+.invalid-tickets ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
 }
 .view-bar {
   display: flex;
