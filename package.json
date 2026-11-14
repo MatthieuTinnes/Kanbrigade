@@ -20,15 +20,15 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.6",
-    "eslint": "^10.13.0",
+    "eslint": "^10.14.0",
     "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-vue": "^10.11.1",
-    "globals": "^17.13.0",
+    "eslint-plugin-vue": "^10.12.1",
+    "globals": "^17.14.0",
     "knip": "^6.45.1",
-    "prettier": "^3.9.10",
+    "prettier": "^3.10.0",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.72.0",
-    "vitest": "^5.0.5",
-    "vue-eslint-parser": "^10.3.0"
+    "typescript-eslint": "^8.72.2",
+    "vitest": "^5.1.0",
+    "vue-eslint-parser": "^10.4.2"
   }
 }
