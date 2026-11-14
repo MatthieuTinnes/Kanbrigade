@@ -17,6 +17,7 @@ import { useI18n } from 'vue-i18n'
 import AgentProfilesEditor from '@/components/AgentProfilesEditor.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import McpServersFields from '@/components/McpServersFields.vue'
+import PushDevices from '@/components/PushDevices.vue'
 import SkillLibrary from '@/components/SkillLibrary.vue'
 import ToolInstallList from '@/components/ToolInstallList.vue'
 import { currentLocale } from '@/i18n'
@@ -508,34 +509,7 @@ async function logout() {
 
         <section id="notif" class="card panel">
           <h2>{{ $t('settings.notifications') }}</h2>
-          <div class="grid">
-            <div class="field">
-              <label for="apprise">{{ $t('settings.appriseUrl') }}</label>
-              <input
-                id="apprise"
-                v-model="form.appriseUrl"
-                class="input"
-                type="url"
-                placeholder="http://apprise:8000"
-              />
-            </div>
-            <div class="field">
-              <label for="apprise-urls">{{ $t('settings.appriseUrls') }}</label>
-              <input
-                id="apprise-urls"
-                v-model="form.appriseUrls"
-                class="input mono"
-                type="password"
-                autocomplete="off"
-                placeholder="ntfy://… tgram://…"
-              />
-            </div>
-            <div class="field">
-              <label for="apprise-key">{{ $t('settings.appriseKey') }}</label>
-              <input id="apprise-key" v-model="form.appriseKey" class="input mono" type="text" />
-            </div>
-          </div>
-          <p class="hint">{{ $t('settings.appriseHint') }}</p>
+          <PushDevices />
           <fieldset>
             <legend>{{ $t('settings.notifyWhen') }}</legend>
             <label v-for="key in NOTIFY_KEYS" :key="key" class="check">

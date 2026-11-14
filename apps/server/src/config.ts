@@ -31,6 +31,11 @@ export const config = {
   webDistDir: process.env.WEB_DIST_DIR ? resolve(process.env.WEB_DIST_DIR) : undefined,
   /** Address at which the agents reach the platform MCP server. */
   internalUrl: process.env.INTERNAL_URL ?? `http://127.0.0.1:${port}`,
+  /**
+   * Contact of the instance for the browsers' push services (an https: URL or a mailto:
+   * address). Unset: the public address if it is https, else the project's page.
+   */
+  vapidSubject: process.env.VAPID_SUBJECT ?? '',
   /** Single user, or several users logged in through the OIDC SSO (`MULTI_USER`). */
   auth: readAuthConfig(process.env) as AuthConfig,
 }

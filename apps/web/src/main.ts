@@ -29,4 +29,11 @@ void api
     const pinia = createPinia()
     if (session) useAuthStore(pinia).session = session
     createApp(App).use(pinia).use(i18n).use(router).mount('#app')
+    // A notification clicked while the app is open: the service worker asks for its page.
+    navigator.serviceWorker?.addEventListener('message', (event: MessageEvent) => {
+      const { type, url } = (event.data ?? {}) as { type?: string; url?: unknown }
+      if (type === 'navigate' && typeof url === 'string' && url.startsWith('/')) {
+        void router.push(url)
+      }
+    })
   })

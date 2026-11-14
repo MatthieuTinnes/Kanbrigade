@@ -49,7 +49,10 @@ import { harnessRoutes } from './harnesses/routes.js'
 import { HttpError } from './lib/http-error.js'
 import { chatMcpRoutes } from './mcp/chat-mcp.js'
 import { platformMcpRoutes } from './mcp/platform-mcp.js'
-import { AppriseNotifier } from './notifications/apprise.js'
+import { PushNotifier } from './notifications/push-notifier.js'
+import { PushService, WebPushSender, type PushSender } from './notifications/push-service.js'
+import { pushRoutes } from './notifications/routes.js'
+import { loadVapidKeys } from './notifications/vapid.js'
 import { PreviewService } from './previews/preview-service.js'
 import { previewRoutes, previewSocketRoutes } from './previews/routes.js'
 import { ProjectService } from './projects/project-service.js'
@@ -85,6 +88,8 @@ export interface AppOptions {
   chatRunner?: ChatRunner
   /** SSO of the multi-user mode; replaced by a fake in the tests. */
   oidc?: OidcProvider
+  /** Web Push delivery; replaced by a fake in the tests. */
+  pushSender?: PushSender
 }
 
 export async function buildApp(config: Config, options: AppOptions = {}) {
@@ -285,7 +290,15 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     projectOfRun: (id: string) => runs.projectOfRun(id),
     projectOfConversation: (id: string) => chat.projectOf(id),
   }
-  new AppriseNotifier(events, settings, app.log, audience)
+  const vapidKeys = loadVapidKeys(config.dataDir)
+  const push = new PushService(
+    db,
+    vapidKeys,
+    options.pushSender ??
+      new WebPushSender(vapidKeys, () => vapidSubject(config, settings.instance().publicUrl)),
+    app.log,
+  )
+  new PushNotifier(events, tickets, projects, settings, push, audience, app.log)
   app.addHook('onClose', async () => {
     await archiver.stop()
     await worktreeCleaner.stop()
@@ -322,6 +335,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       await api.register(runRoutes, { runs, projects })
       await api.register(chatRoutes, { chat })
       await api.register(settingsRoutes, { settings })
+      await api.register(pushRoutes, { push, settings })
       await api.register(harnessRoutes, { harnesses, projects, runs, chat })
       await api.register(forgeRoutes, { forge, clis, devApks, projects })
       await api.register(devApkRoutes, { devApks, projects })
@@ -385,3 +399,15 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
 }
 
 export type App = Awaited<ReturnType<typeof buildApp>>
+
+/** Contact of the instance for the push services, which refuse a localhost one. */
+function vapidSubject(config: Config, publicUrl: string): string {
+  if (config.vapidSubject) return config.vapidSubject
+  try {
+    const url = new URL(publicUrl)
+    if (url.protocol === 'https:' && url.hostname !== 'localhost') return url.origin
+  } catch {
+    // No public address, or not a URL.
+  }
+  return 'https://github.com/MatthieuTinnes/Kanbrigade'
+}

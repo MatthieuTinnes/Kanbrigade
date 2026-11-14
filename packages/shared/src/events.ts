@@ -13,7 +13,7 @@ const ProjectScoped = { projectId: z.string() }
 
 /**
  * Single event stream of the platform, consumed by the WebSocket
- * and by the notifications module (Apprise).
+ * and by the Web Push notifications.
  */
 export const ServerEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('project.updated'), project: ProjectSummary }),

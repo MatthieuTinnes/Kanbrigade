@@ -33,16 +33,11 @@ export const Settings = z.object({
   agentProfiles: AgentProfiles,
   /** External MCP servers the projects can give their agents; header and env values are secrets. */
   mcpServers: McpServerCatalog,
-  /** Apprise API server, e.g. http://apprise:8000. */
-  appriseUrl: z.string(),
-  /** Apprise URLs (ntfy://, tgram://…): if set, stateless sending. */
-  appriseUrls: z.string(),
-  /** Otherwise, key of a configuration stored on the Apprise server. */
-  appriseKey: z.string(),
+  /** Events pushed to the user's devices (Web Push). */
   notifyOn: NotifyOn,
   /**
    * Server address as seen from the phone (local network, Tailscale…):
-   * link of the APK QR code and of the notifications. Empty: the browser's address.
+   * link of the APK QR code. Empty: the browser's address.
    */
   publicUrl: z.string(),
 })
@@ -76,9 +71,6 @@ export const DEFAULT_SETTINGS: Settings = {
   git: DEFAULT_GIT_SETTINGS,
   agentProfiles: [...BUILTIN_PROFILES],
   mcpServers: [],
-  appriseUrl: '',
-  appriseUrls: '',
-  appriseKey: 'kanbrigade',
   notifyOn: {
     question: true,
     apk: true,
@@ -94,7 +86,6 @@ export const DEFAULT_SETTINGS: Settings = {
 export const PublicSettings = Settings.extend({
   githubToken: z.string(),
   gitlabToken: z.string(),
-  appriseUrls: z.string(),
 })
 export type PublicSettings = z.infer<typeof PublicSettings>
 
