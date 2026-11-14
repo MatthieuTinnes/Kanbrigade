@@ -40,7 +40,8 @@ export async function clone(
   env?: Record<string, string>,
 ): Promise<string> {
   try {
-    await exec('git', ['clone', ...(branch ? ['--branch', branch] : []), url, dir], {
+    // `--`: a URL starting with a dash would be read as an option (`--upload-pack=…`).
+    await exec('git', ['clone', ...(branch ? ['--branch', branch] : []), '--', url, dir], {
       env: gitEnv(env),
       timeoutMs: 15 * 60_000,
     })

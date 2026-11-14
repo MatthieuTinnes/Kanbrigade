@@ -41,3 +41,7 @@ export const config = {
 }
 
 export type Config = typeof config
+
+// Read once above: the agents, previews and terminals inherit the server's environment, and must
+// not find the SSO's client secret there.
+delete process.env.OIDC_CLIENT_SECRET

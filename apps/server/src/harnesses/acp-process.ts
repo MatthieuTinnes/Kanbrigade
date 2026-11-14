@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { Readable, Writable } from 'node:stream'
 import * as acp from '@agentclientprotocol/sdk'
 import { agentEnv, withServerNode } from '../agents/agent-env.js'
+import { VERSION } from '../lib/version.js'
 import type { Launch } from './catalog.js'
 
 export interface AcpHandlers {
@@ -73,7 +74,7 @@ export class AcpProcess {
       this.agent.request('initialize', {
         protocolVersion: acp.PROTOCOL_VERSION,
         clientCapabilities: elicitation ? { elicitation: { form: {} } } : {},
-        clientInfo: { name: 'kanbrigade', version: '0.0.0' },
+        clientInfo: { name: 'kanbrigade', version: VERSION },
       }),
     )
     return this.info

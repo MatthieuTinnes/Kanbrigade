@@ -24,6 +24,7 @@ import { Accounts } from './accounts/accounts.js'
 import { AcpRunner } from './agents/acp-runner.js'
 import { AuthService } from './auth/auth-service.js'
 import { OpenIdProvider, type OidcProvider } from './auth/oidc.js'
+import { registerOriginGuard, registerSecurityHeaders } from './auth/browser-guards.js'
 import { registerOwnershipGuard } from './auth/ownership.js'
 import { authRoutes, registerAuthGuard } from './auth/routes.js'
 import { BrowserService } from './browser/browser-service.js'
@@ -47,6 +48,7 @@ import { forgeRoutes } from './forges/routes.js'
 import { HarnessService } from './harnesses/harness-service.js'
 import { harnessRoutes } from './harnesses/routes.js'
 import { HttpError } from './lib/http-error.js'
+import { VERSION } from './lib/version.js'
 import { chatMcpRoutes } from './mcp/chat-mcp.js'
 import { platformMcpRoutes } from './mcp/platform-mcp.js'
 import { PushNotifier } from './notifications/push-notifier.js'
@@ -117,6 +119,8 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       .send({ error: statusCode < 500 ? (error as Error).message : 'Erreur interne' })
   })
 
+  registerOriginGuard(app)
+  registerSecurityHeaders(app)
   const db = openDatabase(config)
 
   const auth = new AuthService(
@@ -128,7 +132,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
   registerAuthGuard(app, auth)
 
   const events = new EventBus()
-  const settings = new SettingsService(db)
+  const settings = new SettingsService(db, app.log)
   // Each user's HOME and git credentials: their harness and forge accounts.
   const accounts = new Accounts(config, settings)
   const tmux = new TmuxSessions()
@@ -319,7 +323,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
 
   // The OpenAPI schema is the reference for non-TypeScript clients (Kotlin mobile app…).
   await app.register(fastifySwagger, {
-    openapi: { info: { title: 'Kanbrigade API', version: '0.0.0' } },
+    openapi: { info: { title: 'Kanbrigade API', version: VERSION } },
     transform: jsonSchemaTransform,
   })
   await app.register(fastifySwaggerUi, { routePrefix: '/api/docs' })

@@ -125,6 +125,12 @@ export class ChatSettings {
   updateMcpServer(scope: SettingsScope, input: McpServerInput): string {
     const before = this.#requireServer(scope.owner, input.name)
     const server = parse(McpServerConfig, { ...before, ...defined(input) }, 'Serveur MCP')
+    if (!same(before, server) && this.#givenToChat(scope.owner, server.name)) {
+      throw new HttpError(
+        403,
+        `Le serveur MCP « ${server.name} » est donné à l’agent de discussion : seul l’utilisateur le modifie, depuis les réglages`,
+      )
+    }
     this.#saveCatalog(
       scope.owner,
       this.#catalog(scope.owner).map((s) => (s.name === server.name ? server : s)),
@@ -312,10 +318,20 @@ export class ChatSettings {
 
   // ── Project activations ──────────────────────────────────────────────────
 
+  /**
+   * The chat agent never gives itself an MCP server: a stdio server's command runs when its
+   * session starts, which would let an agent that only reads run anything.
+   */
   async setProjectMcpServer(scope: SettingsScope, input: RolesInput): Promise<string> {
     const project = scope.project(input.project)
     this.#requireServer(scope.owner, input.name)
     this.#checkRole(scope.owner, input.role)
+    if (input.role === CHAT_ROLE && input.enabled) {
+      throw new HttpError(
+        403,
+        'Seul l’utilisateur donne un serveur MCP à l’agent de discussion, depuis les réglages du projet',
+      )
+    }
     const before = project.mcpServers[input.name] ?? []
     const after = toggle(before, input.role, input.enabled)
     if (sameRoles(before, after)) return `Rien à changer : ${activation(input, project)}.`
@@ -631,6 +647,13 @@ export class ChatSettings {
 
   #saveProfiles(owner: string, agentProfiles: AgentProfile[]) {
     this.settings.update(owner, { agentProfiles }, { admin: false })
+  }
+
+  /** Whether one of the owner's projects gives the server to the chat agent. */
+  #givenToChat(owner: string, name: string): boolean {
+    return Object.values(this.#rolesOf(owner, (p) => p.mcpServers, name)).some((roles) =>
+      roles.includes(CHAT_ROLE),
+    )
   }
 
   /** A role is the chat agent's or a profile of the library. */

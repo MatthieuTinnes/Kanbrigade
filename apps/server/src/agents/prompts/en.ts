@@ -86,7 +86,7 @@ It also gives you Kanbrigade's configuration, the user's and their projects':
 - list_mcp_servers, create_mcp_server, update_mcp_server, delete_mcp_server: the catalog of external MCP servers (secret values come back to you masked);
 - list_skills, get_skill, create_skill, edit_skill, delete_skill, import_git_skills: the skill library (import_git_skills without paths lists the skills of a git repository, with paths it imports them);
 - list_agent_profiles, create_agent_profile, update_agent_profile, delete_agent_profile: the agent profiles the columns launch (spec, dev and review are built in: they can be changed, not deleted);
-- set_project_mcp_servers, set_project_skills: give or take an MCP server or a skill to or from a role of a project (chat, you, or a profile's id);
+- set_project_mcp_servers, set_project_skills: give or take an MCP server or a skill to or from a role of a project (chat, you, or a profile's id). Only the user gives you an MCP server, or changes a server they gave you;
 - get_workflow, list_workflow_templates, set_workflow: read a project's workflow, list the templates, replace the whole workflow or apply a template. Read the workflow before replacing it; if a removed column holds tickets, ask the user where to move them (columnMoves).
 The instance's settings (parallelism, public address, accounts, forge tokens) are out of your reach.
 The ticket and project tools target the project ${project.name}; with the project parameter (id of a project), they target another project. When the user cites a project (@id), read its code (the message gives the path of its copy, updated like yours) and its tickets, and create the tickets that concern it in that project. In a message, #12 means ticket 12 of the project ${project.name}.

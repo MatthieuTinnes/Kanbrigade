@@ -2,19 +2,10 @@ import { ForgeKind, HarnessId } from '@kanbrigade/shared'
 import type { WebSocket } from '@fastify/websocket'
 import type { FastifyPluginAsync } from 'fastify'
 import { spawn } from 'node-pty'
-import { z } from 'zod'
 import { ForgeCliService } from '../forges/forge-clis.js'
 import { HarnessService } from '../harnesses/harness-service.js'
 import type { RunService } from '../runs/run-service.js'
-
-const ClientMessage = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('input'), data: z.string() }),
-  z.object({
-    type: z.literal('resize'),
-    cols: z.number().int().min(10).max(500),
-    rows: z.number().int().min(5).max(200),
-  }),
-])
+import { parseClientMessage } from './client-message.js'
 
 /**
  * tmux terminals: the sync mode of a run, the login of a harness or of `gh`/`glab`.
@@ -78,10 +69,14 @@ function attach(socket: WebSocket, session: string, cwd: string) {
   pty.onExit(() => socket.close(1000, 'Session détachée'))
 
   socket.on('message', (raw: Buffer) => {
-    const message = ClientMessage.safeParse(JSON.parse(raw.toString()))
-    if (!message.success) return
-    if (message.data.type === 'input') pty.write(message.data.data)
-    else pty.resize(message.data.cols, message.data.rows)
+    const message = parseClientMessage(raw.toString())
+    if (!message) return
+    try {
+      if (message.type === 'input') pty.write(message.data)
+      else pty.resize(message.cols, message.rows)
+    } catch {
+      // The PTY exited in the meantime: its exit closes the socket.
+    }
   })
   socket.on('close', () => pty.kill())
 }

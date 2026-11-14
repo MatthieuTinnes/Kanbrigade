@@ -301,7 +301,9 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
       starting any agent. It never reads a secret in clear (header and env values of the MCP
       servers come back masked, to it and in the thread) and never reaches the instance’s
       settings, the forge tokens, the accounts, the notifications, the git identity, nor another user’s
-      settings. Each change shows up in the change card with “Undo”, which puts the previous state
+      settings. It cannot give itself an MCP server, nor change a server one of the projects gives
+      to the chat agent: a stdio server’s command would run with its session, so only the user
+      grants those, from the settings. Each change shows up in the change card with “Undo”, which puts the previous state
       back: a deleted MCP server or skill comes back with its roles in the projects, a workflow
       with its harnesses and the tickets it moved, back in their column. A deleted skill imported
       from git is imported again; one from a zip with other files than `SKILL.md` cannot be put

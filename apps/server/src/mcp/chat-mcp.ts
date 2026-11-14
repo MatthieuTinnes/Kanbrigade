@@ -16,6 +16,7 @@ import {
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
 import type { ChatService } from '../chat/chat-service.js'
+import { VERSION } from '../lib/version.js'
 
 /**
  * Platform MCP server of the chat agent, at `/mcp/chat/<token>`: one URL per conversation,
@@ -55,7 +56,7 @@ const ChatStatus = ColumnId.describe(
 )
 
 function buildServer(chat: ChatService, id: string): McpServer {
-  const server = new McpServer({ name: 'kanbrigade', version: '0.0.0' })
+  const server = new McpServer({ name: 'kanbrigade', version: VERSION })
 
   server.registerTool(
     'list_projects',

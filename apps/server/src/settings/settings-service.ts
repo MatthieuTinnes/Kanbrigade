@@ -15,6 +15,7 @@ import {
   type UpdateSettingsBody,
 } from '@kanbrigade/shared'
 import { eq } from 'drizzle-orm'
+import type { FastifyBaseLogger } from 'fastify'
 import type { Db } from '../db/client.js'
 import { settings as settingsTable, userSettings } from '../db/schema.js'
 import { HttpError } from '../lib/http-error.js'
@@ -36,8 +37,13 @@ export interface UpdateOptions {
 export class SettingsService {
   readonly #listeners: ((settings: Settings, userId: string) => void)[] = []
   readonly #guards: ((patch: UpdateSettingsBody, userId: string) => void)[] = []
+  /** Stored values already reported as invalid, `<user>:<key>`: logged once. */
+  readonly #reported = new Set<string>()
 
-  constructor(private readonly db: Db) {}
+  constructor(
+    private readonly db: Db,
+    private readonly log?: Pick<FastifyBaseLogger, 'warn'>,
+  ) {}
 
   /** Called after each change, with the settings of the user who made it. */
   onUpdate(listener: (settings: Settings, userId: string) => void) {
@@ -84,7 +90,26 @@ export class SettingsService {
       )
     }
     const parsed = Settings.safeParse(merged)
-    return parsed.success ? parsed.data : DEFAULT_SETTINGS
+    if (parsed.success) return parsed.data
+    // A stored value the schema no longer accepts: only that setting falls back to its default.
+    const invalid = [
+      ...new Set(
+        parsed.error.issues.map((issue) => issue.path[0]).filter((key) => key !== undefined),
+      ),
+    ].map(String)
+    for (const key of invalid) {
+      const id = `${userId ?? ''}:${key}`
+      if (this.#reported.has(id)) continue
+      this.#reported.add(id)
+      this.log?.warn({ user: userId, setting: key }, 'invalid stored setting: default value used')
+    }
+    const repaired = Settings.safeParse({
+      ...merged,
+      ...Object.fromEntries(
+        invalid.map((key) => [key, DEFAULT_SETTINGS[key as keyof typeof DEFAULT_SETTINGS]]),
+      ),
+    })
+    return repaired.success ? repaired.data : DEFAULT_SETTINGS
   }
 
   /** Settings of a user for the browser: the stored secrets are masked. */

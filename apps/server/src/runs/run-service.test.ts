@@ -177,6 +177,10 @@ describe('cycle d’une exécution', () => {
     expect(run.model).toBe('sonnet')
     // Tokens summed over the turns of the run.
     expect(run.tokens).toEqual({ input: 1500, output: 300, cacheRead: 5000, thought: 30 })
+    // Its MCP token went with it.
+    const expired = await app.inject({ method: 'POST', url: new URL(ctx.mcpUrl).pathname })
+    expect(expired.statusCode).toBe(401)
+    expect(expired.json()).toEqual({ error: 'Exécution terminée : jeton MCP expiré' })
 
     const events = await get<{ kind: string }[]>(`/api/runs/${run.id}/events`)
     expect(events.map((e) => e.kind)).toEqual(['status', 'text', 'user', 'mcp'])

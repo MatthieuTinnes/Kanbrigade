@@ -748,18 +748,22 @@ export class RunService {
   #monitorSync(run: AgentRun) {
     const name = run.tmuxSession
     if (!name || this.#syncMonitors.has(run.id)) return
+    const check = async () => {
+      if (await this.tmux.has(name)) return
+      clearInterval(timer)
+      this.#syncMonitors.delete(run.id)
+      // The run may be gone with its project.
+      const current = this.projectOfRun(run.id) && this.get(run.id)
+      if (!current || !ACTIVE_RUN_STATUSES.includes(current.status)) return
+      this.#rejectPending(run.id, new Error('Session terminée'))
+      await this.#publishApk(current)
+      this.#finish(run.id, 'succeeded', 'Session terminée')
+      await this.projects.publish(run.projectId)
+    }
     const timer = setInterval(() => {
-      void this.tmux.has(name).then((alive) => {
-        if (alive) return
-        clearInterval(timer)
-        this.#syncMonitors.delete(run.id)
-        if (ACTIVE_RUN_STATUSES.includes(this.get(run.id).status)) {
-          this.#rejectPending(run.id, new Error('Session terminée'))
-          void this.#publishApk(this.get(run.id))
-          this.#finish(run.id, 'succeeded', 'Session terminée')
-          void this.projects.publish(run.projectId)
-        }
-      })
+      check().catch((error: unknown) =>
+        this.log.error({ err: error, run: run.id }, 'sync session check failed'),
+      )
     }, SYNC_POLL_MS)
     timer.unref()
     this.#syncMonitors.set(run.id, timer)

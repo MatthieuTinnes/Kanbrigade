@@ -13,9 +13,12 @@ export function openDatabase(config: Pick<Config, 'dbFile' | 'migrationsDir'>) {
   sqlite.pragma('foreign_keys = ON')
 
   const db = drizzle({ client: sqlite, schema })
-  if (existsSync(config.migrationsDir)) {
-    migrate(db, { migrationsFolder: config.migrationsDir })
+  // Without its migrations, the server would run against an outdated schema and fail later.
+  if (!existsSync(config.migrationsDir)) {
+    sqlite.close()
+    throw new Error(`migrations not found in ${config.migrationsDir} (MIGRATIONS_DIR)`)
   }
+  migrate(db, { migrationsFolder: config.migrationsDir })
   return db
 }
 

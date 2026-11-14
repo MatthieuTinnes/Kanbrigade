@@ -135,3 +135,28 @@ describe('FsTicketStore attachments', () => {
     expect(existsSync(join(dir, 'attachments', String(id)))).toBe(false)
   })
 })
+
+describe('FsTicketStore concurrency', () => {
+  it('gives concurrent creations distinct ids', async () => {
+    const created = await Promise.all(
+      ['Alpha', 'Beta', 'Gamma'].map((title) => store.create({ title })),
+    )
+    expect(created.map((ticket) => ticket.id)).toEqual([1, 2, 3])
+    expect((await readdir(dir)).sort()).toEqual(['1-alpha.md', '2-beta.md', '3-gamma.md'])
+  })
+
+  it('keeps every field of concurrent updates', async () => {
+    const { id } = await store.create({ title: 'Login', body: 'old' })
+    await Promise.all([
+      store.update(id, { body: 'new' }),
+      store.update(id, { prUrl: 'https://github.com/me/app/pull/1' }),
+      store.update(id, { title: 'Sign in' }),
+    ])
+    expect(await store.get(id)).toMatchObject({
+      title: 'Sign in',
+      body: 'new',
+      prUrl: 'https://github.com/me/app/pull/1',
+    })
+    expect(await readdir(dir)).toEqual([`${id}-sign-in.md`])
+  })
+})

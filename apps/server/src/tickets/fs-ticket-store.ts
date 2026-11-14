@@ -13,6 +13,7 @@ import {
   type TicketId,
 } from '@kanbrigade/shared'
 import matter from 'gray-matter'
+import { parseFrontmatter } from '../lib/frontmatter.js'
 import type { TicketPatch, TicketStore } from './ticket-store.js'
 
 const FILE_RE = /^(\d+)-.*\.md$/
@@ -20,28 +21,85 @@ const FILE_RE = /^(\d+)-.*\.md$/
 /**
  * One `<id>-<slug>.md` file per ticket, metadata in YAML frontmatter.
  * Attachments live in `attachments/<id>/`, keyed by id so that renaming a ticket moves nothing.
+ *
+ * Every operation goes through one queue: concurrent creations would take the same id, concurrent
+ * updates would lose one another's fields, and a read could see a ticket mid-rename (its new file
+ * written, the old one not yet removed).
  */
 export class FsTicketStore implements TicketStore {
+  #queue: Promise<unknown> = Promise.resolve()
+
   constructor(
     private readonly dir: string,
     /** End column of the project's workflow: reaching it sets `doneAt`. */
     private readonly doneColumn: () => string = () => 'done',
   ) {}
 
-  async list(): Promise<Ticket[]> {
+  list(): Promise<Ticket[]> {
+    return this.#serialize(() => this.#list())
+  }
+
+  get(id: TicketId): Promise<Ticket | undefined> {
+    return this.#serialize(async () => {
+      const file = await this.#fileOf(id)
+      return file ? this.#read(file) : undefined
+    })
+  }
+
+  create(input: CreateTicketBody): Promise<Ticket> {
+    return this.#serialize(() => this.#create(input))
+  }
+
+  update(id: TicketId, patch: TicketPatch): Promise<Ticket | undefined> {
+    return this.#serialize(() => this.#update(id, patch))
+  }
+
+  delete(id: TicketId): Promise<boolean> {
+    return this.#serialize(async () => {
+      const file = await this.#fileOf(id)
+      if (!file) return false
+      await rm(join(this.dir, file))
+      await rm(this.#attachmentsDir(id), { recursive: true, force: true })
+      return true
+    })
+  }
+
+  listAttachments(id: TicketId): Promise<TicketAttachment[]> {
+    return this.#serialize(() => this.#listAttachments(id))
+  }
+
+  attachmentPath(id: TicketId, name: string): Promise<string | undefined> {
+    return this.#serialize(() => this.#attachmentPath(id, name))
+  }
+
+  addAttachment(id: TicketId, name: string, data: Buffer): Promise<TicketAttachment> {
+    return this.#serialize(() => this.#addAttachment(id, name, data))
+  }
+
+  deleteAttachment(id: TicketId, name: string): Promise<boolean> {
+    return this.#serialize(async () => {
+      const path = await this.#attachmentPath(id, name)
+      if (!path) return false
+      await rm(path)
+      return true
+    })
+  }
+
+  #serialize<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.#queue.then(task)
+    this.#queue = result.catch(() => undefined)
+    return result
+  }
+
+  async #list(): Promise<Ticket[]> {
     const files = await this.#files()
     const tickets = await Promise.all(files.map((file) => this.#read(file)))
     return tickets.sort((a, b) => a.position - b.position)
   }
 
-  async get(id: TicketId): Promise<Ticket | undefined> {
-    const file = await this.#fileOf(id)
-    return file ? this.#read(file) : undefined
-  }
-
-  async create(input: CreateTicketBody): Promise<Ticket> {
+  async #create(input: CreateTicketBody): Promise<Ticket> {
     const { title, body, status = 'backlog' } = CreateTicketBody.parse(input)
-    const tickets = await this.list()
+    const tickets = await this.#list()
     const now = new Date().toISOString()
     const ticket: Ticket = {
       id: Math.max(0, ...tickets.map((t) => t.id)) + 1,
@@ -60,7 +118,7 @@ export class FsTicketStore implements TicketStore {
     return ticket
   }
 
-  async update(id: TicketId, patch: TicketPatch): Promise<Ticket | undefined> {
+  async #update(id: TicketId, patch: TicketPatch): Promise<Ticket | undefined> {
     const file = await this.#fileOf(id)
     if (!file) return undefined
     const current = await this.#read(file)
@@ -80,15 +138,7 @@ export class FsTicketStore implements TicketStore {
     return next
   }
 
-  async delete(id: TicketId): Promise<boolean> {
-    const file = await this.#fileOf(id)
-    if (!file) return false
-    await rm(join(this.dir, file))
-    await rm(this.#attachmentsDir(id), { recursive: true, force: true })
-    return true
-  }
-
-  async listAttachments(id: TicketId): Promise<TicketAttachment[]> {
+  async #listAttachments(id: TicketId): Promise<TicketAttachment[]> {
     const dir = this.#attachmentsDir(id)
     let names: string[]
     try {
@@ -105,13 +155,13 @@ export class FsTicketStore implements TicketStore {
     return attachments.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   }
 
-  async attachmentPath(id: TicketId, name: string): Promise<string | undefined> {
+  async #attachmentPath(id: TicketId, name: string): Promise<string | undefined> {
     if (!isAttachmentName(name)) return undefined
     const names = await readdir(this.#attachmentsDir(id)).catch(() => [] as string[])
     return names.includes(name) ? join(this.#attachmentsDir(id), name) : undefined
   }
 
-  async addAttachment(id: TicketId, name: string, data: Buffer): Promise<TicketAttachment> {
+  async #addAttachment(id: TicketId, name: string, data: Buffer): Promise<TicketAttachment> {
     const safe = sanitizeAttachmentName(name)
     if (!isAttachmentName(safe)) throw new Error(`Unsupported attachment name: ${name}`)
     const dir = this.#attachmentsDir(id)
@@ -134,13 +184,6 @@ export class FsTicketStore implements TicketStore {
     } finally {
       await rm(tmp, { force: true })
     }
-  }
-
-  async deleteAttachment(id: TicketId, name: string): Promise<boolean> {
-    const path = await this.attachmentPath(id, name)
-    if (!path) return false
-    await rm(path)
-    return true
   }
 
   #attachmentsDir(id: TicketId): string {
@@ -174,26 +217,27 @@ export class FsTicketStore implements TicketStore {
   }
 
   async #read(file: string): Promise<Ticket> {
-    const { data, content } = matter(await readFile(join(this.dir, file), 'utf8'))
+    const { data, content } = parseFrontmatter(await readFile(join(this.dir, file), 'utf8'))
     const meta = TicketMeta.parse(data)
     const slug = file.replace(/^\d+-/, '').replace(/\.md$/, '')
     return Ticket.parse({
       ...meta,
       slug,
       body: content.replace(/^\n/, '').replace(/\n$/, ''),
-      attachments: await this.listAttachments(meta.id),
+      attachments: await this.#listAttachments(meta.id),
     })
   }
 
   async #write(ticket: Ticket): Promise<void> {
     const path = join(this.dir, this.#fileName(ticket))
-    // Atomic write: temporary file then rename.
+    // Atomic write: temporary file (its own, should two stores share the folder) then rename.
     // YAML has no `undefined`: a cleared field leaves the frontmatter.
     const meta = Object.fromEntries(
       Object.entries(TicketMeta.parse(ticket)).filter(([, value]) => value !== undefined),
     )
-    await writeFile(`${path}.tmp`, matter.stringify(`\n${ticket.body}`, meta))
-    await rename(`${path}.tmp`, path)
+    const tmp = `${path}.${randomBytes(6).toString('hex')}.tmp`
+    await writeFile(tmp, matter.stringify(`\n${ticket.body}`, meta))
+    await rename(tmp, path)
   }
 }
 
