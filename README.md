@@ -63,6 +63,10 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
      and the header. The file summary links to each file’s block; each file has a sticky header
      (path, status, `+x −y`) and collapses. Colored, numbered lines, unified or side-by-side view
      (large screens); binary files and files over 1000 lines collapsed by default.
+   - _Metadata_: the Metadata tab of the ticket page shows the frontmatter of its file, read only,
+     as cards (identity, workflow, git, timeline with readable dates and durations; the technical
+     field name shows on hover) or as the YAML itself, with a copy button. Deleting the ticket is in
+     the “⋯” menu of the page header, behind a confirmation.
    - _Archiving_: a ticket in Done for longer than its project allows (project settings › General,
      7 days by default, 0: never; hourly check) is archived: it leaves the board, list view and
      the chat agent’s ticket list, and shows in the board’s “Archives” view (latest first, with
