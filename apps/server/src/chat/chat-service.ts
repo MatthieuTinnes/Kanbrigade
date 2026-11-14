@@ -19,7 +19,7 @@ import {
   type ColumnId,
   type Conversation,
   type ConversationMatch,
-  type HarnessId,
+  HarnessId,
   type Project,
   type RunEventKind,
   type Ticket,
@@ -238,7 +238,11 @@ export class ChatService {
   create(projectId: string, input: CreateConversationBody): Conversation {
     const body = CreateConversationBody.parse(input)
     const project = this.projects.get(projectId)
-    const agent = body.agent ?? chatHarness(project)
+    const agent =
+      body.agent ??
+      chatHarness(project) ??
+      HarnessId.options.find((harness) => this.runner.isReady(harness))
+    if (!agent) throw new HttpError(422, 'Aucun harnais installé (Réglages › Harnais)')
     if (!this.runner.isReady(agent)) {
       throw new HttpError(
         422,
@@ -409,7 +413,7 @@ export class ChatService {
         body: before.body,
         ...(before.status !== current.status && {
           status: before.status,
-          position: await this.#endOf(projectId, before.status),
+          position: 'end' as const,
         }),
       })
     }
@@ -873,7 +877,7 @@ export class ChatService {
       ...(input.body !== undefined && input.body !== before.body && { body: input.body }),
       ...(move && {
         status: input.status,
-        position: await this.#endOf(projectId, input.status!),
+        position: 'end' as const,
       }),
     }
     if (!Object.keys(patch).length) return `Rien à mettre à jour sur le ticket #${before.id}.`
@@ -975,11 +979,6 @@ export class ChatService {
   }
 
   /** Position at the end of a column. */
-  async #endOf(projectId: string, status: ColumnId): Promise<number> {
-    const tickets = await this.tickets.list(projectId)
-    return Math.max(0, ...tickets.filter((t) => t.status === status).map((t) => t.position)) + 1
-  }
-
   /** Model of the project's first profile for this harness, else the application's. */
   #model(project: Project, agent: Conversation['agent']): string {
     const role = chatRole(project)
@@ -1101,11 +1100,10 @@ function chatRole(project: Project): string | undefined {
   return 'spec' in project.defaultAgents ? 'spec' : workflowRoles(project.workflow)[0]
 }
 
-function chatHarness(project: Project): HarnessId {
+/** Undefined: the project names no harness, the first ready one is taken. */
+function chatHarness(project: Project): HarnessId | undefined {
   const role = chatRole(project)
-  return (
-    (role && project.defaultAgents[role]) || Object.values(project.defaultAgents)[0] || 'claude'
-  )
+  return (role && project.defaultAgents[role]) || Object.values(project.defaultAgents)[0]
 }
 
 const sameContent = (ticket: Ticket, state: TicketSnapshot) =>

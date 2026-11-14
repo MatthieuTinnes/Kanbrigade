@@ -36,6 +36,15 @@ export const config = {
    * address). Unset: the public address if it is https, else the project's page.
    */
   vapidSubject: process.env.VAPID_SUBJECT ?? '',
+  /**
+   * Single-user mode: the host names the interface may be reached at, besides `localhost`, the IP
+   * addresses and the public address of the settings (`*`: any). Others are refused, against DNS
+   * rebinding.
+   */
+  allowedHosts: (process.env.ALLOWED_HOSTS ?? '')
+    .split(',')
+    .map((host) => host.trim().toLowerCase())
+    .filter(Boolean),
   /** Single user, or several users logged in through the OIDC SSO (`MULTI_USER`). */
   auth: readAuthConfig(process.env) as AuthConfig,
 }

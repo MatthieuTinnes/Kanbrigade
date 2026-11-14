@@ -525,7 +525,7 @@ export class ForgeService {
       .slice(0, MAX_DOWNLOADS_PER_CHECK)
     for (const artifact of candidates) {
       try {
-        const apk = extractApk(await client.downloadArtifact(artifact))
+        const apk = await extractApk(await client.downloadArtifact(artifact))
         if (apk) return { apk, scanned }
       } catch (error) {
         this.log.warn({ err: error, artifact: artifact.name }, 'unreadable artifact')
@@ -539,9 +539,7 @@ export class ForgeService {
   async #moveToDone(projectId: string, ticket: Ticket) {
     const end = this.projects.get(projectId).workflow.done
     if (ticket.status === end) return
-    const done = (await this.tickets.list(projectId)).filter((t) => t.status === end)
-    const position = Math.max(0, ...done.map((t) => t.position)) + 1
-    await this.tickets.update(projectId, ticket.id, { status: end, position })
+    await this.tickets.update(projectId, ticket.id, { status: end, position: 'end' })
   }
 
   #row(projectId: string, ticketId: number): Row | undefined {

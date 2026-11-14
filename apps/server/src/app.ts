@@ -24,7 +24,11 @@ import { Accounts } from './accounts/accounts.js'
 import { AcpRunner } from './agents/acp-runner.js'
 import { AuthService } from './auth/auth-service.js'
 import { OpenIdProvider, type OidcProvider } from './auth/oidc.js'
-import { registerOriginGuard, registerSecurityHeaders } from './auth/browser-guards.js'
+import {
+  registerHostGuard,
+  registerOriginGuard,
+  registerSecurityHeaders,
+} from './auth/browser-guards.js'
 import { registerOwnershipGuard } from './auth/ownership.js'
 import { authRoutes, registerAuthGuard } from './auth/routes.js'
 import { BrowserService } from './browser/browser-service.js'
@@ -92,6 +96,8 @@ export interface AppOptions {
   oidc?: OidcProvider
   /** Web Push delivery; replaced by a fake in the tests. */
   pushSender?: PushSender
+  /** Lets the multi-user mode clone paths of the server: the tests clone a local repository. */
+  localRepos?: boolean
 }
 
 export async function buildApp(config: Config, options: AppOptions = {}) {
@@ -133,6 +139,12 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
 
   const events = new EventBus()
   const settings = new SettingsService(db, app.log)
+  if (!config.auth.multiUser) {
+    registerHostGuard(app, {
+      allowedHosts: config.allowedHosts,
+      publicUrl: () => settings.instance().publicUrl,
+    })
+  }
   // Each user's HOME and git credentials: their harness and forge accounts.
   const accounts = new Accounts(config, settings)
   const tmux = new TmuxSessions()
@@ -156,7 +168,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     workspaces,
     config.projectsDir,
     app.log,
-    () => harnesses.ready()[0] ?? 'claude',
+    () => harnesses.ready()[0],
     devTools,
     settings,
   )
@@ -334,7 +346,10 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     async (api) => {
       await api.register(healthRoutes)
       await api.register(authRoutes, { auth })
-      await api.register(projectRoutes, { projects })
+      await api.register(projectRoutes, {
+        projects,
+        remoteReposOnly: config.auth.multiUser && !options.localRepos,
+      })
       await api.register(ticketRoutes, { projects, tickets, runs, workspaces })
       await api.register(runRoutes, { runs, projects })
       await api.register(chatRoutes, { chat })

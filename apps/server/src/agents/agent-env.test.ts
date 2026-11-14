@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { agentEnv, miseShimsDir, withServerNode } from './agent-env.js'
+import { agentEnv, inheritedEnv, miseShimsDir, withServerNode } from './agent-env.js'
 
 const dir = mkdtempSync(join(tmpdir(), 'kanbrigade-env-'))
 
@@ -71,5 +71,41 @@ describe('agentEnv', () => {
     const nameOnly = agentEnv({ git: { userName: 'Brigade', userEmail: '' } })
     expect(nameOnly).not.toHaveProperty('GIT_AUTHOR_EMAIL')
     expect(agentEnv()).not.toHaveProperty('GIT_AUTHOR_NAME')
+  })
+})
+
+describe('inheritedEnv', () => {
+  const server = {
+    PATH: '/usr/bin',
+    HOME: '/data/home',
+    LC_ALL: 'C.UTF-8',
+    ANTHROPIC_API_KEY: 'sk-ant',
+    GH_TOKEN: 'gho',
+    GIT_CONFIG_COUNT: '2',
+    NODE_ENV: 'production',
+    PORT: '3000',
+    DATA_DIR: '/data',
+    SMTP_PASSWORD: 'secret',
+    AWS_REGION: 'eu-west-3',
+    SENTRY_DSN: 'https://x',
+  }
+
+  it('keeps what the agents need and leaves the rest of the server out', () => {
+    expect(inheritedEnv(server, '')).toEqual({
+      PATH: '/usr/bin',
+      HOME: '/data/home',
+      LC_ALL: 'C.UTF-8',
+      ANTHROPIC_API_KEY: 'sk-ant',
+      GH_TOKEN: 'gho',
+      GIT_CONFIG_COUNT: '2',
+    })
+  })
+
+  it('adds the names and prefixes of AGENT_ENV', () => {
+    expect(inheritedEnv(server, 'AWS_*, SENTRY_DSN')).toMatchObject({
+      AWS_REGION: 'eu-west-3',
+      SENTRY_DSN: 'https://x',
+    })
+    expect(inheritedEnv(server, 'AWS_*')).not.toHaveProperty('SMTP_PASSWORD')
   })
 })

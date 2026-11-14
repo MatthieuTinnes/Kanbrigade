@@ -21,12 +21,19 @@ export interface SyncContext {
   systemPrompt: string
   prompt: string
   model?: string
+  /**
+   * Private folder of the session (`TmuxSessions.privateDir`): the MCP servers' headers and
+   * variables are secrets, written to a file there rather than on the command line.
+   */
+  dir: string
 }
 
 export interface Launch {
   command: string
   args: string[]
   env?: Record<string, string>
+  /** Files to write (0600) before starting, by absolute path in the session's folder. */
+  files?: Record<string, string>
 }
 
 /**
@@ -86,13 +93,16 @@ const claude: HarnessDefinition = {
     command: cli,
     args: [
       '--mcp-config',
-      JSON.stringify({ mcpServers: servers(ctx, claudeServer) }),
+      join(ctx.dir, 'mcp.json'),
       '--append-system-prompt',
       ctx.systemPrompt,
       ...(ctx.access === 'read' ? ['--permission-mode', 'plan'] : []),
       ...(ctx.model ? ['--model', ctx.model] : []),
       ctx.prompt,
     ],
+    files: {
+      [join(ctx.dir, 'mcp.json')]: JSON.stringify({ mcpServers: servers(ctx, claudeServer) }),
+    },
   }),
   skillDirs: ['.claude/skills'],
   syncTransports: ['http', 'sse', 'stdio'],
@@ -105,15 +115,19 @@ const codex: HarnessDefinition = {
   acp: (dir) => ({ command: bin(dir, 'codex-acp'), args: [] }),
   cli: (dir) => bin(dir, 'codex'),
   login: ['login', '--device-auth'],
-  sync: (cli, ctx) => ({
-    command: cli,
-    args: [
-      ...ctx.mcpServers.flatMap(codexServer),
-      ...(ctx.access === 'read' ? ['--sandbox', 'read-only'] : []),
-      ...(ctx.model ? ['--model', ctx.model] : []),
-      firstMessage(ctx.systemPrompt, ctx.prompt),
-    ],
-  }),
+  sync: (cli, ctx) => {
+    const { args, env } = codexServers(ctx.mcpServers)
+    return {
+      command: cli,
+      args: [
+        ...args,
+        ...(ctx.access === 'read' ? ['--sandbox', 'read-only'] : []),
+        ...(ctx.model ? ['--model', ctx.model] : []),
+        firstMessage(ctx.systemPrompt, ctx.prompt),
+      ],
+      env,
+    }
+  },
   skillDirs: ['.agents/skills'],
   // Codex only speaks streamable HTTP and stdio.
   syncTransports: ['http', 'stdio'],
@@ -173,12 +187,15 @@ const copilot: HarnessDefinition = {
     command: cli,
     args: [
       '--additional-mcp-config',
-      JSON.stringify({ mcpServers: servers(ctx, copilotServer) }),
+      `@${join(ctx.dir, 'mcp.json')}`,
       ...(ctx.access === 'read' ? ['--deny-tool', 'write'] : []),
       ...(ctx.model ? ['--model', ctx.model] : []),
       '--interactive',
       firstMessage(ctx.systemPrompt, ctx.prompt),
     ],
+    files: {
+      [join(ctx.dir, 'mcp.json')]: JSON.stringify({ mcpServers: servers(ctx, copilotServer) }),
+    },
   }),
   skillDirs: ['.github/skills', '.claude/skills', '.agents/skills'],
   syncTransports: ['http', 'sse', 'stdio'],
@@ -196,27 +213,58 @@ function claudeServer(server: McpServerConfig): object {
     : { type: server.transport, url: server.url, headers: keyValues(server.headers) }
 }
 
-/** `-c` overrides of Codex: TOML values, of which JSON strings and arrays are valid. */
-function codexServer(server: McpServerConfig): string[] {
-  const key = `mcp_servers.${server.name}`
+/**
+ * `-c` overrides of Codex: TOML values, of which JSON strings and arrays are valid. Codex only
+ * takes its MCP servers from its configuration or the command line: the secrets reach it as
+ * variables instead, which it reads by name (`env_http_headers` for the headers, `env_vars` for
+ * the variables it passes on to a stdio server). Only the URLs stay on the command line (the
+ * platform's per-run token, revoked when the run ends).
+ */
+function codexServers(mcpServers: McpServerConfig[]): {
+  args: string[]
+  env: Record<string, string>
+} {
+  const env: Record<string, string> = {}
   const table = (entries: Record<string, string>) =>
     `{${Object.entries(entries)
       .map(([k, v]) => `${JSON.stringify(k)} = ${JSON.stringify(v)}`)
       .join(', ')}}`
-  const values =
-    server.transport === 'stdio'
-      ? [
-          `${key}.command=${JSON.stringify(server.command)}`,
-          `${key}.args=${JSON.stringify(server.args)}`,
-          ...(server.env.length ? [`${key}.env=${table(keyValues(server.env))}`] : []),
-        ]
-      : [
-          `${key}.url=${JSON.stringify(server.url)}`,
-          ...(server.headers.length
-            ? [`${key}.http_headers=${table(keyValues(server.headers))}`]
-            : []),
-        ]
-  return values.flatMap((value) => ['-c', value])
+  const values = mcpServers.flatMap((server) => {
+    const key = `mcp_servers.${server.name}`
+    if (server.transport !== 'stdio') {
+      // Named so that Codex keeps them out of its shell commands (`*TOKEN*`).
+      const headers = Object.entries(keyValues(server.headers)).map(([header, value]) => {
+        const name = `KANBRIGADE_MCP_TOKEN_${Object.keys(env).length + 1}`
+        env[name] = value
+        return [header, name] as const
+      })
+      return [
+        `${key}.url=${JSON.stringify(server.url)}`,
+        ...(headers.length
+          ? [`${key}.env_http_headers=${table(Object.fromEntries(headers))}`]
+          : []),
+      ]
+    }
+    // Under their own names: two servers giving one variable different values keep the second's
+    // on the command line.
+    const own: Record<string, string> = {}
+    const passed: string[] = []
+    for (const [name, value] of Object.entries(keyValues(server.env))) {
+      if (name in env && env[name] !== value) {
+        own[name] = value
+      } else {
+        env[name] = value
+        passed.push(name)
+      }
+    }
+    return [
+      `${key}.command=${JSON.stringify(server.command)}`,
+      `${key}.args=${JSON.stringify(server.args)}`,
+      ...(passed.length ? [`${key}.env_vars=${JSON.stringify(passed)}`] : []),
+      ...(Object.keys(own).length ? [`${key}.env=${table(own)}`] : []),
+    ]
+  })
+  return { args: values.flatMap((value) => ['-c', value]), env }
 }
 
 function opencodeServer(server: McpServerConfig): object {

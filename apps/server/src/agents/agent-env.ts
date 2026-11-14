@@ -34,6 +34,81 @@ export function applyMiseSettings(dataDir: string, trustedDirs: string[]) {
     .join(delimiter)
 }
 
+/**
+ * Variables of the server's environment that the agents, their terminals and the previews
+ * inherit: a list of what they need, so that a secret the server is given later does not reach
+ * them by default. Provider keys and forge tokens are kept (the `default` user's: `Accounts.env`
+ * empties them for the others); `AGENT_ENV` adds names, or prefixes ending with `*`.
+ */
+const INHERITED_NAMES = [
+  'PATH',
+  'HOME',
+  'USER',
+  'LOGNAME',
+  'SHELL',
+  'HOSTNAME',
+  'LANG',
+  'LANGUAGE',
+  'TZ',
+  'TERM',
+  'COLORTERM',
+  'TMPDIR',
+  'SSH_AUTH_SOCK',
+  'HTTP_PROXY',
+  'HTTPS_PROXY',
+  'NO_PROXY',
+  'http_proxy',
+  'https_proxy',
+  'no_proxy',
+  'SSL_CERT_FILE',
+  'SSL_CERT_DIR',
+  'NODE_EXTRA_CA_CERTS',
+  'JAVA_HOME',
+  'ANDROID_HOME',
+  'ANDROID_SDK_ROOT',
+  'GRADLE_USER_HOME',
+  'GRADLE_OPTS',
+]
+const INHERITED_PREFIXES = [
+  'LC_',
+  'XDG_',
+  'MISE_',
+  'GIT_',
+  // Providers and forges: keys, tokens and config folders of the harnesses and CLIs.
+  'ANTHROPIC_',
+  'CLAUDE_',
+  'OPENAI_',
+  'CODEX_',
+  'OPENCODE_',
+  'COPILOT_',
+  'GH_',
+  'GITHUB_',
+  'GLAB_',
+  'GITLAB_',
+]
+
+export function inheritedEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  extra = process.env.AGENT_ENV ?? '',
+): Record<string, string> {
+  const added = extra
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean)
+  const names = new Set([...INHERITED_NAMES, ...added.filter((name) => !name.endsWith('*'))])
+  const prefixes = [
+    ...INHERITED_PREFIXES,
+    ...added.filter((name) => name.endsWith('*')).map((name) => name.slice(0, -1)),
+  ]
+  return Object.fromEntries(
+    Object.entries(env).filter(
+      (entry): entry is [string, string] =>
+        entry[1] !== undefined &&
+        (names.has(entry[0]) || prefixes.some((prefix) => entry[0].startsWith(prefix))),
+    ),
+  )
+}
+
 /** Android SDK to give the agents: `ANDROID_HOME`, and the matching JDK. */
 export interface AndroidSdk {
   home: string

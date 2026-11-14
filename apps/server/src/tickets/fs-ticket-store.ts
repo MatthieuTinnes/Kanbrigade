@@ -4,7 +4,9 @@ import { extname, join, resolve } from 'node:path'
 import {
   attachmentKind,
   attachmentMimeType,
+  type ColumnId,
   CreateTicketBody,
+  type InvalidTicketFile,
   sanitizeAttachmentName,
   slugify,
   Ticket,
@@ -13,8 +15,9 @@ import {
   type TicketId,
 } from '@kanbrigade/shared'
 import matter from 'gray-matter'
+import { prettifyError, ZodError } from 'zod'
 import { parseFrontmatter } from '../lib/frontmatter.js'
-import type { TicketPatch, TicketStore } from './ticket-store.js'
+import type { TicketChange, TicketPatch, TicketStore } from './ticket-store.js'
 
 const FILE_RE = /^(\d+)-.*\.md$/
 
@@ -28,15 +31,23 @@ const FILE_RE = /^(\d+)-.*\.md$/
  */
 export class FsTicketStore implements TicketStore {
   #queue: Promise<unknown> = Promise.resolve()
+  /** Invalid files already reported, `<file>:<error>`: reported once. */
+  readonly #reported = new Set<string>()
 
   constructor(
     private readonly dir: string,
     /** End column of the project's workflow: reaching it sets `doneAt`. */
-    private readonly doneColumn: () => string = () => 'done',
+    private readonly doneColumn: () => ColumnId,
+    /** Told about a ticket file that cannot be read, once per file and error. */
+    private readonly onInvalid: (invalid: InvalidTicketFile) => void = () => undefined,
   ) {}
 
-  list(): Promise<Ticket[]> {
-    return this.#serialize(() => this.#list())
+  async list(): Promise<Ticket[]> {
+    return (await this.scan()).tickets
+  }
+
+  scan(): Promise<{ tickets: Ticket[]; invalid: InvalidTicketFile[] }> {
+    return this.#serialize(() => this.#scan())
   }
 
   get(id: TicketId): Promise<Ticket | undefined> {
@@ -46,11 +57,11 @@ export class FsTicketStore implements TicketStore {
     })
   }
 
-  create(input: CreateTicketBody): Promise<Ticket> {
+  create(input: CreateTicketBody & { status: ColumnId }): Promise<Ticket> {
     return this.#serialize(() => this.#create(input))
   }
 
-  update(id: TicketId, patch: TicketPatch): Promise<Ticket | undefined> {
+  update(id: TicketId, patch: TicketPatch): Promise<TicketChange | undefined> {
     return this.#serialize(() => this.#update(id, patch))
   }
 
@@ -91,23 +102,50 @@ export class FsTicketStore implements TicketStore {
     return result
   }
 
-  async #list(): Promise<Ticket[]> {
+  /**
+   * One invalid file (a `.kanban/` file of the repository edited by hand) must not take the whole
+   * board down: it is left out and reported.
+   */
+  async #scan(): Promise<{ tickets: Ticket[]; invalid: InvalidTicketFile[] }> {
     const files = await this.#files()
-    const tickets = await Promise.all(files.map((file) => this.#read(file)))
-    return tickets.sort((a, b) => a.position - b.position)
+    const tickets: Ticket[] = []
+    const invalid: InvalidTicketFile[] = []
+    for (const [index, result] of (
+      await Promise.allSettled(files.map((file) => this.#read(file)))
+    ).entries()) {
+      if (result.status === 'fulfilled') {
+        tickets.push(result.value)
+        continue
+      }
+      const problem = { file: files[index]!, error: readError(result.reason) }
+      invalid.push(problem)
+      const key = `${problem.file}:${problem.error}`
+      if (!this.#reported.has(key)) {
+        this.#reported.add(key)
+        this.onInvalid(problem)
+      }
+    }
+    return { tickets: tickets.sort((a, b) => a.position - b.position), invalid }
   }
 
-  async #create(input: CreateTicketBody): Promise<Ticket> {
-    const { title, body, status = 'backlog' } = CreateTicketBody.parse(input)
-    const tickets = await this.#list()
+  /** Position after the other tickets of `status`. */
+  #endOf(tickets: Ticket[], status: ColumnId, except?: TicketId): number {
+    const column = tickets.filter((t) => t.status === status && t.id !== except)
+    return Math.max(0, ...column.map((t) => t.position)) + 1
+  }
+
+  async #create(input: CreateTicketBody & { status: ColumnId }): Promise<Ticket> {
+    const { title, body } = CreateTicketBody.parse(input)
+    const { status } = input
+    const { tickets } = await this.#scan()
     const now = new Date().toISOString()
     const ticket: Ticket = {
-      id: Math.max(0, ...tickets.map((t) => t.id)) + 1,
+      // From the file names: an invalid file keeps its id.
+      id: Math.max(0, ...(await this.#files()).map((f) => Number(FILE_RE.exec(f)![1]))) + 1,
       slug: slugify(title),
       title,
       status,
-      position:
-        Math.max(0, ...tickets.filter((t) => t.status === status).map((t) => t.position)) + 1,
+      position: this.#endOf(tickets, status),
       createdAt: now,
       updatedAt: now,
       ...(status === this.doneColumn() && { doneAt: now }),
@@ -118,12 +156,18 @@ export class FsTicketStore implements TicketStore {
     return ticket
   }
 
-  async #update(id: TicketId, patch: TicketPatch): Promise<Ticket | undefined> {
+  async #update(id: TicketId, patch: TicketPatch): Promise<TicketChange | undefined> {
     const file = await this.#fileOf(id)
     if (!file) return undefined
     const current = await this.#read(file)
     const now = new Date().toISOString()
-    const next: Ticket = { ...current, ...patch, updatedAt: now }
+    const { position, ...rest } = patch
+    const next: Ticket = { ...current, ...rest, updatedAt: now }
+    if (position === 'end') {
+      next.position = this.#endOf((await this.#scan()).tickets, next.status, id)
+    } else if (position !== undefined) {
+      next.position = position
+    }
     if (next.status !== current.status) {
       const done = next.status === this.doneColumn()
       next.doneAt = done ? now : undefined
@@ -135,7 +179,7 @@ export class FsTicketStore implements TicketStore {
     }
     await this.#write(next)
     if (this.#fileName(next) !== file) await rm(join(this.dir, file))
-    return next
+    return { before: current, after: next }
   }
 
   async #listAttachments(id: TicketId): Promise<TicketAttachment[]> {
@@ -239,6 +283,12 @@ export class FsTicketStore implements TicketStore {
     await writeFile(tmp, matter.stringify(`\n${ticket.body}`, meta))
     await rename(tmp, path)
   }
+}
+
+/** Why a ticket file cannot be read, on one line. */
+function readError(error: unknown): string {
+  if (error instanceof ZodError) return prettifyError(error).replace(/\s*\n\s*/g, ' ')
+  return (error as Error).message.split('\n')[0] ?? String(error)
 }
 
 /** A sanitized name of an allowed type: rules out path traversal and temporary files. */

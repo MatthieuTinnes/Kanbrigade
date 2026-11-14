@@ -7,7 +7,7 @@ import type { Db } from '../db/client.js'
 import { devApks } from '../db/schema.js'
 import type { EventBus } from '../events/event-bus.js'
 import { git } from '../lib/git.js'
-import { apkDownloadPath } from '../forges/apk.js'
+import { apkDownloadPath, apkRank } from '../forges/apk.js'
 import { secretToken } from '../lib/ids.js'
 
 type Row = typeof devApks.$inferSelect
@@ -145,12 +145,9 @@ export async function findBuiltApk(
     }
   }
   await walk(workdir, 0)
-  found.sort((a, b) => rank(a.path) - rank(b.path) || b.mtime - a.mtime)
+  found.sort((a, b) => apkRank(a.path) - apkRank(b.path) || b.mtime - a.mtime)
   return found[0] && { path: found[0].path, size: found[0].size }
 }
-
-const rank = (path: string) =>
-  /unsigned/i.test(path) ? 2 : /universal|debug/i.test(basename(path)) ? 0 : 1
 
 function toDevApk(row: Row): DevApk {
   return {

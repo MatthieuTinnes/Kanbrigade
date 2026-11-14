@@ -25,9 +25,12 @@ const ctx: SyncContext = {
   mcpServers: [platformMcpServer('http://127.0.0.1:3000/mcp/t'), jira, playwright],
   systemPrompt: 'System',
   prompt: 'Go',
+  dir: '/tmp/session',
 }
 
-const after = (args: string[], flag: string) => JSON.parse(args[args.indexOf(flag) + 1]!)
+/** No secret on the command line: `ps` shows it to every process. */
+const expectNoSecret = (args: string[]) =>
+  expect(args.join(' ')).not.toMatch(/Bearer secret|"DEBUG" = "1"|DEBUG=1/)
 
 describe('lockfiles', () => {
   it('lock the pinned packages of every harness', () => {
@@ -52,9 +55,11 @@ describe('lockfiles', () => {
 })
 
 describe('sync() MCP servers', () => {
-  it('Claude: --mcp-config', () => {
-    const { args } = HARNESS_DEFINITIONS.claude.sync('claude', ctx)
-    expect(after(args, '--mcp-config')).toEqual({
+  it('Claude: --mcp-config, a file of the session', () => {
+    const { args, files } = HARNESS_DEFINITIONS.claude.sync('claude', ctx)
+    expect(args[args.indexOf('--mcp-config') + 1]).toBe('/tmp/session/mcp.json')
+    expectNoSecret(args)
+    expect(JSON.parse(files!['/tmp/session/mcp.json']!)).toEqual({
       mcpServers: {
         kanbrigade: { type: 'http', url: 'http://127.0.0.1:3000/mcp/t', headers: {} },
         jira: {
@@ -72,17 +77,29 @@ describe('sync() MCP servers', () => {
     })
   })
 
-  it('Codex: -c mcp_servers.<name>.*', () => {
-    const { args } = HARNESS_DEFINITIONS.codex.sync('codex', ctx)
+  it('Codex: -c mcp_servers.<name>.*, the secrets through variables', () => {
+    const { args, env } = HARNESS_DEFINITIONS.codex.sync('codex', ctx)
     const overrides = args.filter((_, i) => args[i - 1] === '-c')
     expect(overrides).toEqual([
       'mcp_servers.kanbrigade.url="http://127.0.0.1:3000/mcp/t"',
       'mcp_servers.jira.url="https://jira.example/mcp"',
-      'mcp_servers.jira.http_headers={"Authorization" = "Bearer secret"}',
+      'mcp_servers.jira.env_http_headers={"Authorization" = "KANBRIGADE_MCP_TOKEN_1"}',
       'mcp_servers.playwright.command="npx"',
       'mcp_servers.playwright.args=["@playwright/mcp","--headless"]',
-      'mcp_servers.playwright.env={"DEBUG" = "1"}',
+      'mcp_servers.playwright.env_vars=["DEBUG"]',
     ])
+    expectNoSecret(args)
+    expect(env).toEqual({ KANBRIGADE_MCP_TOKEN_1: 'Bearer secret', DEBUG: '1' })
+  })
+
+  it('Codex: a variable two stdio servers set differently stays inline for the second', () => {
+    const other = { ...playwright, name: 'other', env: [{ name: 'DEBUG', value: '2' }] }
+    const { args, env } = HARNESS_DEFINITIONS.codex.sync('codex', {
+      ...ctx,
+      mcpServers: [playwright, other],
+    })
+    expect(env).toEqual({ DEBUG: '1' })
+    expect(args).toContain('mcp_servers.other.env={"DEBUG" = "2"}')
   })
 
   it('OpenCode: OPENCODE_CONFIG_CONTENT.mcp', () => {
@@ -109,9 +126,11 @@ describe('sync() MCP servers', () => {
     })
   })
 
-  it('Copilot: --additional-mcp-config', () => {
-    const { args } = HARNESS_DEFINITIONS.copilot.sync('copilot', ctx)
-    expect(after(args, '--additional-mcp-config')).toEqual({
+  it('Copilot: --additional-mcp-config, a file of the session', () => {
+    const { args, files } = HARNESS_DEFINITIONS.copilot.sync('copilot', ctx)
+    expect(args[args.indexOf('--additional-mcp-config') + 1]).toBe('@/tmp/session/mcp.json')
+    expectNoSecret(args)
+    expect(JSON.parse(files!['/tmp/session/mcp.json']!)).toEqual({
       mcpServers: {
         kanbrigade: {
           type: 'http',

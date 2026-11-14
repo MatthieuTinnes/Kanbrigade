@@ -702,6 +702,8 @@ export const fr = {
       question: 'Question en attente',
     },
     cloning: 'Clonage du dépôt en cours…',
+    invalidTickets:
+      'Fichier de ticket illisible, absent du tableau jusqu’à sa correction : | {n} fichiers de tickets illisibles, absents du tableau jusqu’à leur correction :',
     columns: 'Colonnes',
     emptyColumn: 'Aucun ticket dans cette colonne.',
     view: 'Vue',

@@ -51,8 +51,11 @@ export class ProjectService {
     private readonly workspaces: Workspaces,
     private readonly projectsDir: string,
     private readonly log: FastifyBaseLogger,
-    /** Harness of a profile that names none: the first installed one. */
-    private readonly defaultHarness: () => HarnessId,
+    /**
+     * Harness of a profile that names none: the first installed one. None: the profile keeps
+     * none, and its runs take the first harness ready when they start.
+     */
+    private readonly defaultHarness: () => HarnessId | undefined,
     private readonly devTools: Pick<DevToolService, 'ensure'>,
     /** The agent profiles of the library, completed by the templates' presets when needed. */
     private readonly settings: Pick<SettingsService, 'forUser' | 'update'>,
@@ -98,10 +101,14 @@ export class ProjectService {
   }
 
   async summary(project: Project): Promise<ProjectSummary> {
-    const tickets = project.status === 'ready' ? await this.tickets(project.id).list() : []
+    const { tickets, invalid } =
+      project.status === 'ready'
+        ? await this.tickets(project.id).scan()
+        : { tickets: [], invalid: [] }
     return {
       ...project,
       ticketCount: tickets.length,
+      invalidTickets: invalid,
       runningCount: this.#stats?.runningCount(project.id) ?? 0,
       questionCount: this.#stats?.questionCount(project.id) ?? 0,
       worktreeCount: await this.workspaces.worktreeCount(project.id),
@@ -239,7 +246,9 @@ export class ProjectService {
     const library = this.settings.forUser(owner).agentProfiles
     const harnesses = { ...chosen }
     for (const role of workflowRoles(workflow)) {
-      harnesses[role] ??= findProfile(library, role)?.harness ?? this.defaultHarness()
+      const harness =
+        harnesses[role] ?? findProfile(library, role)?.harness ?? this.defaultHarness()
+      if (harness) harnesses[role] = harness
     }
     return harnesses
   }
@@ -270,15 +279,9 @@ export class ProjectService {
   async moveTickets(projectId: string, stranded: { id: number; to: string }[]) {
     if (!stranded.length) return
     const store = this.tickets(projectId)
-    const ends = new Map<string, number>()
-    for (const ticket of await store.list()) {
-      ends.set(ticket.status, Math.max(ends.get(ticket.status) ?? 0, ticket.position))
-    }
     for (const { id, to } of stranded) {
-      const position = (ends.get(to) ?? 0) + 1
-      ends.set(to, position)
-      const ticket = await store.update(id, { status: to, position })
-      if (ticket) this.events.publish({ type: 'ticket.updated', projectId, ticket })
+      const change = await store.update(id, { status: to, position: 'end' })
+      if (change) this.events.publish({ type: 'ticket.updated', projectId, ticket: change.after })
     }
   }
 
@@ -349,7 +352,12 @@ export class ProjectService {
         project.ticketStore === 'repo'
           ? join(this.workspaces.repoDir(projectId), '.kanban')
           : join(this.projectsDir, projectId, 'tickets')
-      store = new FsTicketStore(dir, () => this.get(projectId).workflow.done)
+      store = new FsTicketStore(
+        dir,
+        () => this.get(projectId).workflow.done,
+        (invalid) =>
+          this.log.warn({ project: projectId, ...invalid }, 'invalid ticket file left out'),
+      )
       this.#stores.set(projectId, store)
     }
     return store

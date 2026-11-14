@@ -13,7 +13,7 @@ import {
   resolveRolePrompt,
   StartRunBody,
   TransitionBody,
-  type AgentKind,
+  AgentKind,
   type AgentProfile,
   type AgentQuestion,
   type AgentRole,
@@ -234,7 +234,8 @@ export class RunService {
       project.defaultAgents[body.role] ??
       profile.harness ??
       Object.values(project.defaultAgents)[0] ??
-      'claude'
+      this.#firstReady(body.mode)
+    if (!agent) throw new HttpError(422, 'Aucun harnais installé (Réglages › Harnais)')
     this.#assertReady(agent, body.mode)
 
     const id = shortId()
@@ -291,13 +292,11 @@ export class RunService {
       started = await this.start(projectId, ticketId, { ...run, role, instructions })
     }
     if (to !== ticket.status) {
-      // At the end of the column, like a new ticket.
-      const column = (await this.tickets.list(projectId)).filter((t) => t.status === to)
-      const position = Math.max(0, ...column.map((t) => t.position)) + 1
       const key = `${projectId}:${ticketId}`
       this.#manualMoves.add(key)
       try {
-        ticket = await this.tickets.update(projectId, ticketId, { status: to, position })
+        // At the end of the column, like a new ticket.
+        ticket = await this.tickets.update(projectId, ticketId, { status: to, position: 'end' })
       } finally {
         this.#manualMoves.delete(key)
       }
@@ -407,12 +406,19 @@ export class RunService {
   }
 
   /** The harness must be installed: a project may target a harness uninstalled since. */
+  #isReady(agent: AgentKind, mode: AgentRun['mode']): boolean {
+    return mode === 'sync'
+      ? this.harnesses.installed(agent) !== undefined
+      : (this.#runners.get(agent)?.isReady?.() ?? this.#runners.has(agent))
+  }
+
+  /** The first harness that can run in `mode`, for a project that names none. */
+  #firstReady(mode: AgentRun['mode']): AgentKind | undefined {
+    return AgentKind.options.find((agent) => this.#isReady(agent, mode))
+  }
+
   #assertReady(agent: AgentKind, mode: AgentRun['mode']) {
-    const ready =
-      mode === 'sync'
-        ? this.harnesses.installed(agent) !== undefined
-        : (this.#runners.get(agent)?.isReady?.() ?? this.#runners.has(agent))
-    if (!ready) {
+    if (!this.#isReady(agent, mode)) {
       // 422 and not 409: the automatic start must not ignore it like a busy ticket.
       throw new HttpError(
         422,
@@ -710,7 +716,10 @@ export class RunService {
         }
         return supported
       })
+      // The session's secrets (MCP headers and variables) go there, not on the command line.
+      const sessionDir = await TmuxSessions.privateDir()
       const launch = definition.sync(definition.cli(dir), {
+        dir: sessionDir,
         access: profile.access,
         mcpServers: [platformMcpServer(this.#mcpUrl(run.id)), ...external],
         systemPrompt: systemPrompt(
@@ -732,6 +741,8 @@ export class RunService {
           ...launch.env,
           TERM: 'xterm-256color',
         },
+        dir: sessionDir,
+        files: launch.files,
       })
       this.#update(run.id, { tmuxSession: name })
       this.#emit(run.id, 'status', `Session tmux ${name} ouverte dans ${workdir}`)
@@ -744,7 +755,10 @@ export class RunService {
     }
   }
 
-  /** The sync session ends when the agent's CLI quits. */
+  /**
+   * The sync session ends when the agent's CLI quits: like a successful async agent, the ticket
+   * then moves to its column's `onSuccess`.
+   */
   #monitorSync(run: AgentRun) {
     const name = run.tmuxSession
     if (!name || this.#syncMonitors.has(run.id)) return
@@ -758,6 +772,7 @@ export class RunService {
       this.#rejectPending(run.id, new Error('Session terminée'))
       await this.#publishApk(current)
       this.#finish(run.id, 'succeeded', 'Session terminée')
+      await this.#afterSuccess(this.get(run.id))
       await this.projects.publish(run.projectId)
     }
     const timer = setInterval(() => {

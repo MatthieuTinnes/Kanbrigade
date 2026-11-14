@@ -18,6 +18,17 @@ export const GIT_LANGUAGE_SUGGESTIONS: Record<Locale, string[]> = {
 export const isGitArgument = (value: string) => !value.startsWith('-')
 export const GIT_ARGUMENT_ERROR = 'Ne peut pas commencer par un tiret'
 
+/**
+ * Whether a repository URL names a remote repository (`https://`, `ssh://`, `git://`, or the
+ * `user@host:path` form of SSH), not a path of the server (`/data/…`, `file://`, `../x`).
+ */
+export function isRemoteRepoUrl(url: string): boolean {
+  const scheme = /^([a-z][a-z\d+.-]*):\/\//i.exec(url)?.[1]?.toLowerCase()
+  if (scheme !== undefined) return ['https', 'http', 'ssh', 'git'].includes(scheme)
+  // scp-like syntax: a host, then a colon before any slash (git's own rule); `::` is a transport.
+  return /^([\w.-]+@)?[\w.-]+:(?!:)/.test(url)
+}
+
 /** Language of the commit messages and of the PR title and description, spelled out. */
 const Language = z.string().trim().max(60)
 
