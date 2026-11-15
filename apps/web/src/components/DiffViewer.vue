@@ -179,8 +179,9 @@ async function goTo(file: PatchFile, index: number) {
                     <td class="num" :class="row.left?.kind ?? 'blank'">{{ row.left?.oldLine }}</td>
                     <td class="text" :class="row.left?.kind ?? 'blank'">
                       <template v-if="row.left">
-                        <span class="sign" aria-hidden="true">{{ SIGN[row.left.kind] }}</span
-                        >{{ row.left.text }}
+                        <span class="sign" aria-hidden="true">{{ SIGN[row.left.kind] }}</span>{{
+                          row.left.text
+                        }}
                       </template>
                     </td>
                     <td class="num" :class="row.right?.kind ?? 'blank'">
@@ -188,8 +189,9 @@ async function goTo(file: PatchFile, index: number) {
                     </td>
                     <td class="text" :class="row.right?.kind ?? 'blank'">
                       <template v-if="row.right">
-                        <span class="sign" aria-hidden="true">{{ SIGN[row.right.kind] }}</span
-                        >{{ row.right.text }}
+                        <span class="sign" aria-hidden="true">{{ SIGN[row.right.kind] }}</span>{{
+                          row.right.text
+                        }}
                       </template>
                     </td>
                   </tr>
@@ -210,8 +212,9 @@ async function goTo(file: PatchFile, index: number) {
                     <td class="num">{{ line.oldLine }}</td>
                     <td class="num">{{ line.newLine }}</td>
                     <td class="text">
-                      <span class="sign" aria-hidden="true">{{ SIGN[line.kind] }}</span
-                      >{{ line.text }}
+                      <span class="sign" aria-hidden="true">{{ SIGN[line.kind] }}</span>{{
+                        line.text
+                      }}
                     </td>
                   </template>
                 </tr>

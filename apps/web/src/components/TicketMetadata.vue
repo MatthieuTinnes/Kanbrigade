@@ -212,8 +212,7 @@ const fieldTitle = (key: string) => t('ticket.metadata.field', { key })
             >
           </div>
           <div class="ln">
-            <span class="n">{{ lines.length + 2 }}</span
-            ><span class="dl">---</span>
+            <span class="n">{{ lines.length + 2 }}</span><span class="dl">---</span>
           </div>
         </div>
       </div>

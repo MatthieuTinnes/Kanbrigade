@@ -508,8 +508,7 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
             <dt>PR</dt>
             <dd>
               <a v-if="ticket.prUrl" :href="ticket.prUrl" target="_blank" rel="noopener">
-                {{ pr ? `#${pr}` : ticket.prUrl }}</a
-              ><template v-if="forgeStatus">
+                {{ pr ? `#${pr}` : ticket.prUrl }}</a><template v-if="forgeStatus">
                 · {{ prStateLabel(forgeStatus.state)
                 }}{{ forgeStatus.draft ? ` · ${$t('ticketNew.draft')}` : '' }}</template
               >
