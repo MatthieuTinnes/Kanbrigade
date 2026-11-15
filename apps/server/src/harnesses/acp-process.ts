@@ -1,7 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { Readable, Writable } from 'node:stream'
 import * as acp from '@agentclientprotocol/sdk'
 import { agentEnv, inheritedEnv, withServerNode } from '../agents/agent-env.js'
+import { PROCESS_TAG, processesTagged, stopProcesses } from '../lib/processes.js'
 import { VERSION } from '../lib/version.js'
 import type { Launch } from './catalog.js'
 
@@ -15,6 +17,8 @@ export interface AcpHandlers {
 export class AcpProcess {
   readonly #proc: ChildProcess
   readonly #conn: acp.ClientConnection
+  /** Marks the harness and every process it starts (`PROCESS_TAG`), to stop them all at the end. */
+  readonly #tag = `acp-${randomUUID()}`
   #stderr = ''
   info?: acp.InitializeResponse
   /** Rejected when the process stops: to race against every request. */
@@ -25,7 +29,7 @@ export class AcpProcess {
     this.#proc = spawn(command, args, {
       cwd,
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...inheritedEnv(), ...agentEnv(), ...launch.env },
+      env: { ...inheritedEnv(), ...agentEnv(), ...launch.env, [PROCESS_TAG]: this.#tag },
     })
     // The last error lines explain a harness that stops.
     this.#proc.stderr!.on('data', (chunk: Buffer) => {
@@ -84,8 +88,10 @@ export class AcpProcess {
     return this.#stderr.trim().split('\n').slice(-lines).join('\n')
   }
 
+  /** Stops the harness and what it started: a dev server it left would outlive the run. */
   close() {
     this.#conn.close()
+    void stopProcesses(() => processesTagged(this.#tag)).catch(() => undefined)
     if (this.#proc.exitCode === null) {
       this.#proc.kill('SIGTERM')
       setTimeout(() => this.#proc.exitCode === null && this.#proc.kill('SIGKILL'), 5000).unref()

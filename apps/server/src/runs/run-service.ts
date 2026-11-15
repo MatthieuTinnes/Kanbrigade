@@ -766,6 +766,8 @@ export class RunService {
       if (await this.tmux.has(name)) return
       clearInterval(timer)
       this.#syncMonitors.delete(run.id)
+      // The CLI quit: what it left running in the background goes with it.
+      await this.tmux.kill(name)
       // The run may be gone with its project.
       const current = this.projectOfRun(run.id) && this.get(run.id)
       if (!current || !ACTIVE_RUN_STATUSES.includes(current.status)) return
