@@ -63,7 +63,9 @@ export async function listGitlabRepositories(
   token: string,
 ): Promise<RepositoryInfo[]> {
   const api = new Gitlab({ host: host.replace(/\/+$/, ''), token, queryTimeout: 30_000 })
-  const projects = await api.Projects.all({
+  // Offset pagination (GitLab's keyset one only orders by id): the default at runtime, but the
+  // types assume keyset since gitbeaker 44.
+  const projects = await api.Projects.all<false, 'offset'>({
     membership: true,
     archived: false,
     orderBy: 'last_activity_at',
