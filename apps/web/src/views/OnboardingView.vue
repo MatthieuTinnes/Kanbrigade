@@ -124,8 +124,7 @@ const stepIndex = computed(() =>
         :class="{ active: i === stepIndex, done: i < stepIndex }"
         :aria-current="i === stepIndex ? 'step' : undefined"
       >
-        <span class="num">{{ i + 1 }}</span
-        >{{ $t(`onboarding.step.${s}`) }}
+        <span class="num">{{ i + 1 }}</span>{{ $t(`onboarding.step.${s}`) }}
       </li>
     </ol>
 
