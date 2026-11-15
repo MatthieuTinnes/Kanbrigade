@@ -118,7 +118,12 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
    - deleting a ticket stops its agents and preview, and removes its worktree, local branch and
      virtualenv, uncommitted changes included. The remote branch and the PR are not touched;
    - worktrees and virtualenvs left by tickets deleted before this cleanup existed go at the next
-     check; deleting a project removes all of its virtualenvs.
+     check; deleting a project removes all of its virtualenvs;
+   - before a worktree goes, the processes still running in it are stopped, and a folder git no
+     longer knows (caches a dev server wrote after an earlier removal) goes too. A worktree that
+     cannot be removed is reported on the system page without holding back the others.
+   - Whatever an agent starts (a dev server in the background…) stops with it: at the end of an
+     asynchronous run, or when the session of a synchronous one closes.
 5. **Harnesses installed on demand**: the image ships no agent. On first launch, the onboarding
    has you choose, install and log in to a harness; others are added in the settings. Each harness
    (npm packages at pinned versions, see `apps/server/src/harnesses/versions.json`) is installed into

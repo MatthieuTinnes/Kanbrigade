@@ -1,5 +1,5 @@
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -12,6 +12,7 @@ import {
 import type { FastifyBaseLogger } from 'fastify'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { EventBus } from '../events/event-bus.js'
+import { processesIn } from '../lib/processes.js'
 import { DONE_GRACE_MS, WorktreeCleaner } from './worktree-cleaner.js'
 import { Workspaces } from './workspaces.js'
 
@@ -236,6 +237,71 @@ describe('WorktreeCleaner', () => {
     expect(hasBranch(ticketBranch(dirty))).toBe(true)
     expect([...states]).toEqual([4])
   })
+})
+
+describe('WorktreeCleaner, folders left behind', () => {
+  it('removes a folder git no longer knows, rewritten by a dev server after a removal', async () => {
+    const t = ticket(1)
+    tickets = [t]
+    const dir = await worktreeWithCommit(t)
+    git(repo(), 'worktree', 'remove', '--force', dir)
+    mkdirSync(join(dir, 'apps/web/.vite/deps'), { recursive: true })
+    writeFileSync(join(dir, 'apps/web/.vite/deps/_metadata.json'), '{}')
+
+    await cleaner.sweep(NOW)
+
+    expect(existsSync(dir)).toBe(false)
+    expect(cleaner.status()).toMatchObject({ removed: 1, error: undefined })
+    expect(hasBranch(ticketBranch(t))).toBe(true)
+  })
+
+  it.skipIf(process.platform !== 'linux')(
+    'stops the processes still running in a worktree before removing it',
+    async () => {
+      const t = ticket(1)
+      tickets = [t]
+      const dir = await worktreeWithCommit(t)
+      mkdirSync(join(dir, 'apps'))
+      const server = spawn('sh', ['-c', 'while :; do sleep 0.1; done'], {
+        cwd: join(dir, 'apps'),
+        stdio: 'ignore',
+      })
+      const exited = new Promise((resolve) => server.once('exit', resolve))
+
+      await cleaner.sweep(NOW)
+
+      expect(existsSync(dir)).toBe(false)
+      await exited
+      expect(await processesIn(dir)).toEqual([])
+    },
+  )
+
+  it.skipIf(process.getuid?.() === 0)(
+    'keeps sweeping the other worktrees when one cannot be removed, and reports it',
+    async () => {
+      tickets = [ticket(1), ticket(2)]
+      const [stuck, other] = [
+        await worktreeWithCommit(tickets[0]!),
+        await worktreeWithCommit(tickets[1]!),
+      ]
+      // A read-only folder: neither git nor rm can empty it.
+      mkdirSync(join(stuck, 'cache/sub'), { recursive: true })
+      writeFileSync(join(stuck, 'cache/sub/file'), '')
+      chmodSync(join(stuck, 'cache/sub'), 0o555)
+      git(stuck, 'add', '.')
+      git(stuck, 'commit', '-q', '-m', 'cache')
+
+      try {
+        await cleaner.sweep(NOW)
+
+        expect(existsSync(other)).toBe(false)
+        expect(existsSync(stuck)).toBe(true)
+        expect(cleaner.status()).toMatchObject({ removed: 1, error: expect.any(String) })
+      } finally {
+        chmodSync(join(stuck, 'cache/sub'), 0o755)
+      }
+    },
+  )
 })
 
 describe('Workspaces.ensureWorktree', () => {

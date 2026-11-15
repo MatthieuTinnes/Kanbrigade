@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { ticketBranch, type Project, type Ticket } from '@kanbrigade/shared'
 import { tryExec } from '../lib/exec.js'
 import { branchExists, clone, git, parseNumstat, type DiffFile } from '../lib/git.js'
+import { processesIn, stopProcesses } from '../lib/processes.js'
 
 /** Checkout of the chat agent, next to the ticket worktrees (dot: not counted as one of them). */
 const CHAT_CHECKOUT = '.chat'
@@ -57,8 +58,10 @@ export class Workspaces {
     )
   }
 
-  /** Erases the project's clone and worktrees. */
+  /** Erases the project's clone and worktrees, once what still runs in them is stopped. */
   async remove(projectId: string): Promise<void> {
+    const dirs = [join(this.worktreesDir, projectId), this.repoDir(projectId)]
+    await stopProcesses(async () => (await Promise.all(dirs.map(processesIn))).flat())
     await Promise.all([
       rm(join(this.worktreesDir, projectId), { recursive: true, force: true }),
       rm(this.repoDir(projectId), { recursive: true, force: true }),
@@ -81,9 +84,11 @@ export class Workspaces {
   }
 
   /**
-   * Removes a ticket's worktree. Without `force`, a worktree with uncommitted changes is kept
-   * (returns false); its commits stay on the local branch, which is only deleted with
-   * `deleteBranch`.
+   * Removes a ticket's worktree, once the processes still running in it are stopped (a dev server
+   * left by an agent would write its caches there again). Without `force`, a worktree with
+   * uncommitted changes is kept (returns false); its commits stay on the local branch, which is
+   * only deleted with `deleteBranch`. A folder git no longer knows (no `.git`: what a process
+   * wrote there after a removal) has nothing to keep and goes in any case.
    */
   async removeWorktree(
     projectId: string,
@@ -91,18 +96,20 @@ export class Workspaces {
     options: { force?: boolean; deleteBranch?: boolean } = {},
   ): Promise<boolean> {
     if (!existsSync(dir)) return true
-    if (!options.force && (await this.status(dir)) > 0) return false
     const repo = this.repoDir(projectId)
-    const branch = (
-      await tryExec('git', ['symbolic-ref', '--quiet', '--short', 'HEAD'], { cwd: dir })
-    )?.trim()
-    try {
-      await git(repo, ['worktree', 'remove', '--force', dir])
-    } catch {
-      // Broken worktree (`.git` file missing…): the folder goes, git forgets it.
+    const broken = !existsSync(join(dir, '.git'))
+    if (!broken && !options.force && (await this.status(dir)) > 0) return false
+    await stopProcesses(() => processesIn(dir))
+    const branch = broken
+      ? undefined
+      : (await tryExec('git', ['symbolic-ref', '--quiet', '--short', 'HEAD'], { cwd: dir }))?.trim()
+    // Broken worktree (`.git` file missing…): the folder goes, git forgets it.
+    const erase = async () => {
       await rm(dir, { recursive: true, force: true })
       await git(repo, ['worktree', 'prune'])
     }
+    if (broken) await erase()
+    else await git(repo, ['worktree', 'remove', '--force', dir]).catch(erase)
     if (options.deleteBranch && branch) {
       await git(repo, ['branch', '--quiet', '-D', branch]).catch(() => undefined)
     }

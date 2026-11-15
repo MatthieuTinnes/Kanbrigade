@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { exec, tryExec } from '../lib/exec.js'
+import { PROCESS_TAG, processesTagged, stopProcesses } from '../lib/processes.js'
 import { agentEnv, inheritedEnv, withServerNode } from './agent-env.js'
 
 /**
@@ -68,7 +69,12 @@ export class TmuxSessions {
       }
       // The agents' environment, whatever the tmux server's.
       const envFile = join(dir, 'env')
-      const env = { ...inheritedEnv(), ...agentEnv(), ...options.env }
+      const env = {
+        ...inheritedEnv(),
+        ...agentEnv(),
+        ...options.env,
+        [PROCESS_TAG]: TmuxSessions.tag(options.name),
+      }
       await writeFile(envFile, shellEnv(env), { mode: 0o600 })
       await exec('tmux', [
         'new-session',
@@ -112,7 +118,17 @@ export class TmuxSessions {
     await exec('tmux', ['send-keys', '-t', `=${name}:`, 'Enter'])
   }
 
+  /**
+   * Closes the session, then stops what its command started and left behind (a dev server in the
+   * background), the session being already over included.
+   */
   async kill(name: string): Promise<void> {
     await tryExec('tmux', ['kill-session', '-t', `=${name}`])
+    await stopProcesses(() => processesTagged(TmuxSessions.tag(name)))
+  }
+
+  /** `PROCESS_TAG` of the session's processes. */
+  private static tag(name: string): string {
+    return `tmux-${name}`
   }
 }

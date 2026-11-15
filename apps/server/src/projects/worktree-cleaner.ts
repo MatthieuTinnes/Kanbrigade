@@ -20,6 +20,8 @@ const SWEEP_INTERVAL_MS = 60 * 60_000
  * nobody uses anymore:
  * - a deleted ticket: its runs and preview are stopped, its worktree, local branch and preview
  *   state removed;
+ * - in every case, the processes still running in the worktree are stopped first, and a folder
+ *   git no longer knows (rewritten by such a process after an earlier removal) goes too;
  * - a ticket archived, or in Done for `graceMs`, with no agent nor preview running: its
  *   worktree is removed if it has no uncommitted changes, then its preview state. The local
  *   branch stays, so moving the ticket back recreates the worktree with its commits;
@@ -86,7 +88,11 @@ export class WorktreeCleaner {
    * uncommitted changes included, and the orphan ones. Returns how many went.
    */
   clean(projectId: string): Promise<number> {
-    return this.#serial(() => this.#sweepProject(projectId, Date.now(), true))
+    return this.#serial(async () => {
+      const { removed, error } = await this.#sweepProject(projectId, Date.now(), true)
+      if (error) throw error
+      return removed
+    })
   }
 
   async stop() {
@@ -101,7 +107,9 @@ export class WorktreeCleaner {
       for (const project of this.projects.list()) {
         if (project.status !== 'ready') continue
         try {
-          removed += await this.#sweepProject(project.id, now)
+          const result = await this.#sweepProject(project.id, now)
+          removed += result.removed
+          failure ??= result.error?.message
         } catch (error) {
           failure ??= (error as Error).message
           this.log.error({ err: error, project: project.id }, 'worktree cleanup failed')
@@ -111,14 +119,22 @@ export class WorktreeCleaner {
     })
   }
 
-  /** Returns the number of worktrees removed; `force` skips the delay and drops changes. */
-  async #sweepProject(projectId: string, now: number, force = false): Promise<number> {
+  /**
+   * Returns the number of worktrees removed, and the first failure: a worktree that cannot go
+   * does not keep the others; `force` skips the delay and drops changes.
+   */
+  async #sweepProject(
+    projectId: string,
+    now: number,
+    force = false,
+  ): Promise<{ removed: number; error?: Error }> {
     const [worktrees, states] = await Promise.all([
       this.workspaces.ticketWorktrees(projectId),
       this.previews.stateTickets(projectId),
     ])
-    if (!worktrees.length && !states.length) return 0
+    if (!worktrees.length && !states.length) return { removed: 0 }
     let removed = 0
+    let failure: Error | undefined
     const unused = (ticket: Ticket) => this.#unused(projectId, ticket, force ? Infinity : now)
     const tickets = new Map((await this.tickets.list(projectId)).map((t) => [t.id, t]))
 
@@ -126,28 +142,41 @@ export class WorktreeCleaner {
     const kept = new Set<TicketId>()
     for (const worktree of worktrees) {
       const ticket = tickets.get(worktree.ticketId)
-      if (!ticket) {
-        await this.workspaces.removeWorktree(projectId, worktree.dir, {
-          force: true,
-          deleteBranch: true,
-        })
-        removed++
-        this.log.info({ project: projectId, dir: worktree.dir }, 'orphan worktree removed')
-      } else if (!unused(ticket)) {
-        kept.add(ticket.id)
-      } else if (await this.workspaces.removeWorktree(projectId, worktree.dir, { force })) {
-        removed++
-        this.#reported.delete(worktree.dir)
-        this.log.info({ project: projectId, ticket: ticket.id }, 'worktree of done ticket removed')
-      } else {
-        kept.add(ticket.id)
-        if (!this.#reported.has(worktree.dir)) {
-          this.#reported.add(worktree.dir)
-          this.log.warn(
-            { project: projectId, ticket: ticket.id, dir: worktree.dir },
-            'worktree of done ticket kept: uncommitted changes',
+      try {
+        if (!ticket) {
+          await this.previews.removeState(projectId, worktree.ticketId)
+          await this.workspaces.removeWorktree(projectId, worktree.dir, {
+            force: true,
+            deleteBranch: true,
+          })
+          removed++
+          this.log.info({ project: projectId, dir: worktree.dir }, 'orphan worktree removed')
+        } else if (!unused(ticket)) {
+          kept.add(ticket.id)
+        } else if (await this.workspaces.removeWorktree(projectId, worktree.dir, { force })) {
+          removed++
+          this.#reported.delete(worktree.dir)
+          this.log.info(
+            { project: projectId, ticket: ticket.id },
+            'worktree of done ticket removed',
           )
+        } else {
+          kept.add(ticket.id)
+          if (!this.#reported.has(worktree.dir)) {
+            this.#reported.add(worktree.dir)
+            this.log.warn(
+              { project: projectId, ticket: ticket.id, dir: worktree.dir },
+              'worktree of done ticket kept: uncommitted changes',
+            )
+          }
         }
+      } catch (error) {
+        failure ??= error as Error
+        kept.add(worktree.ticketId)
+        this.log.error(
+          { err: error, project: projectId, dir: worktree.dir },
+          'worktree not removed',
+        )
       }
     }
 
@@ -157,7 +186,7 @@ export class WorktreeCleaner {
       await this.previews.removeState(projectId, ticketId)
       this.log.info({ project: projectId, ticket: ticketId }, 'preview state removed')
     }
-    return removed
+    return { removed, error: failure }
   }
 
   /** Archived or in Done for long enough, with no agent nor preview running. */
@@ -173,7 +202,9 @@ export class WorktreeCleaner {
 
   async #removeDeleted(projectId: string, ticketId: TicketId) {
     try {
+      // Agents and preview stop first: a server still running would write in the folder again.
       await this.runs.stopTicket(projectId, ticketId)
+      await this.previews.removeState(projectId, ticketId)
       for (const worktree of await this.workspaces.ticketWorktrees(projectId)) {
         if (worktree.ticketId !== ticketId) continue
         await this.workspaces.removeWorktree(projectId, worktree.dir, {
@@ -181,7 +212,6 @@ export class WorktreeCleaner {
           deleteBranch: true,
         })
       }
-      await this.previews.removeState(projectId, ticketId)
     } catch (error) {
       this.log.error({ err: error, project: projectId, ticket: ticketId }, 'worktree not removed')
     }
