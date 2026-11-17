@@ -1,6 +1,12 @@
 import { Gitlab, type JobSchema } from '@gitbeaker/rest'
 import type { CiCheck, CiCheckState, PullRequestState } from '@kanbrigade/shared'
-import type { ArtifactRef, ForgeClient, PullRequestInfo, RepoTarget } from './forge-client.js'
+import type {
+  ArtifactRef,
+  ForgeAccount,
+  ForgeClient,
+  PullRequestInfo,
+  RepoTarget,
+} from './forge-client.js'
 
 type GitlabApi = InstanceType<typeof Gitlab<false>>
 type Job = JobSchema
@@ -87,9 +93,25 @@ export class GitLabClient implements ForgeClient {
 }
 
 /** Account of the token: validates the token. */
-export async function gitlabLogin(host: string, token: string): Promise<string> {
+export async function gitlabAccount(host: string, token: string): Promise<ForgeAccount> {
   const api = new Gitlab({ host: host.replace(/\/+$/, ''), token, queryTimeout: 15_000 })
-  return (await api.Users.showCurrentUser()).username
+  return gitlabIdentity(await api.Users.showCurrentUser())
+}
+
+/** Commit identity of a GitLab account: its name (or username) and its commit email. */
+export function gitlabIdentity(user: {
+  username: string
+  name?: string | null
+  commit_email?: string | null
+  public_email?: string | null
+  email?: string | null
+}): ForgeAccount {
+  return {
+    login: user.username,
+    name: user.name?.trim() || user.username,
+    email:
+      user.commit_email?.trim() || user.public_email?.trim() || user.email?.trim() || undefined,
+  }
 }
 
 function jobState(job: Job): CiCheckState {

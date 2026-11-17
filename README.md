@@ -171,7 +171,12 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
    commits (`GIT_AUTHOR_*` and `GIT_COMMITTER_*` in their environment; empty: the server’s git
    configuration), message format (Conventional Commits, gitmoji, both, or the repository’s) and
    language of the commits and of the PR title and description (English by default). The profiles
-   that push the branch get the format and the language in their system prompt.
+   that push the branch get the format and the language in their system prompt. Each user’s empty
+   name and email are filled from the account of their forge token (GitHub first, then GitLab)
+   whenever the tokens are checked (opening the settings, saving a token, a `gh`/`glab` login):
+   GitHub’s profile name (or login) and public email (or the `<id>+<login>@users.noreply.github.com`
+   address), GitLab’s name (or username) and commit, public or primary email. A value typed is never
+   overwritten; a field cleared is filled again at the next check.
 8. **Agent profiles** (Settings › Agents): what an agent does, whatever the column that starts it.
    A profile has a name, an id, an access to the repository (read only, read and commands, write:
    enforced by Kanbrigade's ACP permissions and by the harness's plan or read-only mode), the
@@ -563,7 +568,8 @@ if the SSO supports the RP-initiated logout), then set:
 The agents use the credentials and tools of the user running the server:
 
 - `npm` and access to the npm registry, to install the harnesses;
-- a git identity: Settings › Commits and PRs, otherwise `git config --global user.name/user.email`;
+- a git identity: Settings › Commits and PRs, filled from the forge account of the GitHub or GitLab
+  token, otherwise `git config --global user.name/user.email`;
 - `gh` or `glab` logged in (Settings › Forges and CI): the dev agent opens the PRs with it, and
   git uses it to clone and push. There is no SSH key: SSH URLs of github.com and of the GitLab
   instance are switched to HTTPS;

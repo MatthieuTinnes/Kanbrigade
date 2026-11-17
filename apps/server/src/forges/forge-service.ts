@@ -14,11 +14,13 @@ import {
   type JobStatus,
   type Project,
   DEFAULT_USER_ID,
+  type GitSettings,
   type Settings,
   type Ticket,
   type TicketForgeStatus,
 } from '@kanbrigade/shared'
 import { and, eq } from 'drizzle-orm'
+import { z } from 'zod'
 import type { FastifyBaseLogger } from 'fastify'
 import type { Accounts, CliAccount } from '../accounts/accounts.js'
 import type { Db } from '../db/client.js'
@@ -41,12 +43,13 @@ import {
   ForgeError,
   parseRepoUrl,
   resolveRepoTarget,
+  type ForgeAccount,
   type ForgeClient,
   type PullRequestInfo,
   type RepoTarget,
 } from './forge-client.js'
-import { GitHubClient, githubLogin } from './github.js'
-import { GitLabClient, gitlabLogin } from './gitlab.js'
+import { GitHubClient, githubAccount } from './github.js'
+import { GitLabClient, gitlabAccount } from './gitlab.js'
 import { gitlabInstance } from './gitlab-instance.js'
 import {
   createGithubRepository,
@@ -64,6 +67,12 @@ export type ForgeConnector = (
   settings: ForgeSettings,
   account: CliAccount,
 ) => Promise<ForgeClient>
+
+/** Reads the account of a forge token (`host`: the GitLab instance); replaced by a fake in tests. */
+type ForgeAccountReader = (forge: ForgeKind, token: string, host: string) => Promise<ForgeAccount>
+
+const readForgeAccount: ForgeAccountReader = (forge, token, host) =>
+  forge === 'github' ? githubAccount(token) : gitlabAccount(host, token)
 
 /** A user's forge settings. */
 type ForgeSettings = Pick<Settings, 'githubToken' | 'gitlabUrl' | 'gitlabToken'>
@@ -121,6 +130,7 @@ export class ForgeService {
     private readonly apksDir: string,
     private readonly log: FastifyBaseLogger,
     private readonly connect: ForgeConnector = connectForge,
+    private readonly readAccount: ForgeAccountReader = readForgeAccount,
   ) {
     events.subscribe((event) => {
       if (event.type === 'pr.created') {
@@ -269,7 +279,8 @@ export class ForgeService {
 
   /**
    * Forge tokens of a user and state of their `gh`/`glab` login. `force`: reloads the CLI
-   * tokens instead of the ones kept for a few minutes.
+   * tokens instead of the ones kept for a few minutes. The empty commit identity fields of the
+   * user are filled from the account of the first valid token (GitHub, then GitLab).
    */
   async tokenStatus(userId: string, force = false): Promise<ForgeTokenStatus[]> {
     if (force) forgetCliTokens()
@@ -279,34 +290,57 @@ export class ForgeService {
       forge: ForgeKind,
       host: string,
       credentials: { token: string; source: ForgeTokenStatus['source'] } | undefined,
-      login: (token: string) => Promise<string>,
-    ): Promise<ForgeTokenStatus> => {
+      apiUrl: string,
+    ): Promise<{ status: ForgeTokenStatus; account?: ForgeAccount }> => {
       const cli: ForgeCliState = !(await cliInstalled(FORGE_CLIS[forge].command))
         ? 'absent'
         : (await forgeCliToken(forge, host, account))
           ? 'connected'
           : 'disconnected'
       const base = { forge, cli, cliHost: host }
-      if (!credentials) return { ...base, ok: false, error: 'Aucun jeton' }
+      if (!credentials) return { status: { ...base, ok: false, error: 'Aucun jeton' } }
       try {
+        const account = await this.readAccount(forge, credentials.token, apiUrl)
         return {
-          ...base,
-          source: credentials.source,
-          ok: true,
-          login: await login(credentials.token),
+          status: { ...base, source: credentials.source, ok: true, login: account.login },
+          account,
         }
       } catch (error) {
-        return { ...base, source: credentials.source, ok: false, error: describe(error) }
+        return {
+          status: { ...base, source: credentials.source, ok: false, error: describe(error) },
+        }
       }
     }
     const gitlabUrl = gitlabInstance(settings)
     const gitlabHost = new URL(gitlabUrl).host
-    return Promise.all([
-      check('github', 'github.com', await githubCredentials(settings, account), githubLogin),
-      check('gitlab', gitlabHost, await gitlabCredentials(settings, gitlabHost, account), (token) =>
-        gitlabLogin(gitlabUrl, token),
+    const results = await Promise.all([
+      check('github', 'github.com', await githubCredentials(settings, account), ''),
+      check(
+        'gitlab',
+        gitlabHost,
+        await gitlabCredentials(settings, gitlabHost, account),
+        gitlabUrl,
       ),
     ])
+    const forgeAccount = results.find((result) => result.account)?.account
+    if (forgeAccount) this.#fillGitIdentity(userId, forgeAccount)
+    return results.map((result) => result.status)
+  }
+
+  /** Writes the forge account's name and email in the user's empty commit identity fields. */
+  #fillGitIdentity(userId: string, account: ForgeAccount) {
+    const git = this.settings.forUser(userId).git
+    const fill: Partial<GitSettings> = {}
+    if (!git.userName && account.name.trim()) fill.userName = account.name.trim()
+    const email = account.email?.trim()
+    if (!git.userEmail && email && z.email().safeParse(email).success) fill.userEmail = email
+    if (Object.keys(fill).length === 0) return
+    try {
+      this.settings.update(userId, { git: { ...git, ...fill } }, { admin: false })
+      this.log.info({ userId, fields: Object.keys(fill) }, 'git identity filled from the forge')
+    } catch (error) {
+      this.log.warn({ err: error, userId }, 'git identity fill failed')
+    }
   }
 
   // ── Regular polling ─────────────────────────────────────────────────────

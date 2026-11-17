@@ -28,7 +28,15 @@ export interface ForgeClient {
   downloadArtifact(artifact: ArtifactRef): Promise<Uint8Array>
 }
 
-/** Repository on a forge: `github.com` + `me/notebook`, `gitlab.example.com` + `group/sub/proj`. */
+/** Account of a forge token, with the commit identity it suggests. */
+export interface ForgeAccount {
+  login: string
+  name: string
+  /** Missing when the forge exposes no address. */
+  email?: string
+}
+
+/** Repository on a forge:`github.com` + `me/notebook`, `gitlab.example.com` + `group/sub/proj`. */
 export interface RepoTarget {
   forge: Exclude<Forge, 'other'>
   host: string

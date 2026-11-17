@@ -3,6 +3,7 @@ import type { CiCheck, CiCheckState } from '@kanbrigade/shared'
 import {
   ForgeError,
   type ArtifactRef,
+  type ForgeAccount,
   type ForgeClient,
   type PullRequestInfo,
   type RepoTarget,
@@ -113,13 +114,31 @@ export class GitHubClient implements ForgeClient {
 }
 
 /** Account of the token: validates the token. */
-export async function githubLogin(token: string): Promise<string> {
+export async function githubAccount(token: string): Promise<ForgeAccount> {
   const octokit = new Octokit({
     auth: token,
     userAgent: 'kanbrigade',
     request: { timeout: 15_000 },
   })
-  return (await octokit.rest.users.getAuthenticated()).data.login
+  return githubIdentity((await octokit.rest.users.getAuthenticated()).data)
+}
+
+/**
+ * Commit identity of a GitHub account: its profile name (or login) and its public email, or
+ * else the noreply address GitHub ties to the account (`/user/emails` needs the `user:email`
+ * scope).
+ */
+export function githubIdentity(user: {
+  id: number
+  login: string
+  name?: string | null
+  email?: string | null
+}): ForgeAccount {
+  return {
+    login: user.login,
+    name: user.name?.trim() || user.login,
+    email: user.email?.trim() || `${user.id}+${user.login}@users.noreply.github.com`,
+  }
 }
 
 function checkRunState(status: string, conclusion: string | null): CiCheckState {

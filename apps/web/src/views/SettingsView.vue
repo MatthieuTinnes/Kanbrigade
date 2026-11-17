@@ -66,8 +66,16 @@ watch(
     if (!settings) return
     // Changed elsewhere (by the chat agent, say) while being edited: the edits stay.
     const editing = form.value !== undefined && JSON.stringify(form.value) !== original.value
+    const previous = original.value ? (JSON.parse(original.value) as PublicSettings) : undefined
     original.value = JSON.stringify(settings)
     if (!keepForm && !editing) form.value = structuredClone(toRaw(settings))
+    else if (form.value && previous) {
+      // The commit identity filled by the server from the forge account (after a token check)
+      // replaces the fields left untouched, so that saving the form doesn't clear it.
+      for (const key of ['userName', 'userEmail'] as const) {
+        if (form.value.git[key] === previous.git[key]) form.value.git[key] = settings.git[key]
+      }
+    }
   },
   // Sync: runs while `keepForm` is still set.
   { immediate: true, flush: 'sync' },
