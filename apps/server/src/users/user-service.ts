@@ -49,6 +49,7 @@ export class UserService {
         role: row.role,
         createdAt: row.createdAt,
         lastLoginAt: row.lastLoginAt,
+        lastSeenAt: row.lastSeenAt,
         disabled: row.disabled,
         projectCount: counts.get(row.id) ?? 0,
       }))

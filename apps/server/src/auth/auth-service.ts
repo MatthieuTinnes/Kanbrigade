@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { DEFAULT_USER_ID, type AuthError, type User } from '@kanbrigade/shared'
-import { and, eq, gt, lte } from 'drizzle-orm'
+import { and, eq, gt, isNull, lt, lte, or } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
 import type { Db } from '../db/client.js'
 import { sessions, users } from '../db/schema.js'
@@ -100,6 +100,9 @@ export function safeRedirect(path: string | undefined): string {
   return path
 }
 
+/** Minimum delay between two writes of a user's `lastSeenAt`. */
+const LAST_SEEN_INTERVAL_MS = 5 * 60 * 1000
+
 const toUser = (row: typeof users.$inferSelect): User => ({
   id: row.id,
   login: row.login,
@@ -108,6 +111,7 @@ const toUser = (row: typeof users.$inferSelect): User => ({
   role: row.role,
   createdAt: row.createdAt,
   lastLoginAt: row.lastLoginAt,
+  lastSeenAt: row.lastSeenAt,
 })
 
 /**
@@ -161,7 +165,23 @@ export class AuthService {
         ),
       )
       .get()
-    return row ? toUser(row.user) : null
+    if (!row) return null
+    this.#touch(row.user)
+    return toUser(row.user)
+  }
+
+  /** Records the user's activity, at most once per `LAST_SEEN_INTERVAL_MS`. */
+  #touch(row: typeof users.$inferSelect): void {
+    const now = Date.now()
+    const stale = new Date(now - LAST_SEEN_INTERVAL_MS).toISOString()
+    if (row.lastSeenAt && row.lastSeenAt >= stale) return
+    const seenAt = new Date(now).toISOString()
+    this.db
+      .update(users)
+      .set({ lastSeenAt: seenAt })
+      .where(and(eq(users.id, row.id), or(isNull(users.lastSeenAt), lt(users.lastSeenAt, stale))))
+      .run()
+    row.lastSeenAt = seenAt
   }
 
   #default(): User {
@@ -273,6 +293,7 @@ export class AuthService {
       email: profile.email,
       role: profile.role,
       lastLoginAt: now,
+      lastSeenAt: now,
     }
     const identityOf = { issuer: identity.issuer, subject: identity.subject }
     const known = this.db

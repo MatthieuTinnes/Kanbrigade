@@ -16,6 +16,7 @@ export const User = z.object({
   role: UserRole,
   createdAt: z.string(),
   lastLoginAt: z.string().nullable(),
+  lastSeenAt: z.string().nullable(),
 })
 export type User = z.infer<typeof User>
 

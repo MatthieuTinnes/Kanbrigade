@@ -545,7 +545,7 @@ if the SSO supports the RP-initiated logout), then set:
   Chromium). **Only the admins install, update and remove them**; every user logs their own
   account in. A project enabling mise or the Android SDK still installs it with its first agent.
 - **Administration** (Users page, admins only): the users with their role, projects and last
-  login. Since the accounts come from the SSO, an admin can **disable** a user (login refused,
+  activity (the last login shows in the tooltip). Since the accounts come from the SSO, an admin can **disable** a user (login refused,
   sessions closed, agents stopped, queued runs held; projects and settings kept) and enable
   them again, or **delete** them with everything they own: projects and their files, settings,
   skills, HOME with their harness and forge logins (their repositories on the forges are not
