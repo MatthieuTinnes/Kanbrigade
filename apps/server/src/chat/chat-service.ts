@@ -475,12 +475,17 @@ export class ChatService {
     for (const id of [...this.#agents.keys()]) this.#stop(id)
   }
 
-  /** A conversation's agent runs on the harness, or is starting. */
   /** Conversations whose agent process is open. */
   openSessions(): number {
     return this.#agents.size
   }
 
+  /** Project of each conversation whose agent process is open (one entry per conversation). */
+  openSessionProjects(): string[] {
+    return [...this.#agents.values()].map((agent) => agent.projectId)
+  }
+
+  /** A conversation's agent runs on the harness, or is starting. */
   usesHarness(agent: HarnessId): boolean {
     const ids = new Set([...this.#agents.keys(), ...this.#turns.keys()])
     return [...ids].some((id) => this.#exists(id) && this.#row(id).agent === agent)

@@ -287,6 +287,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     config,
     settings,
     projects,
+    users,
     tickets,
     workspaces,
     runs,

@@ -9,6 +9,7 @@ import {
   type Preview,
   type Project,
   type Ticket,
+  type UserSummary,
 } from '@kanbrigade/shared'
 import type { FastifyBaseLogger } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -31,6 +32,8 @@ const project = {
   defaultBranch: 'main',
   workflow: DEFAULT_WORKFLOW,
 } as Project
+// Owned by a user who no longer exists, with nothing on disk.
+const other = { ...project, id: 'p2', name: 'Projet 2' } as Project
 const ticket = (id: number, status: Ticket['status']) =>
   ({
     id,
@@ -74,18 +77,34 @@ beforeAll(async () => {
       internalUrl: 'http://127.0.0.1:3000',
     },
     settings: { instance: () => ({ parallelism: 3 }) as never },
-    projects: { list: () => [project] },
+    projects: {
+      list: () => [project, other],
+      ownerOf: (id) => ({ p1: 'alice', p2: 'gone' })[id],
+    },
+    users: {
+      list: () => [{ id: 'alice', login: 'alice', name: 'Alice' }] as UserSummary[],
+    },
     tickets: { list: async () => tickets },
     workspaces,
     runs: {
       list: (filter) =>
-        [{ projectId: 'p1', ticketId: 4, status: 'running' }].filter(
-          (r) => filter?.ticketId === undefined || r.ticketId === filter.ticketId,
+        [
+          { projectId: 'p1', ticketId: 4, status: 'running' },
+          { projectId: 'p2', ticketId: 1, status: 'queued' },
+          { projectId: 'p2', ticketId: 2, status: 'waiting_input' },
+        ].filter(
+          (r) =>
+            (filter?.projectId === undefined || r.projectId === filter.projectId) &&
+            (filter?.ticketId === undefined || r.ticketId === filter.ticketId),
         ) as AgentRun[],
     },
-    chat: { openSessions: () => 1 },
+    chat: { openSessions: () => 2, openSessionProjects: () => ['p1', 'p2'] },
     previews: {
-      list: () => [],
+      list: () =>
+        [
+          { projectId: 'p2', ticketId: 1, status: 'running' },
+          { projectId: 'p1', ticketId: 2, status: 'stopped' },
+        ] as Preview[],
       get: (projectId, ticketId) => ({ projectId, ticketId, status: 'stopped' }) as Preview,
     },
     browser: { stats: () => ({ running: false, tabs: 0 }) },
@@ -117,7 +136,28 @@ describe('SystemService', () => {
     const report = SystemReport.parse(await system.report())
     expect(report.storage).toBeNull()
     expect(report.volumes[0]).toMatchObject({ role: 'data', path: dataDir })
-    expect(report.activity.runs).toEqual({ running: 1, queued: 0, waitingInput: 0, parallelism: 3 })
+    expect(report.activity.runs).toEqual({ running: 1, queued: 1, waitingInput: 1, parallelism: 3 })
+    expect(report.activity.previews).toBe(1)
+    expect(report.activity.users).toEqual([
+      {
+        userId: 'alice',
+        name: 'Alice',
+        running: 1,
+        queued: 0,
+        waitingInput: 0,
+        previews: 0,
+        chatSessions: 1,
+      },
+      {
+        userId: 'gone',
+        name: 'gone',
+        running: 0,
+        queued: 1,
+        waitingInput: 1,
+        previews: 1,
+        chatSessions: 1,
+      },
+    ])
     expect(report.tools).toEqual([
       expect.objectContaining({ key: 'devTool:android-sdk', sizeBytes: 42 }),
     ])
@@ -132,7 +172,12 @@ describe('SystemService', () => {
     expect(bytes.other).toBeGreaterThanOrEqual(MB)
     expect(scan.categories.find((c) => c.id === 'other')!.entries[0]!.name).toBe('kanbrigade.db')
 
-    const [usage] = scan.projects
+    const usage = scan.projects.find((p) => p.projectId === 'p1')
+    expect(usage?.userId).toBe('alice')
+    expect(scan.projects.find((p) => p.projectId === 'p2')).toMatchObject({
+      userId: 'gone',
+      totalBytes: 0,
+    })
     const states = Object.fromEntries(usage!.worktrees.map((w) => [w.ticketId, w]))
     expect(states[1]).toMatchObject({ state: 'open', column: 'dev' })
     expect(states[2]).toMatchObject({ state: 'done', dirty: false })
@@ -142,6 +187,21 @@ describe('SystemService', () => {
     // Done and orphan worktrees: tickets 2 and 3.
     expect(usage!.reclaimableBytes).toBeGreaterThanOrEqual(5 * MB)
     expect(usage!.reclaimableBytes).toBeLessThan(6 * MB)
+
+    expect(scan.users).toEqual([
+      {
+        userId: 'alice',
+        name: 'Alice',
+        projectCount: 1,
+        repoBytes: usage!.repoBytes,
+        worktreeBytes: usage!.worktreeBytes,
+        previewBytes: usage!.previewBytes,
+        apkBytes: usage!.apkBytes,
+        totalBytes: usage!.totalBytes,
+        reclaimableBytes: usage!.reclaimableBytes,
+      },
+      expect.objectContaining({ userId: 'gone', name: 'gone', projectCount: 1, totalBytes: 0 }),
+    ])
 
     expect((await system.report()).storage).toEqual(scan)
   })

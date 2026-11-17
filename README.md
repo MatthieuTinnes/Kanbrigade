@@ -470,6 +470,11 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
       and why each one is still there. Measuring walks the whole tree with `du` (seconds on a big
       volume): it runs the first time the page opens, then only on “Measure again”, and the result
       is kept in memory until the next restart.
+    - In multi-user mode, _By project_ and the largest worktrees show each project's owner, and only
+      the admin's own projects and tickets link to their board (another user's board stays out of
+      reach). _By user_ sums each user's projects (count, clone, worktrees, previews, APKs, total,
+      reclaimable) and shows their current activity (runs running, queued and waiting for an
+      answer, active previews, open chats), the activity even before the first scan.
     - _Reclaimable_ and _Clean up…_: the worktrees of done tickets the hourly cleanup has not removed
       yet (less than an hour in Done, or uncommitted changes) and those of deleted tickets.
       _Clean up…_ removes them right away, uncommitted changes included, with their virtualenvs; the

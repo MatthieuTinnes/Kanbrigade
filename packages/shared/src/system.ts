@@ -67,6 +67,8 @@ export type WorktreeUsage = z.infer<typeof WorktreeUsage>
 export const ProjectUsage = z.object({
   projectId: z.string(),
   name: z.string(),
+  /** Id of the user who owns the project. */
+  userId: z.string(),
   repoBytes: z.number(),
   worktreeBytes: z.number(),
   previewBytes: z.number(),
@@ -78,6 +80,21 @@ export const ProjectUsage = z.object({
 })
 export type ProjectUsage = z.infer<typeof ProjectUsage>
 
+/** A user's projects summed up (the sums of their `ProjectUsage`s). */
+export const UserUsage = z.object({
+  userId: z.string(),
+  /** Name or login of the user; the id when the user no longer exists. */
+  name: z.string(),
+  projectCount: z.number(),
+  repoBytes: z.number(),
+  worktreeBytes: z.number(),
+  previewBytes: z.number(),
+  apkBytes: z.number(),
+  totalBytes: z.number(),
+  reclaimableBytes: z.number(),
+})
+export type UserUsage = z.infer<typeof UserUsage>
+
 /** Sizes measured on disk: walking `DATA_DIR` takes seconds, so the result is kept. */
 export const StorageScan = z.object({
   scannedAt: z.iso.datetime(),
@@ -85,6 +102,8 @@ export const StorageScan = z.object({
   totalBytes: z.number(),
   categories: z.array(StorageCategory),
   projects: z.array(ProjectUsage),
+  /** By owner, largest first. */
+  users: z.array(UserUsage),
 })
 export type StorageScan = z.infer<typeof StorageScan>
 
@@ -112,6 +131,21 @@ export const JobStatus = z.object({
 })
 export type JobStatus = z.infer<typeof JobStatus>
 
+/** What a user's projects are doing right now. */
+export const UserActivity = z.object({
+  userId: z.string(),
+  /** Name or login of the user; the id when the user no longer exists. */
+  name: z.string(),
+  running: z.number(),
+  queued: z.number(),
+  waitingInput: z.number(),
+  /** Previews not stopped. */
+  previews: z.number(),
+  /** Chat agents whose process is open. */
+  chatSessions: z.number(),
+})
+export type UserActivity = z.infer<typeof UserActivity>
+
 export const SystemActivity = z.object({
   runs: z.object({
     running: z.number(),
@@ -125,6 +159,8 @@ export const SystemActivity = z.object({
   browser: z.object({ running: z.boolean(), tabs: z.number() }),
   forgePolling: JobStatus.extend({ tracked: z.number() }),
   cleanup: JobStatus.extend({ removed: z.number() }),
+  /** Users with projects or activity, by name. */
+  users: z.array(UserActivity),
 })
 export type SystemActivity = z.infer<typeof SystemActivity>
 

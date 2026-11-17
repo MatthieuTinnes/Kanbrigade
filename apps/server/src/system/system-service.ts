@@ -3,6 +3,7 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { cpus, freemem, loadavg, totalmem } from 'node:os'
 import { join } from 'node:path'
 import {
+  DEFAULT_USER_ID,
   StorageCategoryId,
   type DiskVolume,
   type ProjectUsage,
@@ -13,6 +14,8 @@ import {
   type SystemReport,
   type SystemTool,
   type Ticket,
+  type UserActivity,
+  type UserUsage,
   type WorktreeUsage,
 } from '@kanbrigade/shared'
 import type { FastifyBaseLogger } from 'fastify'
@@ -33,6 +36,7 @@ import type { RunService } from '../runs/run-service.js'
 import { VERSION } from '../lib/version.js'
 import type { SettingsService } from '../settings/settings-service.js'
 import type { TicketService } from '../tickets/ticket-service.js'
+import type { UserService } from '../users/user-service.js'
 import { fileSize, folderSizes, volumeUsage } from './disk-usage.js'
 
 /** Top-level folders of `DATA_DIR` with a category of their own; the rest is "other". */
@@ -51,11 +55,12 @@ const MAX_ENTRIES = 8
 export interface SystemDeps {
   config: Pick<Config, 'dataDir' | 'toolsDir' | 'dbFile' | 'migrationsDir' | 'internalUrl'>
   settings: Pick<SettingsService, 'instance'>
-  projects: Pick<ProjectService, 'list'>
+  projects: Pick<ProjectService, 'list' | 'ownerOf'>
+  users: Pick<UserService, 'list'>
   tickets: Pick<TicketService, 'list'>
   workspaces: Pick<Workspaces, 'ticketWorktrees' | 'status'>
   runs: Pick<RunService, 'list'>
-  chat: Pick<ChatService, 'openSessions'>
+  chat: Pick<ChatService, 'openSessions' | 'openSessionProjects'>
   previews: Pick<PreviewService, 'list' | 'get'>
   browser: Pick<BrowserService, 'stats'>
   forge: Pick<ForgeService, 'pollStatus'>
@@ -147,9 +152,11 @@ export class SystemService {
 
     const projects: ProjectUsage[] = []
     for (const project of this.deps.projects.list()) {
-      projects.push(await this.#projectUsage(project.id, project.name, sizes))
+      const userId = this.deps.projects.ownerOf(project.id) ?? DEFAULT_USER_ID
+      projects.push(await this.#projectUsage(project.id, project.name, userId, sizes))
     }
     projects.sort((a, b) => b.totalBytes - a.totalBytes)
+    const users = this.#userUsage(projects)
 
     const all = [...categories.values()]
     return {
@@ -158,12 +165,50 @@ export class SystemService {
       totalBytes: all.reduce((sum, c) => sum + c.bytes, 0),
       categories: all,
       projects,
+      users,
     }
+  }
+
+  /** Sums each owner's projects, largest first. */
+  #userUsage(projects: ProjectUsage[]): UserUsage[] {
+    const names = this.#userNames()
+    const users = new Map<string, UserUsage>()
+    for (const p of projects) {
+      let user = users.get(p.userId)
+      if (!user) {
+        user = {
+          userId: p.userId,
+          name: names.get(p.userId) ?? p.userId,
+          projectCount: 0,
+          repoBytes: 0,
+          worktreeBytes: 0,
+          previewBytes: 0,
+          apkBytes: 0,
+          totalBytes: 0,
+          reclaimableBytes: 0,
+        }
+        users.set(p.userId, user)
+      }
+      user.projectCount++
+      user.repoBytes += p.repoBytes
+      user.worktreeBytes += p.worktreeBytes
+      user.previewBytes += p.previewBytes
+      user.apkBytes += p.apkBytes
+      user.totalBytes += p.totalBytes
+      user.reclaimableBytes += p.reclaimableBytes
+    }
+    return [...users.values()].sort((a, b) => b.totalBytes - a.totalBytes)
+  }
+
+  /** Display name of each known user (the `default` user may have no row). */
+  #userNames(): Map<string, string> {
+    return new Map(this.deps.users.list().map((u) => [u.id, u.name || u.login || u.id]))
   }
 
   async #projectUsage(
     projectId: string,
     name: string,
+    userId: string,
     sizes: Map<string, number>,
   ): Promise<ProjectUsage> {
     const tickets = new Map<number, Ticket>(
@@ -197,6 +242,7 @@ export class SystemService {
     return {
       projectId,
       name,
+      userId,
       repoBytes,
       worktreeBytes,
       previewBytes,
@@ -261,6 +307,7 @@ export class SystemService {
   #activity(): SystemActivity {
     const runs = this.deps.runs.list({ status: ['queued', 'running', 'waiting_input'] })
     const count = (status: string) => runs.filter((r) => r.status === status).length
+    const previews = this.deps.previews.list().filter((p) => p.status !== 'stopped')
     return {
       runs: {
         running: count('running'),
@@ -269,11 +316,58 @@ export class SystemService {
         parallelism: this.deps.settings.instance().parallelism,
       },
       chatSessions: this.deps.chat.openSessions(),
-      previews: this.deps.previews.list().filter((p) => p.status !== 'stopped').length,
+      previews: previews.length,
       browser: this.deps.browser.stats(),
       forgePolling: this.deps.forge.pollStatus(),
       cleanup: this.deps.cleaner.status(),
+      users: this.#userActivity(runs, previews),
     }
+  }
+
+  /** Activity grouped by the owner of the project, for every user with projects or activity. */
+  #userActivity(
+    runs: { projectId: string; status: string }[],
+    previews: { projectId: string }[],
+  ): UserActivity[] {
+    const names = this.#userNames()
+    const owners = new Map<string, string>()
+    const ownerOf = (projectId: string) => {
+      let owner = owners.get(projectId)
+      if (owner === undefined) {
+        owner = this.deps.projects.ownerOf(projectId) ?? DEFAULT_USER_ID
+        owners.set(projectId, owner)
+      }
+      return owner
+    }
+    const users = new Map<string, UserActivity>()
+    const of = (userId: string) => {
+      let user = users.get(userId)
+      if (!user) {
+        user = {
+          userId,
+          name: names.get(userId) ?? userId,
+          running: 0,
+          queued: 0,
+          waitingInput: 0,
+          previews: 0,
+          chatSessions: 0,
+        }
+        users.set(userId, user)
+      }
+      return user
+    }
+    for (const project of this.deps.projects.list()) of(ownerOf(project.id))
+    for (const run of runs) {
+      const user = of(ownerOf(run.projectId))
+      if (run.status === 'running') user.running++
+      else if (run.status === 'queued') user.queued++
+      else if (run.status === 'waiting_input') user.waitingInput++
+    }
+    for (const preview of previews) of(ownerOf(preview.projectId)).previews++
+    for (const projectId of this.deps.chat.openSessionProjects()) {
+      of(ownerOf(projectId)).chatSessions++
+    }
+    return [...users.values()].sort((a, b) => a.name.localeCompare(b.name))
   }
 
   #tools(): SystemTool[] {
