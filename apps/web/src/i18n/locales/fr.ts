@@ -455,6 +455,7 @@ export const fr = {
   chat: {
     harnessDefault: 'Défaut du harnais',
     projectLabel: 'Projet de la discussion',
+    projectPicker: 'Projet de la discussion : {project}',
     noProject: 'Créez un projet pour discuter avec son agent.',
     starters: {
       refineLabel: 'Préciser #{id}',

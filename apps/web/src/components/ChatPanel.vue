@@ -10,6 +10,7 @@ import ConversationSwitcher from './ConversationSwitcher.vue'
 import MentionTextarea from './MentionTextarea.vue'
 import ModelPicker from './ModelPicker.vue'
 import ProjectBadge from './ProjectBadge.vue'
+import ChatProjectPicker from './ChatProjectPicker.vue'
 import { t } from '@/i18n'
 import { usd } from '@/lib/format'
 import { defaultModelText } from '@/lib/labels'
@@ -593,27 +594,12 @@ defineExpose({ newConversation, selectConversation, startRename, conversation })
           >
             <AppIcon name="plus" :size="16" :stroke-width="2" />
           </button>
-          <span
+          <ChatProjectPicker
             v-if="pickProject && !conversation"
-            class="project-pick project-tint"
-            :style="projectTint"
-          >
-            <ProjectBadge :project-id="projectId" :size="22" />
-            <label :for="`chat-project-${variant}`" class="visually-hidden">{{
-              $t('chat.projectLabel')
-            }}</label>
-            <select
-              :id="`chat-project-${variant}`"
-              :value="projectId"
-              :title="$t('chat.projectLabel')"
-              @change="chooseProject(($event.target as HTMLSelectElement).value)"
-            >
-              <option v-for="p in projects.projects" :key="p.id" :value="p.id">
-                {{ p.name }}
-              </option>
-            </select>
-            <AppIcon name="chevron-down" :size="14" :stroke-width="2" />
-          </span>
+            :id="`chat-project-${variant}`"
+            :project-id="projectId"
+            @update:project-id="chooseProject"
+          />
           <ModelPicker
             v-if="currentAgent"
             :id="`chat-model-${variant}`"
@@ -967,42 +953,6 @@ h1 {
 .attach:hover:not(:disabled) {
   background: var(--surface-subtle);
   color: var(--text);
-}
-.project-pick {
-  position: relative;
-  flex: 0 1 auto;
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 8px 0 4px;
-  border: 1px solid var(--project);
-  border-radius: 999px;
-  background: var(--project-soft);
-  color: var(--project-text);
-}
-.project-pick:focus-within {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-.project-pick select {
-  min-width: 0;
-  max-width: 180px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  appearance: none;
-  cursor: pointer;
-  outline: none;
-}
-.project-pick select option {
-  color: var(--text);
-  background: var(--surface);
 }
 .spacer {
   flex: 1;
