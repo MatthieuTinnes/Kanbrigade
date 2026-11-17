@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { Conversation } from '@kanbrigade/shared'
-import { computed, nextTick, onMounted, onUnmounted, ref, toRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import ConversationActions from './ConversationActions.vue'
 import ConversationRow from './ConversationRow.vue'
+import ProjectBadge from './ProjectBadge.vue'
 import { useConversationSearch } from '@/composables/useConversationSearch'
 import { t } from '@/i18n'
 import { groupConversations, normalize } from '@/lib/conversations'
@@ -11,11 +12,12 @@ import { useChatStore } from '@/stores/chat'
 import { useProjectsStore } from '@/stores/projects'
 
 /**
- * History of a project's conversations: search in titles and messages, filters, sections by date
- * (pinned first), and each line's menu. Side column of the chat page, whole screen on mobile.
+ * History of every project's conversations: the projects shown, search in titles and messages,
+ * filters, sections by date (pinned first) or by project, and each line's menu. Side column of
+ * the chat page, whole screen on mobile.
  */
-const props = defineProps<{ projectId: string; selectedId?: string; mobile?: boolean }>()
-const emit = defineEmits<{ select: [id: string]; create: [] }>()
+const props = defineProps<{ selectedId?: string; mobile?: boolean }>()
+const emit = defineEmits<{ select: [id: string]; create: [projectId?: string] }>()
 
 const chat = useChatStore()
 const projects = useProjectsStore()
@@ -23,16 +25,53 @@ const search = useTemplateRef<HTMLInputElement>('search')
 
 type Filter = 'all' | 'active' | 'tickets'
 const FILTERS: Filter[] = ['all', 'active', 'tickets']
+type Grouping = 'date' | 'project'
+const GROUPING_KEY = 'kanbrigade.chat.grouping'
 
+function readGrouping(): Grouping {
+  try {
+    return localStorage.getItem(GROUPING_KEY) === 'project' ? 'project' : 'date'
+  } catch {
+    return 'date'
+  }
+}
+
+/** Project shown, empty: every project. */
+const scope = defineModel<string>('scope', { default: '' })
 const query = ref('')
 const filter = ref<Filter>('all')
-const matches = useConversationSearch(toRef(props, 'projectId'), query)
+const grouping = ref<Grouping>(readGrouping())
+const matches = useConversationSearch(
+  computed(() => scope.value || undefined),
+  query,
+)
 const renaming = ref<string>()
 const draft = ref('')
 const error = ref<string>()
 
-const project = computed(() => projects.byId(props.projectId))
-const all = computed(() => chat.forProject(props.projectId))
+watch(grouping, (value) => {
+  try {
+    localStorage.setItem(GROUPING_KEY, value)
+  } catch {
+    // Storage unavailable (private browsing): not remembered.
+  }
+})
+
+/** The conversations of the projects the user still has. */
+const everyProject = computed(() => chat.all.filter((c) => projects.byId(c.projectId)))
+const all = computed(() =>
+  scope.value ? everyProject.value.filter((c) => c.projectId === scope.value) : everyProject.value,
+)
+
+/** The projects that have conversations, in the order of the project list. */
+const scopes = computed(() =>
+  projects.projects
+    .map((p) => ({
+      project: p,
+      count: everyProject.value.filter((c) => c.projectId === p.id).length,
+    }))
+    .filter((s) => s.count || s.project.id === scope.value),
+)
 
 function keep(conversation: Conversation): boolean {
   if (filter.value === 'active') return conversation.status !== 'idle'
@@ -54,20 +93,51 @@ const byMessage = computed(() => {
     .map((m) => ({ conversation: chat.conversations[m.conversationId], snippet: m.snippet }))
     .filter(
       (m): m is { conversation: Conversation; snippet: string } =>
-        !!m.conversation && keep(m.conversation),
+        !!m.conversation && projects.byId(m.conversation.projectId) !== undefined,
+    )
+    .filter(
+      (m) => keep(m.conversation) && (!scope.value || m.conversation.projectId === scope.value),
     )
 })
-const groups = computed(() => groupConversations(filtered.value))
+
+interface Section {
+  id: string
+  title: string
+  /** Section of a project: its badge and a button to start a conversation in it. */
+  projectId?: string
+  items: Conversation[]
+}
+
+const sections = computed<Section[]>(() => {
+  if (grouping.value === 'project') {
+    return projects.projects
+      .map((p) => ({
+        id: p.id,
+        title: p.name,
+        projectId: p.id,
+        items: filtered.value.filter((c) => c.projectId === p.id),
+      }))
+      .filter((section) => section.items.length)
+  }
+  return groupConversations(filtered.value).map((group) => ({
+    id: group.id,
+    title: t(`chat.history.groups.${group.id}`),
+    items: group.items,
+  }))
+})
+/** Lines say their project when nothing else does. */
+const showProject = computed(() => !scope.value && grouping.value === 'date')
 const nothing = computed(() =>
-  searching.value ? !byTitle.value.length && !byMessage.value.length : !groups.value.length,
+  searching.value ? !byTitle.value.length && !byMessage.value.length : !sections.value.length,
 )
 
-watch(
-  () => props.projectId,
-  () => {
-    query.value = ''
-    filter.value = 'all'
-  },
+/** Conversations waiting for an answer, other than the one open: the oldest question first. */
+const waiting = computed(() =>
+  all.value.filter((c) => c.status === 'waiting_input' && c.id !== props.selectedId).reverse(),
+)
+
+const subtitle = computed(() =>
+  scope.value ? (projects.byId(scope.value)?.name ?? scope.value) : t('chat.history.everyProject'),
 )
 
 function startRename(conversation: Conversation) {
@@ -127,13 +197,13 @@ defineExpose({ startRename })
     <header class="head">
       <div class="heading">
         <h2>{{ t('chat.history.title') }}</h2>
-        <span class="mono project">{{ project?.name ?? projectId }}</span>
+        <span class="mono project">{{ subtitle }}</span>
       </div>
       <button
         type="button"
         class="btn btn-primary new"
         :aria-label="t('chat.new')"
-        @click="emit('create')"
+        @click="emit('create', scope || undefined)"
       >
         <AppIcon name="plus" :size="16" :stroke-width="2.2" />
         <span v-if="!mobile">{{ t('chat.history.new') }}</span>
@@ -158,16 +228,75 @@ defineExpose({ startRename })
       <kbd v-if="!mobile && !query" class="search-key" aria-hidden="true">/</kbd>
     </div>
 
-    <div class="filters" role="group" :aria-label="t('chat.history.filterLabel')">
+    <div
+      v-if="scopes.length > 1 || scope"
+      class="scopes"
+      role="group"
+      :aria-label="t('chat.history.scopeLabel')"
+    >
+      <button type="button" class="filter" :aria-pressed="!scope" @click="scope = ''">
+        {{ t('chat.history.allProjects') }}
+        <span class="filter-count">{{ everyProject.length }}</span>
+      </button>
       <button
-        v-for="id in FILTERS"
-        :key="id"
+        v-for="s in scopes"
+        :key="s.project.id"
         type="button"
-        class="filter"
-        :aria-pressed="filter === id"
-        @click="filter = id"
+        class="filter scope"
+        :aria-pressed="scope === s.project.id"
+        @click="scope = s.project.id"
       >
-        {{ t(`chat.history.filters.${id}`) }}
+        <ProjectBadge :project-id="s.project.id" :size="18" />
+        <span class="scope-name">{{ s.project.name }}</span>
+        <span class="filter-count">{{ s.count }}</span>
+      </button>
+    </div>
+
+    <div class="filters-line">
+      <div class="filters" role="group" :aria-label="t('chat.history.filterLabel')">
+        <button
+          v-for="id in FILTERS"
+          :key="id"
+          type="button"
+          class="filter"
+          :aria-pressed="filter === id"
+          @click="filter = id"
+        >
+          {{ t(`chat.history.filters.${id}`) }}
+        </button>
+      </div>
+      <div class="grouping" role="group" :aria-label="t('chat.history.groupLabel')">
+        <button
+          type="button"
+          :aria-pressed="grouping === 'date'"
+          :aria-label="t('chat.history.groupByDate')"
+          :title="t('chat.history.groupByDate')"
+          @click="grouping = 'date'"
+        >
+          <AppIcon name="calendar" :size="15" :stroke-width="2" />
+        </button>
+        <button
+          type="button"
+          :aria-pressed="grouping === 'project'"
+          :aria-label="t('chat.history.groupByProject')"
+          :title="t('chat.history.groupByProject')"
+          @click="grouping = 'project'"
+        >
+          <AppIcon name="folder" :size="15" :stroke-width="2" />
+        </button>
+      </div>
+    </div>
+
+    <div v-if="waiting.length && !searching" class="waiting-wrap">
+      <button type="button" class="waiting" @click="emit('select', waiting[0]!.id)">
+        <span class="status-dot waiting_input" aria-hidden="true"></span>
+        <span class="waiting-text">
+          <span class="waiting-title">{{ t('chat.history.waitingTitle', waiting.length) }}</span>
+          <span class="waiting-detail"
+            >{{ projects.byId(waiting[0]!.projectId)?.name }} · {{ waiting[0]!.title }}</span
+          >
+        </span>
+        <AppIcon name="chevron-right" :size="16" :stroke-width="2" />
       </button>
     </div>
 
@@ -185,7 +314,7 @@ defineExpose({ startRename })
                 :aria-current="c.id === selectedId ? 'true' : undefined"
                 @click="emit('select', c.id)"
               >
-                <ConversationRow :conversation="c" />
+                <ConversationRow :conversation="c" :show-project="!scope" />
               </button>
               <ConversationActions :conversation="c" small @rename="renameFound(c)" />
             </div>
@@ -200,16 +329,33 @@ defineExpose({ startRename })
             :class="{ selected: m.conversation.id === selectedId }"
           >
             <button type="button" class="row-main" @click="emit('select', m.conversation.id)">
-              <ConversationRow :conversation="m.conversation" :snippet="m.snippet" />
+              <ConversationRow
+                :conversation="m.conversation"
+                :snippet="m.snippet"
+                :show-project="!scope"
+              />
             </button>
           </div>
         </section>
       </template>
       <template v-else>
-        <section v-for="group in groups" :key="group.id" class="group">
-          <h3>{{ t(`chat.history.groups.${group.id}`) }}</h3>
+        <section v-for="section in sections" :key="section.id" class="group">
+          <h3 :class="{ 'project-head': section.projectId }">
+            <ProjectBadge v-if="section.projectId" :project-id="section.projectId" :size="18" />
+            <span class="group-title">{{ section.title }}</span>
+            <button
+              v-if="section.projectId"
+              type="button"
+              class="group-new"
+              :aria-label="t('chat.history.newIn', { name: section.title })"
+              :title="t('chat.history.newIn', { name: section.title })"
+              @click="emit('create', section.projectId)"
+            >
+              <AppIcon name="plus" :size="14" :stroke-width="2.2" />
+            </button>
+          </h3>
           <div
-            v-for="c in group.items"
+            v-for="c in section.items"
             :key="c.id"
             class="row"
             :class="{ selected: c.id === selectedId, editing: renaming === c.id }"
@@ -236,7 +382,7 @@ defineExpose({ startRename })
                 :aria-current="c.id === selectedId ? 'true' : undefined"
                 @click="emit('select', c.id)"
               >
-                <ConversationRow :conversation="c" />
+                <ConversationRow :conversation="c" :show-project="showProject" />
               </button>
               <ConversationActions :conversation="c" small @rename="startRename(c)" />
             </template>
@@ -315,11 +461,30 @@ h2 {
   right: 22px;
   top: 10px;
 }
+/* One line that scrolls sideways, however many projects: the list keeps its height. */
+.scopes {
+  display: flex;
+  gap: 6px;
+  padding: 0 12px 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+.scopes .filter {
+  flex: 0 0 auto;
+}
+.filters-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 8px;
+}
 .filters {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 0 12px 8px;
 }
 .filter {
   height: 28px;
@@ -336,6 +501,79 @@ h2 {
   background: var(--text);
   color: var(--surface);
 }
+.filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.filter.scope {
+  max-width: 200px;
+  padding-left: 4px;
+}
+.scope-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.filter-count {
+  font-size: 11px;
+  opacity: 0.75;
+}
+.grouping {
+  flex: 0 0 auto;
+  display: flex;
+  padding: 2px;
+  border-radius: var(--radius);
+  background: var(--segmented);
+}
+.grouping button {
+  width: 30px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.grouping button[aria-pressed='true'] {
+  background: var(--segmented-active);
+  color: var(--text);
+}
+.waiting-wrap {
+  padding: 0 12px 8px;
+}
+.waiting {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--surface));
+  border-radius: var(--radius);
+  background: var(--warn-soft);
+  color: var(--warn-text);
+  text-align: left;
+}
+.waiting-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12px;
+}
+.waiting-title {
+  font-weight: 600;
+}
+.waiting-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .list-error {
   margin: 0 16px 8px;
   font-size: 13px;
@@ -350,11 +588,39 @@ h2 {
   margin-top: 6px;
 }
 h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
   margin: 0;
-  padding: 6px 10px 4px;
+  padding: 6px 6px 4px 10px;
   font-size: 12px;
   font-weight: 600;
   color: var(--subtle);
+}
+.group-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.group-new {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.group-new:hover {
+  background: var(--surface-subtle);
+  color: var(--text);
 }
 .row {
   position: relative;
@@ -443,7 +709,15 @@ h3 {
   height: 44px;
   font-size: 15px;
 }
-.mobile .filters {
+.mobile .scopes {
+  padding: 0 16px 8px;
+}
+.mobile .scopes .filter {
+  flex: 0 0 auto;
+  height: 34px;
+}
+.mobile .filters-line,
+.mobile .waiting-wrap {
   padding: 0 16px 8px;
 }
 .mobile .list {

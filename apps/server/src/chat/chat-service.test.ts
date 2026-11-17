@@ -427,6 +427,14 @@ describe('agent de discussion', () => {
       `INSERT INTO projects (id, user_id, name, repo_url, forge, default_agents, status)
        VALUES ('voisin', 'someone-else', 'voisin', '/nowhere', 'other', '{}', 'ready')`,
     ).run()
+    db.prepare(
+      `INSERT INTO conversations (id, project_id, title, agent, mcp_token)
+       VALUES ('foreign', 'voisin', 'FOREIGN chez le voisin', 'claude', 'foreign-token')`,
+    ).run()
+    db.prepare(
+      `INSERT INTO conversation_events (conversation_id, kind, text)
+       VALUES ('foreign', 'user', 'FOREIGN pour partager')`,
+    ).run()
     db.close()
 
     const conversation = await say(id, 'FOREIGN voir @voisin', [], ['voisin'])
@@ -436,6 +444,13 @@ describe('agent de discussion', () => {
     expect(reply.match(/Projet « voisin » introuvable/g)).toHaveLength(2)
     expect((await app.inject({ method: 'GET', url: '/api/projects/voisin' })).statusCode).toBe(404)
     expect((await get<{ id: string }[]>('/api/projects')).map((p) => p.id)).not.toContain('voisin')
+    // Neither the list nor the search of every project shows its conversations.
+    expect((await get<Conversation[]>('/api/conversations')).map((c) => c.id)).toEqual([id])
+    const found = await get<ConversationMatch[]>('/api/conversations/search?q=FOREIGN')
+    expect(found.map((m) => m.conversationId)).toEqual([id])
+    expect(
+      (await app.inject({ method: 'GET', url: '/api/conversations/foreign' })).statusCode,
+    ).toBe(404)
   })
 
   it('renames and pins the conversation without moving it in the history', async () => {

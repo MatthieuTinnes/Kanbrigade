@@ -352,7 +352,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       })
       await api.register(ticketRoutes, { projects, tickets, runs, workspaces })
       await api.register(runRoutes, { runs, projects })
-      await api.register(chatRoutes, { chat })
+      await api.register(chatRoutes, { chat, projects })
       await api.register(settingsRoutes, { settings })
       await api.register(pushRoutes, { push, settings })
       await api.register(harnessRoutes, { harnesses, projects, runs, chat })

@@ -58,11 +58,7 @@ const chat = useChatStore()
 function discuss() {
   const ticketId = props.ticketId
   if (isMobile.value) {
-    void router.push({
-      name: 'chat',
-      params: { projectId: props.projectId },
-      query: { ticket: ticketId },
-    })
+    void router.push({ name: 'chat', query: { project: props.projectId, ticket: ticketId } })
   } else {
     chat.openPanel({ projectId: props.projectId, ticketId })
   }

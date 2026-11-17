@@ -155,11 +155,13 @@ export class ChatService {
 
   // ── Reading ──────────────────────────────────────────────────────────────
 
-  list(projectId: string): Conversation[] {
+  /** Conversations of the projects given, the most recently active first. */
+  list(projectIds: readonly string[]): Conversation[] {
+    if (!projectIds.length) return []
     const rows = this.db
       .select()
       .from(conversations)
-      .where(eq(conversations.projectId, projectId))
+      .where(inArray(conversations.projectId, [...projectIds]))
       .orderBy(desc(conversations.updatedAt))
       .all()
     const counts = this.#ticketCounts(rows.map((r) => r.id))
@@ -185,10 +187,11 @@ export class ChatService {
   }
 
   /**
-   * Conversations of the project whose messages (the user's and the agent's) contain `query`,
-   * most recent first, with the first passage found in each.
+   * Conversations of the projects given whose messages (the user's and the agent's) contain
+   * `query`, most recent first, with the first passage found in each.
    */
-  search(projectId: string, query: string): ConversationMatch[] {
+  search(projectIds: readonly string[], query: string): ConversationMatch[] {
+    if (!projectIds.length) return []
     const needle = query.trim().toLowerCase()
     const pattern = `%${needle.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
     const rows = this.db
@@ -201,7 +204,7 @@ export class ChatService {
       .innerJoin(conversations, eq(conversations.id, conversationEvents.conversationId))
       .where(
         and(
-          eq(conversations.projectId, projectId),
+          inArray(conversations.projectId, [...projectIds]),
           inArray(conversationEvents.kind, ['user', 'text']),
           // LIKE ignores the case of ASCII letters only.
           sql`${conversationEvents.text} like ${pattern} escape '\\'`,

@@ -11,13 +11,43 @@ import {
 } from '@kanbrigade/shared'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
+import { ownedProjects } from '../auth/ownership.js'
 import { ProjectParams } from '../lib/route-params.js'
+import type { ProjectService } from '../projects/project-service.js'
 import type { ChatService } from './chat-service.js'
 
 const Params = z.object({ id: z.string() })
 const EventParams = Params.extend({ eventId: z.coerce.number().int().positive() })
 
-export const chatRoutes: FastifyPluginAsyncZod<{ chat: ChatService }> = async (app, { chat }) => {
+export const chatRoutes: FastifyPluginAsyncZod<{
+  chat: ChatService
+  projects: ProjectService
+}> = async (app, { chat, projects }) => {
+  app.get(
+    '/conversations',
+    {
+      schema: {
+        tags: ['chat'],
+        description: 'The conversations of every project of the user.',
+        response: { 200: z.array(Conversation) },
+      },
+    },
+    (request) => chat.list([...ownedProjects(projects, request)]),
+  )
+
+  app.get(
+    '/conversations/search',
+    {
+      schema: {
+        tags: ['chat'],
+        description: 'Searches the messages of the conversations of every project of the user.',
+        querystring: SearchConversationsQuery,
+        response: { 200: z.array(ConversationMatch) },
+      },
+    },
+    (request) => chat.search([...ownedProjects(projects, request)], request.query.q),
+  )
+
   app.get(
     '/projects/:projectId/conversations',
     {
@@ -27,7 +57,7 @@ export const chatRoutes: FastifyPluginAsyncZod<{ chat: ChatService }> = async (a
         response: { 200: z.array(Conversation) },
       },
     },
-    (request) => chat.list(request.params.projectId),
+    (request) => chat.list([request.params.projectId]),
   )
 
   app.get(
@@ -41,7 +71,7 @@ export const chatRoutes: FastifyPluginAsyncZod<{ chat: ChatService }> = async (a
         response: { 200: z.array(ConversationMatch) },
       },
     },
-    (request) => chat.search(request.params.projectId, request.query.q),
+    (request) => chat.search([request.params.projectId], request.query.q),
   )
 
   app.post(

@@ -560,3 +560,10 @@ kbd,
     display: none;
   }
 }
+
+/* A project's color, set by `projectStyle`: a light tint and a text shade that stay readable in
+   both themes. */
+.project-tint {
+  --project-soft: color-mix(in srgb, var(--project) 16%, var(--surface));
+  --project-text: color-mix(in srgb, var(--project) 55%, var(--text));
+}

@@ -4,8 +4,11 @@ import { useChatStore } from '@/stores/chat'
 
 const DELAY_MS = 250
 
-/** Conversations whose messages contain `query`, searched on the server once the user pauses. */
-export function useConversationSearch(projectId: Ref<string>, query: Ref<string>) {
+/**
+ * Conversations whose messages contain `query`, searched on the server once the user pauses: the
+ * project's, or every project's when `projectId` is undefined.
+ */
+export function useConversationSearch(projectId: Ref<string | undefined>, query: Ref<string>) {
   const chat = useChatStore()
   const matches = ref<ConversationMatch[]>([])
   let timer: ReturnType<typeof setTimeout> | undefined

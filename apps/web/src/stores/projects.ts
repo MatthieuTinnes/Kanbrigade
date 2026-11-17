@@ -7,6 +7,7 @@ import type {
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api/client'
+import { projectHues } from '@/lib/project-color'
 import { useTicketsStore } from './tickets'
 
 const STORAGE_KEY = 'kanbrigade.project'
@@ -40,6 +41,13 @@ export const useProjectsStore = defineStore('projects', () => {
 
   function byId(id: string | undefined) {
     return projects.value.find((p) => p.id === id)
+  }
+
+  const hues = computed(() => projectHues(projects.value))
+
+  /** The project's color, one of the chart series (see `projectStyle`). */
+  function hue(id: string | undefined): number | undefined {
+    return id === undefined ? undefined : hues.value.get(id)
   }
 
   async function fetchAll() {
@@ -86,6 +94,7 @@ export const useProjectsStore = defineStore('projects', () => {
     lastProjectId,
     defaultProjectId,
     byId,
+    hue,
     fetchAll,
     create,
     createRepository,

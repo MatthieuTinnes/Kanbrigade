@@ -1,10 +1,11 @@
 import type { AnswerChatQuestionBody, ChatEvent, Conversation, HarnessId } from '@kanbrigade/shared'
 import { defineStore } from 'pinia'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { api } from '@/api/client'
 
 const PANEL_KEY = 'kanbrigade.chat.panel'
 const ACTIVE_KEY = 'kanbrigade.chat.active'
+const PAGE_PROJECT_KEY = 'kanbrigade.chat.project'
 /** How long a ticket the agent just created or changed stands out on the board. */
 const HIGHLIGHT_MS = 4000
 
@@ -33,10 +34,14 @@ export const useChatStore = defineStore('chat', () => {
   const events = ref<Record<string, ChatEvent[]>>({})
   /** Projects whose conversations are loaded. */
   const loaded = ref<Record<string, boolean>>({})
+  /** The conversations of every project are loaded. */
+  const allLoaded = ref(false)
   /** Side panel open, remembered in this browser. */
   const panelOpen = ref(read(PANEL_KEY, false))
   /** Conversation shown for each project, remembered in this browser. */
   const active = ref<Record<string, string>>(read(ACTIVE_KEY, {}))
+  /** Project of the conversation shown on the chat page, remembered in this browser. */
+  const pageProjectId = ref<string | undefined>(read(PAGE_PROJECT_KEY, undefined))
   /** Ticket to attach to the next message, asked for by « Discuter de ce ticket ». */
   const requestedTicket = ref<{ projectId: string; ticketId: number }>()
   /** Tickets the agent just created or changed: `projet:ticket` → time. */
@@ -44,6 +49,15 @@ export const useChatStore = defineStore('chat', () => {
 
   watch(panelOpen, (value) => write(PANEL_KEY, value))
   watch(active, (value) => write(ACTIVE_KEY, value), { deep: true })
+  watch(pageProjectId, (value) => write(PAGE_PROJECT_KEY, value))
+
+  /** Every project's conversations, the most recently active first. */
+  const all = computed(() =>
+    Object.values(conversations.value).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+  )
+  /** Conversations whose agent is answering or waits for the user, whatever the project. */
+  const running = computed(() => all.value.filter((c) => c.status === 'running'))
+  const waiting = computed(() => all.value.filter((c) => c.status === 'waiting_input'))
 
   function forProject(projectId: string): Conversation[] {
     return Object.values(conversations.value)
@@ -68,7 +82,17 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   async function ensure(projectId: string) {
-    if (!loaded.value[projectId]) await load(projectId)
+    if (!loaded.value[projectId] && !allLoaded.value) await load(projectId)
+  }
+
+  async function loadAll() {
+    const list = await api.listAllConversations()
+    for (const c of list) conversations.value[c.id] = c
+    allLoaded.value = true
+  }
+
+  async function ensureAll() {
+    if (!allLoaded.value) await loadAll()
   }
 
   async function loadEvents(id: string) {
@@ -99,9 +123,12 @@ export const useChatStore = defineStore('chat', () => {
     upsert(await api.updateConversation(id, { pinned }))
   }
 
-  /** Conversations of the project whose messages contain `query`, with the passage found. */
-  function search(projectId: string, query: string) {
-    return api.searchConversations(projectId, query)
+  /**
+   * Conversations whose messages contain `query`, with the passage found: the project's, or
+   * every project's.
+   */
+  function search(projectId: string | undefined, query: string) {
+    return projectId ? api.searchConversations(projectId, query) : api.searchAllConversations(query)
   }
 
   /** Undoes the changes still standing, the most recent first, as the server requires. */
@@ -177,13 +204,20 @@ export const useChatStore = defineStore('chat', () => {
     conversations,
     events,
     loaded,
+    allLoaded,
+    all,
+    running,
+    waiting,
     panelOpen,
+    pageProjectId,
     requestedTicket,
     forProject,
     current,
     select,
     load,
     ensure,
+    loadAll,
+    ensureAll,
     loadEvents,
     create,
     setModel,

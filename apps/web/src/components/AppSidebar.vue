@@ -3,6 +3,7 @@ import type { ProjectSummary } from '@kanbrigade/shared'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, type RouteLocationRaw } from 'vue-router'
 import AppIcon, { type IconName } from './AppIcon.vue'
+import ProjectBadge from './ProjectBadge.vue'
 import { t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useChatStore } from '@/stores/chat'
@@ -56,11 +57,6 @@ function onKeydown(event: KeyboardEvent) {
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
-/** The chat opens as a panel next to the page; its own page has it already. */
-function toggleChat() {
-  if (route.name !== 'chat') chat.panelOpen = !chat.panelOpen
-}
-
 // ── Current project: the page's, else the last one opened ──
 
 const current = computed(() => {
@@ -87,9 +83,16 @@ function switchTarget(p: ProjectSummary): RouteLocationRaw {
 
 const FORGE_LABELS = { github: 'github', gitlab: 'gitlab', other: 'git' }
 
+/** Conversations to get back to from anywhere: those waiting for an answer, then answering. */
+const LIVE_SHOWN = 3
+const liveConversations = computed(() =>
+  [...chat.waiting, ...chat.running].filter((c) => projects.byId(c.projectId)).slice(0, LIVE_SHOWN),
+)
+
 // ── Links, grouped by scope ──
 
 interface NavLink {
+  id?: 'chat'
   to: RouteLocationRaw
   label: string
   /** Full accessible name, with the counters; tooltip of the collapsed menu. */
@@ -143,6 +146,20 @@ const groups = computed<NavGroup[]>(() => {
       id: 'all',
       title: t('sidebar.allProjects'),
       links: [
+        {
+          id: 'chat',
+          to: { name: 'chat' },
+          label: t('sidebar.chats'),
+          title: chat.waiting.length
+            ? t('nav.chatWaiting', { n: chat.waiting.length })
+            : chat.running.length
+              ? t('sidebar.chatsRunning', { n: chat.running.length })
+              : t('sidebar.chats'),
+          icon: 'chat',
+          active: name === 'chat',
+          badge: chat.waiting.length,
+          live: chat.running.length,
+        },
         {
           to: { name: 'questions' },
           label: t('nav.questions'),
@@ -278,49 +295,58 @@ const groups = computed<NavGroup[]>(() => {
           </div>
         </template>
 
-        <RouterLink
-          v-for="link in group.links"
-          :key="link.label"
-          :to="link.to"
-          class="link"
-          :class="{ active: link.active }"
-          :aria-current="link.active ? 'page' : undefined"
-          :aria-label="link.title"
-          :title="collapsed ? link.title : undefined"
-        >
-          <AppIcon :name="link.icon" :size="20" />
-          <template v-if="!collapsed">
-            <span class="link-label" aria-hidden="true">{{ link.label }}</span>
-            <span v-if="link.badge" class="badge" aria-hidden="true">{{ link.badge }}</span>
-            <span v-else-if="link.live" class="live" aria-hidden="true">
-              <span class="live-dot"></span>{{ $t('sidebar.running', { n: link.live }) }}
-            </span>
-            <span v-else-if="link.count !== undefined" class="count" aria-hidden="true">
-              {{ link.count }}
-            </span>
-          </template>
-          <template v-else>
-            <span v-if="link.badge" class="badge" aria-hidden="true">{{ link.badge }}</span>
-            <span v-else-if="link.live" class="live-dot" aria-hidden="true"></span>
-          </template>
-        </RouterLink>
-
-        <button
-          v-if="group.id === 'project' && current"
-          type="button"
-          class="link"
-          :class="{ active: chat.panelOpen || route.name === 'chat' }"
-          :aria-pressed="chat.panelOpen || route.name === 'chat'"
-          :aria-label="$t('nav.chatTitle')"
-          :title="collapsed ? `${$t('nav.chatTitle')} ( c )` : undefined"
-          @click="toggleChat"
-        >
-          <AppIcon name="chat" :size="20" />
-          <template v-if="!collapsed">
-            <span class="link-label" aria-hidden="true">{{ $t('sidebar.chat') }}</span>
-            <kbd aria-hidden="true">c</kbd>
-          </template>
-        </button>
+        <template v-for="link in group.links" :key="link.label">
+          <RouterLink
+            :to="link.to"
+            class="link"
+            :class="{ active: link.active }"
+            :aria-current="link.active ? 'page' : undefined"
+            :aria-label="link.title"
+            :title="collapsed ? link.title : undefined"
+          >
+            <AppIcon :name="link.icon" :size="20" />
+            <template v-if="!collapsed">
+              <span class="link-label" aria-hidden="true">{{ link.label }}</span>
+              <span v-if="link.badge" class="badge" aria-hidden="true">{{ link.badge }}</span>
+              <span v-else-if="link.live" class="live" aria-hidden="true">
+                <span class="live-dot"></span>{{ $t('sidebar.running', { n: link.live }) }}
+              </span>
+              <span v-else-if="link.count !== undefined" class="count" aria-hidden="true">
+                {{ link.count }}
+              </span>
+            </template>
+            <template v-else>
+              <span v-if="link.badge" class="badge" aria-hidden="true">{{ link.badge }}</span>
+              <span v-else-if="link.live" class="live-dot" aria-hidden="true"></span>
+            </template>
+          </RouterLink>
+          <ul
+            v-if="link.id === 'chat' && !collapsed && liveConversations.length"
+            class="sublinks"
+            :aria-label="$t('sidebar.liveChats')"
+          >
+            <li v-for="c in liveConversations" :key="c.id">
+              <RouterLink
+                :to="{ name: 'chat', query: { conversation: c.id } }"
+                class="sublink"
+                :title="c.title"
+              >
+                <ProjectBadge :project-id="c.projectId" :size="16" />
+                <span class="ellipsis sublink-title">{{ c.title }}</span>
+                <span
+                  class="status-dot"
+                  :class="c.status"
+                  role="img"
+                  :aria-label="
+                    c.status === 'waiting_input'
+                      ? $t('chat.history.waiting')
+                      : $t('chat.history.answering')
+                  "
+                ></span>
+              </RouterLink>
+            </li>
+          </ul>
+        </template>
       </div>
 
       <button
@@ -665,6 +691,38 @@ const groups = computed<NavGroup[]>(() => {
 .collapsed .toggle::before {
   left: 8px;
   right: 8px;
+}
+.sublinks {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 2px 0 4px 20px;
+  padding: 0 0 0 12px;
+  border-left: 1px solid var(--rail-border);
+  list-style: none;
+}
+.sublink {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--rail-link);
+  font-size: 13px;
+  text-decoration: none;
+}
+.sublink:hover {
+  background: var(--rail-active);
+  color: #fff;
+}
+.sublink-title {
+  flex: 1;
+}
+/* The project's badge keeps its light tint on the dark rail. */
+.sublink :deep(.project-badge) {
+  --project-soft: color-mix(in srgb, var(--project) 22%, #fff);
+  --project-text: color-mix(in srgb, var(--project) 55%, #16181d);
 }
 kbd {
   padding: 1px 6px;

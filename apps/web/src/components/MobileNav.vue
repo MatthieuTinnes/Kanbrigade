@@ -3,12 +3,14 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AppIcon, { type IconName } from './AppIcon.vue'
+import { useChatStore } from '@/stores/chat'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
 
 const route = useRoute()
 const projects = useProjectsStore()
 const questions = useQuestionsStore()
+const chat = useChatStore()
 const { t } = useI18n()
 
 const links = computed<
@@ -26,13 +28,14 @@ const links = computed<
       active: name === 'board' || name === 'ticket',
     },
     {
-      to: projects.defaultProjectId
-        ? { name: 'chat', params: { projectId: projects.defaultProjectId } }
-        : { name: 'projects' },
+      to: { name: 'chat' },
       label: t('nav.chat'),
-      title: t('nav.chatTitle'),
+      title: chat.waiting.length
+        ? t('nav.chatWaiting', { n: chat.waiting.length })
+        : t('nav.chatTitle'),
       icon: 'chat',
       active: name === 'chat',
+      badge: chat.waiting.length,
     },
     {
       to: { name: 'questions' },

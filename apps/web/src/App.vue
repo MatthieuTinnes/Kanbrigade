@@ -46,7 +46,7 @@ function onKeydown(event: KeyboardEvent) {
   if (route.meta.bare || !chatProjectId.value) return
   event.preventDefault()
   if (isMobile.value) {
-    void router.push({ name: 'chat', params: { projectId: chatProjectId.value } })
+    void router.push({ name: 'chat', query: { project: chatProjectId.value } })
   } else {
     chat.panelOpen = !chat.panelOpen
   }
@@ -56,6 +56,8 @@ onMounted(() => {
   void projects.fetchAll()
   void questions.load()
   void runs.load()
+  // Every project's conversations: the navigation shows those that answer or wait for the user.
+  void chat.ensureAll().catch(() => undefined)
   // The language of the settings replaces the fallback one as soon as it is known.
   void settings.ensure().catch(() => undefined)
   window.addEventListener('keydown', onKeydown)

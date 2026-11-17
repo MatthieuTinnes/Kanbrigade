@@ -9,9 +9,11 @@ import ConversationRow from './ConversationRow.vue'
 import ConversationSwitcher from './ConversationSwitcher.vue'
 import MentionTextarea from './MentionTextarea.vue'
 import ModelPicker from './ModelPicker.vue'
+import ProjectBadge from './ProjectBadge.vue'
 import { t } from '@/i18n'
 import { usd } from '@/lib/format'
 import { defaultModelText } from '@/lib/labels'
+import { projectStyle } from '@/lib/project-color'
 import { useChatStore } from '@/stores/chat'
 import { useHarnessesStore } from '@/stores/harnesses'
 import { useProjectsStore } from '@/stores/projects'
@@ -25,10 +27,12 @@ const props = withDefaults(
     variant?: 'panel' | 'page'
     /** Mobile chat page: a button goes back to the list of conversations. */
     showBack?: boolean
+    /** Chat page of every project: a new conversation picks its project (`update:projectId`). */
+    pickProject?: boolean
   }>(),
-  { variant: 'panel', showBack: false },
+  { variant: 'panel', showBack: false, pickProject: false },
 )
-const emit = defineEmits<{ close: []; back: [] }>()
+const emit = defineEmits<{ close: []; back: []; 'update:projectId': [projectId: string] }>()
 
 const route = useRoute()
 const router = useRouter()
@@ -43,6 +47,7 @@ const input = useTemplateRef<InstanceType<typeof MentionTextarea>>('input')
 const titleInput = useTemplateRef<HTMLInputElement>('titleInput')
 
 const project = computed(() => projects.byId(props.projectId))
+const projectTint = computed(() => projectStyle(projects.hue(props.projectId)))
 /** "New conversation": nothing is created until the first message. */
 const drafting = ref(false)
 const conversation = computed(() => (drafting.value ? undefined : chat.current(props.projectId)))
@@ -103,10 +108,14 @@ const waiting = computed(() => conversation.value?.status === 'waiting_input')
 
 // ── Loading ──
 
+/** The project changes for the conversation being drafted: it stays a draft. */
+let keepDraft = false
+
 watch(
   () => props.projectId,
   async (projectId) => {
-    drafting.value = false
+    if (keepDraft) keepDraft = false
+    else drafting.value = false
     error.value = undefined
     try {
       await Promise.all([
@@ -147,7 +156,13 @@ const contextTicket = computed(() =>
 )
 
 watch(
-  () => [route.name, route.params.projectId, route.params.ticketId, route.query.ticket] as const,
+  () =>
+    [
+      route.name,
+      route.params.projectId ?? route.query.project,
+      route.params.ticketId,
+      route.query.ticket,
+    ] as const,
   ([name, projectId, ticketId, query]) => {
     if (projectId !== props.projectId) return
     const id = name === 'ticket' ? Number(ticketId) : Number(query)
@@ -349,10 +364,21 @@ function newConversation() {
   void nextTick(() => input.value?.focus())
 }
 
+/** Shows a conversation, of this project or (chat page of every project) of another one. */
 function selectConversation(id: string) {
   drafting.value = false
   error.value = undefined
-  chat.select(props.projectId, id)
+  chat.select(chat.conversations[id]?.projectId ?? props.projectId, id)
+}
+
+/** Project of the conversation being drafted, on the chat page of every project. */
+function chooseProject(projectId: string) {
+  if (projectId === props.projectId) return
+  keepDraft = true
+  agent.value = undefined
+  draftModel.value = ''
+  contextTicketId.value = undefined
+  emit('update:projectId', projectId)
 }
 
 function openPage() {
@@ -361,8 +387,10 @@ function openPage() {
   emit('close')
   void router.push({
     name: 'chat',
-    params: { projectId: props.projectId },
-    query: contextTicketId.value ? { ticket: contextTicketId.value } : undefined,
+    query: {
+      project: props.projectId,
+      ...(contextTicketId.value && { ticket: contextTicketId.value }),
+    },
   })
 }
 
@@ -459,7 +487,9 @@ defineExpose({ newConversation, selectConversation, startRename, conversation })
           </template>
         </div>
         <div class="meta-line">
-          <span class="chip chip-mono">{{ project?.name ?? projectId }}</span>
+          <span class="chip chip-mono project-chip project-tint" :style="projectTint">
+            <ProjectBadge :project-id="projectId" :size="16" />{{ project?.name ?? projectId }}
+          </span>
           <span v-for="name in linkedNames" :key="name" class="chip chip-mono chip-info"
             >+ {{ name }}</span
           >
@@ -563,6 +593,27 @@ defineExpose({ newConversation, selectConversation, startRename, conversation })
           >
             <AppIcon name="plus" :size="16" :stroke-width="2" />
           </button>
+          <span
+            v-if="pickProject && !conversation"
+            class="project-pick project-tint"
+            :style="projectTint"
+          >
+            <ProjectBadge :project-id="projectId" :size="22" />
+            <label :for="`chat-project-${variant}`" class="visually-hidden">{{
+              $t('chat.projectLabel')
+            }}</label>
+            <select
+              :id="`chat-project-${variant}`"
+              :value="projectId"
+              :title="$t('chat.projectLabel')"
+              @change="chooseProject(($event.target as HTMLSelectElement).value)"
+            >
+              <option v-for="p in projects.projects" :key="p.id" :value="p.id">
+                {{ p.name }}
+              </option>
+            </select>
+            <AppIcon name="chevron-down" :size="14" :stroke-width="2" />
+          </span>
           <ModelPicker
             v-if="currentAgent"
             :id="`chat-model-${variant}`"
@@ -694,6 +745,14 @@ h1 {
 .meta {
   font-size: 12px;
   color: var(--subtle);
+}
+.project-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 4px;
+  background: var(--project-soft);
+  color: var(--project-text);
 }
 .board-link {
   flex: 0 0 auto;
@@ -908,6 +967,42 @@ h1 {
 .attach:hover:not(:disabled) {
   background: var(--surface-subtle);
   color: var(--text);
+}
+.project-pick {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px 0 4px;
+  border: 1px solid var(--project);
+  border-radius: 999px;
+  background: var(--project-soft);
+  color: var(--project-text);
+}
+.project-pick:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.project-pick select {
+  min-width: 0;
+  max-width: 180px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  appearance: none;
+  cursor: pointer;
+  outline: none;
+}
+.project-pick select option {
+  color: var(--text);
+  background: var(--surface);
 }
 .spacer {
   flex: 1;
