@@ -2,18 +2,21 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   CreateProjectBody,
+  DEFAULT_PROJECT_PREVIEW,
   DEFAULT_USER_ID,
   detectForge,
   findProfile,
   presetProfiles,
   ProjectId,
   repoName,
+  SECRET_MASK,
   slugify,
   workflowRoles,
   type AgentProfile,
   type DefaultAgents,
   type HarnessId,
   type Project,
+  type ProjectPreview,
   type ProjectSummary,
   type UpdateProjectBody,
   type Workflow,
@@ -106,7 +109,7 @@ export class ProjectService {
         ? await this.tickets(project.id).scan()
         : { tickets: [], invalid: [] }
     return {
-      ...project,
+      ...maskProject(project),
       ticketCount: tickets.length,
       invalidTickets: invalid,
       runningCount: this.#stats?.runningCount(project.id) ?? 0,
@@ -202,6 +205,7 @@ export class ProjectService {
         owner,
       )
     }
+    if (values.preview) values.preview = unmaskPreview(values.preview, current.preview)
     this.db.update(projects).set(values).where(eq(projects.id, id)).run()
     await this.moveTickets(id, stranded)
     const project = this.get(id)
@@ -393,7 +397,32 @@ export class ProjectService {
 
 /** The owner stays on the server: the API and the events never carry it. */
 function toProject(row: ProjectRow): Project {
-  const project: Project & { userId?: string } = { ...row, error: row.error ?? undefined }
+  const project: Project & { userId?: string } = {
+    ...row,
+    preview: { ...DEFAULT_PROJECT_PREVIEW, ...row.preview },
+    error: row.error ?? undefined,
+  }
   delete project.userId
   return project
+}
+
+/**
+ * The project for the browser: the content of the preview's files is a secret (`.env`), masked
+ * like the values of the MCP servers.
+ */
+export function maskProject<T extends Project>(project: T): T {
+  const files = project.preview.files.map((file) =>
+    file.content ? { ...file, content: SECRET_MASK } : file,
+  )
+  return { ...project, preview: { ...project.preview, files } }
+}
+
+/** A file sent back masked keeps its stored content (same path); a new path gets none. */
+export function unmaskPreview(preview: ProjectPreview, stored: ProjectPreview): ProjectPreview {
+  const files = preview.files.map((file) =>
+    file.content === SECRET_MASK
+      ? { ...file, content: stored.files.find((old) => old.path === file.path)?.content ?? '' }
+      : file,
+  )
+  return { ...preview, files }
 }

@@ -74,8 +74,9 @@ export const projects = sqliteTable(
     /** Android SDK and JDK 17 for the agents. */
     android: integer('android', { mode: 'boolean' }).notNull().default(false),
     /** How the tickets' app runs for a preview in the server's browser. */
+    // `files` came later (migration 0028): the column's default has none, read as empty.
     preview: text('preview', { mode: 'json' })
-      .$type<ProjectPreview>()
+      .$type<Omit<ProjectPreview, 'files'> & Partial<Pick<ProjectPreview, 'files'>>>()
       .notNull()
       .default({ type: 'auto', root: '', install: '', command: '', port: 0 }),
     autoRun: integer('auto_run', { mode: 'boolean' }).notNull().default(true),

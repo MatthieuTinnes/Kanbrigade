@@ -94,7 +94,7 @@ const edit = reactive({
   mcpServers: {} as McpActivations,
   skills: {} as SkillActivations,
   android: false,
-  preview: { ...DEFAULT_PROJECT_PREVIEW },
+  preview: structuredClone(DEFAULT_PROJECT_PREVIEW),
   autoRun: false,
   archiveAfterDays: DEFAULT_ARCHIVE_AFTER_DAYS,
 })
@@ -122,7 +122,7 @@ function reset(p: ProjectSummary) {
     mcpServers: structuredClone(toRaw(p.mcpServers)),
     skills: structuredClone(toRaw(p.skills)),
     android: p.android,
-    preview: { ...p.preview },
+    preview: structuredClone(toRaw(p.preview)),
     autoRun: p.autoRun,
     archiveAfterDays: p.archiveAfterDays,
   })

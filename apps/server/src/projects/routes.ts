@@ -10,7 +10,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { HttpError } from '../lib/http-error.js'
 import { ProjectParams } from '../lib/route-params.js'
-import type { ProjectService } from './project-service.js'
+import { maskProject, type ProjectService } from './project-service.js'
 
 export const projectRoutes: FastifyPluginAsyncZod<{
   projects: ProjectService
@@ -39,7 +39,7 @@ export const projectRoutes: FastifyPluginAsyncZod<{
       if (remoteReposOnly && !isRemoteRepoUrl(request.body.repoUrl)) {
         throw new HttpError(400, 'Le dépôt doit être une URL distante (https:// ou SSH)')
       }
-      return reply.code(202).send(projects.create(request.body, request.user!.id))
+      return reply.code(202).send(maskProject(projects.create(request.body, request.user!.id)))
     },
   )
 
@@ -53,7 +53,7 @@ export const projectRoutes: FastifyPluginAsyncZod<{
         response: { 200: Project },
       },
     },
-    (request) => projects.update(request.params.projectId, request.body),
+    async (request) => maskProject(await projects.update(request.params.projectId, request.body)),
   )
   app.delete(
     '/projects/:projectId',

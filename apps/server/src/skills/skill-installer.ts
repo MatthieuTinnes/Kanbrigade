@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { dirname, join, posix } from 'node:path'
+import { readFile, rm, writeFile } from 'node:fs/promises'
+import { join, posix } from 'node:path'
 import { git } from '../lib/git.js'
+import { addExcludes, gitPaths } from '../lib/git-exclude.js'
 import { copySkillDir } from './skill-files.js'
 
 /** Skills Kanbrigade installed in a working folder, kept in its private git folder. */
@@ -80,8 +81,8 @@ export class SkillInstaller {
     })
   }
 
-  async #serialize<T>(dir: string, task: (paths: GitPaths) => Promise<T>): Promise<T> {
-    const paths = await gitPaths(dir)
+  async #serialize<T>(dir: string, task: (paths: SkillPaths) => Promise<T>): Promise<T> {
+    const paths = await skillPaths(dir)
     const key = paths.exclude
     const result = (this.#queues.get(key) ?? Promise.resolve()).then(() => task(paths))
     const done = result.catch(() => undefined)
@@ -93,20 +94,16 @@ export class SkillInstaller {
   }
 }
 
-interface GitPaths {
+async function skillPaths(dir: string): Promise<SkillPaths> {
+  const { gitDir, exclude } = await gitPaths(dir)
+  return { manifest: join(gitDir, MANIFEST), exclude }
+}
+
+interface SkillPaths {
   /** Private to the worktree. */
   manifest: string
   /** Shared by the clone and its worktrees. */
   exclude: string
-}
-
-async function gitPaths(dir: string): Promise<GitPaths> {
-  const [gitDir, commonDir] = (
-    await git(dir, ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'])
-  )
-    .trim()
-    .split('\n')
-  return { manifest: join(gitDir!, MANIFEST), exclude: join(commonDir!, 'info', 'exclude') }
 }
 
 async function readManifest(file: string): Promise<string[]> {
@@ -138,14 +135,10 @@ async function removeInstalled(dir: string, paths: string[]) {
  * Adds the paths to the clone's `info/exclude`. They stay there once the skills are removed:
  * another worktree may still have the same skill installed.
  */
-async function exclude(file: string, paths: string[]) {
-  if (!paths.length) return
-  const content = existsSync(file) ? await readFile(file, 'utf8') : ''
-  const lines = new Set(content.split('\n'))
-  const missing = paths.map((path) => `/${path}/`).filter((line) => !lines.has(line))
-  if (!missing.length) return
-  const header = lines.has(EXCLUDE_HEADER) ? [] : [EXCLUDE_HEADER]
-  const prefix = content && !content.endsWith('\n') ? '\n' : ''
-  await mkdir(dirname(file), { recursive: true })
-  await writeFile(file, `${content}${prefix}${[...header, ...missing].join('\n')}\n`)
+function exclude(file: string, paths: string[]) {
+  return addExcludes(
+    file,
+    EXCLUDE_HEADER,
+    paths.map((path) => `/${path}/`),
+  )
 }

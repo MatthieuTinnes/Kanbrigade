@@ -3,6 +3,7 @@ import { PreviewType, type ProjectPreview } from '@kanbrigade/shared'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { previewTypeLabel } from '@/lib/labels'
+import PreviewFilesFields from './PreviewFilesFields.vue'
 
 /** How the tickets' app runs for a preview. Empty fields: the type's defaults, in grey. */
 const model = defineModel<ProjectPreview>({ required: true })
@@ -87,6 +88,7 @@ const port = computed({
       </div>
     </template>
     <p v-else class="hint wide">{{ $t('previewFields.static') }}</p>
+    <PreviewFilesFields v-model="model.files" class="wide" :id-prefix="idPrefix" />
   </div>
 </template>
 

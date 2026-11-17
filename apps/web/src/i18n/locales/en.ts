@@ -210,6 +210,17 @@ export const en: typeof fr = {
     language: 'Language of commits and PRs',
   },
   previewFields: {
+    files: 'Environment files',
+    filesHint:
+      'Untracked files the app needs (.env, config.local…), written in the ticket’s worktree before the install, at every start. Path relative to the repository root. Excluded from git, they show up neither in commits nor in the diff. A file already in the worktree is never overwritten. Their content is a secret: it is no longer shown once saved.',
+    filePath: 'File path',
+    filePathPlaceholder: '.env or apps/api/.env',
+    fileContent: 'Content of {path}',
+    fileContentPlaceholder: 'DATABASE_URL=…',
+    fileMasked: 'Saved content, masked.',
+    replaceContent: 'Replace',
+    removeFile: 'Remove the file {path}',
+    addFile: 'Add a file',
     type: 'Application type',
     autoHint:
       'package.json: Node.js; manage.py, requirements.txt or pyproject.toml: Python; composer.json or index.php: PHP; index.html: static site.',

@@ -217,6 +217,17 @@ export const fr = {
     language: 'Langue des commits et des PR',
   },
   previewFields: {
+    files: 'Fichiers d’environnement',
+    filesHint:
+      'Fichiers non versionnés dont l’application a besoin (.env, config.local…), écrits dans le worktree du ticket avant l’installation, à chaque démarrage. Chemin relatif à la racine du dépôt. Exclus de git, ils n’apparaissent ni dans les commits ni dans le diff. Un fichier déjà présent dans le worktree n’est jamais écrasé. Leur contenu est un secret : il n’est plus affiché une fois enregistré.',
+    filePath: 'Chemin du fichier',
+    filePathPlaceholder: '.env ou apps/api/.env',
+    fileContent: 'Contenu de {path}',
+    fileContentPlaceholder: 'DATABASE_URL=…',
+    fileMasked: 'Contenu enregistré, masqué.',
+    replaceContent: 'Remplacer',
+    removeFile: 'Retirer le fichier {path}',
+    addFile: 'Ajouter un fichier',
     type: 'Type d’application',
     autoHint:
       'package.json : Node.js ; manage.py, requirements.txt ou pyproject.toml : Python ; composer.json ou index.php : PHP ; index.html : site statique.',

@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -162,6 +163,43 @@ describe('PreviewService', () => {
     expect((await settled()).error).toMatch(
       /Le serveur s’est arrêté \(code 0\) sans ouvrir de port/,
     )
+  })
+
+  it('writes the preview files before the install, never over an existing one', async () => {
+    preview = {
+      ...DEFAULT_PROJECT_PREVIEW,
+      type: 'command',
+      root: 'api',
+      // The app reads the file from the repository root, like `dotenv -e ../.env`.
+      install: 'grep -q DATABASE_URL=file ../.env',
+      command: 'node server.js',
+      files: [
+        { path: '.env', content: 'DATABASE_URL=file:dev.db\n' },
+        { path: 'api/config.local.json', content: '{"secret":true}' },
+      ],
+    }
+    repo({})
+    execFileSync('git', ['init', '-q', worktree])
+    mkdirSync(join(worktree, 'api'))
+    writeFileSync(join(worktree, 'api/server.js'), SERVER)
+    writeFileSync(join(worktree, 'api/config.local.json'), '{}')
+    await previews.start('site', 1)
+    expect((await settled()).status).toBe('running')
+
+    const messages: PreviewServerMessage[] = []
+    const viewer: TabViewer = {
+      frame: async () => {},
+      send: (message) => messages.push(message),
+      close: () => {},
+    }
+    previews.attach('site', 1, viewer).detach()
+    const logs = messages.flatMap((m) => (m.type === 'log' ? [m.text] : [])).join('')
+    expect(logs).toContain('Fichier .env écrit par Kanbrigade')
+    expect(logs).toContain(
+      'Fichier api/config.local.json non écrit : fichier déjà présent dans le worktree',
+    )
+    expect(logs.indexOf('Fichier .env')).toBeLessThan(logs.indexOf('$ grep'))
+    expect(readFileSync(join(worktree, 'api/config.local.json'), 'utf8')).toBe('{}')
   })
 
   it('needs a ready project and an app it can recognize', async () => {

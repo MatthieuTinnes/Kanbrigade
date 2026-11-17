@@ -23,6 +23,7 @@ import { conflict, notFound } from '../lib/http-error.js'
 import type { ProjectService } from '../projects/project-service.js'
 import type { Workspaces } from '../projects/workspaces.js'
 import type { TicketService } from '../tickets/ticket-service.js'
+import { writePreviewFiles } from './preview-files.js'
 import { checkPreview, planPreview, previewDir } from './presets.js'
 
 /** Previews running at once; starting one more stops the one left alone the longest. */
@@ -197,6 +198,7 @@ export class PreviewService {
     try {
       const { dir: worktree, branch } = await this.workspaces.ensureWorktree(project, ticket)
       if (ticket.branch !== branch) await this.tickets.update(project.id, ticket.id, { branch })
+      await this.#writeFiles(running, project, worktree)
       const stateDir = this.#stateDir(project.id, ticket.id)
       await mkdir(stateDir, { recursive: true })
       let packageManager: PackageManager | undefined
@@ -246,6 +248,15 @@ export class PreviewService {
       this.#update(running, { status: 'error', error: (error as Error).message })
       killGroup(running.process)
       await running.server?.close()
+    }
+  }
+
+  /** The project's preview files (`.env`…), before any command; the log says which ones. */
+  async #writeFiles(running: Running, project: Project, worktree: string) {
+    const { written, skipped } = await writePreviewFiles(worktree, project.preview.files)
+    for (const path of written) this.#output(running, `Fichier ${path} écrit par Kanbrigade\n`)
+    for (const { path, reason } of skipped) {
+      this.#output(running, `Fichier ${path} non écrit : ${reason}\n`)
     }
   }
 
