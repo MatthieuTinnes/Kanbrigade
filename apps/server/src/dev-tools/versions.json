@@ -1,29 +1,29 @@
 {
   "mise": {
-    "version": "2026.11.5",
+    "version": "2026.11.9",
     "sha256": {
-      "x64": "7a5b051d6f17d335c502f8047a5175cf3103f347d91942771c60da4e302ebcb0",
-      "arm64": "3cb907fc1d3f033afab40b4a8efca4fd71440bf91b63bfca3beb3302b0f3a6d5"
+      "x64": "f13f3e5ec88807e0161669b3aa07a91d84478cdf1e95b5b92b63f85a25d42395",
+      "arm64": "b8dd05af6447cee933928664982a8cb2fa646e6951cfc8539db23ce2554a7b04"
     }
   },
   "gh": {
-    "version": "2.103.3",
+    "version": "2.104.0",
     "sha256": {
-      "amd64": "4c806978ffce1cec70853302a56d70ac6da4f19bae7adca4e1a8ab00633dd91d",
-      "arm64": "ee32df2323c8847f5fac6cb6b4b69ca75828e9329a8f22f677021f7b3306ce63"
+      "amd64": "98cb101ad87dbbd3f6b2f2bfcbd43197ccd07643140121d8a9cfaa91eadbc24e",
+      "arm64": "cb34cefc6f4e77b90731374a2b737516bb8f3033c6ca46aa949e5344f68069e3"
     }
   },
   "glab": {
-    "version": "1.128.0",
+    "version": "1.130.0",
     "sha256": {
-      "amd64": "bc024819e7598b19429a199cd87f640d98b2b67416d8ad796f19e4260b57a7c7",
-      "arm64": "60d0512085a8c1be7c5ef51aa7e4ee28213444cea0376b3260707d90489199ea"
+      "amd64": "ce06313b2075af25180cd195ab3496d42bc5857c85a1c12ba996838dfe9d822c",
+      "arm64": "062d53acb0f2cbcc79a014600df1aa0fb440bb3a08a5d4900d3b49b553b22767"
     }
   },
   "chromium": {
-    "version": "157.0.8103.38",
-    "url": "https://storage.googleapis.com/chrome-for-testing-public/157.0.8103.38/linux64/chrome-headless-shell-linux64.zip",
-    "sha256": "deafffa74660b34853a4119c361fd427ac8c9fcb62db51ddb8a797cd83a4ba2d"
+    "version": "157.0.8103.78",
+    "url": "https://storage.googleapis.com/chrome-for-testing-public/157.0.8103.78/linux64/chrome-headless-shell-linux64.zip",
+    "sha256": "f90329720fb61e5a76da9b6b509b6ad12a484c9c5df0359403e935177c6d153a"
   },
   "jdk": {
     "release": "17.0.21+9",
