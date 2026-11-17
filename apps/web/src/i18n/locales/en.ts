@@ -447,6 +447,7 @@ export const en: typeof fr = {
   chat: {
     harnessDefault: 'Harness default',
     projectLabel: 'Project of the conversation',
+    projectPicker: 'Project of the conversation: {project}',
     noProject: 'Create a project to chat with its agent.',
     starters: {
       refineLabel: 'Refine #{id}',
