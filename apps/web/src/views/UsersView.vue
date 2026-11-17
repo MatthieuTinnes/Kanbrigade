@@ -104,26 +104,28 @@ onMounted(load)
               >
                 {{ user.lastSeenAt ? timeAgo(user.lastSeenAt) : $t('users.never') }}
               </td>
-              <td class="actions">
-                <span v-if="user.id === auth.user?.id" class="hint">{{ $t('users.you') }}</span>
-                <template v-else>
-                  <button
-                    type="button"
-                    class="btn btn-sm"
-                    :disabled="busy === user.id"
-                    @click="toggle(user)"
-                  >
-                    {{ user.disabled ? $t('users.enable') : $t('users.disable') }}
-                  </button>
-                  <button
-                    v-if="user.id !== 'default'"
-                    type="button"
-                    class="btn btn-sm btn-ghost btn-danger"
-                    @click="askDelete(user)"
-                  >
-                    {{ $t('users.delete') }}
-                  </button>
-                </template>
+              <td>
+                <div class="actions">
+                  <span v-if="user.id === auth.user?.id" class="hint">{{ $t('users.you') }}</span>
+                  <template v-else>
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      :disabled="busy === user.id"
+                      @click="toggle(user)"
+                    >
+                      {{ user.disabled ? $t('users.enable') : $t('users.disable') }}
+                    </button>
+                    <button
+                      v-if="user.id !== 'default'"
+                      type="button"
+                      class="btn btn-sm btn-ghost btn-danger"
+                      @click="askDelete(user)"
+                    >
+                      {{ $t('users.delete') }}
+                    </button>
+                  </template>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -199,8 +201,10 @@ tr.off .name {
 .chip + .chip {
   margin-left: 6px;
 }
+/* The flex container sits inside the cell: a flex <td> drops out of the table layout. */
 .actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px;
   white-space: nowrap;
