@@ -262,9 +262,11 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
     - QR code: enter the server address as seen from the phone (Settings › Mobile devices),
       otherwise it points to the browser’s address.
 13. **Chat agent**: to prepare new features with an agent, before the board. It opens in a panel
-    on the right of any page (`c` key, Chat entry of the menu, Chat button of the board), full page
-    (`/p/<project>/chat`, and on a phone through the Chat tab), or from a ticket page (Chat), which
-    then attaches the ticket to the message.
+    on the right of a project's pages (`c` key, Chat button of the board), on the Conversations
+    page of every project (`/chat`, Conversations entry of the menu, Chat tab on a phone), or from
+    a ticket page (Chat), which then attaches the ticket to the message. The menu shows how many
+    conversations wait for your answer, and lists those waiting or answering, whatever their
+    project, to get back to them in one click.
     - _What it can do_: read the code (without modifying or running anything, like the spec agent)
       and all the project’s tickets, create tickets and rewrite their title or body, and change
       the settings (see _Settings from the chat_). It only puts a
@@ -284,12 +286,17 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
     - _Thread_: your messages, then each answer of the agent, where its consecutive tool calls fold
       into one line (“Read 8 items”, unfolded on click), its answered questions shrink to the
       question and your answer, and a “Copy” button copies its text. Days are separated.
-    - _Conversations_: one per topic, kept in SQLite (the title is your first message). The chat
-      page lists them in a side column (whole screen on a phone): pinned first, then today,
-      yesterday, the last 7 days and older; each line shows whether the agent is answering or
-      waiting for an answer, else the tickets it created or changed. The search covers the titles
-      and the messages (`/` focuses it), and filters keep the active chats or those with tickets.
-      In the side panel, the title opens the same list, recent chats first, with the same search.
+    - _Conversations_: one per topic, kept in SQLite (the title is your first message), each in a
+      project. The Conversations page lists those of every project in a side column (whole screen
+      on a phone): pinned first, then today, yesterday, the last 7 days and older, or grouped by
+      project (with a « + » to start one in that project); each line shows its project (a color
+      per project, the same everywhere), whether the agent is answering or waiting for an answer,
+      else the tickets it created or changed. A banner leads to the conversations waiting for
+      your answer. A row of chips shows one project only; the search covers the titles and the
+      messages (`/` focuses it), and filters keep the active chats or those with tickets. A new
+      conversation starts in the project of the one shown (or of its section), and the project
+      button of the input box moves it to another one before the first message. In the side
+      panel, the title opens the project's list, recent chats first, with the same search.
       Each chat’s « ⋯ » menu renames it (in place), pins it, copies it as Markdown or deletes it.
     - _Agent and model_: one button in the input box. A new chat takes the agent and the model of
       the project’s Spec stage; before the first message, the button switches to another installed

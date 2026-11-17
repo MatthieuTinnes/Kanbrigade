@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Conversation } from '@kanbrigade/shared'
 import { computed } from 'vue'
+import ProjectBadge from './ProjectBadge.vue'
 import { conversationMeta } from '@/lib/conversations'
 import { shortDate } from '@/lib/format'
 
@@ -9,9 +10,12 @@ const props = defineProps<{
   conversation: Conversation
   /** Passage of a message found by the search, in place of the summary. */
   snippet?: string
+  /** History of every project: the conversation's project starts the second line. */
+  showProject?: boolean
 }>()
 
 const meta = computed(() => props.snippet ?? conversationMeta(props.conversation))
+const linked = computed(() => props.conversation.linkedProjectIds.length)
 </script>
 
 <template>
@@ -22,7 +26,14 @@ const meta = computed(() => props.snippet ?? conversationMeta(props.conversation
         <span class="title">{{ conversation.title }}</span>
         <span class="time">{{ shortDate(conversation.updatedAt) }}</span>
       </span>
-      <span class="meta" :class="snippet ? 'snippet' : conversation.status">{{ meta }}</span>
+      <span class="bottom">
+        <template v-if="showProject">
+          <ProjectBadge :project-id="conversation.projectId" tag class="project" />
+          <span v-if="linked" class="linked">+{{ linked }}</span>
+          <span class="sep" aria-hidden="true">·</span>
+        </template>
+        <span class="meta" :class="snippet ? 'snippet' : conversation.status">{{ meta }}</span>
+      </span>
     </span>
   </span>
 </template>
@@ -63,11 +74,27 @@ const meta = computed(() => props.snippet ?? conversationMeta(props.conversation
   font-size: 12px;
   color: var(--subtle);
 }
+.bottom {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+}
+.project {
+  flex: 0 1 auto;
+  max-width: 60%;
+}
+.linked,
+.sep {
+  flex: 0 0 auto;
+  color: var(--subtle);
+}
 .meta {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
   color: var(--subtle);
 }
 .meta.running {

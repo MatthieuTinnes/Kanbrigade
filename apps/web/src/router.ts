@@ -47,11 +47,10 @@ export const router = createRouter({
         status: typeof route.query.status === 'string' ? route.query.status : undefined,
       }),
     },
+    // The chat page was a project's: it opens on that project's conversation now.
     {
       path: '/p/:projectId/chat',
-      name: 'chat',
-      component: () => import('./views/ChatView.vue'),
-      props: true,
+      redirect: (to) => ({ name: 'chat', query: { ...to.query, project: to.params.projectId } }),
     },
     {
       path: '/p/:projectId/tickets/:ticketId',
@@ -71,6 +70,16 @@ export const router = createRouter({
         ticketId: Number(route.params.ticketId),
       }),
       meta: { bare: true },
+    },
+    {
+      path: '/chat',
+      name: 'chat',
+      component: () => import('./views/ChatView.vue'),
+      props: (route) => ({
+        project: typeof route.query.project === 'string' ? route.query.project : undefined,
+        conversation:
+          typeof route.query.conversation === 'string' ? route.query.conversation : undefined,
+      }),
     },
     { path: '/runs', name: 'runs', component: () => import('./views/RunsView.vue') },
     { path: '/usage', name: 'usage', component: () => import('./views/UsageView.vue') },

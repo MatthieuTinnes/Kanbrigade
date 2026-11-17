@@ -213,6 +213,9 @@ export const api = {
     request(z.null(), `/runs/${id}/input`, json('POST', { text })),
 
   // Chat agent
+  listAllConversations: () => request(z.array(Conversation), '/conversations'),
+  searchAllConversations: (q: string) =>
+    request(z.array(ConversationMatch), `/conversations/search?${new URLSearchParams({ q })}`),
   listConversations: (projectId: string) =>
     request(z.array(Conversation), `/projects/${encodeURIComponent(projectId)}/conversations`),
   createConversation: (projectId: string, body: CreateConversationBody = {}) =>
