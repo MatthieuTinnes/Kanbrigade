@@ -16,6 +16,7 @@ import { useI18n } from 'vue-i18n'
 import { api } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import { useAuthStore } from '@/stores/auth'
 import { useNow } from '@/composables/useNow'
 import { clock, dateTime, duration, fileSize, timeAgo } from '@/lib/format'
 import { devToolName, HARNESS_STATUS_CHIPS, harnessStatusLabel } from '@/lib/labels'
@@ -28,6 +29,7 @@ const VOLUME_WARN = 0.8
 const VOLUME_FULL = 0.9
 
 const { t } = useI18n()
+const auth = useAuthStore()
 const now = useNow()
 const report = ref<SystemReport>()
 const error = ref<string>()
@@ -171,10 +173,48 @@ const maxProject = computed(() =>
 
 const largestWorktrees = computed(() =>
   (storage.value?.projects ?? [])
-    .flatMap((p) => p.worktrees.map((w) => ({ ...w, projectId: p.projectId, project: p.name })))
+    .flatMap((p) =>
+      p.worktrees.map((w) => ({ ...w, projectId: p.projectId, project: p.name, userId: p.userId })),
+    )
     .sort((a, b) => b.bytes - a.bytes)
     .slice(0, 10),
 )
+
+// ── Users (multi-user only) ──
+
+/** The board of another user's project is out of reach, even for an admin: no link to it. */
+const ownProject = (userId: string) => !auth.multiUser || userId === auth.user?.id
+
+const userNames = computed(
+  () =>
+    new Map(
+      [...(report.value?.activity.users ?? []), ...(storage.value?.users ?? [])].map((u) => [
+        u.userId,
+        u.name,
+      ]),
+    ),
+)
+const userName = (userId: string) => userNames.value.get(userId) ?? userId
+
+const maxUser = computed(() =>
+  Math.max(1, ...(storage.value?.users.map((u) => u.totalBytes) ?? [])),
+)
+
+/** Storage (once measured) and live activity of each user, the largest first. */
+const users = computed(() => {
+  const activity = new Map((report.value?.activity.users ?? []).map((a) => [a.userId, a]))
+  const measured = storage.value?.users ?? []
+  const ids = [
+    ...measured.map((u) => u.userId),
+    ...[...activity.keys()].filter((id) => !measured.some((u) => u.userId === id)),
+  ]
+  return ids.map((userId) => ({
+    userId,
+    name: userName(userId),
+    storage: measured.find((u) => u.userId === userId),
+    activity: activity.get(userId),
+  }))
+})
 
 function worktreeChip(w: WorktreeUsage): { text: string; class: string } {
   if (w.state === 'done') {
@@ -397,6 +437,7 @@ const facts = computed(() => {
         <a href="#overview">{{ $t('system.overview') }}</a>
         <a href="#storage">{{ $t('system.storage') }}</a>
         <a href="#projects">{{ $t('system.projects') }}</a>
+        <a v-if="auth.multiUser" href="#users">{{ $t('system.users') }}</a>
         <a href="#tools">{{ $t('system.tools') }}</a>
         <a href="#activity">{{ $t('system.activity') }}</a>
         <a href="#server">{{ $t('system.server') }}</a>
@@ -551,6 +592,7 @@ const facts = computed(() => {
                 <thead>
                   <tr>
                     <th>{{ $t('system.col.project') }}</th>
+                    <th v-if="auth.multiUser">{{ $t('system.col.user') }}</th>
                     <th class="num">{{ $t('system.col.clone') }}</th>
                     <th class="num">{{ $t('system.col.worktrees') }}</th>
                     <th class="num">{{ $t('system.col.previews') }}</th>
@@ -566,11 +608,14 @@ const facts = computed(() => {
                   <tr v-for="p in storage.projects" :key="p.projectId">
                     <td>
                       <RouterLink
+                        v-if="ownProject(p.userId)"
                         :to="{ name: 'board', params: { projectId: p.projectId } }"
                         class="strong-link"
                         >{{ p.name }}</RouterLink
                       >
+                      <span v-else class="strong">{{ p.name }}</span>
                     </td>
+                    <td v-if="auth.multiUser" class="muted">{{ userName(p.userId) }}</td>
                     <td class="num">{{ size(p.repoBytes) }}</td>
                     <td class="num">
                       {{ size(p.worktreeBytes) }}
@@ -611,6 +656,7 @@ const facts = computed(() => {
                     <tr>
                       <th>{{ $t('system.col.worktree') }}</th>
                       <th>{{ $t('system.col.project') }}</th>
+                      <th v-if="auth.multiUser">{{ $t('system.col.user') }}</th>
                       <th>{{ $t('system.col.ticket') }}</th>
                       <th class="num">{{ $t('system.col.size') }}</th>
                       <th>{{ $t('system.col.state') }}</th>
@@ -620,14 +666,18 @@ const facts = computed(() => {
                     <tr v-for="w in largestWorktrees" :key="`${w.projectId}/${w.name}`">
                       <td class="mono">{{ w.name }}</td>
                       <td class="muted">{{ w.project }}</td>
+                      <td v-if="auth.multiUser" class="muted">{{ userName(w.userId) }}</td>
                       <td class="wrap">
                         <RouterLink
-                          v-if="w.ticketId && w.title"
+                          v-if="w.ticketId && w.title && ownProject(w.userId)"
                           :to="{
                             name: 'ticket',
                             params: { projectId: w.projectId, ticketId: w.ticketId },
                           }"
                           >#{{ w.ticketId }} {{ w.title }}</RouterLink
+                        >
+                        <span v-else-if="w.ticketId && w.title"
+                          >#{{ w.ticketId }} {{ w.title }}</span
                         >
                         <span v-else class="muted">—</span>
                       </td>
@@ -646,6 +696,87 @@ const facts = computed(() => {
           <p v-else class="empty">
             {{ isScanning ? $t('system.scanning') : $t('system.notScanned') }}
           </p>
+        </section>
+
+        <section v-if="auth.multiUser" id="users" class="card panel">
+          <div class="panel-title">
+            <h2>{{ $t('system.users') }}</h2>
+          </div>
+          <p class="hint">{{ $t('system.usersHint') }}</p>
+          <p v-if="!storage" class="empty">
+            {{ isScanning ? $t('system.scanning') : $t('system.notScanned') }}
+          </p>
+          <p v-if="!users.length" class="empty">{{ $t('system.noUsers') }}</p>
+          <div v-else class="table-box">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>{{ $t('system.col.user') }}</th>
+                  <th class="num">{{ $t('system.col.projects') }}</th>
+                  <th class="num">{{ $t('system.col.clone') }}</th>
+                  <th class="num">{{ $t('system.col.worktrees') }}</th>
+                  <th class="num">{{ $t('system.col.previews') }}</th>
+                  <th class="num">{{ $t('system.col.apks') }}</th>
+                  <th>{{ $t('system.col.total') }}</th>
+                  <th class="num">{{ $t('system.col.reclaimable') }}</th>
+                  <th class="num" :title="$t('system.col.runsTitle')">
+                    {{ $t('system.col.runs') }}
+                  </th>
+                  <th class="num">{{ $t('system.col.activePreviews') }}</th>
+                  <th class="num">{{ $t('system.col.chats') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="u in users" :key="u.userId">
+                  <td>
+                    <RouterLink :to="{ name: 'users' }" class="strong-link">{{
+                      u.name
+                    }}</RouterLink>
+                  </td>
+                  <template v-if="u.storage">
+                    <td class="num">{{ u.storage.projectCount }}</td>
+                    <td class="num">{{ size(u.storage.repoBytes) }}</td>
+                    <td class="num">{{ size(u.storage.worktreeBytes) }}</td>
+                    <td class="num">
+                      {{ u.storage.previewBytes ? size(u.storage.previewBytes) : '—' }}
+                    </td>
+                    <td class="num">{{ u.storage.apkBytes ? size(u.storage.apkBytes) : '—' }}</td>
+                    <td>
+                      <span class="total">
+                        <span class="bar" aria-hidden="true">
+                          <span
+                            :style="{ width: `${(u.storage.totalBytes / maxUser) * 100}%` }"
+                          ></span>
+                        </span>
+                        <span class="num">{{ size(u.storage.totalBytes) }}</span>
+                      </span>
+                    </td>
+                    <td class="num">
+                      {{ u.storage.reclaimableBytes ? size(u.storage.reclaimableBytes) : '—' }}
+                    </td>
+                  </template>
+                  <template v-else>
+                    <td v-for="n in 7" :key="n" class="num muted">—</td>
+                  </template>
+                  <td
+                    class="num"
+                    :title="
+                      $t('system.runsCellTitle', {
+                        running: u.activity?.running ?? 0,
+                        queued: u.activity?.queued ?? 0,
+                        waiting: u.activity?.waitingInput ?? 0,
+                      })
+                    "
+                  >
+                    {{ u.activity?.running ?? 0 }} · {{ u.activity?.queued ?? 0 }} ·
+                    {{ u.activity?.waitingInput ?? 0 }}
+                  </td>
+                  <td class="num">{{ u.activity?.previews ?? 0 }}</td>
+                  <td class="num">{{ u.activity?.chatSessions ?? 0 }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </section>
 
         <section id="tools" class="card panel">
