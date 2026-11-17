@@ -1194,7 +1194,7 @@ export const en: typeof fr = {
     forgesHint:
       'By regular polling: the server does not need to be reachable by webhooks. Kanbrigade follows the PR of each ticket in Dev and Review (found by its branch if the agent did not pass it), fetches the APK from the CI artifacts and moves the ticket to Done when the PR is merged. The agents open the PRs with {gh} or {glab}.',
     gitHint:
-      'Author of the agents’ commits (empty: {name} and {email} from the server’s git configuration), format of their messages and language of the messages, title and description of the pull requests (pick from the list or type it; empty: English). Each project can change them.',
+      'Author of the agents’ commits: empty fields are filled from the connected GitHub or GitLab account (GitHub first), even after clearing them; with no account, {name} and {email} from the server’s git configuration. Next: the format of their messages and the language of the messages, title and description of the pull requests (pick from the list or type it; empty: English). Each project can change them.',
     devToolsHint:
       'So that the agents install, test and run the projects. mise installs in the data volume the versions of Node, Python, Java… each repository asks for ({files}), without admin rights. The Android SDK (command-line tools, JDK 17) builds Android apps with Gradle. Each one is enabled in the projects that need it, and installs itself with the first one that enables it. Installing the Android SDK, here or from a project, means accepting its {licenses}.',
     licenses: 'licenses',

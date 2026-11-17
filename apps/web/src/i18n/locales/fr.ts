@@ -1212,7 +1212,7 @@ export const fr = {
     forgesHint:
       'Par interrogation régulière : le serveur n’a pas besoin d’être joignable par des webhooks. Kanbrigade suit la PR de chaque ticket en Dev et en Review (retrouvée par sa branche si l’agent ne l’a pas transmise), récupère l’APK des artefacts de CI et passe le ticket en Fait quand la PR est fusionnée. Les agents ouvrent les PR avec {gh} ou {glab}.',
     gitHint:
-      'Auteur des commits des agents (vide : {name} et {email} de la configuration git du serveur), format de leurs messages et langue des messages, du titre et de la description des pull requests (à choisir dans la liste ou à écrire ; vide : l’anglais). Chaque projet peut les changer.',
+      'Auteur des commits des agents : les champs vides sont remplis depuis le compte GitHub ou GitLab connecté (GitHub d’abord), y compris après les avoir effacés ; sans compte, {name} et {email} de la configuration git du serveur. Ensuite : format de leurs messages et langue des messages, du titre et de la description des pull requests (à choisir dans la liste ou à écrire ; vide : l’anglais). Chaque projet peut les changer.',
     devToolsHint:
       'Pour que les agents installent, testent et lancent les projets. mise installe dans le volume de données les versions de Node, Python, Java… que demande chaque dépôt ({files}), sans droits administrateur. Le SDK Android (command-line tools, JDK 17) sert à construire les applications Android avec Gradle. Chacun s’active dans les projets qui en ont besoin, et s’installe tout seul au premier qui l’active. Installer le SDK Android, ici ou depuis un projet, vaut acceptation de ses {licenses}.',
     licenses: 'licences',

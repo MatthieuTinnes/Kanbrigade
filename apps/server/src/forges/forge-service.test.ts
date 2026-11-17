@@ -17,11 +17,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDatabase } from '../db/client.js'
 import { EventBus } from '../events/event-bus.js'
 import type { ProjectService } from '../projects/project-service.js'
-import { SERVER_ACCOUNT } from '../accounts/accounts.js'
-import type { SettingsService } from '../settings/settings-service.js'
+import { SERVER_ACCOUNT, type CliAccount } from '../accounts/accounts.js'
+import { SettingsService } from '../settings/settings-service.js'
 import type { TicketService } from '../tickets/ticket-service.js'
-import type { ArtifactRef, ForgeClient, PullRequestInfo } from './forge-client.js'
+import type { ArtifactRef, ForgeAccount, ForgeClient, PullRequestInfo } from './forge-client.js'
 import { ForgeService } from './forge-service.js'
+import { githubIdentity } from './github.js'
+import { gitlabIdentity } from './gitlab.js'
 
 vi.mock('./repositories.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./repositories.js')>()),
@@ -264,5 +266,168 @@ describe('ForgeService.createRepository', () => {
       android: true,
       autoRun: true,
     })
+  })
+})
+
+describe('ForgeService.tokenStatus', () => {
+  const accounts: Record<string, ForgeAccount> = {
+    'gh-alice': { login: 'alice', name: 'Alice Martin', email: 'alice@example.com' },
+    'gh-noreply': { login: 'carol', name: 'carol', email: '1+carol@users.noreply.github.com' },
+    'gl-alice': { login: 'alice-gl', name: 'Alice GitLab', email: 'alice@gitlab.example.com' },
+    'gl-bob': { login: 'bob', name: 'Bob Durand', email: 'bob@example.com' },
+    'gl-bad-email': { login: 'dan', name: 'Dan', email: 'pas une adresse' },
+  }
+  let settings: SettingsService
+  let tokens: ForgeService
+  let reads: string[]
+
+  beforeEach(() => {
+    const dir = mkdtempSync(join(tmpdir(), 'kanbrigade-forge-'))
+    const db = openDatabase({
+      dbFile: join(dir, 'kanbrigade.db'),
+      migrationsDir: resolve(import.meta.dirname, '../../drizzle'),
+    })
+    for (const id of ['alice', 'bob', 'carol', 'dan']) {
+      db.$client.exec(
+        `INSERT INTO users (id, issuer, subject, login, name) VALUES ('${id}', 'sso', '${id}', '${id}', '${id}')`,
+      )
+    }
+    settings = new SettingsService(db)
+    reads = []
+    // No `gh`/`glab` login nor server token: only the tokens of the settings count.
+    const account: CliAccount = {
+      env: { HOME: dir, XDG_CONFIG_HOME: dir, GH_CONFIG_DIR: dir, GH_TOKEN: '', GITHUB_TOKEN: '' },
+      serverEnv: false,
+    }
+    tokens = new ForgeService(
+      db,
+      new EventBus(),
+      {} as ProjectService,
+      {} as TicketService,
+      settings,
+      { cli: () => account },
+      join(dir, 'apks'),
+      { info: () => undefined, warn: () => undefined } as unknown as FastifyBaseLogger,
+      async () => forge,
+      async (_forge, token) => {
+        reads.push(token)
+        const found = accounts[token]
+        if (!found) throw Object.assign(new Error('Bad credentials'), { status: 401 })
+        return found
+      },
+    )
+  })
+
+  const setTokens = (userId: string, githubToken: string, gitlabToken: string) =>
+    settings.update(userId, { githubToken, gitlabToken }, { admin: false })
+
+  it('remplit le nom et l’email vides depuis le compte GitHub, de préférence à GitLab', async () => {
+    setTokens('alice', 'gh-alice', 'gl-alice')
+    const status = await tokens.tokenStatus('alice')
+    expect(status.map((s) => [s.forge, s.ok, s.login])).toEqual([
+      ['github', true, 'alice'],
+      ['gitlab', true, 'alice-gl'],
+    ])
+    expect(settings.forUser('alice').git).toEqual({
+      ...DEFAULT_SETTINGS.git,
+      userName: 'Alice Martin',
+      userEmail: 'alice@example.com',
+    })
+    // Stored in the user's settings only.
+    expect(settings.forUser('default').git).toEqual(DEFAULT_SETTINGS.git)
+    expect(settings.forUser('bob').git).toEqual(DEFAULT_SETTINGS.git)
+  })
+
+  it('prend le compte GitLab quand le jeton GitHub est refusé', async () => {
+    setTokens('bob', 'gh-refused', 'gl-bob')
+    await tokens.tokenStatus('bob')
+    expect(settings.forUser('bob').git).toMatchObject({
+      userName: 'Bob Durand',
+      userEmail: 'bob@example.com',
+    })
+  })
+
+  it('chaque utilisateur reçoit l’identité de son propre jeton', async () => {
+    setTokens('alice', 'gh-alice', '')
+    setTokens('carol', 'gh-noreply', '')
+    await tokens.tokenStatus('alice')
+    await tokens.tokenStatus('carol')
+    expect(settings.forUser('alice').git.userName).toBe('Alice Martin')
+    expect(settings.forUser('carol').git).toMatchObject({
+      userName: 'carol',
+      userEmail: '1+carol@users.noreply.github.com',
+    })
+  })
+
+  it('ne remplit que le champ vide', async () => {
+    setTokens('alice', 'gh-alice', '')
+    const git = { ...DEFAULT_SETTINGS.git, userName: 'A. Martin', commitFormat: 'gitmoji' as const }
+    settings.update('alice', { git }, { admin: false })
+    await tokens.tokenStatus('alice')
+    expect(settings.forUser('alice').git).toEqual({ ...git, userEmail: 'alice@example.com' })
+  })
+
+  it('n’écrit rien quand les champs sont remplis', async () => {
+    setTokens('alice', 'gh-alice', '')
+    const git = { ...DEFAULT_SETTINGS.git, userName: 'Moi', userEmail: 'moi@example.com' }
+    settings.update('alice', { git }, { admin: false })
+    const updates = vi.fn()
+    settings.onUpdate(updates)
+    await tokens.tokenStatus('alice')
+    expect(updates).not.toHaveBeenCalled()
+    expect(settings.forUser('alice').git).toEqual(git)
+  })
+
+  it('n’écrit rien sans jeton valide, et renvoie quand même le statut', async () => {
+    setTokens('alice', 'gh-refused', 'gl-refused')
+    const updates = vi.fn()
+    settings.onUpdate(updates)
+    const status = await tokens.tokenStatus('alice')
+    expect(status.map((s) => [s.forge, s.ok, s.error])).toEqual([
+      ['github', false, 'Jeton refusé par la forge (401)'],
+      ['gitlab', false, 'Jeton refusé par la forge (401)'],
+    ])
+    expect(updates).not.toHaveBeenCalled()
+    expect(settings.forUser('alice').git).toEqual(DEFAULT_SETTINGS.git)
+  })
+
+  it('ignore un email invalide renvoyé par la forge', async () => {
+    setTokens('dan', '', 'gl-bad-email')
+    await tokens.tokenStatus('dan')
+    expect(settings.forUser('dan').git).toMatchObject({ userName: 'Dan', userEmail: '' })
+  })
+
+  it('remplit de nouveau les champs effacés au contrôle suivant', async () => {
+    setTokens('alice', 'gh-alice', '')
+    await tokens.tokenStatus('alice')
+    settings.update('alice', { git: DEFAULT_SETTINGS.git }, { admin: false })
+    await tokens.tokenStatus('alice')
+    expect(settings.forUser('alice').git.userName).toBe('Alice Martin')
+    expect(reads).toEqual(['gh-alice', 'gh-alice'])
+  })
+})
+
+describe('forge identities', () => {
+  it('GitHub : nom du profil ou login, email public ou adresse noreply', () => {
+    expect(
+      githubIdentity({ id: 42, login: 'alice', name: 'Alice', email: 'alice@example.com' }),
+    ).toEqual({ login: 'alice', name: 'Alice', email: 'alice@example.com' })
+    expect(githubIdentity({ id: 42, login: 'alice', name: null, email: null })).toEqual({
+      login: 'alice',
+      name: 'alice',
+      email: '42+alice@users.noreply.github.com',
+    })
+  })
+
+  it('GitLab : nom ou username, commit_email puis public_email puis email', () => {
+    const user = { username: 'bob', name: '', public_email: 'pub@x.fr', email: 'priv@x.fr' }
+    expect(gitlabIdentity({ ...user, commit_email: 'commit@x.fr' })).toEqual({
+      login: 'bob',
+      name: 'bob',
+      email: 'commit@x.fr',
+    })
+    expect(gitlabIdentity(user).email).toBe('pub@x.fr')
+    expect(gitlabIdentity({ ...user, public_email: '' }).email).toBe('priv@x.fr')
+    expect(gitlabIdentity({ username: 'bob' }).email).toBeUndefined()
   })
 })
