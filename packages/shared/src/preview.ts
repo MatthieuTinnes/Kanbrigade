@@ -21,6 +21,20 @@ export const RepoPath = z
     'Chemin relatif au dépôt attendu, sans « .. »',
   )
 
+/**
+ * File a preview writes in the ticket's worktree before its commands (`.env`…), kept out of git.
+ * Its path is relative to the repository root, not to the app folder; its content is a secret,
+ * masked by the API.
+ */
+export const PreviewFile = z.object({
+  path: RepoPath.refine(
+    (path) => path !== '' && !/[\\/]$/.test(path),
+    'Chemin de fichier attendu',
+  ).refine((path) => !path.split(/[\\/]/).includes('.git'), 'Chemin hors du dossier .git attendu'),
+  content: z.string().max(100_000),
+})
+export type PreviewFile = z.infer<typeof PreviewFile>
+
 /** Preview of a project's tickets in the server's browser. Empty fields: the type's defaults. */
 export const ProjectPreview = z.object({
   type: PreviewType,
@@ -32,6 +46,18 @@ export const ProjectPreview = z.object({
   command: z.string(),
   /** Port the app listens on; 0: `$PORT`, or the first local URL the server prints. */
   port: z.number().int().min(0).max(65535),
+  /**
+   * Files written in the ticket's worktree at every start, before `install`, never over a file
+   * already there.
+   */
+  files: z
+    .array(PreviewFile)
+    .max(50)
+    .default([])
+    .refine(
+      (files) => new Set(files.map((file) => file.path)).size === files.length,
+      'Deux fichiers ont le même chemin',
+    ),
 })
 export type ProjectPreview = z.infer<typeof ProjectPreview>
 
@@ -41,6 +67,7 @@ export const DEFAULT_PROJECT_PREVIEW: ProjectPreview = {
   install: '',
   command: '',
   port: 0,
+  files: [],
 }
 
 export const PreviewStatus = z.enum(['installing', 'starting', 'running', 'stopped', 'error'])

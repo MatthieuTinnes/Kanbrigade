@@ -15,7 +15,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { ownedProjects } from '../auth/ownership.js'
 import { notFound } from '../lib/http-error.js'
-import type { ProjectService } from '../projects/project-service.js'
+import { maskProject, type ProjectService } from '../projects/project-service.js'
 import { TicketParams } from '../lib/route-params.js'
 import type { DevApkService } from '../apks/dev-apk-service.js'
 import type { ForgeCliService } from './forge-clis.js'
@@ -70,7 +70,9 @@ export const forgeRoutes: FastifyPluginAsyncZod<{
       },
     },
     async (request, reply) =>
-      reply.code(202).send(await forge.createRepository(request.body, request.user!.id)),
+      reply
+        .code(202)
+        .send(maskProject(await forge.createRepository(request.body, request.user!.id))),
   )
 
   app.get(

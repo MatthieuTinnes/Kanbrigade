@@ -353,6 +353,16 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
       otherwise through `npx`. If the worktree already exists, a missing application folder or an
       unrecognized type is refused right away, with its reason; otherwise the error shows in the
       preview’s state.
+    - _Environment files_ (Project settings › Preview): the untracked files the application needs
+      to start (`.env`, `config.local.*`…), each with a path relative to the repository root (not
+      to the application folder; no absolute path, no `..`, nothing under `.git`) and a content.
+      At every start, before mise and the install command, Kanbrigade writes them in the ticket’s
+      worktree (mode 600). Out of git: their exact paths go into the clone’s `info/exclude`, so
+      they show up neither in `git status`, nor in the agents’ commits, nor in the ticket’s diff.
+      A file already in the worktree (tracked, or created by an agent) is never overwritten; the
+      Server tab says so. Only a file Kanbrigade wrote and nobody changed since is rewritten, with
+      the current content. The content is a secret, like the MCP servers’ values: the API sends it
+      back masked, and a masked content saved as is keeps the stored one.
     - _Page_: address bar, back, forward, reload; Computer or Phone mode (mobile emulation: size,
       user agent and touch events; always on on a phone, with a Keyboard button); Console (the
       page’s console and errors) and Server (commands’ output) tabs. A single page shows a preview:
