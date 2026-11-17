@@ -69,7 +69,7 @@ onMounted(load)
               <th scope="col">{{ $t('users.columns.user') }}</th>
               <th scope="col">{{ $t('users.columns.role') }}</th>
               <th scope="col">{{ $t('users.columns.projects') }}</th>
-              <th scope="col">{{ $t('users.columns.lastLogin') }}</th>
+              <th scope="col">{{ $t('users.columns.lastSeen') }}</th>
               <th scope="col">
                 <span class="visually-hidden">{{ $t('users.columns.actions') }}</span>
               </th>
@@ -92,8 +92,17 @@ onMounted(load)
                 }}</span>
               </td>
               <td>{{ user.projectCount }}</td>
-              <td class="nowrap">
-                {{ user.lastLoginAt ? timeAgo(user.lastLoginAt) : $t('users.never') }}
+              <td
+                class="nowrap"
+                :title="
+                  user.lastLoginAt
+                    ? $t('users.lastLoginTitle', {
+                        date: new Date(user.lastLoginAt).toLocaleString(),
+                      })
+                    : undefined
+                "
+              >
+                {{ user.lastSeenAt ? timeAgo(user.lastSeenAt) : $t('users.never') }}
               </td>
               <td class="actions">
                 <span v-if="user.id === auth.user?.id" class="hint">{{ $t('users.you') }}</span>

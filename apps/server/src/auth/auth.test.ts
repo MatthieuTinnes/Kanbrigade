@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AuthSession, DEFAULT_USER_ID } from '@kanbrigade/shared'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { buildApp, type App } from '../app.js'
 import { readAuthConfig } from './auth-config.js'
 import { LOGIN_COOKIE, SESSION_COOKIE, safeRedirect, ssoProfile } from './auth-service.js'
@@ -135,6 +135,68 @@ describe('multi-user mode', () => {
     expect(
       (await app.inject({ url: '/api/projects', headers: { cookie: alice } })).statusCode,
     ).toBe(401)
+  })
+})
+
+describe('last activity', () => {
+  afterEach(() => vi.useRealTimers())
+
+  const lastSeen = async (headers: { cookie?: string }) => {
+    const users = await app.inject({ url: '/api/users', headers })
+    return (
+      users.json() as { login: string; lastSeenAt: string | null; lastLoginAt: string | null }[]
+    ).find((u) => u.login === 'alice')!
+  }
+
+  it('is set at login, then refreshed by requests at most every 5 minutes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2030-01-01T10:00:00Z'))
+    const { session: alice } = await login('alice')
+    const headers = { cookie: alice! }
+    expect(await lastSeen(headers)).toMatchObject({
+      lastLoginAt: '2030-01-01T10:00:00.000Z',
+      lastSeenAt: '2030-01-01T10:00:00.000Z',
+    })
+
+    vi.setSystemTime(new Date('2030-01-01T10:04:00Z'))
+    expect((await lastSeen(headers)).lastSeenAt).toBe('2030-01-01T10:00:00.000Z')
+
+    vi.setSystemTime(new Date('2030-01-01T10:06:00Z'))
+    expect(await lastSeen(headers)).toMatchObject({
+      lastLoginAt: '2030-01-01T10:00:00.000Z',
+      lastSeenAt: '2030-01-01T10:06:00.000Z',
+    })
+  })
+
+  it('is left alone by requests without a valid session or of a disabled user', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2030-02-01T10:00:00Z'))
+    const { session: alice } = await login('alice')
+    const { session: bob } = await login('bob')
+    const list = () =>
+      app
+        .inject({ url: '/api/users', headers: { cookie: alice! } })
+        .then((r) => r.json<{ id: string; login: string; lastSeenAt: string | null }[]>())
+    const bobRow = (await list()).find((u) => u.login === 'bob')!
+    expect(bobRow.lastSeenAt).toBe('2030-02-01T10:00:00.000Z')
+
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/users/${bobRow.id}`,
+      headers: { cookie: alice! },
+      payload: { disabled: true },
+    })
+    vi.setSystemTime(new Date('2030-02-01T11:00:00Z'))
+    const bobRequest = await app.inject({ url: '/api/projects', headers: { cookie: bob! } })
+    expect(bobRequest.statusCode).toBe(401)
+    const anonymous = await app.inject({
+      url: '/api/projects',
+      headers: { cookie: `${SESSION_COOKIE}=nope` },
+    })
+    expect(anonymous.statusCode).toBe(401)
+    expect((await list()).find((u) => u.login === 'bob')!.lastSeenAt).toBe(
+      '2030-02-01T10:00:00.000Z',
+    )
   })
 })
 

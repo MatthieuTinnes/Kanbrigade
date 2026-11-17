@@ -373,6 +373,8 @@ export const users = sqliteTable(
     disabled: integer('disabled', { mode: 'boolean' }).notNull().default(false),
     createdAt: createdAt(),
     lastLoginAt: text('last_login_at'),
+    /** Last authenticated request, written at most once every few minutes. */
+    lastSeenAt: text('last_seen_at'),
   },
   (t) => [uniqueIndex('users_identity_idx').on(t.issuer, t.subject)],
 )
