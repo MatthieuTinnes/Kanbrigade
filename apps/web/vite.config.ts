@@ -37,7 +37,7 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      '/api': apiTarget,
+      '/api': { target: apiTarget },
       '/ws': { target: apiTarget, ws: true },
     },
   },
