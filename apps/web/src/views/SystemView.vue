@@ -722,6 +722,9 @@ const facts = computed(() => {
                   <th class="num" :title="$t('system.col.runsTitle')">
                     {{ $t('system.col.runs') }}
                   </th>
+                  <th class="num" :title="$t('system.col.totalRunsTitle')">
+                    {{ $t('system.col.totalRuns') }}
+                  </th>
                   <th class="num">{{ $t('system.col.activePreviews') }}</th>
                   <th class="num">{{ $t('system.col.chats') }}</th>
                 </tr>
@@ -771,6 +774,7 @@ const facts = computed(() => {
                     {{ u.activity?.running ?? 0 }} · {{ u.activity?.queued ?? 0 }} ·
                     {{ u.activity?.waitingInput ?? 0 }}
                   </td>
+                  <td class="num">{{ u.activity?.totalRuns ?? 0 }}</td>
                   <td class="num">{{ u.activity?.previews ?? 0 }}</td>
                   <td class="num">{{ u.activity?.chatSessions ?? 0 }}</td>
                 </tr>

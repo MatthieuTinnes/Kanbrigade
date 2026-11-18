@@ -117,6 +117,17 @@ const isoDay = (ms: number, tz: number) => new Date(ms + tz * 60_000).toISOStrin
 export class UsageService {
   constructor(private readonly db: Db) {}
 
+  /** Number of runs of each project owner since the start, as the usage page counts them. */
+  runCountsByOwner(): Map<string, number> {
+    const rows = this.db
+      .select({ userId: projects.userId, runs: sql<number>`count(*)` })
+      .from(agentRuns)
+      .innerJoin(projects, eq(agentRuns.projectId, projects.id))
+      .groupBy(projects.userId)
+      .all()
+    return new Map(rows.map((r) => [r.userId, r.runs]))
+  }
+
   stats(filter: UsageFilter = {}): UsageStats {
     const tz = filter.tz ?? 0
     const to = filter.to ? new Date(filter.to).toISOString() : undefined

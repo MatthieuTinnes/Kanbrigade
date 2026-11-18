@@ -283,6 +283,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     app.log,
   )
   const archiver = new TicketArchiver(projects, tickets, app.log)
+  const usage = new UsageService(db)
   const system = new SystemService({
     config,
     settings,
@@ -291,6 +292,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     tickets,
     workspaces,
     runs,
+    usage,
     chat,
     previews,
     browser,
@@ -373,7 +375,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       await api.register(skillRoutes, { skills })
       await api.register(systemRoutes, { system })
       await api.register(userRoutes, { users })
-      await api.register(usageRoutes, { usage: new UsageService(db) })
+      await api.register(usageRoutes, { usage })
     },
     { prefix: '/api' },
   )
