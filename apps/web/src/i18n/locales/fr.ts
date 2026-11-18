@@ -1475,7 +1475,7 @@ export const fr = {
     projects: 'Par projet',
     users: 'Par utilisateur',
     usersHint:
-      'Stockage des projets de chaque utilisateur (sommes de ses lignes « Par projet ») et activité en cours.',
+      'Stockage des projets de chaque utilisateur (sommes de ses lignes « Par projet ») activité en cours et nombre total de runs.',
     noUsers: 'Aucun utilisateur.',
     runsCellTitle: '{running} en cours · {queued} en file · {waiting} en attente de réponse',
     tools: 'Outils installés',
@@ -1526,6 +1526,9 @@ export const fr = {
       projects: 'Projets',
       runs: 'Runs',
       runsTitle: 'En cours · en file · en attente de réponse',
+      totalRuns: 'Runs au total',
+      totalRunsTitle:
+        'Tous les runs des projets de l’utilisateur depuis le début, comme la page Consommation sur « Tout »',
       activePreviews: 'Previews actives',
       chats: 'Chats ouverts',
       clone: 'Clone',

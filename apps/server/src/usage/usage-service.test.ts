@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openDatabase, type Db } from '../db/client.js'
 import { agentRuns, conversations, conversationUsage, projects } from '../db/schema.js'
@@ -76,6 +77,28 @@ beforeAll(() => {
     inputTokens: 1000,
     outputTokens: 1,
   })
+  // Other owners: runs of every status count, those of a deleted project go with it.
+  for (const [id, userId] of [
+    ['c', 'u2'],
+    ['d', 'u3'],
+  ] as const) {
+    db.insert(projects)
+      .values({
+        id,
+        name: id,
+        userId,
+        repoUrl: `/tmp/${id}`,
+        forge: 'other',
+        defaultAgents: agents,
+        status: 'ready',
+      })
+      .run()
+  }
+  run('o1', { projectId: 'c', startedAt: '2026-01-01T10:00:00.000Z' })
+  run('o2', { projectId: 'c', status: 'failed', startedAt: '2026-01-02T10:00:00.000Z' })
+  run('o3', { projectId: 'c', status: 'queued', createdAt: '2026-01-03T10:00:00.000Z' })
+  run('o4', { projectId: 'd', startedAt: '2026-01-04T10:00:00.000Z' })
+  db.delete(projects).where(eq(projects.id, 'd')).run()
   db.insert(conversations)
     .values({
       id: 'c1',
@@ -180,6 +203,13 @@ describe('usage-service', () => {
       [1, 2],
       [2, 1],
     ])
+  })
+
+  it('counts every run of each owner since the start', () => {
+    const counts = usage.runCountsByOwner()
+    expect(counts.get('u2')).toBe(3)
+    expect(counts.get('u3')).toBeUndefined()
+    expect(counts.get('default')).toBe(4)
   })
 
   it('defaults to the last 30 days', () => {

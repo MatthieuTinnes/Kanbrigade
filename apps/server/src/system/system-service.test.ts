@@ -98,6 +98,7 @@ beforeAll(async () => {
             (filter?.ticketId === undefined || r.ticketId === filter.ticketId),
         ) as AgentRun[],
     },
+    usage: { runCountsByOwner: () => new Map([['alice', 7]]) },
     chat: { openSessions: () => 2, openSessionProjects: () => ['p1', 'p2'] },
     previews: {
       list: () =>
@@ -147,6 +148,7 @@ describe('SystemService', () => {
         waitingInput: 0,
         previews: 0,
         chatSessions: 1,
+        totalRuns: 7,
       },
       {
         userId: 'gone',
@@ -156,6 +158,7 @@ describe('SystemService', () => {
         waitingInput: 1,
         previews: 1,
         chatSessions: 1,
+        totalRuns: 0,
       },
     ])
     expect(report.tools).toEqual([

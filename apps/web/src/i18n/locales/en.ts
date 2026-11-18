@@ -1454,7 +1454,7 @@ export const en: typeof fr = {
     projects: 'By project',
     users: 'By user',
     usersHint:
-      'Storage of each user’s projects (the sums of their “By project” rows) and current activity.',
+      'Storage of each user’s projects (the sums of their “By project” rows) current activity and total number of runs.',
     noUsers: 'No user.',
     runsCellTitle: '{running} running · {queued} queued · {waiting} waiting for an answer',
     tools: 'Installed tools',
@@ -1505,6 +1505,9 @@ export const en: typeof fr = {
       projects: 'Projects',
       runs: 'Runs',
       runsTitle: 'Running · queued · waiting for an answer',
+      totalRuns: 'Total runs',
+      totalRunsTitle:
+        'All runs of the user’s projects since the start, as on the Usage page over “All”',
       activePreviews: 'Active previews',
       chats: 'Open chats',
       clone: 'Clone',

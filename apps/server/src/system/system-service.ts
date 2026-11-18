@@ -36,6 +36,7 @@ import type { RunService } from '../runs/run-service.js'
 import { VERSION } from '../lib/version.js'
 import type { SettingsService } from '../settings/settings-service.js'
 import type { TicketService } from '../tickets/ticket-service.js'
+import type { UsageService } from '../usage/usage-service.js'
 import type { UserService } from '../users/user-service.js'
 import { fileSize, folderSizes, volumeUsage } from './disk-usage.js'
 
@@ -60,6 +61,7 @@ export interface SystemDeps {
   tickets: Pick<TicketService, 'list'>
   workspaces: Pick<Workspaces, 'ticketWorktrees' | 'status'>
   runs: Pick<RunService, 'list'>
+  usage: Pick<UsageService, 'runCountsByOwner'>
   chat: Pick<ChatService, 'openSessions' | 'openSessionProjects'>
   previews: Pick<PreviewService, 'list' | 'get'>
   browser: Pick<BrowserService, 'stats'>
@@ -339,6 +341,7 @@ export class SystemService {
       }
       return owner
     }
+    const totals = this.deps.usage.runCountsByOwner()
     const users = new Map<string, UserActivity>()
     const of = (userId: string) => {
       let user = users.get(userId)
@@ -351,6 +354,7 @@ export class SystemService {
           waitingInput: 0,
           previews: 0,
           chatSessions: 0,
+          totalRuns: totals.get(userId) ?? 0,
         }
         users.set(userId, user)
       }

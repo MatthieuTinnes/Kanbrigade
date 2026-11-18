@@ -143,6 +143,8 @@ export const UserActivity = z.object({
   previews: z.number(),
   /** Chat agents whose process is open. */
   chatSessions: z.number(),
+  /** Every run of the user's projects since the start, whatever its status (as the usage page). */
+  totalRuns: z.number().int(),
 })
 export type UserActivity = z.infer<typeof UserActivity>
 

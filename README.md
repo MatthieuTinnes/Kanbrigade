@@ -474,7 +474,8 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
       the admin's own projects and tickets link to their board (another user's board stays out of
       reach). _By user_ sums each user's projects (count, clone, worktrees, previews, APKs, total,
       reclaimable) and shows their current activity (runs running, queued and waiting for an
-      answer, active previews, open chats), the activity even before the first scan.
+      answer, active previews, open chats) and their total number of runs since the start (the
+      _Runs_ figure of the usage page over _All_), the activity even before the first scan.
     - _Reclaimable_ and _Clean up…_: the worktrees of done tickets the hourly cleanup has not removed
       yet (less than an hour in Done, or uncommitted changes) and those of deleted tickets.
       _Clean up…_ removes them right away, uncommitted changes included, with their virtualenvs; the
