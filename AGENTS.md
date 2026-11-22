@@ -33,12 +33,15 @@ pnpm --filter @kanbrigade/server exec vitest run src/runs/run-service.test.ts
 pnpm --filter @kanbrigade/server exec vitest run -t "test name"
 ```
 
-CI (`.github/workflows/deploy.yml`) runs `lint`, `format:check`, `knip`, `typecheck` and `test`,
-then builds the Docker image and deploys: push to `main` → preprod, version tag `x.y.z` → prod.
+CI (`.github/workflows/publish.yml`) runs `lint`, `format:check`, `knip`, `typecheck` and `test`,
+then builds the Docker image and publishes it on GHCR: push to `main` → `main` (and
+`main-<sha>`), version tag `x.y.z` → `latest` (and `x.y.z`). Nothing is deployed from the
+repository: deployments pull the image tag they track. `docker-compose.yml` is the reference
+deployment for users: keep it generic (no reverse proxy, domain or host of a given server).
 Releases are cut by the manual `Release` workflow (`.github/workflows/release.yml`, run from `main`
 with a `patch`/`minor`/`major` bump, or `dry_run` to preview): it tags the next semver version, publishes a GitHub release whose
 notes git-cliff generates from the Conventional Commits since the last tag (`cliff.toml`), and
-dispatches the prod deploy of that tag. The weekly `Bump tools` workflow
+dispatches the image build of that tag. The weekly `Bump tools` workflow
 (`.github/workflows/bump-tools.yml`) runs `pnpm tools:bump` (latest upstream versions and
 checksums of the tools installed on demand), checks the result, and opens or updates the
 `chore/bump-tools` and `chore/bump-harnesses` PRs.
@@ -85,8 +88,8 @@ handle it in `useServerEvents`.
   `TicketStore` interface (`tickets/ticket-store.ts`, `fs-ticket-store.ts`).
 - Everything lives under `DATA_DIR` (`./data` in dev, `/data` in Docker): db, tickets, repo clones,
   one git worktree per ticket (branch `ticket/<id>-<slug>`), harnesses, `tools/` (`bin/` with `gh`,
-  `glab` and `mise`, `mise/` tool versions, `android/` SDK and JDK; its own volume in deployment
-  when `TOOLS_DIR` is set), APKs.
+  `glab` and `mise`, `mise/` tool versions, `android/` SDK and JDK; its own volume when one is
+  mounted on it), APKs.
 
 ### Agent runs
 
@@ -192,7 +195,7 @@ MCP server.
   period, usually no scope (e.g. `feat: let projects install their tool versions with mise`,
   `fix: rewrite forge SSH URLs to HTTPS`). Types in use: `feat`, `fix`, `ci`, `chore`.
 - Branches are named `<type>/<short-topic>` (e.g. `feat/forge-repo-picker`) and PRs target
-  `main` (deployed to preprod); production runs the latest release tag. Commit subjects end up in
+  `main` (published as the `main` image); `latest` is the last release. Commit subjects end up in
   the release notes: `feat`, `fix`, `perf` and `refactor` get their own section, `build`, `chore`
   and `ci` are left out.
 - The PR title is the Conventional Commit subject. The description follows the sections

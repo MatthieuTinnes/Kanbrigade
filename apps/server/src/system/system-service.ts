@@ -288,7 +288,7 @@ export class SystemService {
     const volumes: DiskVolume[] = []
     const data = await volumeUsage(dataDir).catch(() => undefined)
     if (data) volumes.push({ role: 'data', path: dataDir, ...data })
-    // The tools have their own volume when `TOOLS_DIR` is mounted on `DATA_DIR/tools`.
+    // The tools have their own volume when one is mounted on `DATA_DIR/tools`.
     const [dataDev, toolsDev] = await Promise.all([
       stat(dataDir).then(
         (s) => s.dev,

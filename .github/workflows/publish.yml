@@ -1,0 +1,171 @@
+name: Build & Publish
+
+# Checks the code, then builds and publishes the Docker image on GHCR. Push to
+# main → `main` and `main-<sha>`, version tag x.y.z → `latest` and
+# `x.y.z`. Tags are created by release.yml, which dispatches this workflow on
+# the tag itself (a tag pushed with GITHUB_TOKEN doesn't trigger `push`); a tag
+# pushed by hand triggers it. A manual run (workflow_dispatch) on main or on a
+# tag rebuilds and republishes its image. Deployments pull the image they
+# track: nothing is deployed from here.
+on:
+  push:
+    branches: [main]
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+# Read only by default; the jobs that push or delete images ask for more.
+permissions:
+  contents: read
+
+# Two publications of the same channel must never overlap; the second one waits
+# for the first instead of cancelling it.
+concurrency:
+  group: publish-${{ startsWith(github.ref, 'refs/tags/') && 'release' || 'main' }}
+  cancel-in-progress: false
+
+env:
+  # Number of `main-<sha>` images kept, on top of the current `main` one.
+  # Release images (`x.y.z`) are all kept.
+  IMAGES_TO_KEEP: 10
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.set-env.outputs.image_tag }}
+      version_tag: ${{ steps.set-env.outputs.version_tag }}
+      image: ${{ steps.set-env.outputs.image }}
+
+    steps:
+      - name: Set image tags
+        id: set-env
+        env:
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+        run: |
+          if [ "$REF" = refs/heads/main ]; then
+            image_tag=main; version_tag="main-${SHA::7}"
+          elif [[ "$REF" =~ ^refs/tags/[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            image_tag=latest; version_tag=${REF#refs/tags/}
+          else
+            echo "::error::Only main and x.y.z version tags can be published (ref: $REF)"
+            exit 1
+          fi
+          echo "image_tag=$image_tag"                        >> "$GITHUB_OUTPUT"
+          echo "version_tag=$version_tag"                    >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}"        >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: setup
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      # better-sqlite3 and node-pty are compiled here (build tools provided by
+      # the runner).
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm lint
+
+      - run: pnpm format:check
+
+      # Unused files, exports and dependencies.
+      - run: pnpm knip
+
+      - run: pnpm typecheck
+
+      - run: pnpm test
+
+  build:
+    needs: [setup, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    env:
+      IMAGE: ${{ needs.setup.outputs.image }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # provenance/sbom disabled: they add untagged manifests that the cleanup
+      # below would delete, which would break the image.
+      - name: Build & push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          provenance: false
+          sbom: false
+          # Version and commit shown on the system page.
+          build-args: |
+            KANBRIGADE_VERSION=${{ needs.setup.outputs.version_tag }}
+            KANBRIGADE_COMMIT=${{ github.sha }}
+          tags: |
+            ${{ env.IMAGE }}:${{ needs.setup.outputs.image_tag }}
+            ${{ env.IMAGE }}:${{ needs.setup.outputs.version_tag }}
+          # Cache shared by main and the tags: a tag points to a main commit
+          # that was already built.
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # Keeps the image list short: deletes the untagged versions and the
+  # `main-<sha>` ones beyond the IMAGES_TO_KEEP latest. Release images
+  # (`x.y.z`) are never deleted, since deployments may pin them. Legacy
+  # `preprod-<sha>` and `prod-<sha>` images (before `main-<sha>` and versions)
+  # are pruned like `main-<sha>`.
+  cleanup-images:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+
+    steps:
+      - name: Delete old image versions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.event.repository.name }}
+        run: |
+          set -euo pipefail
+          endpoint="/users/$OWNER/packages/container/${REPO,,}/versions"
+
+          # Versions to delete: untagged (orphans), or commit images outside
+          # the IMAGES_TO_KEEP most recent. A version carrying a release tag or
+          # a current tag (latest, main) is never deleted.
+          ids=$(gh api --paginate "$endpoint" \
+            --jq '.[] | {id, created_at, tags: .metadata.container.tags}' \
+            | jq -rs --argjson keep "$IMAGES_TO_KEEP" '
+                def release: any(.tags[]; test("^[0-9]+\\.[0-9]+\\.[0-9]+$"));
+                def commit: any(.tags[]; startswith("main-") or startswith("preprod-") or startswith("prod-"));
+                sort_by(.created_at) | reverse
+                | (map(select(commit and (release | not)))[:$keep] | map(.id)) as $kept
+                | .[]
+                | select(.tags == [] or (commit and (.id | IN($kept[]) | not)))
+                | select(release | not)
+                | select((.tags | index("latest") or index("main")) | not)
+                | .id' \
+            | sort -u)
+
+          for id in $ids; do
+            echo "Deleting version $id"
+            gh api --method DELETE "$endpoint/$id"
+          done

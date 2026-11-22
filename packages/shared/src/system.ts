@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { ColumnId } from './column.js'
 import { HarnessStatus } from './harness.js'
 
-/** Filesystem holding Kanbrigade's data (or its tools, when `TOOLS_DIR` is its own volume). */
+/** Filesystem holding Kanbrigade's data (or its tools, when they have their own volume). */
 export const DiskVolume = z.object({
   /** What the volume holds: everything, or only the tools. */
   role: z.enum(['data', 'tools']),
