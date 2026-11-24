@@ -370,6 +370,8 @@ const groups = computed<NavGroup[]>(() => {
 <style scoped>
 .sidebar {
   flex: 0 0 248px;
+  /* Without it the min-content width of a long conversation title widens the rail. */
+  min-width: 0;
   background: var(--rail);
   color: var(--rail-icon);
   transition: flex-basis 0.15s;
@@ -718,6 +720,11 @@ const groups = computed<NavGroup[]>(() => {
 }
 .sublink-title {
   flex: 1;
+  min-width: 0;
+}
+.sublink :deep(.project-badge),
+.sublink .status-dot {
+  flex-shrink: 0;
 }
 /* The project's badge keeps its light tint on the dark rail. */
 .sublink :deep(.project-badge) {
