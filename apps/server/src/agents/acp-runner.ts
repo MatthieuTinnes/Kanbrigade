@@ -14,6 +14,7 @@ import {
   type AgentRunResult,
 } from './agent-runner.js'
 import { firstMessage, resumePrompt } from './prompts.js'
+import { threadTexts } from './thread-texts.js'
 
 /**
  * Agent driven over the Agent Client Protocol: one ACP process per run, whatever the
@@ -32,7 +33,8 @@ export class AcpRunner implements AgentRunner {
 
   async run(ctx: AgentRunContext): Promise<AgentRunResult> {
     const installed = this.harnesses.installed(this.kind)
-    if (!installed) throw new Error(`Le harnais ${AGENT_LABELS[this.kind]} n’est pas installé`)
+    const texts = threadTexts(ctx.locale)
+    if (!installed) throw new Error(texts.harnessNotInstalled(AGENT_LABELS[this.kind]))
     const session = await AcpSession.open(
       {
         harness: installed,
@@ -45,6 +47,7 @@ export class AcpRunner implements AgentRunner {
         resumeSessionId: ctx.resumeSessionId,
         allow: (toolCall, server) => isAllowed(ctx.access, toolCall, server),
         agentLabel: ctx.run.role,
+        locale: ctx.locale,
       },
       ctx,
       ctx.signal,
@@ -59,7 +62,7 @@ export class AcpRunner implements AgentRunner {
         if (!answers.length) break
         prompt = answers.map((a) => resumePrompt(a.question, a.answer, ctx.locale)).join('\n\n')
       }
-      return { summary: firstLine(session.lastMessage) || 'Terminé', costUsd: session.costUsd }
+      return { summary: firstLine(session.lastMessage) || texts.done, costUsd: session.costUsd }
     } finally {
       session.close()
     }

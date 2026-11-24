@@ -1,5 +1,6 @@
-import { AGENT_LABELS, type HarnessId, type McpServerConfig } from '@kanbrigade/shared'
+import { AGENT_LABELS, type HarnessId, type Locale, type McpServerConfig } from '@kanbrigade/shared'
 import { AcpSession, isReadOnlyTool, type AcpSessionContext } from '../agents/acp-session.js'
+import { threadTexts } from '../agents/thread-texts.js'
 import type { HarnessService } from '../harnesses/harness-service.js'
 
 export interface ChatAgentContext extends AcpSessionContext {
@@ -16,6 +17,8 @@ export interface ChatAgentContext extends AcpSessionContext {
   model?: string
   /** Session of the agent to resume. */
   resumeSessionId?: string
+  /** Language of what the session writes in the thread. */
+  locale: Locale
 }
 
 /** A live chat agent: one process, one turn per message of the user. */
@@ -40,7 +43,8 @@ export class AcpChatRunner implements ChatRunner {
 
   async open(ctx: ChatAgentContext, signal: AbortSignal): Promise<ChatAgentSession> {
     const installed = this.harnesses.installed(ctx.agent)
-    if (!installed) throw new Error(`Le harnais ${AGENT_LABELS[ctx.agent]} n’est pas installé`)
+    const texts = threadTexts(ctx.locale)
+    if (!installed) throw new Error(texts.harnessNotInstalled(AGENT_LABELS[ctx.agent]))
     const session = await AcpSession.open(
       {
         harness: installed,
@@ -53,7 +57,8 @@ export class AcpChatRunner implements ChatRunner {
         resumeSessionId: ctx.resumeSessionId,
         // Read only: the tools of an external server only if it is trusted.
         allow: (toolCall, server) => (server ? server.trustedReadOnly : isReadOnlyTool(toolCall)),
-        agentLabel: 'de discussion',
+        agentLabel: texts.chatAgent,
+        locale: ctx.locale,
       },
       ctx,
       signal,

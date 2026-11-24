@@ -417,8 +417,10 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
     next runs and chat turns (system prompts, initial prompt, resume, rework and CI fix
     instructions), without changing a running run. The agents write the spec, their questions and
     their summaries in this language; the language of commits and PRs stays the one of Settings ›
-    Commits and PRs. Before the settings are loaded, the UI uses the last language known to this
-    browser, otherwise the browser’s own (`fr*`: French, otherwise English). Server error
+    Commits and PRs. What the platform writes in the threads of runs and conversations (statuses,
+    setup failures, stop and interruption summaries) follows it too, as soon as it changes. Before
+    the settings are loaded, the UI uses the last language known to this browser, otherwise the
+    browser’s own (`fr*`: French, otherwise English). API error messages, the previews’ browser
     messages and MCP tool descriptions stay in French for now.
 18. **Skill library** (Settings › Skills): skills in the [Agent Skills](https://agentskills.io)
     format, a folder with a `SKILL.md` (`name` and `description` frontmatter) and its scripts or

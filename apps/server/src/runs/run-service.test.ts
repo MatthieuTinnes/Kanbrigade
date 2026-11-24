@@ -320,6 +320,11 @@ describe('cycle d’une exécution', () => {
       async () => runner.contexts.find((c) => c.ticket.id === 5 && c.run.role === 'dev'),
       Boolean,
     )
+    // What the platform writes in the run's thread follows the language too.
+    const events = await get<{ text: string }[]>(`/api/runs/${result.run.id}/events`)
+    expect(events.map((e) => e.text)).toContainEqual(
+      expect.stringMatching(/^Starting the dev agent in /),
+    )
     // The run has read its language: switching back does not change it.
     await app.inject({ method: 'PATCH', url: '/api/settings', payload: { language: 'fr' } })
     expect(ctx!.locale).toBe('en')

@@ -31,6 +31,7 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
 import { agentEnv } from '../agents/agent-env.js'
 import { firstLine, type AskInput } from '../agents/agent-runner.js'
+import { threadTexts, type ThreadTexts } from '../agents/thread-texts.js'
 import {
   chatDefaultColumn,
   chatPrompt,
@@ -289,7 +290,9 @@ export class ChatService {
       patch.model = body.model
     }
     this.#update(id, patch)
-    if (modelChanged) this.#emit(id, 'status', `Modèle : ${body.model || 'défaut du harnais'}`)
+    if (modelChanged) {
+      this.#emit(id, 'status', this.#texts(conversation.projectId).model(body.model))
+    }
     return this.#publish(id)
   }
 
@@ -323,7 +326,7 @@ export class ChatService {
     if (cited.length) {
       this.#update(id, { linkedProjects: [...conversation.linkedProjectIds, ...cited] })
       const names = cited.map((p) => this.projects.get(p).name).join(', ')
-      this.#emit(id, 'status', `Projet cité : ${names}. L’agent lit aussi son code et ses tickets.`)
+      this.#emit(id, 'status', this.#texts(conversation.projectId).projectCited(names))
     }
     const undone = this.#undone.get(id) ?? []
     this.#undone.delete(id)
@@ -370,7 +373,7 @@ export class ChatService {
     }
     const choice = Array.isArray(body.answer) ? body.answer.join(', ') : body.answer
     const answer = body.details?.trim()
-      ? `${choice}\n\nPrécisions : ${body.details.trim()}`
+      ? this.#texts(this.#row(id).projectId).answerDetails(choice, body.details.trim())
       : choice
 
     const updated = this.#updateEvent(eventId, { question: { ...event.question, answer } })
@@ -462,7 +465,7 @@ export class ChatService {
       .where(inArray(conversations.status, ['running', 'waiting_input']))
       .all()
     for (const row of stale) {
-      this.#emit(row.id, 'status', 'Réponse interrompue par le redémarrage du serveur')
+      this.#emit(row.id, 'status', this.#texts(row.projectId).chatInterrupted)
       this.#update(row.id, { status: 'idle' })
       this.#publish(row.id)
     }
@@ -521,7 +524,7 @@ export class ChatService {
       // Deleted conversation: nothing left to report to.
       if (this.#closing || !this.#exists(id)) return
       if (controller.signal.aborted) {
-        this.#emit(id, 'status', 'Réponse arrêtée')
+        this.#emit(id, 'status', this.#texts(this.#row(id).projectId).chatStopped)
       } else {
         this.log.error({ err: error, conversation: id }, 'chat agent failed')
         this.#emit(id, 'error', (error as Error).message)
@@ -556,11 +559,8 @@ export class ChatService {
         throw result.reason
       } else {
         const name = this.projects.get(this.#linked(row)[index - 1]!).name
-        this.#emit(
-          id,
-          'error',
-          `Code de ${name} non mis à jour : ${(result.reason as Error).message}`,
-        )
+        const message = (result.reason as Error).message
+        this.#emit(id, 'error', this.#texts(row.projectId).codeNotUpdated(name, message))
       }
     })
     return codes
@@ -581,16 +581,13 @@ export class ChatService {
     }
     const checkout = await sync
     const own = projectId === this.#row(id).projectId
-    const label = own ? '' : ` (${project.name})`
+    const texts = this.#texts(this.#row(id).projectId)
+    const label = own ? undefined : project.name
     const at = `${checkout.base} (${checkout.commit.slice(0, 7)})`
     if (checkout.fetchError) {
-      this.#emit(
-        id,
-        'status',
-        `Dépôt distant injoignable${label} : l’agent lit ${at}\n${checkout.fetchError}`,
-      )
+      this.#emit(id, 'status', texts.remoteUnreachable(label, at, checkout.fetchError))
     } else if (this.#commits.get(`${id}:${projectId}`) !== checkout.commit) {
-      this.#emit(id, 'status', `Code lu${label} : ${at}`)
+      this.#emit(id, 'status', texts.codeRead(label, at))
     }
     if (own) await this.#installSkills(id, project, checkout.dir)
     return { projectId, name: project.name, ...pickCode(checkout) }
@@ -602,6 +599,7 @@ export class ChatService {
    * failure does not stop the turn.
    */
   async #installSkills(id: string, project: Project, dir: string) {
+    const texts = this.#texts(project.id)
     try {
       const owner = this.projects.ownerOf(project.id) ?? DEFAULT_USER_ID
       const { installed, shadowed } = await this.skills
@@ -612,18 +610,14 @@ export class ChatService {
       if (this.#skillSummaries.get(id) === summary) return
       this.#skillSummaries.set(id, summary)
       for (const skill of shadowed) {
-        this.#emit(
-          id,
-          'status',
-          `Skill ${skill.name} non installé : le dépôt a déjà le sien (${skill.path})`,
-        )
+        this.#emit(id, 'status', texts.skillShadowed(skill.name, skill.path))
       }
       if (installed.length) {
-        this.#emit(id, 'status', `Skills installés : ${installed.join(', ')}`)
+        this.#emit(id, 'status', texts.skillsInstalled(installed.join(', ')))
       }
     } catch (error) {
       this.log.error({ err: error, conversation: id }, 'chat skills not installed')
-      this.#emit(id, 'error', `Skills non installés : ${(error as Error).message}`)
+      this.#emit(id, 'error', texts.skillsFailed((error as Error).message))
     }
   }
 
@@ -644,11 +638,8 @@ export class ChatService {
         return { session, fresh: false, systemPrompt }
       } catch (error) {
         if (signal.aborted) throw error
-        this.#emit(
-          id,
-          'status',
-          `Session précédente non reprise (${(error as Error).message}) : l’agent repart sans l’historique`,
-        )
+        const message = (error as Error).message
+        this.#emit(id, 'status', this.#texts(project.id).sessionNotResumed(message))
       }
     }
     const session = await this.runner.open(this.#context(row, project), signal)
@@ -674,6 +665,7 @@ export class ChatService {
       ),
       model: row.model || undefined,
       resumeSessionId,
+      locale: this.#settings(project.id).language,
       emit: (kind, text, tool) => this.#emitAgent(row.id, kind, text, tool),
       setSessionId: (sessionId) => this.#update(row.id, { sessionId }),
       setCost: (usd) => {
@@ -792,7 +784,7 @@ export class ChatService {
     const row = this.#row(id)
     if (project.id !== row.projectId && !row.linkedProjects.includes(project.id)) {
       this.#update(id, { linkedProjects: [...row.linkedProjects, project.id] })
-      this.#emit(id, 'status', `L’agent lit aussi le code et les tickets de ${project.name}`)
+      this.#emit(id, 'status', this.#texts(row.projectId).readsProject(project.name))
       this.#publish(id)
     }
     const code = await this.#syncProject(id, project.id)
@@ -948,6 +940,11 @@ export class ChatService {
   /** Settings of the project's owner: language, models and MCP servers of the chat agent. */
   #settings(projectId: string): Settings {
     return this.settings.forUser(this.projects.ownerOf(projectId) ?? DEFAULT_USER_ID)
+  }
+
+  /** What the platform writes in the project's conversations, in the agents' language. */
+  #texts(projectId: string): ThreadTexts {
+    return threadTexts(this.#settings(projectId).language)
   }
 
   /** The projects a conversation can reach: its owner's. */
