@@ -159,8 +159,8 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
      update installs the JDK and command-line tools next to the versions in use, then switches the
      `jdk` and `sdk/cmdline-tools/latest` links: a running Gradle keeps the previous ones, removed
      at the next startup. No
-     emulator: build and unit tests only. Gradle needs memory: plan for `MEMORY_LIMIT=6g` or more
-     in deployment.
+     emulator: build and unit tests only. Gradle needs memory: plan for a container memory limit
+     of 6g or more (`docker-compose.yml`).
    - _Dev agent APK_: the dev agent builds the debug APK before finishing. When it succeeds (or its
      synchronous session closes), Kanbrigade takes the APK built during the run in the worktree’s
      `build/outputs/apk/` (debug or universal first), copies it into `DATA_DIR/apks/` and serves it
@@ -463,7 +463,7 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
 19. **System page** (Application › System, `/system`; on a phone, from the settings): the state of
     the platform, refreshed every 15 s while the page is open.
     - _Volumes_: used and free space of `DATA_DIR`'s filesystem, and of `tools/`'s when it is its
-      own volume (`TOOLS_DIR`); an alert shows from 80% (red from 90%), with forge polling and
+      own volume; an alert shows from 80% (red from 90%), with forge polling and
       worktree cleanup failures.
     - _Storage_: `DATA_DIR` by category (worktrees, tools, clones, harnesses, previews, home
       folder, other) and by project (clone, worktrees, previews, APKs), plus the largest worktrees
@@ -483,7 +483,7 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
     - _Installed tools_: installed and pinned version, size and state of the harnesses, forge CLIs
       and dev tools. _Activity_: run queue, open chat sessions, previews, preview browser, last and
       next forge polling and worktree cleanup. _Technical details_: version and commit (the
-      `KANBRIGADE_VERSION` and `KANBRIGADE_COMMIT` build arguments of the image, set by the deploy
+      `KANBRIGADE_VERSION` and `KANBRIGADE_COMMIT` build arguments of the image, set by the publish
       workflow), Node.js, platform, memory, load, folders, database size and last migration.
       _Copy diagnostics_ copies all of it as JSON.
     - API: `GET /api/system`, `POST /api/system/scan`, `POST /api/system/projects/<id>/cleanup`.
@@ -632,19 +632,37 @@ the chat agent’s copy of the code), `apks/<project>/` (latest APK of each tick
 (skill library), `users/<user>/skills/<name>/` and `users/<user>/home/` (the other users' libraries
 and HOME, with their harness and forge logins), `harnesses/`, `tools/bin/` (`gh`, `glab`, `mise`), `tools/mise/` (tool versions
 installed by mise and their shims), `tools/android/` (Android SDK and JDK), `tools/chromium/`
-(preview browser), `previews/` (Python virtualenvs of the previews). In deployment, `tools/` can be
-a separate volume (`TOOLS_DIR` in `deploy/.env.example`). Gradle’s cache is in `HOME`
+(preview browser), `previews/` (Python virtualenvs of the previews). In Docker, `tools/` can be
+a separate volume (`kanbrigade-tools` in `docker-compose.yml`). Gradle’s cache is in `HOME`
 (`~/.gradle`).
 
 ## Docker
 
+[`docker-compose.yml`](docker-compose.yml) is the reference deployment: copy it, adjust it (port,
+`ALLOWED_HOSTS` or the multi-user mode, memory limit, volumes), then:
+
 ```sh
-docker compose up -d --build
+docker compose up -d
 ```
 
-A single image: Fastify serves the Vue build; migrations are applied at startup. The image contains
-Chromium’s system libraries and fonts (about 40 MB); the browser itself is installed with the first
-preview.
+The image is published on GitHub Container Registry, `ghcr.io/matthieutinnes/kanbrigade`:
+
+| Tag      | Image                                                                     |
+| -------- | ------------------------------------------------------------------------- |
+| `latest` | last release                                                              |
+| `x.y.z`  | a given release (the GitHub releases list their changes)                  |
+| `main`   | last commit on `main`, untested beyond the CI (`main-<sha>`: a given one) |
+
+The port is bound to `127.0.0.1`: put a reverse proxy in front (it must forward the `Host` of the
+request and the WebSockets), with its domain in `ALLOWED_HOSTS`, or drop `127.0.0.1:` to reach it
+from the network. In single-user mode the reverse proxy must authenticate (see
+[Authentication](#authentication)). Updating is pulling the image again
+(`docker compose pull && docker compose up -d`): migrations are applied at startup.
+
+A single image: Fastify serves the Vue build. It runs as `node` (uid 1000), with everything in the
+`/data` volume (see [Data](#data)). It contains Chromium’s system libraries and fonts (about
+40 MB); the browser itself is installed with the first preview. To build it from source:
+`docker build -t kanbrigade .`, then `image: kanbrigade` in the compose file.
 
 ## Not done yet
 

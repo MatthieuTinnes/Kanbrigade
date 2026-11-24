@@ -43,7 +43,7 @@ ENV NODE_ENV=production \
     MISE_DATA_DIR=/data/tools/mise \
     WEB_DIST_DIR=/app/public \
     PATH=/data/tools/bin:/app/node_modules/.bin:$PATH
-# Shown on the system page; set by the deploy workflow (the last layers: the cache stays valid).
+# Shown on the system page; set by the publish workflow (the last layers: the cache stays valid).
 ARG KANBRIGADE_VERSION=dev
 ARG KANBRIGADE_COMMIT=
 ENV KANBRIGADE_VERSION=$KANBRIGADE_VERSION \

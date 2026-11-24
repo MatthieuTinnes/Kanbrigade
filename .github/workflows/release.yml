@@ -2,8 +2,8 @@ name: Release
 
 # Manual run from main: computes the next (semver) version from the last tag,
 # generates the release notes from the Conventional Commits (cliff.toml), pushes
-# the tag and publishes the GitHub release, then dispatches the prod deploy of
-# that tag (deploy.yml).
+# the tag and publishes the GitHub release, then dispatches the image build of
+# that tag (publish.yml), which publishes it as `latest` and `x.y.z`.
 on:
   workflow_dispatch:
     inputs:
@@ -14,14 +14,14 @@ on:
         options: [patch, minor, major]
         default: patch
       dry_run:
-        description: 'Dry run: compute the version and the notes without creating a tag, a release or a deploy. Can be run from any branch.'
+        description: 'Dry run: compute the version and the notes without creating a tag, a release or an image. Can be run from any branch.'
         required: true
         type: boolean
         default: false
 
 permissions:
   contents: write
-  # To dispatch deploy.yml on the tag.
+  # To dispatch publish.yml on the tag.
   actions: write
 
 concurrency:
@@ -82,7 +82,7 @@ jobs:
         run: |
           {
             if [ "$DRY_RUN" = true ]; then
-              echo "### Dry run: no tag, no release, no deploy"
+              echo "### Dry run: no tag, no release, no image"
               echo "Would have released **$VERSION** (previous: $CURRENT)."
             else
               echo "### Release $VERSION (previous: $CURRENT)"
@@ -91,8 +91,8 @@ jobs:
             cat RELEASE_NOTES.md
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # A tag pushed with GITHUB_TOKEN doesn't trigger other workflows: the prod
-      # deploy is dispatched explicitly in the next step.
+      # A tag pushed with GITHUB_TOKEN doesn't trigger other workflows: the
+      # image build is dispatched explicitly in the next step.
       - name: Tag and publish release
         if: '!inputs.dry_run'
         env:
@@ -106,9 +106,9 @@ jobs:
           git push origin "refs/tags/$VERSION"
           gh release create "$VERSION" --verify-tag --title "$VERSION" --notes-file RELEASE_NOTES.md
 
-      - name: Deploy to prod
+      - name: Publish the image
         if: '!inputs.dry_run'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
-        run: gh workflow run deploy.yml --ref "$VERSION"
+        run: gh workflow run publish.yml --ref "$VERSION"

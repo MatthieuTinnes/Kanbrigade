@@ -2,11 +2,11 @@ name: Bump tools
 
 # Weekly, or by hand: bumps the pinned versions of the tools Kanbrigade
 # installs on demand to their latest upstream releases (`pnpm tools:bump`),
-# checks them like deploy.yml does, then opens or updates one PR per group:
+# checks them like publish.yml does, then opens or updates one PR per group:
 # `tools` (mise, gh, glab, Chromium, JDK 17) and `harnesses`, apart since they
 # are the most coupled to Kanbrigade. Nothing new: no PR.
 #
-# Pull requests have no CI (deploy.yml only runs on main), hence the checks
+# Pull requests have no CI (publish.yml only runs on main), hence the checks
 # here. Opening a PR with GITHUB_TOKEN requires the repository setting
 # "Allow GitHub Actions to create and approve pull requests".
 on:
@@ -103,7 +103,7 @@ jobs:
             if [ "$GROUP" = harnesses ]; then
               echo
               echo 'Harnesses are driven over ACP and through their CLI flags: try a run of'
-              echo 'each bumped harness on preprod before releasing.'
+              echo 'each bumped harness on the `main` image before releasing.'
             fi
           } > "$body"
 

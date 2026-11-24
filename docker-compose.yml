@@ -1,13 +1,59 @@
+# Reference deployment of Kanbrigade: copy this file, adjust it, then `docker compose up -d`.
+# The image is published on GitHub Container Registry: `latest` is the last release, `x.y.z`
+# a given one, `main` the last commit on main.
+#
+# Kanbrigade starts agents that run code. In single-user mode (the default) it has no login of its
+# own: only expose it on a trusted network or behind a reverse proxy that authenticates, or turn on
+# the multi-user mode (OpenID Connect SSO, see the README, Authentication).
+
 services:
   kanbrigade:
-    build: .
-    image: kanbrigade:latest
+    image: ghcr.io/matthieutinnes/kanbrigade:latest
+    # Reaps the agents' processes (tmux, harnesses) left orphaned.
     init: true
     restart: unless-stopped
     ports:
-      - '3000:3000'
+      # Bound to localhost: put a reverse proxy in front, or drop `127.0.0.1:` to reach it from the
+      # network.
+      - '127.0.0.1:3000:3000'
+    environment:
+      TZ: UTC
+      LOG_LEVEL: info
+      # Single-user mode: host names the interface is reached at, besides localhost and the IP
+      # addresses (comma-separated). Behind a reverse proxy, its domain.
+      # ALLOWED_HOSTS: kanbrigade.example.com
+      # Multi-user mode through an OpenID Connect SSO (README, Authentication). Redirect URI to
+      # register in the SSO: https://<kanbrigade>/api/auth/callback
+      # MULTI_USER: 'true'
+      # OIDC_ISSUER: https://sso.example.com
+      # OIDC_CLIENT_ID: kanbrigade
+      # OIDC_CLIENT_SECRET: ''
+      # OIDC_REDIRECT_URI: https://kanbrigade.example.com/api/auth/callback
+      # OIDC_ADMIN_GROUP: admins
+      # OIDC_ALLOWED_GROUPS: ''
     volumes:
+      # SQLite, tickets, repositories, worktrees, harnesses installed on demand and the agents' HOME
+      # (harness and forge logins). The image runs as `node` (uid 1000): a bind mount must belong
+      # to it.
       - kanbrigade-data:/data
+      # Optional: the tools installed on demand (gh, glab, mise and its tool versions, Android SDK,
+      # Chromium) in their own volume. They grow fast and can be reinstalled.
+      # - kanbrigade-tools:/data/tools
+    security_opt:
+      - no-new-privileges:true
+    # The agents run installs and builds: cap the memory so that a runaway agent does not take the
+    # host down. Android projects (Gradle and its daemon) need 6g or more.
+    deploy:
+      resources:
+        limits:
+          memory: 4g
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', '-o', '/dev/null', 'http://127.0.0.1:3000/api/health']
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
 
 volumes:
   kanbrigade-data:
+  # kanbrigade-tools:
