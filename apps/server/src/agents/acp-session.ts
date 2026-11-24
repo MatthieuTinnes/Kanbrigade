@@ -1,11 +1,18 @@
 import { basename } from 'node:path'
 import type * as acp from '@agentclientprotocol/sdk'
 import type { Usage } from '@agentclientprotocol/sdk/unstable'
-import type { McpServerConfig, QuestionOption, RunEventKind, TokenUsage } from '@kanbrigade/shared'
+import type {
+  Locale,
+  McpServerConfig,
+  QuestionOption,
+  RunEventKind,
+  TokenUsage,
+} from '@kanbrigade/shared'
 import { AcpProcess } from '../harnesses/acp-process.js'
 import type { HarnessDefinition } from '../harnesses/catalog.js'
 import type { AskInput } from './agent-runner.js'
 import { acpSupports, platformMcpServer, toAcpMcpServer, toolServer } from './mcp-servers.js'
+import { splitDetails, threadTexts, type ThreadTexts } from './thread-texts.js'
 import { platformToolName, summarizeToolInput } from './tool-summary.js'
 
 /** Tool kinds granted to agents that do not modify the repository. */
@@ -74,8 +81,10 @@ export interface AcpSessionOptions {
    * tool comes from.
    */
   allow(toolCall: acp.ToolCallUpdate, server?: McpServerConfig): boolean
-  /** Who a refusal is reported for: « Refusé à l’agent spec : … ». */
+  /** Who a refusal is reported for: the run's role, or `ThreadTexts.chatAgent`. */
   agentLabel: string
+  /** Language of what the session writes in the thread. */
+  locale: Locale
 }
 
 /**
@@ -90,6 +99,7 @@ export class AcpSession {
     readonly sessionId: string,
     thread: Thread,
     private readonly ctx: AcpSessionContext,
+    private readonly texts: ThreadTexts,
   ) {
     this.#thread = thread
   }
@@ -109,6 +119,7 @@ export class AcpSession {
     signal: AbortSignal,
   ): Promise<AcpSession> {
     const { definition, dir } = options.harness
+    const texts = threadTexts(options.locale)
     const thread = new Thread(ctx)
     const launch = definition.acp(dir, {
       model: options.model,
@@ -117,7 +128,7 @@ export class AcpSession {
     const env = { ...options.env, ...launch.env }
     const agent = new AcpProcess({ ...launch, env }, options.cwd, {
       update: ({ update }) => thread.update(update),
-      permission: async (request) => permission(options, ctx, request),
+      permission: async (request) => permission(options, texts, ctx, request),
       elicitation: (request) => elicit(ctx, request),
     })
     try {
@@ -126,10 +137,7 @@ export class AcpSession {
       const external = options.mcpServers.filter((server) => {
         const supported = acpSupports(server, caps?.mcpCapabilities)
         if (!supported) {
-          ctx.emit(
-            'status',
-            `Serveur MCP ${server.name} ignoré : ce harnais ne gère pas le transport ${server.transport}`,
-          )
+          ctx.emit('status', texts.mcpServerSkipped(server.name, server.transport))
         }
         return supported
       })
@@ -168,10 +176,10 @@ export class AcpSession {
       }
       ctx.setSessionId(sessionId)
       if (options.model && !definition.cliModels) {
-        await setModel(agent, ctx, sessionId, configOptions, options.model)
+        await setModel(agent, ctx, texts, sessionId, configOptions, options.model)
       }
       signal.throwIfAborted()
-      return new AcpSession(agent, sessionId, thread, ctx)
+      return new AcpSession(agent, sessionId, thread, ctx, texts)
     } catch (error) {
       agent.close()
       throw error
@@ -197,8 +205,8 @@ export class AcpSession {
       const usage = (response as acp.PromptResponse & { usage?: Usage | null }).usage
       if (usage) this.ctx.addUsage?.(tokenUsage(usage))
       signal.throwIfAborted()
-      if (response.stopReason === 'cancelled') throw new Error('Tour annulé par le harnais')
-      if (response.stopReason === 'refusal') throw new Error('Le modèle a refusé de poursuivre')
+      if (response.stopReason === 'cancelled') throw new Error(this.texts.turnCancelled)
+      if (response.stopReason === 'refusal') throw new Error(this.texts.modelRefused)
       return response
     } finally {
       signal.removeEventListener('abort', cancel)
@@ -224,13 +232,14 @@ function tokenUsage(usage: Usage): TokenUsage {
 async function setModel(
   agent: AcpProcess,
   ctx: AcpSessionContext,
+  texts: ThreadTexts,
   sessionId: string,
   options: acp.SessionConfigOption[] | null | undefined,
   model: string,
 ) {
   const option = options?.find((o) => o.category === 'model')
   if (!option) {
-    ctx.emit('status', `Ce harnais ne propose pas de choisir le modèle : ${model} ignoré`)
+    ctx.emit('status', texts.modelUnsupported(model))
     return
   }
   try {
@@ -242,13 +251,14 @@ async function setModel(
       }),
     )
   } catch (error) {
-    ctx.emit('status', `Modèle ${model} refusé (${(error as Error).message}) : modèle par défaut`)
+    ctx.emit('status', texts.modelRejected(model, (error as Error).message))
   }
 }
 
 /** Like `canUseTool`: the platform tools are always allowed, the rest according to the policy. */
 function permission(
   options: AcpSessionOptions,
+  texts: ThreadTexts,
   ctx: AcpSessionContext,
   { toolCall, options: choices }: acp.RequestPermissionRequest,
 ): acp.RequestPermissionResponse {
@@ -264,7 +274,7 @@ function permission(
   if (!allowed) {
     ctx.emit(
       'status',
-      `Refusé à l’agent ${options.agentLabel} : ${toolCall.title ?? toolCall.kind ?? 'outil'}`,
+      texts.toolRefused(options.agentLabel, toolCall.title ?? toolCall.kind ?? 'tool'),
     )
   }
   return option
@@ -334,7 +344,7 @@ async function elicit(
         options: options.map(({ label, description }): QuestionOption => ({ label, description })),
         multiSelect,
       })
-      const [picked = '', details] = answer.split('\n\nPrécisions : ')
+      const [picked, details] = splitDetails(answer)
       const labels = multiSelect ? picked.split(', ') : [picked]
       const values = labels
         .map((label) => options.find((o) => o.label === label)?.value)

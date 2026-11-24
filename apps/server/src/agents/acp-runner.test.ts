@@ -3,6 +3,7 @@ import {
   emptyMcpServer,
   type AgentRole,
   type AgentRun,
+  type Locale,
   type McpServerConfig,
   type Project,
   type Ticket,
@@ -50,6 +51,7 @@ function context(
     signal?: AbortSignal
     mcpServers?: McpServerConfig[]
     resumeSessionId?: string
+    locale?: Locale
   } = {},
 ): [AgentRunContext, Recorded] {
   const recorded: Recorded = { events: [], questions: [], usages: [] }
@@ -70,7 +72,7 @@ function context(
     model: options.model,
     resumeSessionId: options.resumeSessionId,
     git: DEFAULT_GIT_SETTINGS,
-    locale: 'fr',
+    locale: options.locale ?? 'fr',
     signal: options.signal ?? new AbortController().signal,
     emit: (kind, text, tool) => recorded.events.push({ kind, text, tool }),
     setSessionId: (id) => (recorded.sessionId = id),
@@ -171,6 +173,14 @@ describe('AcpRunner', () => {
     expect(texts).toContain('Refusé à l’agent spec : Write hello.txt')
     expect(texts.at(-1)).toBe(
       'Écriture refusée · formulaire {"action":"accept","content":{"question_0_custom":"vert\\n\\nPrécisions : foncé"}}',
+    )
+  })
+
+  it('writes its statuses in the language of the run', async () => {
+    const [ctx, recorded] = context('spec', 'SCENARIO:spec', { locale: 'en' })
+    await runner.run(ctx)
+    expect(recorded.events.map((e) => e.text)).toContain(
+      'Refused to the spec agent: Write hello.txt',
     )
   })
 

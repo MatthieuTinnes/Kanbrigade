@@ -371,6 +371,25 @@ describe('agent de discussion', () => {
     await app.inject({ method: 'DELETE', url: `/api/conversations/${conversation.id}` })
   })
 
+  it('writes its statuses in the language of the settings', async () => {
+    const created = (await post('/api/projects/carnet/conversations', {})).json<Conversation>()
+    await app.inject({ method: 'PATCH', url: '/api/settings', payload: { language: 'en' } })
+    try {
+      await app.inject({
+        method: 'PATCH',
+        url: `/api/conversations/${created.id}`,
+        payload: { model: 'haiku' },
+      })
+      expect((await thread(created.id)).at(-1)).toMatchObject({
+        kind: 'status',
+        text: 'Model: haiku',
+      })
+    } finally {
+      await app.inject({ method: 'PATCH', url: '/api/settings', payload: { language: 'fr' } })
+      await app.inject({ method: 'DELETE', url: `/api/conversations/${created.id}` })
+    }
+  })
+
   it('lit et écrit dans un autre projet cité avec @', async () => {
     const other = join(dir, 'atelier')
     execFileSync('git', ['init', '-q', '-b', 'main', other])

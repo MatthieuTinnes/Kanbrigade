@@ -41,6 +41,7 @@ import type { Accounts } from '../accounts/accounts.js'
 import type { AgentRunContext, AgentRunner, AskInput } from '../agents/agent-runner.js'
 import { platformMcpServer } from '../agents/mcp-servers.js'
 import { initialPrompt, resumePrompt, reworkInstructions, systemPrompt } from '../agents/prompts.js'
+import { threadTexts, type ThreadTexts } from '../agents/thread-texts.js'
 import { TmuxSessions } from '../agents/tmux.js'
 import type { Config } from '../config.js'
 import type { Db } from '../db/client.js'
@@ -371,10 +372,10 @@ export class RunService {
         if (run.tmuxSession && (await this.tmux.has(run.tmuxSession))) {
           this.#monitorSync(run)
         } else {
-          this.#finish(run.id, 'interrupted', 'Session tmux introuvable après le redémarrage')
+          this.#finish(run.id, 'interrupted', this.#texts(run.projectId).tmuxLost)
         }
       } else if (run.status === 'running') {
-        this.#finish(run.id, 'interrupted', 'Interrompue par le redémarrage du serveur')
+        this.#finish(run.id, 'interrupted', this.#texts(run.projectId).interrupted)
       }
       // A paused async run will resume its session on the answer.
     }
@@ -400,7 +401,7 @@ export class RunService {
       controller.abort()
     } else {
       if (run.tmuxSession) await this.tmux.kill(run.tmuxSession)
-      this.#finish(id, 'cancelled', 'Arrêtée par l’utilisateur')
+      this.#finish(id, 'cancelled', this.#texts(run.projectId).cancelled)
     }
     return this.get(id)
   }
@@ -449,7 +450,7 @@ export class RunService {
     this.#controllers.set(run.id, controller)
     try {
       const runner = this.#runners.get(run.agent)
-      if (!runner) throw new Error(`Agent inconnu : ${run.agent}`)
+      if (!runner) throw new Error(this.#texts(run.projectId).unknownAgent(run.agent))
       const { project, ticket, workdir } = await this.#prepare(run)
       const profile = this.profile(run.projectId, run.role)
       controller.signal.throwIfAborted()
@@ -459,9 +460,9 @@ export class RunService {
       const setupError = resume
         ? undefined
         : await this.#setup(run, profile, project, workdir, controller.signal)
-      if (!resume) this.#emit(run.id, 'status', `Démarrage de l’agent ${run.role} dans ${workdir}`)
-      const git = this.#git(project)
       const locale = this.#locale(project.id)
+      if (!resume) this.#emit(run.id, 'status', threadTexts(locale).starting(run.role, workdir))
+      const git = this.#git(project)
 
       const ctx: AgentRunContext = {
         run,
@@ -516,7 +517,7 @@ export class RunService {
     } catch (error) {
       if (this.#closing) return
       if (controller.signal.aborted) {
-        this.#finish(run.id, 'cancelled', 'Arrêtée par l’utilisateur')
+        this.#finish(run.id, 'cancelled', this.#texts(run.projectId).cancelled)
       } else {
         this.log.error({ err: error, run: run.id }, 'run failed')
         this.#emit(run.id, 'error', (error as Error).message)
@@ -559,6 +560,7 @@ export class RunService {
     signal?: AbortSignal,
   ): Promise<string | undefined> {
     if (profile.access === 'read') return undefined
+    const texts = this.#texts(project.id)
     const failures: string[] = []
     const step = async (label: string, job: () => Promise<void>) => {
       try {
@@ -566,17 +568,17 @@ export class RunService {
       } catch (error) {
         if (signal?.aborted) throw error
         const output = tail((error as Error).message)
-        this.#emit(run.id, 'error', `${label} : échec\n${output}`)
-        failures.push(`${label} :\n${output}`)
+        this.#emit(run.id, 'error', texts.stepFailed(label, output))
+        failures.push(texts.stepFailure(label, output))
       }
     }
     if (project.android) {
-      await step(DEV_TOOLS['android-sdk'].name, () => this.#require(run.id, 'android-sdk'))
+      await step(DEV_TOOLS['android-sdk'].name, () => this.#require(run.id, texts, 'android-sdk'))
     }
     if (project.mise) {
-      const label = 'Versions d’outils du projet (mise install)'
+      const label = texts.miseInstall
       await step(label, async () => {
-        await this.#require(run.id, 'mise')
+        await this.#require(run.id, texts, 'mise')
         this.#emit(run.id, 'status', label)
         const packageManager = await this.devTools.packageManager(workdir)
         await this.devTools.installVersions(workdir, signal, packageManager)
@@ -586,12 +588,12 @@ export class RunService {
   }
 
   /** Installs the tool if still missing, saying so in the thread of the run. */
-  async #require(runId: string, id: DevToolId) {
+  async #require(runId: string, texts: ThreadTexts, id: DevToolId) {
     if (this.devTools.ready(id)) return
     const { name } = DEV_TOOLS[id]
-    this.#emit(runId, 'status', `Installation de ${name}`)
+    this.#emit(runId, 'status', texts.installing(name))
     if (!(await this.devTools.ensure(id))) {
-      throw new Error(`Installation de ${name} impossible : ${this.devTools.get(id).error}`)
+      throw new Error(texts.installFailed(name, this.devTools.get(id).error ?? ''))
     }
   }
 
@@ -600,24 +602,21 @@ export class RunService {
    * this role, in the folder of the run's harness. A failure does not stop the agent.
    */
   async #installSkills(run: AgentRun, project: Project, workdir: string) {
+    const texts = this.#texts(project.id)
     try {
       const owner = this.projects.ownerOf(project.id) ?? DEFAULT_USER_ID
       const { installed, shadowed } = await this.skills
         .of(owner)
         .installFor(workdir, project.skills, run.role, run.agent)
       for (const skill of shadowed) {
-        this.#emit(
-          run.id,
-          'status',
-          `Skill ${skill.name} non installé : le dépôt a déjà le sien (${skill.path})`,
-        )
+        this.#emit(run.id, 'status', texts.skillShadowed(skill.name, skill.path))
       }
       if (installed.length) {
-        this.#emit(run.id, 'status', `Skills installés : ${installed.join(', ')}`)
+        this.#emit(run.id, 'status', texts.skillsInstalled(installed.join(', ')))
       }
     } catch (error) {
       this.log.error({ err: error, run: run.id }, 'skills not installed')
-      this.#emit(run.id, 'error', `Skills non installés : ${(error as Error).message}`)
+      this.#emit(run.id, 'error', texts.skillsFailed((error as Error).message))
     }
   }
 
@@ -650,6 +649,7 @@ export class RunService {
     const project = this.projects.get(run.projectId)
     if (!project.android || !run.workdir || !run.startedAt) return
     if (!findProfile(this.#settings(run.projectId).agentProfiles, run.role)?.git) return
+    const texts = this.#texts(run.projectId)
     try {
       const ticket = await this.tickets.get(run.projectId, run.ticketId)
       const apk = await this.devApks.publish(
@@ -658,16 +658,10 @@ export class RunService {
         run.workdir,
         new Date(run.startedAt),
       )
-      this.#emit(
-        run.id,
-        'status',
-        apk
-          ? `APK disponible par QR code sur la fiche du ticket : ${apk.fileName}`
-          : 'Aucun APK construit pendant l’exécution',
-      )
+      this.#emit(run.id, 'status', apk ? texts.apkReady(apk.fileName) : texts.noApk)
     } catch (error) {
       this.log.error({ err: error, run: run.id }, 'dev agent APK not published')
-      this.#emit(run.id, 'error', `APK non publié : ${(error as Error).message}`)
+      this.#emit(run.id, 'error', texts.apkFailed((error as Error).message))
     }
   }
 
@@ -693,6 +687,7 @@ export class RunService {
       await this.#installSkills(run, project, workdir)
       const setupError = await this.#setup(run, profile, project, workdir)
       const locale = this.#locale(project.id)
+      const texts = threadTexts(locale)
       const prompt = initialPrompt(
         profile,
         project,
@@ -702,7 +697,7 @@ export class RunService {
         setupError,
       )
       const installed = this.harnesses.installed(run.agent)
-      if (!installed) throw new Error(`Le harnais ${AGENT_LABELS[run.agent]} n’est pas installé`)
+      if (!installed) throw new Error(texts.harnessNotInstalled(AGENT_LABELS[run.agent]))
       const { definition, dir } = installed
       const git = this.#git(project)
       const external = this.#mcpServers(project, run.role).filter((server) => {
@@ -711,7 +706,7 @@ export class RunService {
           this.#emit(
             run.id,
             'status',
-            `Serveur MCP ${server.name} ignoré : ${AGENT_LABELS[run.agent]} ne gère pas le transport ${server.transport}`,
+            texts.mcpServerSkipped(server.name, server.transport, AGENT_LABELS[run.agent]),
           )
         }
         return supported
@@ -745,7 +740,7 @@ export class RunService {
         files: launch.files,
       })
       this.#update(run.id, { tmuxSession: name })
-      this.#emit(run.id, 'status', `Session tmux ${name} ouverte dans ${workdir}`)
+      this.#emit(run.id, 'status', texts.tmuxOpened(name, workdir))
       this.#publishRun(run.id)
       this.#monitorSync(this.get(run.id))
     } catch (error) {
@@ -771,9 +766,10 @@ export class RunService {
       // The run may be gone with its project.
       const current = this.projectOfRun(run.id) && this.get(run.id)
       if (!current || !ACTIVE_RUN_STATUSES.includes(current.status)) return
-      this.#rejectPending(run.id, new Error('Session terminée'))
+      const { sessionEnded } = this.#texts(run.projectId)
+      this.#rejectPending(run.id, new Error(sessionEnded))
       await this.#publishApk(current)
-      this.#finish(run.id, 'succeeded', 'Session terminée')
+      this.#finish(run.id, 'succeeded', sessionEnded)
       await this.#afterSuccess(this.get(run.id))
       await this.projects.publish(run.projectId)
     }
@@ -845,7 +841,7 @@ export class RunService {
     if (row.answer !== null) throw conflict('Cette question a déjà une réponse')
     const choice = Array.isArray(body.answer) ? body.answer.join(', ') : body.answer
     const answer = body.details?.trim()
-      ? `${choice}\n\nPrécisions : ${body.details.trim()}`
+      ? this.#texts(this.get(row.runId).projectId).answerDetails(choice, body.details.trim())
       : choice
 
     this.db
@@ -953,11 +949,8 @@ export class RunService {
       ticketId: run.ticketId,
       url,
     })
-    this.#emit(
-      runId,
-      'status',
-      `Pull request ${prNumber(url) ? `#${prNumber(url)}` : url} enregistrée`,
-    )
+    const pr = prNumber(url) ? `#${prNumber(url)}` : url
+    this.#emit(runId, 'status', this.#texts(run.projectId).prRecorded(pr))
     return 'Pull request enregistrée sur le ticket.'
   }
 
@@ -1023,6 +1016,11 @@ export class RunService {
   /** Language of the agents, read when a run starts: a running run keeps its own. */
   #locale(projectId: string): Locale {
     return this.#settings(projectId).language
+  }
+
+  /** What the platform writes in the project's runs, in the agents' language. */
+  #texts(projectId: string): ThreadTexts {
+    return threadTexts(this.#locale(projectId))
   }
 
   /** External MCP servers of the catalog the project enables for the profile. */
