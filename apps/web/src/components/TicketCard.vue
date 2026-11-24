@@ -107,7 +107,7 @@ const showBranch = computed(() => {
     <div v-if="note" class="note">{{ note }}</div>
     <div v-if="question" class="question">
       <div class="question-label">{{ $t('questionForm.label') }}</div>
-      <div class="question-text">{{ question.question }}</div>
+      <div class="question-text" :title="question.question">{{ question.question }}</div>
       <RouterLink
         :to="{ name: 'run', params: { runId: question.runId } }"
         class="btn btn-primary btn-sm answer"
@@ -230,9 +230,16 @@ const showBranch = computed(() => {
   letter-spacing: 0.04em;
   color: var(--accent);
 }
+/* The full question is on the ticket and run pages. */
 .question-text {
   font-size: 13px;
   line-height: 1.4;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 .answer {
   align-self: flex-start;
