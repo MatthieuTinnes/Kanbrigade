@@ -1,9 +1,11 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { ticketBranch, type Project, type Ticket } from '@kanbrigade/shared'
-import { tryExec } from '../lib/exec.js'
+import { CommandError, tryExec } from '../lib/exec.js'
 import { branchExists, clone, git, parseNumstat, type DiffFile } from '../lib/git.js'
+import { KeyedQueue } from '../lib/keyed-queue.js'
 import { processesIn, stopProcesses } from '../lib/processes.js'
 
 /** Checkout of the chat agent, next to the ticket worktrees (dot: not counted as one of them). */
@@ -26,8 +28,35 @@ export interface TicketWorktree {
   slug: string
 }
 
-/** Repository clones and git worktrees, one per ticket. */
+/** Git's message when another git process holds the lock file of what it writes. */
+const LOCKED = /could not lock|cannot lock|Unable to create '[^']*\.lock'/i
+
+/**
+ * Runs `task` again once if git failed on a lock file: a git process this server does not
+ * serialize (an agent's `git push -u` writing the config shared by the clone and its worktrees…)
+ * held it. `task` must check the state again: a `worktree add -b` may have created its branch
+ * before failing on the config.
+ */
+async function retryOnLock<T>(task: () => Promise<T>): Promise<T> {
+  try {
+    return await task()
+  } catch (error) {
+    if (!(error instanceof CommandError) || !LOCKED.test(error.stderr)) throw error
+    await sleep(200 + Math.random() * 300)
+    return task()
+  }
+}
+
+/**
+ * Repository clones and git worktrees, one per ticket. The git commands that write a clone
+ * (fetch, worktree add/remove/prune, branch and config changes) run one at a time per project:
+ * concurrent ones fail on the clone's lock files (`.git/config.lock`, refs). Projects stay
+ * parallel.
+ */
 export class Workspaces {
+  /** Git commands that write a project's clone, one at a time (key: project id). */
+  readonly #queue = new KeyedQueue()
+
   constructor(
     private readonly reposDir: string,
     private readonly worktreesDir: string,
@@ -50,11 +79,13 @@ export class Workspaces {
   /** Clones the project's main branch, else the repository's; returns the checked-out branch. */
   async clone(project: Pick<Project, 'id' | 'repoUrl' | 'defaultBranch'>): Promise<string> {
     await mkdir(this.reposDir, { recursive: true })
-    return clone(
-      project.repoUrl,
-      this.repoDir(project.id),
-      project.defaultBranch || undefined,
-      this.envOf(project.id),
+    return this.#queue.run(project.id, () =>
+      clone(
+        project.repoUrl,
+        this.repoDir(project.id),
+        project.defaultBranch || undefined,
+        this.envOf(project.id),
+      ),
     )
   }
 
@@ -62,10 +93,12 @@ export class Workspaces {
   async remove(projectId: string): Promise<void> {
     const dirs = [join(this.worktreesDir, projectId), this.repoDir(projectId)]
     await stopProcesses(async () => (await Promise.all(dirs.map(processesIn))).flat())
-    await Promise.all([
-      rm(join(this.worktreesDir, projectId), { recursive: true, force: true }),
-      rm(this.repoDir(projectId), { recursive: true, force: true }),
-    ])
+    await this.#queue.run(projectId, () =>
+      Promise.all([
+        rm(join(this.worktreesDir, projectId), { recursive: true, force: true }),
+        rm(this.repoDir(projectId), { recursive: true, force: true }),
+      ]),
+    )
   }
 
   async worktreeCount(projectId: string): Promise<number> {
@@ -106,13 +139,17 @@ export class Workspaces {
     // Broken worktree (`.git` file missing…): the folder goes, git forgets it.
     const erase = async () => {
       await rm(dir, { recursive: true, force: true })
-      await git(repo, ['worktree', 'prune'])
+      await retryOnLock(() => git(repo, ['worktree', 'prune']))
     }
-    if (broken) await erase()
-    else await git(repo, ['worktree', 'remove', '--force', dir]).catch(erase)
-    if (options.deleteBranch && branch) {
-      await git(repo, ['branch', '--quiet', '-D', branch]).catch(() => undefined)
-    }
+    await this.#queue.run(projectId, async () => {
+      if (broken) await erase()
+      else await retryOnLock(() => git(repo, ['worktree', 'remove', '--force', dir])).catch(erase)
+      if (options.deleteBranch && branch) {
+        await retryOnLock(() => git(repo, ['branch', '--quiet', '-D', branch])).catch(
+          () => undefined,
+        )
+      }
+    })
     return true
   }
 
@@ -131,23 +168,29 @@ export class Workspaces {
     if (existsSync(dir)) return { dir, branch }
 
     await mkdir(join(this.worktreesDir, project.id), { recursive: true })
-    await git(
-      repo,
-      ['fetch', '--quiet', 'origin'],
-      5 * 60_000,
-      undefined,
-      this.envOf(project.id),
-    ).catch(() => undefined)
-    if (await branchExists(repo, `refs/heads/${branch}`)) {
-      await git(repo, ['worktree', 'add', dir, branch])
-    } else if (ticket.branch && (await branchExists(repo, `refs/remotes/origin/${branch}`))) {
-      await git(repo, ['worktree', 'add', '-b', branch, dir, `origin/${branch}`])
-    } else {
-      const base = (await branchExists(repo, `refs/remotes/origin/${project.defaultBranch}`))
-        ? `origin/${project.defaultBranch}`
-        : project.defaultBranch
-      await git(repo, ['worktree', 'add', '-b', branch, dir, base])
-    }
+    await this.#queue.run(project.id, async () => {
+      // Created meanwhile by a call queued before this one (run and preview of the same ticket).
+      if (existsSync(dir)) return
+      await git(
+        repo,
+        ['fetch', '--quiet', 'origin'],
+        5 * 60_000,
+        undefined,
+        this.envOf(project.id),
+      ).catch(() => undefined)
+      await retryOnLock(async () => {
+        if (await branchExists(repo, `refs/heads/${branch}`)) {
+          await git(repo, ['worktree', 'add', dir, branch])
+        } else if (ticket.branch && (await branchExists(repo, `refs/remotes/origin/${branch}`))) {
+          await git(repo, ['worktree', 'add', '-b', branch, dir, `origin/${branch}`])
+        } else {
+          const base = (await branchExists(repo, `refs/remotes/origin/${project.defaultBranch}`))
+            ? `origin/${project.defaultBranch}`
+            : project.defaultBranch
+          await git(repo, ['worktree', 'add', '-b', branch, dir, base])
+        }
+      })
+    })
     return { dir, branch }
   }
 
@@ -156,7 +199,11 @@ export class Workspaces {
    * at `origin/<branch>`. The clone itself is left alone: its checked-out branch is never updated,
    * and with the `repo` ticket store it holds the tickets (`.kanban/`).
    */
-  async syncChatCheckout(project: Pick<Project, 'id' | 'defaultBranch'>): Promise<ChatCheckout> {
+  syncChatCheckout(project: Pick<Project, 'id' | 'defaultBranch'>): Promise<ChatCheckout> {
+    return this.#queue.run(project.id, () => this.#syncChatCheckout(project))
+  }
+
+  async #syncChatCheckout(project: Pick<Project, 'id' | 'defaultBranch'>): Promise<ChatCheckout> {
     const repo = this.repoDir(project.id)
     const dir = this.chatDir(project.id)
     let fetchError: string | undefined
@@ -174,8 +221,8 @@ export class Workspaces {
     } else {
       await mkdir(join(this.worktreesDir, project.id), { recursive: true })
       // A checkout deleted by hand stays registered until pruned.
-      await git(repo, ['worktree', 'prune'])
-      await git(repo, ['worktree', 'add', '--quiet', '--detach', dir, base])
+      await retryOnLock(() => git(repo, ['worktree', 'prune']))
+      await retryOnLock(() => git(repo, ['worktree', 'add', '--quiet', '--detach', dir, base]))
     }
     const commit = (await git(dir, ['rev-parse', 'HEAD'])).trim()
     return { dir, base, commit, fetchError }

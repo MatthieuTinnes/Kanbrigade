@@ -1,5 +1,13 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -317,5 +325,77 @@ describe('Workspaces.ensureWorktree', () => {
     const again = await workspaces.ensureWorktree(project, { ...t, branch })
 
     expect(existsSync(join(again.dir, 'ticket-7.txt'))).toBe(true)
+  })
+
+  it('creates the worktrees of runs started at the same time on the same clone', async () => {
+    // A `git` that logs the clone writes running while another one is: the lock file race only
+    // fails now and then, the overlap shows every time.
+    const shim = mkdtempSync(join(root, 'shim-'))
+    const marks = join(shim, 'marks')
+    const overlaps = join(shim, 'overlaps.log')
+    const realGit = execFileSync('which', ['git']).toString().trim()
+    mkdirSync(marks)
+    writeFileSync(
+      join(shim, 'git'),
+      `#!/bin/sh
+case "$1" in
+  fetch|worktree|branch)
+    [ -n "$(ls '${marks}')" ] && echo "$*" >> '${overlaps}'
+    touch '${marks}'/$$
+    '${realGit}' "$@"; code=$?
+    rm -f '${marks}'/$$
+    exit $code;;
+esac
+exec '${realGit}' "$@"
+`,
+      { mode: 0o755 },
+    )
+    const path = process.env.PATH
+    process.env.PATH = `${shim}:${path}`
+    const started = Array.from({ length: 8 }, (_, i) => ticket(20 + i, { status: 'dev' }))
+
+    try {
+      const results = await Promise.allSettled([
+        ...started.map((t) => workspaces.ensureWorktree(project, t)),
+        workspaces.syncChatCheckout(project),
+      ])
+
+      expect(results.filter((r) => r.status === 'rejected')).toEqual([])
+      expect(existsSync(overlaps) ? readFileSync(overlaps, 'utf8') : '').toBe('')
+    } finally {
+      process.env.PATH = path
+    }
+    for (const t of started) {
+      expect(existsSync(join(workspaces.worktreeDir(project.id, t), '.git'))).toBe(true)
+      expect(git(repo(), 'config', `branch.${ticketBranch(t)}.merge`)).toBe('refs/heads/main')
+    }
+  })
+
+  it('gives the same worktree to a run and a preview of the ticket started together', async () => {
+    const t = ticket(30, { status: 'dev' })
+
+    const [a, b] = await Promise.all([
+      workspaces.ensureWorktree(project, t),
+      workspaces.ensureWorktree(project, t),
+    ])
+
+    expect(a).toEqual(b)
+    expect(existsSync(join(a.dir, '.git'))).toBe(true)
+  })
+
+  it('retries once when another git process holds the config lock', async () => {
+    const t = ticket(31, { status: 'dev' })
+    const lock = join(repo(), '.git', 'config.lock')
+    writeFileSync(lock, '')
+    // The first attempt creates the branch then fails on the config: the lock goes away.
+    const release = (async () => {
+      while (!hasBranch(ticketBranch(t))) await new Promise((r) => setTimeout(r, 5))
+      rmSync(lock)
+    })()
+
+    const { dir } = await workspaces.ensureWorktree(project, t)
+    await release
+
+    expect(existsSync(join(dir, '.git'))).toBe(true)
   })
 })
