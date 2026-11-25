@@ -13,6 +13,7 @@ RUN pnpm --recursive build
 RUN pnpm --filter @kanbrigade/server deploy --prod --legacy /out
 
 FROM node:24-bookworm-slim AS runtime
+LABEL org.opencontainers.image.licenses="AGPL-3.0-only"
 # git et ssh pour cloner, tmux pour le mode synchrone.
 # Ni harnais de code ni gh/glab dans l'image : ils s'installent à la demande dans le volume
 # (harnais par npm dans /data/harnesses, gh et glab dans /data/tools/bin).
