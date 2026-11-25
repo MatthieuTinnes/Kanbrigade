@@ -76,8 +76,8 @@ export const ticketRoutes: FastifyPluginAsyncZod<{
       schema: {
         tags: ['tickets'],
         description:
-          'Archive un ticket terminé : il quitte le tableau et rejoint les archives. Sortir le ' +
-          'ticket de la colonne Fait le désarchive.',
+          'Archives a done ticket: it leaves the board for the archives. Moving the ticket out ' +
+          'of the Done column unarchives it.',
         params: Params,
         response: { 200: Ticket, 404: ApiError, 409: ApiError },
       },
@@ -90,7 +90,7 @@ export const ticketRoutes: FastifyPluginAsyncZod<{
     {
       schema: {
         tags: ['tickets'],
-        description: 'Remet un ticket archivé dans la colonne Fait.',
+        description: 'Puts an archived ticket back in the Done column.',
         params: Params,
         response: { 200: Ticket, 404: ApiError },
       },
@@ -113,8 +113,8 @@ export const ticketRoutes: FastifyPluginAsyncZod<{
       schema: {
         tags: ['tickets'],
         description:
-          'Ajoute des pièces jointes (multipart/form-data, un ou plusieurs fichiers) : images ' +
-          'png, jpg, gif, webp ou fichiers texte, 10 Mo maximum par fichier.',
+          'Adds attachments (multipart/form-data, one or more files): png, jpg, gif or webp ' +
+          'images, or text files, 10 MB maximum per file.',
         consumes: ['multipart/form-data'],
         params: Params,
         response: { 201: z.array(TicketAttachment), 400: ApiError, 404: ApiError, 413: ApiError },
@@ -142,8 +142,7 @@ export const ticketRoutes: FastifyPluginAsyncZod<{
     {
       schema: {
         tags: ['tickets'],
-        description:
-          'Contenu d’une pièce jointe : affichée pour une image, téléchargée pour un fichier texte.',
+        description: 'Content of an attachment: shown for an image, downloaded for a text file.',
         // No response schema: the body is the raw file.
         params: AttachmentParams,
       },
@@ -229,7 +228,7 @@ export const ticketRoutes: FastifyPluginAsyncZod<{
       const project = projects.get(request.params.projectId)
       const ticket = await tickets.get(project.id, request.params.id)
       const diff = await workspaces.diff(project, ticket)
-      if (!diff || !ticket.branch) throw notFound('Branche du ticket')
+      if (!diff || !ticket.branch) throw notFound('ticketBranchNotFound')
       return { branch: ticket.branch, ...diff }
     },
   )

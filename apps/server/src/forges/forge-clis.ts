@@ -64,7 +64,7 @@ function forgeCliInstaller(root: string, forge: ForgeKind): DevToolInstaller {
     async install(work) {
       const arch = ARCHES[process.arch]
       if (process.platform !== 'linux' || !arch) {
-        throw new Error(`Installation de ${command} prévue pour Linux (x64 ou arm64) seulement`)
+        throw new Error(`${command} installs on Linux (x64 or arm64) only`)
       }
       const archive = join(work, 'archive.tar.gz')
       await download(definition.archive(definition.version, arch), archive, {
@@ -75,7 +75,7 @@ function forgeCliInstaller(root: string, forge: ForgeKind): DevToolInstaller {
       // `bin/glab` at the root of the archive, `gh_<version>_linux_<arch>/bin/gh` for gh.
       const out = await exec('find', [work, '-path', `*/bin/${command}`, '-type', 'f'])
       const extracted = out.split('\n')[0]
-      if (!extracted) throw new Error(`${command} introuvable dans l'archive`)
+      if (!extracted) throw new Error(`${command} not found in the archive`)
       await chmod(extracted, 0o755)
       // Atomic rename: the running agents keep the old binary.
       await rename(extracted, binary)
@@ -112,7 +112,6 @@ export class ForgeCliService {
       { github: forgeCliInstaller(root, 'github'), gitlab: forgeCliInstaller(root, 'gitlab') },
       {
         label: 'forge CLI',
-        notInstalled: 'Ce CLI n’a pas été installé par Kanbrigade',
         log,
         publish: (forge) => this.events.publish({ type: 'forgeCli.updated', cli: this.get(forge) }),
       },
@@ -157,7 +156,7 @@ export class ForgeCliService {
    */
   async startLogin(forge: ForgeKind, userId: string): Promise<string> {
     const { command } = FORGE_CLIS[forge]
-    if (this.get(forge).status !== 'ready') throw conflict(`${command} n’est pas installé`)
+    if (this.get(forge).status !== 'ready') throw conflict('forgeCliNotInstalled', { command })
     const name = ForgeCliService.loginSession(forge, userId)
     await this.tmux.kill(name)
     await this.tmux.start({

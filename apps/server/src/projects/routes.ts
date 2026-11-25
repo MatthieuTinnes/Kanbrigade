@@ -8,7 +8,7 @@ import {
 } from '@kanbrigade/shared'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
-import { HttpError } from '../lib/http-error.js'
+import { badRequest } from '../lib/http-error.js'
 import { ProjectParams } from '../lib/route-params.js'
 import { maskProject, type ProjectService } from './project-service.js'
 
@@ -37,7 +37,7 @@ export const projectRoutes: FastifyPluginAsyncZod<{
     { schema: { tags: ['projects'], body: CreateProjectBody, response: { 202: Project } } },
     async (request, reply) => {
       if (remoteReposOnly && !isRemoteRepoUrl(request.body.repoUrl)) {
-        throw new HttpError(400, 'Le dépôt doit être une URL distante (https:// ou SSH)')
+        throw badRequest('repoUrlNotRemote')
       }
       return reply.code(202).send(maskProject(projects.create(request.body, request.user!.id)))
     },

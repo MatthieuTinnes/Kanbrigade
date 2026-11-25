@@ -1,27 +1,28 @@
 import {
   AgentProfile,
   CHAT_ROLE,
+  type ChatSettingsAction,
+  type ChatTicketMove,
   columnTitle,
   DefaultAgents,
   emptyMcpServer,
+  errorMessage,
   findProfile,
   isBuiltinProfile,
+  type McpActivations,
   McpServerConfig,
+  type Project,
+  type Settings,
+  type SkillSnapshot,
   templateWorkflow,
   Workflow,
   WORKFLOW_TEMPLATES,
   workflowRoles,
-  type ChatSettingsAction,
-  type ChatTicketMove,
-  type McpActivations,
-  type Project,
-  type Settings,
-  type SkillSnapshot,
   type WorkflowSnapshot,
   type WorkflowTemplateId,
 } from '@kanbrigade/shared'
 import type { z } from 'zod'
-import { conflict, HttpError, notFound } from '../lib/http-error.js'
+import { badRequest, conflict, HttpError, issueCode, notFound } from '../lib/http-error.js'
 import type { ProjectService } from '../projects/project-service.js'
 import { maskMcpServer, type SettingsService } from '../settings/settings-service.js'
 import { SKILL_FILE } from '../skills/skill-files.js'
@@ -96,52 +97,49 @@ export class ChatSettings {
       ...maskMcpServer(server),
       roles: target.mcpServers[server.name] ?? [],
     }))
-    if (!servers.length) return 'Aucun serveur MCP dans le catalogue.'
+    if (!servers.length) return 'No MCP server in the catalog.'
     return (
-      `Catalogue des serveurs MCP (valeurs des en-têtes et variables masquées ; roles : rôles ` +
-      `qui le reçoivent dans le projet ${target.name}) :\n${json(servers)}`
+      `MCP server catalog (header and variable values masked; roles: roles that get it in ` +
+      `the project ${target.name}):\n${json(servers)}`
     )
   }
 
   createMcpServer(scope: SettingsScope, input: McpServerInput): string {
     const catalog = this.#catalog(scope.owner)
     if (catalog.some((s) => s.name === input.name)) {
-      throw conflict(`Le serveur MCP « ${input.name} » existe déjà : update_mcp_server le modifie`)
+      throw conflict('mcpServerExists', { name: input.name })
     }
-    const server = parse(McpServerConfig, { ...emptyMcpServer(), ...defined(input) }, 'Serveur MCP')
+    const server = parse(McpServerConfig, { ...emptyMcpServer(), ...defined(input) }, 'MCP server')
     this.#saveCatalog(scope.owner, [...catalog, server])
     const after = this.#server(scope.owner, server.name)!
     scope.record(
       { target: 'mcpServer', type: 'created', name: server.name, after },
-      `Serveur MCP « ${server.name} » ajouté`,
+      `MCP server “${server.name}” added`,
     )
     return (
-      `Serveur MCP « ${server.name} » ajouté au catalogue :\n${json(maskMcpServer(after))}\n` +
-      'set_project_mcp_servers le donne à un rôle d’un projet.'
+      `MCP server “${server.name}” added to the catalog:\n${json(maskMcpServer(after))}\n` +
+      'set_project_mcp_servers gives it to a role of a project.'
     )
   }
 
   /** The values sent back masked keep their stored value. */
   updateMcpServer(scope: SettingsScope, input: McpServerInput): string {
     const before = this.#requireServer(scope.owner, input.name)
-    const server = parse(McpServerConfig, { ...before, ...defined(input) }, 'Serveur MCP')
+    const server = parse(McpServerConfig, { ...before, ...defined(input) }, 'MCP server')
     if (!same(before, server) && this.#givenToChat(scope.owner, server.name)) {
-      throw new HttpError(
-        403,
-        `Le serveur MCP « ${server.name} » est donné à l’agent de discussion : seul l’utilisateur le modifie, depuis les réglages`,
-      )
+      throw new HttpError(403, 'mcpServerGivenToChat', { name: server.name })
     }
     this.#saveCatalog(
       scope.owner,
       this.#catalog(scope.owner).map((s) => (s.name === server.name ? server : s)),
     )
     const after = this.#server(scope.owner, server.name)!
-    if (same(before, after)) return `Rien à modifier sur le serveur MCP « ${server.name} ».`
+    if (same(before, after)) return `Nothing to change on the MCP server “${server.name}”.`
     scope.record(
       { target: 'mcpServer', type: 'updated', name: server.name, before, after },
-      `Serveur MCP « ${server.name} » modifié`,
+      `MCP server “${server.name}” changed`,
     )
-    return `Serveur MCP « ${server.name} » modifié :\n${json(maskMcpServer(after))}`
+    return `MCP server “${server.name}” changed:\n${json(maskMcpServer(after))}`
   }
 
   /** The projects drop it too (`pruneMcpServers`); their roles are kept to undo. */
@@ -154,9 +152,9 @@ export class ChatSettings {
     )
     scope.record(
       { target: 'mcpServer', type: 'deleted', name, before, projects },
-      `Serveur MCP « ${name} » supprimé`,
+      `MCP server “${name}” deleted`,
     )
-    return `Serveur MCP « ${name} » supprimé du catalogue et des projets.`
+    return `MCP server “${name}” deleted from the catalog and the projects.`
   }
 
   // ── Skills ───────────────────────────────────────────────────────────────
@@ -169,15 +167,15 @@ export class ChatSettings {
       source: skill.source,
       roles: target.skills[skill.name] ?? [],
     }))
-    if (!skills.length) return 'Aucun skill dans la bibliothèque.'
-    return `Bibliothèque de skills (roles : rôles qui le reçoivent dans le projet ${target.name}) :\n${json(skills)}`
+    if (!skills.length) return 'No skill in the library.'
+    return `Skill library (roles: roles that get it in the project ${target.name}):\n${json(skills)}`
   }
 
   async getSkill(scope: SettingsScope, name: string): Promise<string> {
     const skill = await this.#library(scope).get(name)
     return (
-      `Skill « ${skill.name} » (source : ${skill.source.type}) · fichiers : ${skill.files.join(', ')}\n\n` +
-      `${SKILL_FILE} :\n${skill.content}`
+      `Skill “${skill.name}” (source: ${skill.source.type}) · files: ${skill.files.join(', ')}\n\n` +
+      `${SKILL_FILE}:\n${skill.content}`
     )
   }
 
@@ -191,21 +189,21 @@ export class ChatSettings {
         name: skill.name,
         after: await snapshotSkill(library, skill.name),
       },
-      `Skill « ${skill.name} » créé`,
+      `Skill “${skill.name}” created`,
     )
-    return `Skill « ${skill.name} » créé. set_project_skills le donne à un rôle d’un projet.`
+    return `Skill “${skill.name}” created. set_project_skills gives it to a role of a project.`
   }
 
   async editSkill(scope: SettingsScope, name: string, content: string): Promise<string> {
     const library = this.#library(scope)
     const before = await snapshotSkill(library, name)
-    if (before.content === content) return `Rien à modifier sur le skill « ${name} ».`
+    if (before.content === content) return `Nothing to change on the skill “${name}”.`
     await library.edit(name, content)
     scope.record(
       { target: 'skill', type: 'updated', name, before, after: await snapshotSkill(library, name) },
-      `Skill « ${name} » modifié`,
+      `Skill “${name}” changed`,
     )
-    return `Skill « ${name} » modifié.`
+    return `Skill “${name}” changed.`
   }
 
   async deleteSkill(scope: SettingsScope, name: string): Promise<string> {
@@ -215,9 +213,9 @@ export class ChatSettings {
     await library.delete(name)
     scope.record(
       { target: 'skill', type: 'deleted', name, before, projects },
-      `Skill « ${name} » supprimé`,
+      `Skill “${name}” deleted`,
     )
-    return `Skill « ${name} » supprimé de la bibliothèque et des projets.`
+    return `Skill “${name}” deleted from the library and the projects.`
   }
 
   /** Without `paths`, lists the skills of the repository; with them, imports those. */
@@ -226,10 +224,10 @@ export class ChatSettings {
     const body = { url: input.url, ref: input.ref ?? '', path: input.path ?? '' }
     if (!input.paths?.length) {
       const scan = await library.scanGit(body)
-      if (!scan.skills.length) return `Aucun SKILL.md dans ${input.url} (commit ${scan.commit}).`
+      if (!scan.skills.length) return `No SKILL.md in ${input.url} (commit ${scan.commit}).`
       return (
-        `Skills de ${input.url} (commit ${scan.commit}) ; rappelle import_git_skills avec les ` +
-        `paths choisis pour les importer :\n${json(scan.skills)}`
+        `Skills of ${input.url} (commit ${scan.commit}); call import_git_skills again with the ` +
+        `chosen paths to import them:\n${json(scan.skills)}`
       )
     }
     const skills = await library.importGit({ ...body, paths: input.paths })
@@ -241,10 +239,10 @@ export class ChatSettings {
           name: skill.name,
           after: await snapshotSkill(library, skill.name),
         },
-        `Skill « ${skill.name} » importé`,
+        `Skill “${skill.name}” imported`,
       )
     }
-    return `Skills importés : ${skills.map((s) => s.name).join(', ')}.`
+    return `Skills imported: ${skills.map((s) => s.name).join(', ')}.`
   }
 
   // ── Agent profiles ───────────────────────────────────────────────────────
@@ -259,51 +257,51 @@ export class ChatSettings {
         .map((p) => p.id),
     }))
     return (
-      'Bibliothèque des profils d’agents (builtin : intégré, modifiable mais pas supprimable ; ' +
-      `usedBy : projets dont une colonne le lance) :\n${json(profiles)}`
+      'Agent profile library (builtin: built in, can be changed but not deleted; ' +
+      `usedBy: projects where a column launches it):\n${json(profiles)}`
     )
   }
 
   createAgentProfile(scope: SettingsScope, input: AgentProfileInput): string {
     const profiles = this.#profiles(scope.owner)
     if (findProfile(profiles, input.id)) {
-      throw conflict(`Le profil « ${input.id} » existe déjà : update_agent_profile le modifie`)
+      throw conflict('agentProfileExists', { id: input.id })
     }
     const profile = parse(
       AgentProfile,
       { tools: [], git: false, model: '', prompt: '', ...defined(input) },
-      'Profil d’agent',
+      'agent profile',
     )
     this.#saveProfiles(scope.owner, [...profiles, profile])
     const after = findProfile(this.#profiles(scope.owner), profile.id)!
     scope.record(
       { target: 'agentProfile', type: 'created', name: profile.id, after },
-      `Profil d’agent « ${profile.name} » créé`,
+      `Agent profile “${profile.name}” created`,
     )
-    return `Profil d’agent « ${profile.id} » créé : une colonne du workflow le lance (set_workflow).`
+    return `Agent profile “${profile.id}” created: a column of the workflow launches it (set_workflow).`
   }
 
   updateAgentProfile(scope: SettingsScope, input: AgentProfileInput): string {
     const before = this.#requireProfile(scope.owner, input.id)
-    const profile = parse(AgentProfile, { ...before, ...defined(input) }, 'Profil d’agent')
+    const profile = parse(AgentProfile, { ...before, ...defined(input) }, 'agent profile')
     this.#saveProfiles(
       scope.owner,
       this.#profiles(scope.owner).map((p) => (p.id === profile.id ? profile : p)),
     )
     const after = findProfile(this.#profiles(scope.owner), profile.id)!
-    if (same(before, after)) return `Rien à modifier sur le profil « ${profile.id} ».`
+    if (same(before, after)) return `Nothing to change on the profile “${profile.id}”.`
     scope.record(
       { target: 'agentProfile', type: 'updated', name: profile.id, before, after },
-      `Profil d’agent « ${profile.name} » modifié`,
+      `Agent profile “${profile.name}” changed`,
     )
-    return `Profil d’agent « ${profile.id} » modifié.`
+    return `Agent profile “${profile.id}” changed.`
   }
 
   /** Refused for a built-in profile, and by the settings' guard for a profile still in use. */
   deleteAgentProfile(scope: SettingsScope, id: string): string {
     const before = this.#requireProfile(scope.owner, id)
     if (isBuiltinProfile(id)) {
-      throw conflict(`Le profil « ${id} » est intégré : il se modifie mais ne se supprime pas`)
+      throw conflict('agentProfileBuiltin', { id })
     }
     this.#saveProfiles(
       scope.owner,
@@ -311,9 +309,9 @@ export class ChatSettings {
     )
     scope.record(
       { target: 'agentProfile', type: 'deleted', name: id, before },
-      `Profil d’agent « ${before.name} » supprimé`,
+      `Agent profile “${before.name}” deleted`,
     )
-    return `Profil d’agent « ${id} » supprimé.`
+    return `Agent profile “${id}” deleted.`
   }
 
   // ── Project activations ──────────────────────────────────────────────────
@@ -327,14 +325,11 @@ export class ChatSettings {
     this.#requireServer(scope.owner, input.name)
     this.#checkRole(scope.owner, input.role)
     if (input.role === CHAT_ROLE && input.enabled) {
-      throw new HttpError(
-        403,
-        'Seul l’utilisateur donne un serveur MCP à l’agent de discussion, depuis les réglages du projet',
-      )
+      throw new HttpError(403, 'mcpServerChatOnlyUser')
     }
     const before = project.mcpServers[input.name] ?? []
     const after = toggle(before, input.role, input.enabled)
-    if (sameRoles(before, after)) return `Rien à changer : ${activation(input, project)}.`
+    if (sameRoles(before, after)) return `Nothing to change: ${activation(input, project)}.`
     await this.projects.update(project.id, {
       mcpServers: withRoles(project.mcpServers, input.name, after),
     })
@@ -347,9 +342,9 @@ export class ChatSettings {
         before,
         after,
       },
-      `Serveur MCP « ${input.name} » : ${after.join(', ') || 'aucun rôle'} (${project.name})`,
+      `MCP server “${input.name}”: ${after.join(', ') || 'no role'} (${project.name})`,
     )
-    return `C’est fait : ${activation(input, project)}.`
+    return `Done: ${activation(input, project)}.`
   }
 
   async setProjectSkill(scope: SettingsScope, input: RolesInput): Promise<string> {
@@ -358,7 +353,7 @@ export class ChatSettings {
     this.#checkRole(scope.owner, input.role)
     const before = project.skills[input.name] ?? []
     const after = toggle(before, input.role, input.enabled)
-    if (sameRoles(before, after)) return `Rien à changer : ${activation(input, project)}.`
+    if (sameRoles(before, after)) return `Nothing to change: ${activation(input, project)}.`
     await this.projects.update(project.id, {
       skills: withRoles(project.skills, input.name, after),
     })
@@ -371,9 +366,9 @@ export class ChatSettings {
         before,
         after,
       },
-      `Skill « ${input.name} » : ${after.join(', ') || 'aucun rôle'} (${project.name})`,
+      `Skill “${input.name}”: ${after.join(', ') || 'no role'} (${project.name})`,
     )
-    return `C’est fait : ${activation(input, project)}.`
+    return `Done: ${activation(input, project)}.`
   }
 
   // ── Workflow ─────────────────────────────────────────────────────────────
@@ -394,16 +389,16 @@ export class ChatSettings {
     }
     const harnesses = Object.fromEntries(roles.map((role) => [role, target.defaultAgents[role]]))
     return (
-      `Workflow du projet ${target.name} (title vide : label traduit d’après l’id ; tickets : ` +
-      `nombre de tickets de la colonne) :\n${json(workflow)}\n\n` +
-      `Harnais de chaque profil (defaultAgents) :\n${json(harnesses)}`
+      `Workflow of the project ${target.name} (empty title: label translated from the id; ` +
+      `tickets: number of tickets in the column):\n${json(workflow)}\n\n` +
+      `Harness of each profile (defaultAgents):\n${json(harnesses)}`
     )
   }
 
   listWorkflowTemplates(): string {
     return (
-      'Modèles de workflow (template de set_workflow) ; un profil qu’un modèle nomme et que la ' +
-      `bibliothèque n’a pas y est ajouté :\n${json(WORKFLOW_TEMPLATES)}`
+      'Workflow templates (template of set_workflow); a profile a template names and the ' +
+      `library lacks is added to it:\n${json(WORKFLOW_TEMPLATES)}`
     )
   }
 
@@ -413,7 +408,7 @@ export class ChatSettings {
    */
   async setWorkflow(scope: SettingsScope, input: SetWorkflowInput): Promise<string> {
     if (Boolean(input.template) === Boolean(input.workflow)) {
-      throw new HttpError(400, 'Donne soit template, soit workflow')
+      throw badRequest('workflowTemplateOrWorkflow')
     }
     const project = scope.project(input.project)
     const workflow = parse(
@@ -436,16 +431,12 @@ export class ChatSettings {
       })
     } catch (error) {
       if (error instanceof HttpError && error.statusCode === 409) {
-        throw new HttpError(
-          409,
-          `${error.message} (columnMoves : { "colonne retirée": "colonne cible" }) ; demande ` +
-            'à l’utilisateur où les déplacer',
-        )
+        throw conflict('workflowColumnMoves', { detail: error.message })
       }
       throw error
     }
     const after = workflowSnapshot(updated)
-    if (same(before, after)) return `Le workflow du projet ${project.name} ne change pas.`
+    if (same(before, after)) return `The workflow of the project ${project.name} does not change.`
     scope.record(
       {
         target: 'workflow',
@@ -456,12 +447,10 @@ export class ChatSettings {
         after,
         moves,
       },
-      `Workflow du projet ${project.name} modifié`,
+      `Workflow of the project ${project.name} changed`,
     )
-    const moved = moves.length
-      ? ` ${moves.length} ticket${moves.length > 1 ? 's' : ''} déplacé${moves.length > 1 ? 's' : ''}.`
-      : ''
-    return `Workflow du projet ${project.name} remplacé.${moved}`
+    const moved = moves.length ? ` ${moves.length} ticket${moves.length > 1 ? 's' : ''} moved.` : ''
+    return `Workflow of the project ${project.name} replaced.${moved}`
   }
 
   // ── Undo ─────────────────────────────────────────────────────────────────
@@ -490,9 +479,9 @@ export class ChatSettings {
         break
     }
     const what = describe(action)
-    if (action.type === 'created') return `la création ${what} (supprimé)`
-    if (action.type === 'deleted') return `la suppression ${what} (remis)`
-    return `ta modification ${what} (remis comme avant)`
+    if (action.type === 'created') return `the creation of ${what} (deleted)`
+    if (action.type === 'deleted') return `the deletion of ${what} (put back)`
+    return `your change of ${what} (put back as before)`
   }
 
   async #undoMcpServer(
@@ -500,7 +489,7 @@ export class ChatSettings {
     action: Extract<ChatSettingsAction, { target: 'mcpServer' }>,
   ) {
     const current = this.#server(owner, action.name)
-    if (!same(current, action.after)) throw changedSince(describe(action))
+    if (!same(current, action.after)) throw conflict('settingChangedSince')
     const others = this.#catalog(owner).filter((s) => s.name !== action.name)
     if (action.type === 'created') return this.#saveCatalog(owner, others)
     this.#saveCatalog(
@@ -515,7 +504,7 @@ export class ChatSettings {
   #undoProfile(owner: string, action: Extract<ChatSettingsAction, { target: 'agentProfile' }>) {
     const profiles = this.#profiles(owner)
     if (!same(findProfile(profiles, action.name), action.after)) {
-      throw changedSince(describe(action))
+      throw conflict('settingChangedSince')
     }
     if (action.type === 'created') {
       return this.#saveProfiles(
@@ -537,7 +526,7 @@ export class ChatSettings {
       if (error instanceof HttpError && error.statusCode === 404) return undefined
       throw error
     })
-    if (current?.content !== action.after?.content) throw changedSince(describe(action))
+    if (current?.content !== action.after?.content) throw conflict('settingChangedSince')
     if (action.type === 'created') return library.delete(action.name)
     const before = action.before!
     if (action.type === 'updated') {
@@ -551,9 +540,7 @@ export class ChatSettings {
         paths: [before.source.path],
       })
     } else if (before.files.some((file) => file !== SKILL_FILE)) {
-      throw conflict(
-        `Le skill « ${action.name} » avait d’autres fichiers que ${SKILL_FILE} : réimportez son archive`,
-      )
+      throw conflict('skillHasOtherFiles', { name: action.name })
     } else {
       await library.create(before.content)
     }
@@ -566,7 +553,7 @@ export class ChatSettings {
     const key = action.target === 'projectMcpServers' ? 'mcpServers' : 'skills'
     const project = this.projects.get(action.projectId)
     if (!sameRoles(project[key][action.name] ?? [], action.after)) {
-      throw changedSince(describe(action))
+      throw conflict('settingChangedSince')
     }
     await this.projects.update(project.id, {
       [key]: withRoles(project[key], action.name, action.before),
@@ -579,7 +566,7 @@ export class ChatSettings {
    */
   async #undoWorkflow(action: Extract<ChatSettingsAction, { target: 'workflow' }>) {
     const project = this.projects.get(action.projectId)
-    if (!same(workflowSnapshot(project), action.after)) throw changedSince(describe(action))
+    if (!same(workflowSnapshot(project), action.after)) throw conflict('settingChangedSince')
     const kept = new Set(action.before.workflow.columns.map((c) => c.id))
     const removed = new Set(project.workflow.columns.map((c) => c.id).filter((id) => !kept.has(id)))
     const tickets = project.status === 'ready' ? await this.projects.tickets(project.id).list() : []
@@ -591,9 +578,7 @@ export class ChatSettings {
       (t) => removed.has(t.status) && !back.some((m) => m.ticketId === t.id),
     )
     if (stranger) {
-      throw conflict(
-        `La colonne « ${stranger.status} » a reçu des tickets depuis : déplacez-les avant d’annuler`,
-      )
+      throw conflict('columnReceivedTickets', { column: stranger.status })
     }
     await this.projects.update(project.id, {
       workflow: action.before.workflow,
@@ -627,7 +612,7 @@ export class ChatSettings {
 
   #requireServer(owner: string, name: string): McpServerConfig {
     const server = this.#server(owner, name)
-    if (!server) throw notFound(`Serveur MCP « ${name} » (list_mcp_servers donne les noms)`)
+    if (!server) throw notFound('mcpServerNotFound', { name })
     return server
   }
 
@@ -641,7 +626,7 @@ export class ChatSettings {
 
   #requireProfile(owner: string, id: string): AgentProfile {
     const profile = findProfile(this.#profiles(owner), id)
-    if (!profile) throw notFound(`Profil d’agent « ${id} » (list_agent_profiles donne les ids)`)
+    if (!profile) throw notFound('agentProfileNotFound', { id })
     return profile
   }
 
@@ -659,10 +644,7 @@ export class ChatSettings {
   /** A role is the chat agent's or a profile of the library. */
   #checkRole(owner: string, role: string) {
     if (role === CHAT_ROLE || findProfile(this.#profiles(owner), role)) return
-    throw new HttpError(
-      400,
-      `Rôle « ${role} » inconnu : "${CHAT_ROLE}" ou l’id d’un profil (list_agent_profiles)`,
-    )
+    throw badRequest('roleUnknown', { role, chat: CHAT_ROLE })
   }
 
   /** Roles of each project of the owner that gets the server or skill `name`. */
@@ -724,27 +706,22 @@ export function publicSettingsAction(action: ChatSettingsAction): ChatSettingsAc
 function describe(action: SettingsChange): string {
   switch (action.target) {
     case 'mcpServer':
-      return `du serveur MCP « ${action.name} »`
+      return `the MCP server “${action.name}”`
     case 'skill':
-      return `du skill « ${action.name} »`
+      return `the skill “${action.name}”`
     case 'agentProfile':
-      return `du profil d’agent « ${action.name} »`
+      return `the agent profile “${action.name}”`
     case 'projectMcpServers':
-      return `des rôles du serveur MCP « ${action.name} » dans le projet ${action.projectId}`
+      return `the roles of the MCP server “${action.name}” in the project ${action.projectId}`
     case 'projectSkills':
-      return `des rôles du skill « ${action.name} » dans le projet ${action.projectId}`
+      return `the roles of the skill “${action.name}” in the project ${action.projectId}`
     case 'workflow':
-      return `du workflow du projet ${action.name}`
+      return `the workflow of the project ${action.name}`
   }
 }
 
-const changedSince = (what: string) =>
-  conflict(
-    `Modification ${what} : le réglage a changé depuis, annulez d’abord les modifications plus récentes`,
-  )
-
 function activation(input: RolesInput, project: Project): string {
-  return `« ${input.name} » ${input.enabled ? 'donné' : 'retiré'} au rôle ${input.role} dans le projet ${project.name}`
+  return `“${input.name}” ${input.enabled ? 'given to' : 'removed from'} the role ${input.role} in the project ${project.name}`
 }
 
 function toggle(roles: string[], role: string, enabled: boolean): string[] {
@@ -776,8 +753,10 @@ function defined<T extends object>(input: T): Partial<T> {
 function parse<T>(schema: z.ZodType<T>, value: unknown, what: string): T {
   const result = schema.safeParse(value)
   if (result.success) return result.data
-  const issues = result.error.issues.map((issue) =>
-    issue.path.length ? `${issue.path.join('.')} : ${issue.message}` : issue.message,
-  )
-  throw new HttpError(400, `${what} invalide : ${issues.join(' ; ')}`)
+  const issues = result.error.issues.map((issue) => {
+    const coded = issueCode(issue as { message: string; params?: Record<string, unknown> })
+    const message = coded ? errorMessage(coded.code, coded.params) : issue.message
+    return issue.path.length ? `${issue.path.join('.')}: ${message}` : message
+  })
+  throw badRequest('settingsValueInvalid', { what, detail: issues.join('; ') })
 }

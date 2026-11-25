@@ -12,7 +12,7 @@ import { z } from 'zod'
 import type { ChatService } from '../chat/chat-service.js'
 import type { ProjectService } from '../projects/project-service.js'
 import type { RunService } from '../runs/run-service.js'
-import type { HarnessService } from './harness-service.js'
+import type { HarnessInUse, HarnessService } from './harness-service.js'
 
 const HarnessParams = z.object({ id: HarnessId })
 
@@ -23,12 +23,12 @@ export const harnessRoutes: FastifyPluginAsyncZod<{
   chat: Pick<ChatService, 'usesHarness'>
 }> = async (app, { harnesses, projects, runs, chat }) => {
   /** Why the harness cannot be removed: its folder holds the processes of the running agents. */
-  function inUse(id: HarnessId): string | undefined {
+  function inUse(id: HarnessId): HarnessInUse | undefined {
     const active = runs.list({ status: ACTIVE_RUN_STATUSES, limit: 10_000 })
-    if (active.some((run) => run.agent === id)) return 'Un run en cours utilise ce harnais'
-    if (chat.usesHarness(id)) return 'Une conversation en cours utilise ce harnais'
+    if (active.some((run) => run.agent === id)) return 'harnessUsedByRun'
+    if (chat.usesHarness(id)) return 'harnessUsedByConversation'
     if (projects.list().some((p) => Object.values(p.defaultAgents).includes(id))) {
-      return 'Un projet utilise encore ce harnais pour une étape'
+      return 'harnessUsedByProject'
     }
     return undefined
   }

@@ -24,8 +24,7 @@ export const previewRoutes: FastifyPluginAsyncZod<{
     {
       schema: {
         tags: ['previews'],
-        description:
-          'Prévisualisations en cours (applications des tickets lancées sur le serveur).',
+        description: 'Running previews (tickets’ apps started on the server).',
         response: { 200: z.array(Preview) },
       },
     },
@@ -47,7 +46,7 @@ export const previewRoutes: FastifyPluginAsyncZod<{
       schema: {
         tags: ['previews'],
         description:
-          'Lance l’application du ticket depuis son worktree ; l’état suit par `preview.updated`.',
+          'Starts the ticket’s app from its worktree; the status follows through `preview.updated`.',
         params: Params,
         response: { 202: Preview, 404: ApiError, 409: ApiError, 422: ApiError },
       },
@@ -93,13 +92,10 @@ export const previewSocketRoutes: FastifyPluginAsyncZod<{ previews: PreviewServi
       }
       let attached
       try {
-        if (!ticketId.success) throw new Error('Ticket invalide')
+        if (!ticketId.success) throw new Error('invalid ticket')
         attached = previews.attach(request.params.projectId, ticketId.data, viewer)
       } catch {
-        socket.close(
-          PREVIEW_CLOSE_CODES.notFound,
-          'Aucune prévisualisation en cours pour ce ticket',
-        )
+        socket.close(PREVIEW_CLOSE_CODES.notFound, 'No preview running for this ticket')
         return
       }
       const { handle, detach } = attached

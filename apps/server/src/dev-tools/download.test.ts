@@ -38,7 +38,7 @@ describe('download', () => {
     const hex = '0'.repeat(40)
     await expect(
       download(`${url}/archive.zip`, join(dir, 'ko.zip'), { algorithm: 'sha1', hex }),
-    ).rejects.toThrow('Empreinte inattendue')
+    ).rejects.toThrow('Unexpected checksum')
     await expect(download(`${url}/absent.zip`, join(dir, 'absent.zip'))).rejects.toThrow('HTTP 404')
   })
 })

@@ -41,7 +41,6 @@ function tools() {
     { fake: fakeInstaller() },
     {
       label: 'fake tool',
-      notInstalled: 'Pas installé par Kanbrigade',
       log,
       publish: (id) => published.push(`${id}:${installs.get(id).status}`),
     },
@@ -124,13 +123,13 @@ describe('ToolInstalls', () => {
     await installs.load()
     expect(installs.get('fake')).toMatchObject({ status: 'ready', version: '1.5.0', system: true })
     expect(installs.system('fake')).toBe(true)
-    await expect(installs.uninstall('fake')).rejects.toThrow('Pas installé par Kanbrigade')
+    await expect(installs.uninstall('fake')).rejects.toThrow('not installed by Kanbrigade')
   })
 
   it('refuses to uninstall during an installation, then removes the tool', async () => {
     await installs.load()
     installs.install('fake')
-    await expect(installs.uninstall('fake')).rejects.toThrow('Installation en cours')
+    await expect(installs.uninstall('fake')).rejects.toThrow('Installation in progress')
     await installs.ensure('fake')
     await installs.uninstall('fake')
     expect(installs.get('fake')).toMatchObject({ status: 'absent', sizeBytes: undefined })

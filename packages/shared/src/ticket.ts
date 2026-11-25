@@ -1,9 +1,9 @@
 import { z } from 'zod'
 import { ColumnId } from './column.js'
-import { GIT_ARGUMENT_ERROR, isGitArgument } from './git.js'
+import { isGitArgument } from './git.js'
 
 /** Web address shown as a link: `javascript:` or `data:` would run in the interface. */
-export const HttpUrl = z.url({ protocol: /^https?$/, error: 'Adresse http(s) attendue' })
+export const HttpUrl = z.url({ protocol: /^https?$/, error: 'httpUrlExpected' })
 
 export const TicketId = z.coerce.number().int().positive()
 export type TicketId = z.infer<typeof TicketId>
@@ -15,7 +15,7 @@ export const TicketMeta = z.object({
   status: ColumnId,
   /** Order of the ticket in its column. */
   position: z.number(),
-  branch: z.string().refine(isGitArgument, GIT_ARGUMENT_ERROR).optional(),
+  branch: z.string().refine(isGitArgument, 'gitArgumentDash').optional(),
   prUrl: HttpUrl.optional(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),

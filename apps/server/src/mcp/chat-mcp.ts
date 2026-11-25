@@ -17,6 +17,7 @@ import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
 import type { ChatService } from '../chat/chat-service.js'
 import { VERSION } from '../lib/version.js'
+import { errorBody } from '../lib/http-error.js'
 
 /**
  * Platform MCP server of the chat agent, at `/mcp/chat/<token>`: one URL per conversation,
@@ -28,7 +29,7 @@ import { VERSION } from '../lib/version.js'
 export const chatMcpRoutes: FastifyPluginAsync<{ chat: ChatService }> = async (app, { chat }) => {
   app.all<{ Params: { token: string } }>('/mcp/chat/:token', async (request, reply) => {
     const conversation = chat.findByMcpToken(request.params.token)
-    if (!conversation) return reply.code(401).send({ error: 'Jeton MCP inconnu' })
+    if (!conversation) return reply.code(401).send(errorBody('mcpTokenUnknown'))
 
     const server = buildServer(chat, conversation.id)
     // Stateless mode: one server and one transport per request.
@@ -45,14 +46,14 @@ export const chatMcpRoutes: FastifyPluginAsync<{ chat: ChatService }> = async (a
 
 const text = (value: string) => ({ content: [{ type: 'text' as const, text: value }] })
 
-const TicketNumber = z.number().int().positive().describe('Numéro du ticket')
+const TicketNumber = z.number().int().positive().describe('Ticket number')
 const Project = z
   .string()
   .min(1)
   .optional()
-  .describe('Identifiant d’un autre projet (list_projects) ; absent : le projet de la discussion')
+  .describe('Id of another project (list_projects); absent: the conversation’s project')
 const ChatStatus = ColumnId.describe(
-  'Identifiant d’une colonne ouverte à l’agent de discussion, tel que list_tickets le donne',
+  'Id of a column open to the chat agent, as list_tickets gives it',
 )
 
 function buildServer(chat: ChatService, id: string): McpServer {
@@ -62,8 +63,8 @@ function buildServer(chat: ChatService, id: string): McpServer {
     'list_projects',
     {
       description:
-        'Liste les projets de Kanbrigade : nom, identifiant (paramètre project des autres outils), ' +
-        'branche, nombre de tickets, et où lire leur code.',
+        'Lists the Kanbrigade projects: name, id (project parameter of the other tools), ' +
+        'branch, number of tickets, and where to read their code.',
       inputSchema: {},
     },
     async () => text(await chat.mcpListProjects(id)),
@@ -73,9 +74,10 @@ function buildServer(chat: ChatService, id: string): McpServer {
     'project_code',
     {
       description:
-        'Met à jour la copie du code d’un autre projet (branche principale du dépôt distant) et ' +
-        'renvoie son chemin, à lire sans rien modifier. Elle reste à jour pour toute la discussion.',
-      inputSchema: { project: z.string().min(1).describe('Identifiant du projet (list_projects)') },
+        'Updates the copy of the code of another project (main branch of the remote repository) ' +
+        'and returns its path, to read without changing anything. It stays up to date for the ' +
+        'whole conversation.',
+      inputSchema: { project: z.string().min(1).describe('Id of the project (list_projects)') },
     },
     async ({ project }) => text(await chat.mcpProjectCode(id, project)),
   )
@@ -84,8 +86,8 @@ function buildServer(chat: ChatService, id: string): McpServer {
     'list_tickets',
     {
       description:
-        'Liste les colonnes d’un projet (titre et identifiant) et leurs tickets : numéro et titre.',
-      inputSchema: { status: ColumnId.optional().describe('Une seule colonne'), project: Project },
+        'Lists the columns of a project (title and id) and their tickets: number and title.',
+      inputSchema: { status: ColumnId.optional().describe('A single column'), project: Project },
     },
     async ({ status, project }) => text(await chat.mcpListTickets(id, status, project)),
   )
@@ -93,7 +95,7 @@ function buildServer(chat: ChatService, id: string): McpServer {
   server.registerTool(
     'get_ticket',
     {
-      description: 'Lit un ticket : métadonnées, corps markdown et liste des pièces jointes.',
+      description: 'Reads a ticket: metadata, markdown body and list of attachments.',
       inputSchema: { id: TicketNumber, project: Project },
     },
     async ({ id: ticketId, project }) => text(await chat.mcpGetTicket(id, ticketId, project)),
@@ -103,10 +105,10 @@ function buildServer(chat: ChatService, id: string): McpServer {
     'get_attachment',
     {
       description:
-        'Renvoie le contenu d’une pièce jointe d’un ticket : une image, ou le texte d’un fichier.',
+        'Returns the content of an attachment of a ticket: an image, or the text of a file.',
       inputSchema: {
         id: TicketNumber,
-        name: z.string().min(1).describe('Nom de la pièce jointe, tel que listé par get_ticket'),
+        name: z.string().min(1).describe('Name of the attachment, as get_ticket lists it'),
         project: Project,
       },
     },
@@ -122,11 +124,11 @@ function buildServer(chat: ChatService, id: string): McpServer {
     'create_ticket',
     {
       description:
-        'Crée un ticket, par défaut dans la colonne d’entrée du tableau. L’utilisateur peut ' +
-        'annuler la création.',
+        'Creates a ticket, by default in the entry column of the board. The user can undo the ' +
+        'creation.',
       inputSchema: {
-        title: z.string().trim().min(1).describe('Titre court, à l’impératif'),
-        body: z.string().default('').describe('Corps markdown du ticket'),
+        title: z.string().trim().min(1).describe('Short title, in the imperative'),
+        body: z.string().default('').describe('Markdown body of the ticket'),
         status: ChatStatus.optional(),
         project: Project,
       },
@@ -138,13 +140,12 @@ function buildServer(chat: ChatService, id: string): McpServer {
     'update_ticket',
     {
       description:
-        'Réécrit le titre et/ou le corps markdown (texte complet) d’un ticket, ou le déplace ' +
-        'entre les colonnes ouvertes à l’agent de discussion. L’utilisateur peut annuler la ' +
-        'modification.',
+        'Rewrites the title and/or the markdown body (full text) of a ticket, or moves it ' +
+        'between the columns open to the chat agent. The user can undo the change.',
       inputSchema: {
         id: TicketNumber,
         title: z.string().trim().min(1).optional(),
-        body: z.string().optional().describe('Nouveau corps markdown complet du ticket'),
+        body: z.string().optional().describe('New full markdown body of the ticket'),
         status: ChatStatus.optional(),
         project: Project,
       },
@@ -156,53 +157,51 @@ function buildServer(chat: ChatService, id: string): McpServer {
   return server
 }
 
-const UNDO = 'L’utilisateur peut annuler la modification.'
+const UNDO = 'The user can undo the change.'
 
 const McpServerFields = {
   name: z
     .string()
     .min(1)
-    .describe('Nom du serveur (lettres, chiffres, - _), préfixe de ses outils'),
+    .describe('Name of the server (letters, digits, - _), prefix of its tools'),
   description: z.string().optional(),
-  transport: McpTransport.optional().describe('http (défaut), sse, ou stdio pour une commande'),
-  url: z.string().optional().describe('URL du serveur (http et sse)'),
+  transport: McpTransport.optional().describe('http (default), sse, or stdio for a command'),
+  url: z.string().optional().describe('URL of the server (http and sse)'),
   headers: z
     .array(McpKeyValue)
     .optional()
-    .describe(
-      'En-têtes HTTP ; une valeur masquée renvoyée telle quelle garde la valeur enregistrée',
-    ),
-  command: z.string().optional().describe('Commande à lancer (stdio)'),
+    .describe('HTTP headers; a masked value sent back as is keeps the stored value'),
+  command: z.string().optional().describe('Command to run (stdio)'),
   args: z.array(z.string()).optional(),
   env: z
     .array(McpKeyValue)
     .optional()
-    .describe('Variables d’environnement (stdio), secrètes comme les en-têtes'),
+    .describe('Environment variables (stdio), secret like the headers'),
   trustedReadOnly: z
     .boolean()
     .optional()
-    .describe('Ses outils sont permis aux rôles en lecture seule (spec, review, chat)'),
+    .describe('Its tools are allowed to the read-only roles (spec, review, chat)'),
 }
 
 const AgentProfileFields = {
-  id: AgentRole.describe('Identifiant du profil (minuscules, chiffres, -), nommé par les colonnes'),
-  name: z.string().optional().describe('Nom affiché'),
+  id: AgentRole.describe('Id of the profile (lowercase, digits, -), named by the columns'),
+  name: z.string().optional().describe('Displayed name'),
   access: RepoAccess.optional().describe(
-    'Droits sur le dépôt : read (lecture), execute (lance des commandes), write (modifie et pousse)',
+    'Rights on the repository: read, execute (runs commands), write (changes and pushes)',
   ),
   tools: z
     .array(PlatformTool)
     .optional()
-    .describe('Outils Kanbrigade du profil, en plus de get_ticket et get_attachment'),
-  git: z.boolean().optional().describe('Commite et pousse la branche du ticket (demande write)'),
-  harness: HarnessId.optional().describe('Harnais par défaut du profil'),
-  model: z.string().optional().describe('Modèle ; vide : celui du harnais'),
-  prompt: z.string().optional().describe('Instructions du rôle dans le prompt système'),
+    .describe('Kanbrigade tools of the profile, besides get_ticket and get_attachment'),
+  git: z.boolean().optional().describe('Commits and pushes the ticket’s branch (needs write)'),
+  harness: HarnessId.optional().describe('Default harness of the profile'),
+  model: z.string().optional().describe('Model; empty: the harness’s'),
+  prompt: z.string().optional().describe('Instructions of the role in the system prompt'),
 }
 
 const ActivationFields = {
-  role: McpRole.describe('Rôle : "chat" (l’agent de discussion) ou l’id d’un profil d’agent'),
-  enabled: z.boolean().describe('true : donné au rôle ; false : retiré'),
+  role: McpRole.describe('Role: "chat" (the chat agent) or the id of an agent profile'),
+  enabled: z.boolean().describe('true: given to the role; false: removed'),
   project: Project,
 }
 
@@ -221,8 +220,8 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
     'list_mcp_servers',
     {
       description:
-        'Liste le catalogue des serveurs MCP externes (valeurs secrètes masquées) et les rôles ' +
-        'qui reçoivent chacun dans un projet.',
+        'Lists the catalog of external MCP servers (secret values masked) and the roles that ' +
+        'get each one in a project.',
       inputSchema: { project: Project },
     },
     ({ project }) => text(tools.listMcpServers(scope(), project)),
@@ -231,7 +230,7 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
   server.registerTool(
     'create_mcp_server',
     {
-      description: `Ajoute un serveur MCP au catalogue. ${UNDO}`,
+      description: `Adds an MCP server to the catalog. ${UNDO}`,
       inputSchema: McpServerFields,
     },
     (input) => text(tools.createMcpServer(scope(), input)),
@@ -240,7 +239,7 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
   server.registerTool(
     'update_mcp_server',
     {
-      description: `Modifie un serveur MCP du catalogue : seuls les champs donnés changent. ${UNDO}`,
+      description: `Changes an MCP server of the catalog: only the given fields change. ${UNDO}`,
       inputSchema: McpServerFields,
     },
     (input) => text(tools.updateMcpServer(scope(), input)),
@@ -249,7 +248,7 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
   server.registerTool(
     'delete_mcp_server',
     {
-      description: `Supprime un serveur MCP du catalogue et des projets. ${UNDO}`,
+      description: `Deletes an MCP server from the catalog and the projects. ${UNDO}`,
       inputSchema: { name: z.string().min(1) },
     },
     ({ name }) => text(tools.deleteMcpServer(scope(), name)),
@@ -259,8 +258,8 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
     'list_skills',
     {
       description:
-        'Liste la bibliothèque de skills (nom, description, origine) et les rôles qui reçoivent ' +
-        'chacun dans un projet.',
+        'Lists the skill library (name, description, origin) and the roles that get each one ' +
+        'in a project.',
       inputSchema: { project: Project },
     },
     async ({ project }) => text(await tools.listSkills(scope(), project)),
@@ -269,7 +268,7 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
   server.registerTool(
     'get_skill',
     {
-      description: 'Lit un skill : son SKILL.md complet et la liste de ses fichiers.',
+      description: 'Reads a skill: its full SKILL.md and the list of its files.',
       inputSchema: { name: z.string().min(1) },
     },
     async ({ name }) => text(await tools.getSkill(scope(), name)),
@@ -278,12 +277,12 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
   const SkillContent = z
     .string()
     .min(1)
-    .describe('Contenu complet du SKILL.md, avec un frontmatter name et description')
+    .describe('Full content of the SKILL.md, with a name and description frontmatter')
 
   server.registerTool(
     'create_skill',
     {
-      description: `Crée un skill dans la bibliothèque à partir de son SKILL.md. ${UNDO}`,
+      description: `Creates a skill in the library from its SKILL.md. ${UNDO}`,
       inputSchema: { content: SkillContent },
     },
     async ({ content }) => text(await tools.createSkill(scope(), content)),
@@ -292,7 +291,7 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
   server.registerTool(
     'edit_skill',
     {
-      description: `Réécrit le SKILL.md d’un skill (son name ne change pas). ${UNDO}`,
+      description: `Rewrites the SKILL.md of a skill (its name does not change). ${UNDO}`,
       inputSchema: { name: z.string().min(1), content: SkillContent },
     },
     async ({ name, content }) => text(await tools.editSkill(scope(), name, content)),
@@ -301,7 +300,7 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
   server.registerTool(
     'delete_skill',
     {
-      description: `Supprime un skill de la bibliothèque et des projets. ${UNDO}`,
+      description: `Deletes a skill from the library and the projects. ${UNDO}`,
       inputSchema: { name: z.string().min(1) },
     },
     async ({ name }) => text(await tools.deleteSkill(scope(), name)),
@@ -311,19 +310,16 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
     'import_git_skills',
     {
       description:
-        'Sans paths : liste les skills (dossiers avec un SKILL.md) d’un dépôt git. Avec paths : ' +
-        `importe ceux-là dans la bibliothèque. ${UNDO}`,
+        'Without paths: lists the skills (folders with a SKILL.md) of a git repository. With ' +
+        `paths: imports those into the library. ${UNDO}`,
       inputSchema: {
-        url: z.string().trim().min(1).describe('URL du dépôt git'),
-        ref: z
-          .string()
-          .optional()
-          .describe('Branche, tag ou commit ; absent : la branche par défaut'),
-        path: z.string().optional().describe('Dossier où chercher ; absent : tout le dépôt'),
+        url: z.string().trim().min(1).describe('URL of the git repository'),
+        ref: z.string().optional().describe('Branch, tag or commit; absent: the default branch'),
+        path: z.string().optional().describe('Folder to search; absent: the whole repository'),
         paths: z
           .array(z.string())
           .optional()
-          .describe('Dossiers des skills à importer, tels que la liste les donne'),
+          .describe('Folders of the skills to import, as the list gives them'),
       },
     },
     async (input) => text(await tools.importGitSkills(scope(), input)),
@@ -333,8 +329,8 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
     'list_agent_profiles',
     {
       description:
-        'Liste la bibliothèque des profils d’agents (droits, outils, harnais, modèle, prompt) et ' +
-        'les projets dont une colonne lance chacun.',
+        'Lists the agent profile library (rights, tools, harness, model, prompt) and the ' +
+        'projects where a column launches each one.',
       inputSchema: {},
     },
     () => text(tools.listAgentProfiles(scope())),
@@ -343,7 +339,7 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
   server.registerTool(
     'create_agent_profile',
     {
-      description: `Crée un profil d’agent (name et access requis). ${UNDO}`,
+      description: `Creates an agent profile (name and access required). ${UNDO}`,
       inputSchema: AgentProfileFields,
     },
     (input) => text(tools.createAgentProfile(scope(), input)),
@@ -352,7 +348,7 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
   server.registerTool(
     'update_agent_profile',
     {
-      description: `Modifie un profil d’agent : seuls les champs donnés changent. ${UNDO}`,
+      description: `Changes an agent profile: only the given fields change. ${UNDO}`,
       inputSchema: AgentProfileFields,
     },
     (input) => text(tools.updateAgentProfile(scope(), input)),
@@ -362,8 +358,8 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
     'delete_agent_profile',
     {
       description:
-        'Supprime un profil d’agent ; refusé pour un profil intégré (spec, dev, review) ou ' +
-        `qu’une colonne lance encore. ${UNDO}`,
+        'Deletes an agent profile; refused for a built-in profile (spec, dev, review) or one ' +
+        `a column still launches. ${UNDO}`,
       inputSchema: { id: z.string().min(1) },
     },
     ({ id: profile }) => text(tools.deleteAgentProfile(scope(), profile)),
@@ -372,8 +368,11 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
   server.registerTool(
     'set_project_mcp_servers',
     {
-      description: `Donne ou retire un serveur MCP du catalogue à un rôle d’un projet. ${UNDO}`,
-      inputSchema: { name: z.string().min(1).describe('Nom du serveur MCP'), ...ActivationFields },
+      description: `Gives or removes a catalog MCP server to or from a role of a project. ${UNDO}`,
+      inputSchema: {
+        name: z.string().min(1).describe('Name of the MCP server'),
+        ...ActivationFields,
+      },
     },
     async (input) => text(await tools.setProjectMcpServer(scope(), input)),
   )
@@ -381,8 +380,8 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
   server.registerTool(
     'set_project_skills',
     {
-      description: `Donne ou retire un skill de la bibliothèque à un rôle d’un projet. ${UNDO}`,
-      inputSchema: { name: z.string().min(1).describe('Nom du skill'), ...ActivationFields },
+      description: `Gives or removes a library skill to or from a role of a project. ${UNDO}`,
+      inputSchema: { name: z.string().min(1).describe('Name of the skill'), ...ActivationFields },
     },
     async (input) => text(await tools.setProjectSkill(scope(), input)),
   )
@@ -391,9 +390,9 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
     'get_workflow',
     {
       description:
-        'Lit le workflow d’un projet : colonnes dans l’ordre (id, titre, profil d’agent, ' +
-        'autoStart, onSuccess, onBlocking, chat, nombre de tickets), colonnes d’entrée et de ' +
-        'fin, et le harnais de chaque profil.',
+        'Reads the workflow of a project: columns in order (id, title, agent profile, ' +
+        'autoStart, onSuccess, onBlocking, chat, number of tickets), entry and end columns, ' +
+        'and the harness of each profile.',
       inputSchema: { project: Project },
     },
     async ({ project }) => text(await tools.getWorkflow(scope(), project)),
@@ -402,7 +401,7 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
   server.registerTool(
     'list_workflow_templates',
     {
-      description: 'Liste les modèles de workflow (standard, fast, audit, docs, manual).',
+      description: 'Lists the workflow templates (standard, fast, audit, docs, manual).',
       inputSchema: {},
     },
     () => text(tools.listWorkflowTemplates()),
@@ -412,19 +411,19 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
     'set_workflow',
     {
       description:
-        'Remplace le workflow complet d’un projet, ou applique un modèle. Les tickets des ' +
-        'colonnes retirées vont où columnMoves le dit, sans démarrer d’agent : sans destination, ' +
-        `le changement est refusé. ${UNDO}`,
+        'Replaces the full workflow of a project, or applies a template. The tickets of the ' +
+        'removed columns go where columnMoves says, without starting any agent: without a ' +
+        `destination, the change is refused. ${UNDO}`,
       inputSchema: {
         workflow: WorkflowInput.optional().describe(
-          'Workflow complet : columns dans l’ordre, entry (arrivée des tickets), done (fin)',
+          'Full workflow: columns in order, entry (where tickets arrive), done (end)',
         ),
-        template: z.enum(WorkflowTemplateId).optional().describe('Modèle à appliquer'),
+        template: z.enum(WorkflowTemplateId).optional().describe('Template to apply'),
         columnMoves: z
           .record(ColumnId, ColumnId)
           .optional()
-          .describe('Colonne retirée → colonne où vont ses tickets'),
-        defaultAgents: DefaultAgents.optional().describe('Harnais de chaque profil (id → harnais)'),
+          .describe('Removed column → column where its tickets go'),
+        defaultAgents: DefaultAgents.optional().describe('Harness of each profile (id → harness)'),
         project: Project,
       },
     },

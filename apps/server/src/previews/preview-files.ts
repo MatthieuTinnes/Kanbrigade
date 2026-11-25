@@ -65,15 +65,15 @@ async function skipReason(
   writtenHash: string | undefined,
 ): Promise<string | undefined> {
   if (!(await insideWorktree(root, join(worktree, path)))) {
-    return 'son dossier sort du worktree (lien symbolique)'
+    return 'its folder leaves the worktree (symbolic link)'
   }
   const tracked = (await git(worktree, ['ls-files', '--', path])).trim()
-  if (tracked) return 'fichier versionné dans le dépôt'
+  if (tracked) return 'file tracked in the repository'
   const stats = await lstat(join(worktree, path)).catch(() => undefined)
   if (!stats) return undefined
-  if (!stats.isFile()) return 'un dossier ou un lien porte déjà ce nom'
+  if (!stats.isFile()) return 'a folder or a link already has this name'
   const current = await readFile(join(worktree, path), 'utf8')
-  if (writtenHash !== hash(current)) return 'fichier déjà présent dans le worktree'
+  if (writtenHash !== hash(current)) return 'file already in the worktree'
   return undefined
 }
 

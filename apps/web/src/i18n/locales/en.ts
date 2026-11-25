@@ -1,4 +1,4 @@
-import { PR_STATE_LABELS } from '@kanbrigade/shared'
+import { ERROR_MESSAGES, PR_STATE_LABELS } from '@kanbrigade/shared'
 import type { fr } from './fr'
 
 /** English messages: typed on `fr`, so a missing key fails the typecheck. */
@@ -1600,4 +1600,5 @@ export const en: typeof fr = {
       internalUrl: 'Internal URL (MCP)',
     },
   },
+  errors: ERROR_MESSAGES,
 }

@@ -10,7 +10,7 @@ import {
 } from '@kanbrigade/shared'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
-import { HttpError } from '../lib/http-error.js'
+import { badRequest } from '../lib/http-error.js'
 import { archiveTooLarge, type SkillLibraries } from './skill-service.js'
 
 const Params = z.object({ name: z.string() })
@@ -25,7 +25,7 @@ export const skillRoutes: FastifyPluginAsyncZod<{ skills: SkillLibraries }> = as
     {
       schema: {
         tags,
-        description: 'Bibliothèque de skills des agents (format Agent Skills).',
+        description: 'Skill library of the agents (Agent Skills format).',
         response: { 200: z.array(Skill) },
       },
     },
@@ -37,7 +37,7 @@ export const skillRoutes: FastifyPluginAsyncZod<{ skills: SkillLibraries }> = as
     {
       schema: {
         tags,
-        description: 'Un skill avec le contenu de son SKILL.md et la liste de ses fichiers.',
+        description: 'A skill with the content of its SKILL.md and the list of its files.',
         params: Params,
         response: { 200: SkillDetail, 404: ApiError },
       },
@@ -50,7 +50,7 @@ export const skillRoutes: FastifyPluginAsyncZod<{ skills: SkillLibraries }> = as
     {
       schema: {
         tags,
-        description: 'Crée un skill depuis l’éditeur : le contenu de son SKILL.md.',
+        description: 'Creates a skill from the editor: the content of its SKILL.md.',
         body: SkillContentBody,
         response: { 201: Skill, 400: ApiError, 409: ApiError },
       },
@@ -65,8 +65,8 @@ export const skillRoutes: FastifyPluginAsyncZod<{ skills: SkillLibraries }> = as
       schema: {
         tags,
         description:
-          'Réécrit le SKILL.md d’un skill (son name ne change pas). Un skill importé de git ' +
-          'devient local.',
+          'Rewrites the SKILL.md of a skill (its name does not change). A skill imported from git ' +
+          'becomes local.',
         params: Params,
         body: SkillContentBody,
         response: { 200: Skill, 400: ApiError, 404: ApiError },
@@ -92,7 +92,7 @@ export const skillRoutes: FastifyPluginAsyncZod<{ skills: SkillLibraries }> = as
       schema: {
         tags,
         description:
-          'Liste les skills (dossiers avec un SKILL.md) d’un dépôt git, sous un dossier optionnel.',
+          'Lists the skills (folders with a SKILL.md) of a git repository, under an optional folder.',
         body: GitSkillsBody,
         response: { 200: GitSkillScan, 400: ApiError },
       },
@@ -105,7 +105,7 @@ export const skillRoutes: FastifyPluginAsyncZod<{ skills: SkillLibraries }> = as
     {
       schema: {
         tags,
-        description: 'Importe les skills choisis d’un dépôt git (dossiers listés par le scan).',
+        description: 'Imports the chosen skills of a git repository (folders listed by the scan).',
         body: ImportGitSkillsBody,
         response: { 201: z.array(Skill), 400: ApiError, 409: ApiError },
       },
@@ -119,7 +119,7 @@ export const skillRoutes: FastifyPluginAsyncZod<{ skills: SkillLibraries }> = as
     {
       schema: {
         tags,
-        description: 'Récupère à nouveau un skill importé de git.',
+        description: 'Fetches a skill imported from git again.',
         params: Params,
         response: { 200: Skill, 400: ApiError, 404: ApiError, 409: ApiError },
       },
@@ -133,15 +133,15 @@ export const skillRoutes: FastifyPluginAsyncZod<{ skills: SkillLibraries }> = as
       schema: {
         tags,
         description:
-          'Importe tous les skills d’une archive zip (multipart/form-data, un fichier, ' +
-          `${MAX_SKILL_ARCHIVE_SIZE / 1024 / 1024} Mo maximum).`,
+          'Imports every skill of a zip archive (multipart/form-data, one file, ' +
+          `${MAX_SKILL_ARCHIVE_SIZE / 1024 / 1024} MB maximum).`,
         consumes: ['multipart/form-data'],
         response: { 201: z.array(Skill), 400: ApiError, 409: ApiError, 413: ApiError },
       },
     },
     async (request, reply) => {
       const part = await request.file({ limits: { fileSize: MAX_SKILL_ARCHIVE_SIZE } })
-      if (!part) throw new HttpError(400, 'Aucun fichier reçu')
+      if (!part) throw badRequest('noFileReceived')
       let data: Buffer
       try {
         data = await part.toBuffer()

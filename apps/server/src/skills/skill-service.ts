@@ -24,7 +24,7 @@ import { githubCredentials, gitlabCredentials } from '../forges/credentials.js'
 import { gitlabInstance } from '../forges/gitlab-instance.js'
 import { HARNESS_DEFINITIONS } from '../harnesses/catalog.js'
 import { CommandError, exec } from '../lib/exec.js'
-import { conflict, HttpError, notFound } from '../lib/http-error.js'
+import { badRequest, conflict, HttpError, notFound } from '../lib/http-error.js'
 import {
   copySkillDir,
   findSkillDirs,
@@ -48,8 +48,6 @@ interface Staged {
   name: string
   source: SkillSource
 }
-
-const badRequest = (message: string) => new HttpError(400, message)
 
 /** Forge settings of the user the git imports authenticate with. */
 type ForgeSettings = Pick<Settings, 'githubToken' | 'gitlabUrl' | 'gitlabToken'>
@@ -161,9 +159,7 @@ export class SkillService {
       this.#row(name)
       const parsed = parseSkillFile(content)
       if (parsed.name !== name) {
-        throw badRequest(
-          `Le name du frontmatter doit rester « ${name} » : supprimez le skill et créez-en un autre pour le renommer`,
-        )
+        throw badRequest('skillRenameForbidden', { name })
       }
       await writeFile(join(this.dir, name, SKILL_FILE), content)
       return this.#save(name, { type: 'editor' })
@@ -214,9 +210,7 @@ export class SkillService {
         const staged: Staged[] = []
         for (const path of paths) {
           const dir = await subfolder(checkout, path)
-          const { name } = await readSkillDir(dir).catch((error: Error) => {
-            throw badRequest(`${path || SKILL_FILE} : ${error.message}`)
-          })
+          const { name } = await readSkillDir(dir, path)
           staged.push({ dir, name, source: { ...source, path, commit } })
         }
         this.#checkFree(staged.map((s) => s.name))
@@ -230,13 +224,13 @@ export class SkillService {
     return this.#serialize(async () => {
       const { source } = this.#row(name)
       if (source.type !== 'git') {
-        throw conflict('Seuls les skills importés d’un dépôt git se mettent à jour')
+        throw conflict('skillNotFromGit')
       }
       return this.#withCheckout(source, async (checkout, commit) => {
         const dir = await subfolder(checkout, source.path)
-        const parsed = await readSkillDir(dir)
+        const parsed = await readSkillDir(dir, source.path)
         if (parsed.name !== name) {
-          throw badRequest(`Le skill de ce dossier du dépôt s’appelle désormais « ${parsed.name} »`)
+          throw badRequest('skillRenamedInRepo', { name: parsed.name })
         }
         const [skill] = await this.#install([{ dir, name, source: { ...source, commit } }])
         return skill!
@@ -257,12 +251,10 @@ export class SkillService {
           await writeFile(target, content)
         }
         const dirs = await findSkillDirs(staging)
-        if (!dirs.length) throw badRequest('L’archive ne contient aucun fichier SKILL.md')
+        if (!dirs.length) throw badRequest('archiveEmpty')
         const staged: Staged[] = []
         for (const dir of dirs) {
-          const { name } = await readSkillDir(join(staging, dir)).catch((error: Error) => {
-            throw badRequest(`${dir ? `${dir}/` : ''}${SKILL_FILE} : ${error.message}`)
-          })
+          const { name } = await readSkillDir(join(staging, dir), dir)
           staged.push({ dir: join(staging, dir), name, source: { type: 'zip' } })
         }
         this.#checkFree(staged.map((s) => s.name))
@@ -338,9 +330,10 @@ export class SkillService {
         await git(['-c', 'advice.detachedHead=false', 'checkout', '-q', 'FETCH_HEAD'])
       } catch (error) {
         if (!(error instanceof CommandError)) throw error
-        throw badRequest(
-          `Impossible de récupérer ${source.url}${source.ref ? ` (${source.ref})` : ''} : ${error.stderr.trim().split('\n').at(-1)}`,
-        )
+        throw badRequest('skillFetchFailed', {
+          url: source.ref ? `${source.url} (${source.ref})` : source.url,
+          detail: error.stderr.trim().split('\n').at(-1) ?? '',
+        })
       }
       const commit = (await git(['rev-parse', 'HEAD'])).trim()
       return await use(checkout, commit)
@@ -379,8 +372,8 @@ export class SkillService {
     const existing = new Set(this.#names())
     const seen = new Set<string>()
     for (const name of names) {
-      if (existing.has(name)) throw conflict(`Un skill « ${name} » existe déjà`)
-      if (seen.has(name)) throw badRequest(`Plusieurs skills s’appellent « ${name} »`)
+      if (existing.has(name)) throw conflict('skillExists', { name })
+      if (seen.has(name)) throw badRequest('skillNameTwice', { name })
       seen.add(name)
     }
   }
@@ -402,7 +395,7 @@ export class SkillService {
 
   #row(name: string): Row {
     const row = this.db.select().from(skillsTable).where(this.#mine(name)).get()
-    if (!row) throw notFound(`Skill « ${name} »`)
+    if (!row) throw notFound('skillNotFound', { name })
     return row
   }
 
@@ -431,17 +424,14 @@ export class SkillService {
 }
 
 export const archiveTooLarge = () =>
-  new HttpError(
-    413,
-    `Archive trop volumineuse (${MAX_SKILL_ARCHIVE_SIZE / 1024 / 1024} Mo maximum)`,
-  )
+  new HttpError(413, 'archiveTooLarge', { max: MAX_SKILL_ARCHIVE_SIZE / 1024 / 1024 })
 
 function gitSource(body: GitSkillsBody): Extract<SkillSource, { type: 'git' }> {
   const url = body.url.trim()
   const ref = (body.ref ?? '').trim()
   // Leading dash: git would read an option.
-  if (!url || url.startsWith('-')) throw badRequest('URL de dépôt invalide')
-  if (ref.startsWith('-')) throw badRequest('Ref git invalide')
+  if (!url || url.startsWith('-')) throw badRequest('skillRepoUrlInvalid')
+  if (ref.startsWith('-')) throw badRequest('skillRefInvalid')
   return { type: 'git', url, ref, path: cleanPath(body.path ?? ''), commit: '' }
 }
 
@@ -452,7 +442,7 @@ function cleanPath(path: string): string {
     .replaceAll('\\', '/')
     .split('/')
     .filter((s) => s && s !== '.')
-  if (segments.includes('..')) throw badRequest(`Dossier invalide : ${path}`)
+  if (segments.includes('..')) throw badRequest('skillFolderInvalid', { path })
   return segments.join('/')
 }
 
@@ -460,10 +450,10 @@ function cleanPath(path: string): string {
 async function subfolder(checkout: string, path: string): Promise<string> {
   const dir = resolve(checkout, path)
   if (dir !== checkout && !dir.startsWith(checkout + sep)) {
-    throw badRequest(`Dossier invalide : ${path}`)
+    throw badRequest('skillFolderInvalid', { path })
   }
   const stats = await lstat(dir).catch(() => undefined)
-  if (!stats?.isDirectory()) throw badRequest(`Dossier « ${path} » introuvable dans le dépôt`)
+  if (!stats?.isDirectory()) throw badRequest('skillFolderNotFound', { path })
   return dir
 }
 

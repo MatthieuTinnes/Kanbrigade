@@ -76,8 +76,8 @@ describe('writePreviewFiles', () => {
 
     expect(result.written).toEqual([])
     expect(result.skipped).toEqual([
-      { path: '.env', reason: 'fichier déjà présent dans le worktree' },
-      { path: 'apps/api/config.json', reason: 'fichier versionné dans le dépôt' },
+      { path: '.env', reason: 'file already in the worktree' },
+      { path: 'apps/api/config.json', reason: 'file tracked in the repository' },
     ])
     expect(read('.env')).toBe('MINE=1\n')
     expect(read('apps/api/config.json')).toBe('{}')

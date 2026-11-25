@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { ERROR_MESSAGES, type ErrorCode } from '@kanbrigade/shared'
+import { errorText, issueText } from '@/lib/errors'
 import { browserLocale, i18n } from './index'
 import { en } from './locales/en'
 import { fr } from './locales/fr'
@@ -57,6 +59,27 @@ describe('messages', () => {
       }
     }
     expect(missing).toEqual([])
+  })
+})
+
+describe('error codes', () => {
+  it('take the same parameters in French as in the English reference', () => {
+    const names = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
+    for (const [code, english] of Object.entries(ERROR_MESSAGES)) {
+      expect(names(fr.errors[code as ErrorCode]), code).toEqual(names(english))
+    }
+  })
+
+  it('translate a code with its parameters, and fall back on an unknown one', () => {
+    i18n.global.locale.value = 'fr'
+    expect(errorText({ code: 'projectExists', params: { id: 'carnet' } })).toBe(
+      'Le projet « carnet » existe déjà',
+    )
+    expect(errorText({ code: 'fromANewerServer' }, 'Raw text')).toBe('Raw text')
+    expect(issueText({ message: 'columnUnknown', params: { id: 'qa' } })).toBe(
+      'Colonne « qa » inconnue',
+    )
+    expect(issueText({ message: 'Too small' })).toBe('Too small')
   })
 })
 

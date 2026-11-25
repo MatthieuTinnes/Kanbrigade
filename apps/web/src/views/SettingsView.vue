@@ -33,6 +33,7 @@ import {
   useForgeCliInstalls,
   useHarnessInstalls,
 } from '@/composables/useToolInstalls'
+import { errorText } from '@/lib/errors'
 
 const store = useSettingsStore()
 const auth = useAuthStore()
@@ -143,7 +144,7 @@ async function save() {
 
 function tokenLine(status: ForgeTokenStatus | undefined): string | undefined {
   if (!status) return undefined
-  if (!status.ok) return status.error
+  if (!status.ok) return status.error && errorText(status.error)
   const source = status.source ? ` (${t(`settings.tokenSource.${status.source}`)})` : ''
   return t('settings.tokenValid', { login: status.login, source })
 }

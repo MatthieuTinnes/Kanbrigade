@@ -1,11 +1,11 @@
 import { constants, existsSync } from 'node:fs'
 import { access, readFile } from 'node:fs/promises'
 import { delimiter, dirname, join, resolve, sep } from 'node:path'
-import type { ProjectPreview, ResolvedPreviewType } from '@kanbrigade/shared'
+import type { ErrorCode, ProjectPreview, ResolvedPreviewType } from '@kanbrigade/shared'
 import { miseShimsDir } from '../agents/agent-env.js'
 import { readPackageManager, type PackageManager } from '../agents/package-manager.js'
 import { tryExec } from '../lib/exec.js'
-import { HttpError } from '../lib/http-error.js'
+import { HttpError, type ErrorArgs } from '../lib/http-error.js'
 
 /** How a preview runs, once the project's settings and the repository's files are read. */
 export interface PreviewPlan {
@@ -23,11 +23,8 @@ export interface PreviewPlan {
 }
 
 /** Preview settings that cannot work with this repository: a 422 when the route sees it. */
-class PreviewConfigError extends HttpError {
-  constructor(message: string) {
-    super(422, message)
-  }
-}
+const configError = <C extends ErrorCode>(code: C, ...params: ErrorArgs<C>) =>
+  new HttpError(422, code, ...params)
 
 /**
  * Resolves the project's preview settings against the worktree: the type when it is `auto`,
@@ -47,9 +44,7 @@ export async function planPreview(
   const preset = await presetFor(type, dir, stateDir, env)
   const command = settings.command.trim() || preset.command
   if (type !== 'static' && !command) {
-    throw new PreviewConfigError(
-      preset.missing ?? 'Commande de lancement à renseigner dans les paramètres du projet',
-    )
+    throw configError(preset.missing ?? 'previewCommandMissing')
   }
   return {
     type,
@@ -66,10 +61,10 @@ export async function planPreview(
 export function previewDir(settings: ProjectPreview, worktree: string): string {
   const dir = resolve(worktree, settings.root || '.')
   if (dir !== resolve(worktree) && !dir.startsWith(resolve(worktree) + sep)) {
-    throw new PreviewConfigError('Le dossier de l’application doit être dans le dépôt')
+    throw configError('previewRootOutside')
   }
   if (!existsSync(dir)) {
-    throw new PreviewConfigError(`Dossier ${settings.root} absent du worktree`)
+    throw configError('previewRootMissing', { root: settings.root })
   }
   return dir
 }
@@ -78,9 +73,7 @@ export function previewDir(settings: ProjectPreview, worktree: string): string {
 function previewType(settings: ProjectPreview, dir: string): ResolvedPreviewType {
   const type = settings.type === 'auto' ? detectType(dir) : settings.type
   if (!type) {
-    throw new PreviewConfigError(
-      'Type d’application non reconnu (ni package.json, ni projet Python ou PHP, ni index.html) : choisissez-le dans les paramètres du projet',
-    )
+    throw configError('previewTypeUnknown')
   }
   return type
 }
@@ -106,7 +99,7 @@ interface Preset {
   install?: string
   command?: string
   /** Why no command could be chosen. */
-  missing?: string
+  missing?: 'previewNoNodeScript' | 'previewNoPythonApp'
   env?: Record<string, string>
   path?: string[]
 }
@@ -153,7 +146,7 @@ async function nodePreset(dir: string, env: NodeJS.ProcessEnv): Promise<Preset> 
   return {
     install: `${bin} install`,
     command: script && `${bin} run ${script}`,
-    missing: 'Aucun script dev, start ou serve dans package.json : renseignez la commande',
+    missing: 'previewNoNodeScript',
     // Create React App would open a browser on the server.
     env: { BROWSER: 'none' },
   }
@@ -207,7 +200,7 @@ async function pythonPreset(dir: string, stateDir: string): Promise<Preset> {
     // The virtualenv is made once, then the dependencies follow the repository.
     install: `{ [ -x "$VIRTUAL_ENV/bin/python" ] || python3 -m venv "$VIRTUAL_ENV"; }${deps}`,
     command,
-    missing: 'Ni manage.py, ni application Flask ou FastAPI reconnue : renseignez la commande',
+    missing: 'previewNoPythonApp',
     env: { VIRTUAL_ENV: venv, PYTHONUNBUFFERED: '1' },
     path: [join(venv, 'bin')],
   }

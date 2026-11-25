@@ -420,8 +420,10 @@ pnpm dev            # web on http://localhost:5173, API on http://localhost:3000
     Commits and PRs. What the platform writes in the threads of runs and conversations (statuses,
     setup failures, stop and interruption summaries) follows it too, as soon as it changes. Before
     the settings are loaded, the UI uses the last language known to this browser, otherwise the
-    browser’s own (`fr*`: French, otherwise English). API error messages, the previews’ browser
-    messages and MCP tool descriptions stay in French for now.
+    browser’s own (`fr*`: French, otherwise English). The API answers its errors as codes
+    (`{ error, code, params }`: `error` is the English text, for scripts and logs), and so do the
+    previews’ status and browser messages and the forge errors: the UI translates them. What
+    only the agents read (MCP tool descriptions and results) is in English.
 18. **Skill library** (Settings › Skills): skills in the [Agent Skills](https://agentskills.io)
     format, a folder with a `SKILL.md` (`name` and `description` frontmatter) and its scripts or
     resources, stored in `DATA_DIR/skills/<name>/` (in the multi-user mode, each user has their

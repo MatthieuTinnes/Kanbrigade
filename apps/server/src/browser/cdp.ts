@@ -45,7 +45,7 @@ export class CdpConnection extends EventEmitter<{ event: [CdpEvent]; close: [] }
     params: object = {},
     sessionId?: string,
   ): Promise<T> {
-    if (this.#closed) return Promise.reject(new Error('Navigateur fermé'))
+    if (this.#closed) return Promise.reject(new Error('Browser closed'))
     const id = this.#nextId++
     return new Promise<T>((resolve, reject) => {
       this.#pending.set(id, { method, resolve: resolve as (result: unknown) => void, reject })
@@ -76,7 +76,7 @@ export class CdpConnection extends EventEmitter<{ event: [CdpEvent]; close: [] }
         const pending = this.#pending.get(message.id)
         if (!pending) continue
         this.#pending.delete(message.id)
-        if (message.error) pending.reject(new Error(`${pending.method} : ${message.error.message}`))
+        if (message.error) pending.reject(new Error(`${pending.method}: ${message.error.message}`))
         else pending.resolve(message.result ?? {})
       } else if (message.method) {
         this.emit('event', {
@@ -92,7 +92,7 @@ export class CdpConnection extends EventEmitter<{ event: [CdpEvent]; close: [] }
     if (this.#closed) return
     this.#closed = true
     for (const pending of this.#pending.values()) {
-      pending.reject(new Error(`${pending.method} : navigateur fermé`))
+      pending.reject(new Error(`${pending.method}: browser closed`))
     }
     this.#pending.clear()
     this.emit('close')

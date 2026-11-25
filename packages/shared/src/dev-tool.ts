@@ -11,19 +11,17 @@ export const DEV_TOOLS: Record<DevToolId, { command: string; name: string; descr
       command: 'mise',
       name: 'mise',
       description:
-        'Installe les versions de Node, Python, Java… du projet (.nvmrc, .python-version, mise.toml)',
+        'Installs the project’s Node, Python, Java… versions (.nvmrc, .python-version, mise.toml)',
     },
     'android-sdk': {
       command: 'sdkmanager',
-      name: 'SDK Android',
-      description:
-        'Command-line tools et JDK 17 pour construire les applications Android avec Gradle',
+      name: 'Android SDK',
+      description: 'Command-line tools and JDK 17 to build Android apps with Gradle',
     },
     chromium: {
       command: 'chrome-headless-shell',
       name: 'Chromium',
-      description:
-        'Navigateur du serveur qui affiche la prévisualisation des tickets dans l’interface',
+      description: 'Server browser that shows the tickets’ preview in the interface',
     },
   }
 

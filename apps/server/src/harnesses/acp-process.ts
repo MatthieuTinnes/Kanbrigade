@@ -38,9 +38,7 @@ export class AcpProcess {
     this.exited = new Promise<never>((_, reject) => {
       this.#proc.once('error', reject)
       this.#proc.once('exit', (code, signal) =>
-        reject(
-          new Error(`Le harnais s’est arrêté (${signal ?? `code ${code}`}) ${this.stderrTail()}`),
-        ),
+        reject(new Error(`The harness stopped (${signal ?? `code ${code}`}) ${this.stderrTail()}`)),
       )
     })
     this.exited.catch(() => undefined)

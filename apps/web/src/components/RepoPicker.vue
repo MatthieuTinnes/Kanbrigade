@@ -5,6 +5,7 @@ import AppIcon from './AppIcon.vue'
 import { api } from '@/api/client'
 import { timeAgo } from '@/lib/format'
 import { t } from '@/i18n'
+import { errorText } from '@/lib/errors'
 
 /** Searchable dropdown of the repositories of the connected forges. */
 const emit = defineEmits<{ select: [repo: ForgeRepository] }>()
@@ -25,7 +26,7 @@ onMounted(async () => {
     const result = await api.forgeRepositories()
     repos.value = result.repositories
     errors.value = result.errors.map((e) =>
-      t('repoPicker.forgeError', { forge: FORGE_LABELS[e.forge], error: e.error }),
+      t('repoPicker.forgeError', { forge: FORGE_LABELS[e.forge], error: errorText(e.error) }),
     )
   } catch (e) {
     errors.value = [(e as Error).message]

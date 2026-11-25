@@ -23,7 +23,7 @@ export function versionedDir(link: string): string {
  * link, installed by an older Kanbrigade, is moved aside: its processes keep running.
  */
 export async function switchLink(link: string, target: string) {
-  if (dirname(target) !== dirname(link)) throw new Error(`${target} n’est pas à côté de ${link}`)
+  if (dirname(target) !== dirname(link)) throw new Error(`${target} is not next to ${link}`)
   const temp = `${link}-link-${stamp()}`
   await symlink(basename(target), temp)
   const current = await lstat(link).catch(() => undefined)

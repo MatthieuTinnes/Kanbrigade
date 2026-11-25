@@ -5,7 +5,7 @@ import { nanoid } from 'nanoid'
 import { sendNotification, WebPushError } from 'web-push'
 import type { Db } from '../db/client.js'
 import { pushSubscriptions } from '../db/schema.js'
-import { HttpError } from '../lib/http-error.js'
+import { notFound } from '../lib/http-error.js'
 import type { VapidKeys } from './vapid.js'
 
 export interface PushTarget {
@@ -93,7 +93,7 @@ export class PushService {
       .delete(pushSubscriptions)
       .where(and(eq(pushSubscriptions.id, id), eq(pushSubscriptions.userId, userId)))
       .run()
-    if (!removed.changes) throw new HttpError(404, 'Appareil introuvable')
+    if (!removed.changes) throw notFound('deviceNotFound')
   }
 
   /** Sends a message to every device of the user; returns how many received it. */

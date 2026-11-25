@@ -1,5 +1,5 @@
-import type { CiCheck, Forge, PullRequestState } from '@kanbrigade/shared'
-import { HttpError } from '../lib/http-error.js'
+import type { CiCheck, ErrorCode, Forge, PullRequestState } from '@kanbrigade/shared'
+import { HttpError, type ErrorArgs } from '../lib/http-error.js'
 
 export interface PullRequestInfo {
   number: number
@@ -44,9 +44,9 @@ export interface RepoTarget {
 }
 
 /** Expected forge failure (missing token, invalid repository, forge unreachable): a 422. */
-export class ForgeError extends HttpError {
-  constructor(message: string) {
-    super(422, message)
+export class ForgeError<C extends ErrorCode = ErrorCode> extends HttpError<C> {
+  constructor(code: C, ...params: ErrorArgs<C>) {
+    super(422, code, ...params)
   }
 }
 

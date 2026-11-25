@@ -13,12 +13,13 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  DEFAULT_USER_ID,
-  HarnessId,
   type AgentModel,
   type AgentModels,
+  DEFAULT_USER_ID,
+  type ErrorCode,
   type Harness,
   type HarnessCheck,
+  HarnessId,
 } from '@kanbrigade/shared'
 import type { FastifyBaseLogger } from 'fastify'
 import type { Accounts } from '../accounts/accounts.js'
@@ -32,6 +33,12 @@ import { AcpProcess, isAuthError } from './acp-process.js'
 import { HARNESS_DEFINITIONS, type HarnessDefinition } from './catalog.js'
 import { HARNESS_LOCKFILES } from './lockfiles.js'
 import { harnessManifest } from './manifest.js'
+
+/** Why a harness cannot be removed. */
+export type HarnessInUse = Extract<
+  ErrorCode,
+  'harnessUsedByRun' | 'harnessUsedByConversation' | 'harnessUsedByProject'
+>
 
 /** How long the check of a harness (login, models) is kept. */
 const CHECK_TTL_MS = 3600_000
@@ -160,7 +167,7 @@ export class HarnessService {
    * Removes the harness. Its credentials (`~/.claude`, `~/.codex`…) stay in HOME. `inUse`: why
    * it cannot be removed (a project, a run or a conversation uses it).
    */
-  async uninstall(id: HarnessId, inUse?: string): Promise<Harness> {
+  async uninstall(id: HarnessId, inUse?: HarnessInUse): Promise<Harness> {
     this.#tracker.assertIdle(id)
     if (inUse) throw conflict(inUse)
     this.#forgetChecks(id)
@@ -192,7 +199,7 @@ export class HarnessService {
 
   async #check(id: HarnessId, userId: string): Promise<HarnessCheck> {
     const installed = this.installed(id)
-    if (!installed) return { authenticated: false, error: 'Harnais non installé', models: [] }
+    if (!installed) return { authenticated: false, error: 'Harness not installed', models: [] }
     const { definition, dir } = installed
     const cwd = await mkdtemp(join(tmpdir(), 'kanbrigade-check-'))
     const launch = definition.acp(dir, {})
@@ -241,7 +248,7 @@ export class HarnessService {
   /** Starts the harness's login command in tmux for a user, in their HOME; the UI attaches to it. */
   async startLogin(id: HarnessId, userId: string): Promise<string> {
     const installed = this.installed(id)
-    if (!installed) throw conflict('Harnais non installé')
+    if (!installed) throw conflict('harnessNotReady')
     const name = HarnessService.loginSession(id, userId)
     await this.tmux.kill(name)
     await this.tmux.start({
@@ -280,7 +287,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return Promise.race([
     promise,
     new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Le harnais ne répond pas')), ms).unref(),
+      setTimeout(() => reject(new Error('The harness does not answer')), ms).unref(),
     ),
   ])
 }

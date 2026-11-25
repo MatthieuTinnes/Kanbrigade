@@ -9,6 +9,7 @@ import { PREVIEW_STATUS_CHIPS, previewStatusLabel } from '@/lib/labels'
 import { usePreviewsStore } from '@/stores/previews'
 import { useProjectsStore } from '@/stores/projects'
 import { useTicketsStore } from '@/stores/tickets'
+import { errorText } from '@/lib/errors'
 
 const props = defineProps<{ projectId: string; ticketId: number }>()
 
@@ -103,10 +104,10 @@ function onMessage(message: PreviewServerMessage) {
       previews.upsert(message.preview)
       return
     case 'unavailable':
-      browserError.value = message.message
+      browserError.value = errorText(message.error)
       return
     case 'error':
-      notice.value = message.message
+      notice.value = errorText(message.error)
       setTimeout(() => (notice.value = undefined), 6000)
       return
   }
@@ -292,7 +293,7 @@ const CONSOLE_MARKS: Record<ConsoleLevel, string> = {
             <p class="small">{{ $t('preview.startHint') }}</p>
           </template>
           <template v-else-if="status === 'error'">
-            <p class="error-text">{{ preview?.error }}</p>
+            <p v-if="preview?.error" class="error-text">{{ errorText(preview.error) }}</p>
             <button type="button" class="btn" :disabled="busy" @click="start">
               {{ $t('common.retry') }}
             </button>

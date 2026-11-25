@@ -13,7 +13,6 @@ import type { DevToolInstaller } from './installer.js'
  */
 export class ToolInstalls<Id extends string> {
   readonly #tracker: InstallTracker<Id>
-  readonly #notInstalled: string
   readonly #publish: (id: Id) => void
   /** What each tool takes on the disk, measured in the background. */
   readonly #sizes = new Map<Id, number>()
@@ -24,14 +23,11 @@ export class ToolInstalls<Id extends string> {
     options: {
       /** Kind of tool in the logs. */
       label: string
-      /** Conflict message when removing a tool Kanbrigade did not install. */
-      notInstalled: string
       log: FastifyBaseLogger
       publish: (id: Id) => void
     },
   ) {
     this.#tracker = new InstallTracker(options.label, options.log, options.publish)
-    this.#notInstalled = options.notInstalled
     this.#publish = options.publish
   }
 
@@ -118,7 +114,7 @@ export class ToolInstalls<Id extends string> {
   /** Removes what Kanbrigade installed. */
   async uninstall(id: Id) {
     this.#tracker.assertIdle(id)
-    if (!this.installed(id)) throw conflict(this.#notInstalled)
+    if (!this.installed(id)) throw conflict('toolNotInstalledByKanbrigade')
     await this.installers[id].uninstall()
     await rm(this.#versionFile(id), { force: true })
     await this.#measure(id)

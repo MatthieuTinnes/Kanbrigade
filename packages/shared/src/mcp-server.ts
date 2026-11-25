@@ -24,8 +24,8 @@ export type McpKeyValue = z.infer<typeof McpKeyValue>
  */
 export const McpServerName = z
   .string()
-  .regex(/^[A-Za-z0-9_-]{1,64}$/, 'Nom de serveur MCP invalide (lettres, chiffres, - _)')
-  .refine((name) => !name.toLowerCase().startsWith(PLATFORM_MCP_SERVER), 'Nom réservé à Kanbrigade')
+  .regex(/^[A-Za-z0-9_-]{1,64}$/, 'mcpServerNameInvalid')
+  .refine((name) => !name.toLowerCase().startsWith(PLATFORM_MCP_SERVER), 'mcpServerNameReserved')
 
 /** External MCP server of the catalog (application settings). */
 export const McpServerConfig = z
@@ -45,10 +45,10 @@ export const McpServerConfig = z
   })
   .superRefine((server, ctx) => {
     if (server.transport === 'stdio' && !server.command) {
-      ctx.addIssue({ code: 'custom', path: ['command'], message: 'Commande requise' })
+      ctx.addIssue({ code: 'custom', path: ['command'], message: 'mcpCommandRequired' })
     }
     if (server.transport !== 'stdio' && !/^https?:\/\/\S+$/.test(server.url)) {
-      ctx.addIssue({ code: 'custom', path: ['url'], message: 'URL invalide' })
+      ctx.addIssue({ code: 'custom', path: ['url'], message: 'mcpUrlInvalid' })
     }
   })
 export type McpServerConfig = z.infer<typeof McpServerConfig>
@@ -60,7 +60,8 @@ export const McpServerCatalog = z.array(McpServerConfig).superRefine((servers, c
       ctx.addIssue({
         code: 'custom',
         path: [index, 'name'],
-        message: `Serveur MCP « ${server.name} » en double`,
+        message: 'mcpServerDuplicate',
+        params: { name: server.name },
       })
     }
     seen.add(server.name)

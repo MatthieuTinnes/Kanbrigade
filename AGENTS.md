@@ -186,6 +186,13 @@ MCP server.
   `i18n.test.ts` checks the keys the code uses). Labels of shared enums (columns, roles,
   statuses…) are translated from their ids in `lib/labels.ts`. Agent prompts have one text per
   locale in `apps/server/src/agents/prompts/{fr,en}.ts`.
+- The API returns codes, not text meant for the user: errors are `HttpError(status, code,
+params)` (`lib/http-error.ts`) with a code of `ERROR_MESSAGES` (`packages/shared/src/errors.ts`,
+  English text with `{param}` placeholders, the parameters typed from it), and the web
+  translates `errors.<code>` (`lib/errors.ts`; French in `fr.ts`, English reused from the shared
+  texts). State the UI shows (preview, forge errors) carries an `ErrorInfo` the same way, and the
+  shared zod checks use a code as their message. What only the agents read (MCP tool
+  descriptions and results) is plain English.
 - Prettier: no semicolons, single quotes, width 100, trailing commas.
 
 ### Commits and pull requests

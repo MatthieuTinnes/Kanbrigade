@@ -38,11 +38,11 @@ describe('ProjectPreview files', () => {
 
   it('refuses paths outside the repository, folders, the .git folder and duplicates', () => {
     const error = (...paths: string[]) => parse(...paths).error?.issues[0]?.message
-    expect(error('/etc/passwd')).toBe('Chemin relatif au dépôt attendu, sans « .. »')
-    expect(error('../other/.env')).toBe('Chemin relatif au dépôt attendu, sans « .. »')
-    expect(error('')).toBe('Chemin de fichier attendu')
-    expect(error('apps/')).toBe('Chemin de fichier attendu')
-    expect(error('.git/hooks/pre-commit')).toBe('Chemin hors du dossier .git attendu')
-    expect(error('.env', '.env')).toBe('Deux fichiers ont le même chemin')
+    expect(error('/etc/passwd')).toBe('previewPathInvalid')
+    expect(error('../other/.env')).toBe('previewPathInvalid')
+    expect(error('')).toBe('previewFilePathExpected')
+    expect(error('apps/')).toBe('previewFilePathExpected')
+    expect(error('.git/hooks/pre-commit')).toBe('previewFileInGit')
+    expect(error('.env', '.env')).toBe('previewFilesDuplicate')
   })
 })

@@ -128,7 +128,7 @@ export const chatRoutes: FastifyPluginAsyncZod<{
     {
       schema: {
         tags: ['chat'],
-        description: 'Envoie un message à l’agent de discussion, qui répond dans le fil.',
+        description: 'Sends a message to the chat agent, which answers in the thread.',
         params: Params,
         body: SendChatMessageBody,
         response: { 202: Conversation, 409: ApiError },
@@ -162,7 +162,7 @@ export const chatRoutes: FastifyPluginAsyncZod<{
     {
       schema: {
         tags: ['chat'],
-        description: 'Annule la création ou la modification d’un ticket par l’agent.',
+        description: 'Undoes the creation or the change of a ticket by the agent.',
         params: EventParams,
         response: { 200: ChatEvent, 409: ApiError },
       },

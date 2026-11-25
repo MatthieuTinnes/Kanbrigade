@@ -16,19 +16,19 @@ export async function ticketText(
 ): Promise<string> {
   return [
     `# #${ticket.id} ${ticket.title}`,
-    `Statut : ${ticket.status}`,
-    ticket.branch && `Branche : ${ticket.branch}`,
-    ticket.prUrl && `Pull request : ${ticket.prUrl}`,
+    `Status: ${ticket.status}`,
+    ticket.branch && `Branch: ${ticket.branch}`,
+    ticket.prUrl && `Pull request: ${ticket.prUrl}`,
     forge.summary(projectId, ticket.id),
     '',
-    ticket.body || '(corps vide)',
+    ticket.body || '(empty body)',
     ...(await attachmentLines(tickets, projectId, ticket)),
   ]
     .filter((line) => line !== undefined)
     .join('\n')
 }
 
-/** "Pièces jointes" section of `get_ticket`: name, type, size and absolute path. */
+/** "Attachments" section of `get_ticket`: name, type, size and absolute path. */
 async function attachmentLines(
   tickets: TicketService,
   projectId: string,
@@ -38,14 +38,14 @@ async function attachmentLines(
   const lines = await Promise.all(
     ticket.attachments.map(async (a) => {
       const path = await tickets.attachmentPath(projectId, ticket.id, a.name)
-      return `- ${a.name} (${a.kind === 'image' ? 'image' : 'texte'}, ${a.mimeType}, ${formatSize(a.size)}) : ${path ?? '?'}`
+      return `- ${a.name} (${a.kind === 'image' ? 'image' : 'text'}, ${a.mimeType}, ${formatSize(a.size)}): ${path ?? '?'}`
     }),
   )
   return [
     '',
-    '## Pièces jointes',
+    '## Attachments',
     ...lines,
-    "L'outil get_attachment (name, et id pour un autre ticket) renvoie le contenu d'une pièce jointe.",
+    'The get_attachment tool (name, and id for another ticket) returns the content of an attachment.',
   ]
 }
 
@@ -63,7 +63,7 @@ export async function attachmentContent(
 }
 
 function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} o`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ko`
-  return `${(bytes / 1024 / 1024).toFixed(1)} Mo`
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }

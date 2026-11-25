@@ -132,7 +132,7 @@ export class SettingsService {
       return JSON.stringify(value) !== JSON.stringify(before[key])
     }
     if (!options.admin && INSTANCE_SETTING_KEYS.some(changed)) {
-      throw new HttpError(403, 'Réglage de l’instance : réservé aux administrateurs')
+      throw new HttpError(403, 'instanceSettingAdminOnly')
     }
     for (const check of this.#guards) check(patch, userId)
     if (patch.mcpServers) {

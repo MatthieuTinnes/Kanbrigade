@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { HttpError, notFound } from '../lib/http-error.js'
+import type { ErrorCode } from '@kanbrigade/shared'
 
 declare module 'fastify' {
   interface FastifyContextConfig {
@@ -19,11 +20,15 @@ export interface Ownership {
 type Resource = 'run' | 'question' | 'conversation'
 
 /** Routes whose `:id` is a resource of a project, by route pattern, and its 404 message. */
-const RESOURCES: [RegExp, Resource, string][] = [
-  [/^\/api\/runs\/:id(\/|$)/, 'run', 'Exécution'],
-  [/^\/ws\/terminal\/:id$/, 'run', 'Exécution'],
-  [/^\/api\/questions\/:id(\/|$)/, 'question', 'Question'],
-  [/^\/api\/conversations\/:id(\/|$)/, 'conversation', 'Discussion'],
+const RESOURCES: [
+  RegExp,
+  Resource,
+  Extract<ErrorCode, 'runNotFound' | 'questionNotFound' | 'conversationNotFound'>,
+][] = [
+  [/^\/api\/runs\/:id(\/|$)/, 'run', 'runNotFound'],
+  [/^\/ws\/terminal\/:id$/, 'run', 'runNotFound'],
+  [/^\/api\/questions\/:id(\/|$)/, 'question', 'questionNotFound'],
+  [/^\/api\/conversations\/:id(\/|$)/, 'conversation', 'conversationNotFound'],
 ]
 
 /** Routes whose parameters name what every user shares: tools, skill library, APK links. */
@@ -41,7 +46,7 @@ const INSTANCE: RegExp[] = [
 
 const SCOPED = /^\/(api|ws)(\/|$)/
 
-const notFoundMessage = (resource: Resource) => RESOURCES.find(([, kind]) => kind === resource)![2]
+const notFoundCode = (resource: Resource) => RESOURCES.find(([, kind]) => kind === resource)![2]
 
 /**
  * Each user only reaches their own projects: a route naming another user's project, through its
@@ -67,7 +72,7 @@ export function registerOwnershipGuard(app: FastifyInstance, ownership: Ownershi
     const route = request.routeOptions.url
     if (!user || !route) return
     if (request.routeOptions.config.admin) {
-      if (user.role !== 'admin') throw new HttpError(403, 'Réservé aux administrateurs')
+      if (user.role !== 'admin') throw new HttpError(403, 'adminOnly')
       return
     }
     const mine = (projectId: unknown) =>
@@ -75,7 +80,7 @@ export function registerOwnershipGuard(app: FastifyInstance, ownership: Ownershi
 
     const params = (request.params ?? {}) as Record<string, string | undefined>
     const query = (request.query ?? {}) as Record<string, unknown>
-    if (!mine(params.projectId) || !mine(query.projectId)) throw notFound('Projet')
+    if (!mine(params.projectId) || !mine(query.projectId)) throw notFound('projectNotFound')
 
     const resource = RESOURCES.find(([pattern]) => pattern.test(route))?.[1]
     if (!resource || !params.id) return
@@ -85,7 +90,7 @@ export function registerOwnershipGuard(app: FastifyInstance, ownership: Ownershi
       conversation: ownership.projectOfConversation,
     }[resource].call(ownership, params.id)
     if (projectId !== undefined && ownership.ownerOf(projectId) !== user.id) {
-      throw notFound(notFoundMessage(resource))
+      throw notFound(notFoundCode(resource))
     }
   })
 }

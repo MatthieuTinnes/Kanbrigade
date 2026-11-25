@@ -89,7 +89,7 @@ describe('skill routes', () => {
     expect(existsSync(join(skillsDir, 'notes'))).toBe(false)
     const missing = await app.inject({ method: 'GET', url: '/api/skills/notes' })
     expect(missing.statusCode).toBe(404)
-    expect(missing.json().error).toMatch(/introuvable/)
+    expect(missing.json()).toMatchObject({ code: 'skillNotFound', params: { name: 'notes' } })
   })
 
   it('imports a zip, refuses traversal and oversized archives', async () => {
@@ -107,7 +107,7 @@ describe('skill routes', () => {
       ...multipart('evil.zip', zipSync({ '../SKILL.md': strToU8(skillMd('evil')) })),
     })
     expect(traversal.statusCode).toBe(400)
-    expect(traversal.json().error).toMatch(/Chemin interdit/)
+    expect(traversal.json().code).toBe('archiveForbiddenPath')
 
     const large = await app.inject({
       method: 'POST',

@@ -12,7 +12,7 @@ export const usageRoutes: FastifyPluginAsyncZod<{ usage: UsageService }> = async
       schema: {
         tags: ['usage'],
         description:
-          'Consommation de tokens et coût des runs et du chat, par jour, projet, profil, modèle et ticket. Par défaut : les 30 derniers jours, tous projets.',
+          'Token usage and cost of the runs and the chat, by day, project, profile, model and ticket. By default: the last 30 days, all projects.',
         querystring: UsageQuery,
         response: { 200: UsageStats },
       },
