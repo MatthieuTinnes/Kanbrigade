@@ -4,7 +4,7 @@
 #
 # Kanbrigade starts agents that run code. In single-user mode (the default) it has no login of its
 # own: only expose it on a trusted network or behind a reverse proxy that authenticates, or turn on
-# the multi-user mode (OpenID Connect SSO, see the README, Authentication).
+# the multi-user mode (OpenID Connect SSO, see docs/authentication.md).
 
 services:
   kanbrigade:
@@ -22,7 +22,7 @@ services:
       # Single-user mode: host names the interface is reached at, besides localhost and the IP
       # addresses (comma-separated). Behind a reverse proxy, its domain.
       # ALLOWED_HOSTS: kanbrigade.example.com
-      # Multi-user mode through an OpenID Connect SSO (README, Authentication). Redirect URI to
+      # Multi-user mode through an OpenID Connect SSO (docs/authentication.md). Redirect URI to
       # register in the SSO: https://<kanbrigade>/api/auth/callback
       # MULTI_USER: 'true'
       # OIDC_ISSUER: https://sso.example.com
