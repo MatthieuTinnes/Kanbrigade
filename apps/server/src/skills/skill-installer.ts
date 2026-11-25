@@ -3,6 +3,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join, posix } from 'node:path'
 import { git } from '../lib/git.js'
 import { addExcludes, gitPaths } from '../lib/git-exclude.js'
+import { KeyedQueue } from '../lib/keyed-queue.js'
 import { copySkillDir } from './skill-files.js'
 
 /** Skills Kanbrigade installed in a working folder, kept in its private git folder. */
@@ -35,7 +36,7 @@ export interface SkillInstallResult {
  * worktrees, hence exact paths. Operations on a clone are serialized.
  */
 export class SkillInstaller {
-  readonly #queues = new Map<string, Promise<unknown>>()
+  readonly #queue = new KeyedQueue()
 
   constructor(private readonly libraryDir: string) {}
 
@@ -83,14 +84,7 @@ export class SkillInstaller {
 
   async #serialize<T>(dir: string, task: (paths: SkillPaths) => Promise<T>): Promise<T> {
     const paths = await skillPaths(dir)
-    const key = paths.exclude
-    const result = (this.#queues.get(key) ?? Promise.resolve()).then(() => task(paths))
-    const done = result.catch(() => undefined)
-    this.#queues.set(key, done)
-    void done.then(() => {
-      if (this.#queues.get(key) === done) this.#queues.delete(key)
-    })
-    return result
+    return this.#queue.run(paths.exclude, () => task(paths))
   }
 }
 
