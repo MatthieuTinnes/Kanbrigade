@@ -53,7 +53,7 @@ import { secretToken, shortId } from '../lib/ids.js'
 import type { ForgeService } from '../forges/forge-service.js'
 import type { HarnessService } from '../harnesses/harness-service.js'
 import { attachmentContent, ticketText, type AttachmentContent } from '../mcp/ticket-tools.js'
-import { conflict, HttpError, notFound } from '../lib/http-error.js'
+import { badRequest, conflict, HttpError, notFound } from '../lib/http-error.js'
 import type { ProjectService } from '../projects/project-service.js'
 import type { Workspaces } from '../projects/workspaces.js'
 import type { SettingsService } from '../settings/settings-service.js'
@@ -226,7 +226,7 @@ export class RunService {
     const ticket = await this.tickets.get(projectId, ticketId)
     const active = this.list({ projectId, ticketId, status: ACTIVE_RUN_STATUSES })
     if (active.length) {
-      throw conflict(`Une exécution est déjà en cours sur le ticket #${ticketId}`)
+      throw conflict('runAlreadyActive', { ticket: ticketId })
     }
 
     const profile = this.profile(projectId, body.role)
@@ -236,7 +236,7 @@ export class RunService {
       profile.harness ??
       Object.values(project.defaultAgents)[0] ??
       this.#firstReady(body.mode)
-    if (!agent) throw new HttpError(422, 'Aucun harnais installé (Réglages › Harnais)')
+    if (!agent) throw new HttpError(422, 'noHarnessInstalled')
     this.#assertReady(agent, body.mode)
 
     const id = shortId()
@@ -277,7 +277,7 @@ export class RunService {
     const { workflow } = this.projects.get(projectId)
     let ticket = await this.tickets.get(projectId, ticketId)
     const target = findColumn(workflow, to)
-    if (!target) throw new HttpError(400, `Colonne « ${to} » absente du tableau du projet`)
+    if (!target) throw badRequest('columnNotInWorkflow', { column: to })
     const role = run === false ? undefined : target.agent
     if (to === ticket.status && !role) return { ticket }
 
@@ -392,9 +392,8 @@ export class RunService {
 
   async cancel(id: string): Promise<AgentRun> {
     const run = this.get(id)
-    if (!ACTIVE_RUN_STATUSES.includes(run.status))
-      throw conflict('Cette exécution est déjà terminée')
-    this.#rejectPending(id, new Error('Exécution arrêtée'))
+    if (!ACTIVE_RUN_STATUSES.includes(run.status)) throw conflict('runAlreadyFinished')
+    this.#rejectPending(id, new Error('Run stopped'))
     const controller = this.#controllers.get(id)
     if (controller) {
       // `#execute` records the stop when the runner returns.
@@ -421,10 +420,7 @@ export class RunService {
   #assertReady(agent: AgentKind, mode: AgentRun['mode']) {
     if (!this.#isReady(agent, mode)) {
       // 422 and not 409: the automatic start must not ignore it like a busy ticket.
-      throw new HttpError(
-        422,
-        `Le harnais ${AGENT_LABELS[agent]} n’est pas installé (Réglages › Harnais)`,
-      )
+      throw new HttpError(422, 'harnessNotInstalled', { harness: AGENT_LABELS[agent] })
     }
   }
 
@@ -526,7 +522,7 @@ export class RunService {
     } finally {
       this.#controllers.delete(run.id)
       this.#deferred.delete(run.id)
-      this.#rejectPending(run.id, new Error('Exécution terminée'))
+      this.#rejectPending(run.id, new Error('Run finished'))
       if (!this.#closing) {
         void this.projects.publish(run.projectId)
         this.schedule()
@@ -791,7 +787,7 @@ export class RunService {
   async sendInput(id: string, text: string) {
     const run = this.get(id)
     if (run.mode !== 'sync' || !run.tmuxSession || run.status === 'succeeded') {
-      throw conflict('Aucune session interactive pour cette exécution')
+      throw conflict('noInteractiveSession')
     }
     await this.tmux.send(run.tmuxSession, text)
     this.#emit(id, 'user', text)
@@ -801,7 +797,7 @@ export class RunService {
 
   /** Records the question, pauses the run and waits for the answer. */
   ask(runId: string, input: AskInput, signal?: AbortSignal): Promise<string> {
-    if (signal?.aborted) return Promise.reject(new Error('Question abandonnée'))
+    if (signal?.aborted) return Promise.reject(new Error('Question abandoned'))
     const run = this.get(runId)
     const id = shortId()
     this.db
@@ -827,7 +823,7 @@ export class RunService {
         'abort',
         () => {
           this.#pendingAnswers.delete(id)
-          reject(new Error('Question abandonnée'))
+          reject(new Error('Question abandoned'))
         },
         { once: true },
       )
@@ -837,8 +833,8 @@ export class RunService {
   answer(questionId: string, input: AnswerQuestionBody): AgentQuestion {
     const body = AnswerQuestionBody.parse(input)
     const row = this.db.select().from(questions).where(eq(questions.id, questionId)).get()
-    if (!row) throw notFound('Question')
-    if (row.answer !== null) throw conflict('Cette question a déjà une réponse')
+    if (!row) throw notFound('questionNotFound')
+    if (row.answer !== null) throw conflict('questionAlreadyAnswered')
     const choice = Array.isArray(body.answer) ? body.answer.join(', ') : body.answer
     const answer = body.details?.trim()
       ? this.#texts(this.get(row.runId).projectId).answerDetails(choice, body.details.trim())
@@ -903,9 +899,9 @@ export class RunService {
 
   async mcpUpdateTicket(runId: string, input: { body?: string; title?: string }): Promise<string> {
     const run = this.get(runId)
-    if (input.body === undefined && input.title === undefined) return 'Rien à mettre à jour.'
+    if (input.body === undefined && input.title === undefined) return 'Nothing to update.'
     await this.tickets.update(run.projectId, run.ticketId, input)
-    return `Ticket #${run.ticketId} mis à jour.`
+    return `Ticket #${run.ticketId} updated.`
   }
 
   /**
@@ -922,15 +918,15 @@ export class RunService {
     },
   ): string {
     const controller = this.#controllers.get(runId)
-    if (!controller) throw conflict('Aucun agent asynchrone en cours pour cette exécution')
+    if (!controller) throw conflict('noAsyncAgent')
     const answer = this.ask(runId, input, controller.signal)
     answer.catch(() => undefined)
     const list = this.#deferred.get(runId) ?? []
     list.push({ question: input.question, answer })
     this.#deferred.set(runId, list)
     return (
-      'Question transmise à l’utilisateur. Termine ton tour maintenant, sans rien faire d’autre : ' +
-      'sa réponse t’arrivera dans le prochain message.'
+      'Question sent to the user. End your turn now, without doing anything else: ' +
+      'their answer will come in the next message.'
     )
   }
 
@@ -951,7 +947,7 @@ export class RunService {
     })
     const pr = prNumber(url) ? `#${prNumber(url)}` : url
     this.#emit(runId, 'status', this.#texts(run.projectId).prRecorded(pr))
-    return 'Pull request enregistrée sur le ticket.'
+    return 'Pull request recorded on the ticket.'
   }
 
   async mcpSubmitReview(
@@ -966,7 +962,7 @@ export class RunService {
       .run()
     const row = this.db.select().from(reviews).where(eq(reviews.runId, runId)).get()!
     this.events.publish({ type: 'review.done', review: toReview(row, this.#row(runId)) })
-    return `Review enregistrée (${input.remarks.length} remarque(s)).`
+    return `Review recorded (${input.remarks.length} remark(s)).`
   }
 
   // ── Internal ─────────────────────────────────────────────────────────────
@@ -999,7 +995,7 @@ export class RunService {
    */
   profile(projectId: string, role: AgentRole): AgentProfile {
     const profile = findProfile(this.#settings(projectId).agentProfiles, role)
-    if (!profile) throw new HttpError(400, `Profil d’agent « ${role} » inconnu`)
+    if (!profile) throw badRequest('agentProfileUnknown', { role })
     return profile
   }
 
@@ -1034,7 +1030,7 @@ export class RunService {
 
   #row(id: string): RunRow {
     const row = this.db.select().from(agentRuns).where(eq(agentRuns.id, id)).get()
-    if (!row) throw notFound('Exécution')
+    if (!row) throw notFound('runNotFound')
     return row
   }
 

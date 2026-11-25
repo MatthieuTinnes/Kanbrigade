@@ -15,8 +15,8 @@ export const devApkRoutes: FastifyPluginAsyncZod<{
       schema: {
         tags: ['apks'],
         description:
-          'APK construits par l’agent dev dans le worktree des tickets (projets Android), ' +
-          'téléchargeables comme ceux de la CI.',
+          'APKs the dev agent built in the tickets’ worktrees (Android projects), ' +
+          'downloadable like the CI ones.',
         querystring: z.object({ projectId: z.string().optional() }),
         response: { 200: z.array(DevApk) },
       },

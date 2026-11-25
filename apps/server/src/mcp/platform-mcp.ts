@@ -6,6 +6,7 @@ import { VERSION } from '../lib/version.js'
 import { z } from 'zod'
 import { profileTools } from '../agents/prompts.js'
 import type { RunService } from '../runs/run-service.js'
+import { errorBody } from '../lib/http-error.js'
 
 /**
  * MCP server exposed by the platform. The harnesses call it in sync mode as in async
@@ -19,10 +20,10 @@ export const platformMcpRoutes: FastifyPluginAsync<{ runs: RunService }> = async
 ) => {
   app.all<{ Params: { token: string } }>('/mcp/:token', async (request, reply) => {
     const run = runs.findByMcpToken(request.params.token)
-    if (!run) return reply.code(401).send({ error: 'Jeton MCP inconnu' })
+    if (!run) return reply.code(401).send(errorBody('mcpTokenUnknown'))
     // The token lives as long as its run: a finished run's agent changes nothing anymore.
     if (!ACTIVE_RUN_STATUSES.includes(run.status)) {
-      return reply.code(401).send({ error: 'Exécution terminée : jeton MCP expiré' })
+      return reply.code(401).send(errorBody('mcpTokenExpired'))
     }
 
     const server = buildServer(runs, run)
@@ -52,10 +53,10 @@ function buildServer(runs: RunService, run: AgentRun): McpServer {
     'get_ticket',
     {
       description:
-        'Lit le ticket de cette exécution (ou un autre ticket du projet) : métadonnées, corps ' +
-        'markdown et liste des pièces jointes.',
+        'Reads the ticket of this run (or another ticket of the project): metadata, markdown ' +
+        'body and list of attachments.',
       inputSchema: {
-        id: z.number().int().positive().optional().describe('Autre ticket du projet'),
+        id: z.number().int().positive().optional().describe('Another ticket of the project'),
       },
     },
     async ({ id }) => text(await runs.mcpGetTicket(runId, id)),
@@ -65,10 +66,10 @@ function buildServer(runs: RunService, run: AgentRun): McpServer {
     'get_attachment',
     {
       description:
-        'Renvoie le contenu d’une pièce jointe du ticket : une image, ou le texte d’un fichier.',
+        'Returns the content of an attachment of the ticket: an image, or the text of a file.',
       inputSchema: {
-        name: z.string().min(1).describe('Nom de la pièce jointe, tel que listé par get_ticket'),
-        id: z.number().int().positive().optional().describe('Autre ticket du projet'),
+        name: z.string().min(1).describe('Name of the attachment, as get_ticket lists it'),
+        id: z.number().int().positive().optional().describe('Another ticket of the project'),
       },
     },
     async ({ name, id }) => {
@@ -82,9 +83,9 @@ function buildServer(runs: RunService, run: AgentRun): McpServer {
       'update_ticket',
       {
         description:
-          'Réécrit le corps markdown du ticket de cette exécution (texte complet) et/ou son titre.',
+          'Rewrites the markdown body of the ticket of this run (full text) and/or its title.',
         inputSchema: {
-          body: z.string().optional().describe('Nouveau corps markdown complet du ticket'),
+          body: z.string().optional().describe('New full markdown body of the ticket'),
           title: z.string().min(1).optional(),
         },
       },
@@ -97,8 +98,8 @@ function buildServer(runs: RunService, run: AgentRun): McpServer {
       'ask_user',
       {
         description:
-          "Pose une question à l'utilisateur et attend sa réponse (parfois plusieurs heures). " +
-          'Propose 2 à 4 options ; il peut aussi répondre librement.',
+          'Asks the user a question and waits for their answer (sometimes several hours). ' +
+          'Offer 2 to 4 options; they can also answer freely.',
         inputSchema: {
           question: z.string().min(1),
           options: z
@@ -116,7 +117,7 @@ function buildServer(runs: RunService, run: AgentRun): McpServer {
     server.registerTool(
       'set_pull_request',
       {
-        description: 'Enregistre la pull request (ou merge request) ouverte pour ce ticket.',
+        description: 'Records the pull request (or merge request) opened for this ticket.',
         inputSchema: { url: HttpUrl },
       },
       async ({ url }) => text(await runs.mcpSetPullRequest(runId, url)),
@@ -127,7 +128,7 @@ function buildServer(runs: RunService, run: AgentRun): McpServer {
     server.registerTool(
       'submit_review',
       {
-        description: 'Dépose la review du ticket : un résumé et des remarques précises.',
+        description: 'Submits the review of the ticket: a summary and precise remarks.',
         inputSchema: {
           summary: z.string().min(1),
           remarks: z.array(ReviewRemark).default([]),

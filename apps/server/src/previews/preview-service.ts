@@ -19,7 +19,7 @@ import type { BrowserService } from '../browser/browser-service.js'
 import type { BrowserTab, TabViewer } from '../browser/browser-tab.js'
 import type { DevToolService } from '../dev-tools/dev-tool-service.js'
 import type { EventBus } from '../events/event-bus.js'
-import { conflict, notFound } from '../lib/http-error.js'
+import { CodedError, conflict, errorInfo, notFound } from '../lib/http-error.js'
 import type { ProjectService } from '../projects/project-service.js'
 import type { Workspaces } from '../projects/workspaces.js'
 import type { TicketService } from '../tickets/ticket-service.js'
@@ -113,7 +113,7 @@ export class PreviewService {
     if (existing) await this.#stop(existing)
 
     const project = this.projects.get(projectId)
-    if (project.status !== 'ready') throw conflict('Le dépôt n’est pas encore cloné')
+    if (project.status !== 'ready') throw conflict('previewNotCloned')
     const ticket = await this.tickets.get(projectId, ticketId)
     // A misconfigured preview answers a 422 right away when the worktree is already there.
     const worktree = this.workspaces.worktreeDir(projectId, ticket)
@@ -165,8 +165,8 @@ export class PreviewService {
    */
   attach(projectId: string, ticketId: TicketId, viewer: TabViewer): PreviewViewer {
     const running = this.#running.get(key(projectId, ticketId))
-    if (!running) throw notFound('Prévisualisation')
-    running.viewer?.close('Prévisualisation ouverte dans un autre onglet', true)
+    if (!running) throw notFound('previewNotFound')
+    running.viewer?.close('Preview opened in another tab', true)
     running.viewer = viewer
     running.lastActive = Date.now()
     viewer.send({ type: 'preview', preview: running.preview })
@@ -205,7 +205,9 @@ export class PreviewService {
       if (project.mise) {
         this.#output(running, '$ mise install\n')
         if (!(await this.devTools.ensure('mise'))) {
-          throw new Error(`Installation de mise impossible : ${this.devTools.get('mise').error}`)
+          throw new CodedError('previewMiseFailed', {
+            detail: this.devTools.get('mise').error ?? '',
+          })
         }
         packageManager = await this.devTools.packageManager(previewDir(project.preview, worktree))
         await this.devTools.installVersions(worktree, signal, packageManager)
@@ -224,7 +226,7 @@ export class PreviewService {
         port = (server.server.address() as { port: number }).port
         this.#output(
           running,
-          `Fichiers de ${project.preview.root || 'la racine du dépôt'} servis par Kanbrigade\n`,
+          `Files of ${project.preview.root || 'the repository root'} served by Kanbrigade\n`,
         )
       } else {
         const wanted = plan.port ?? (await freePort(this.serverPort))
@@ -245,7 +247,7 @@ export class PreviewService {
     } catch (error) {
       if (signal.aborted) return
       this.log.warn({ err: error, preview: key(project.id, ticket.id) }, 'preview failed')
-      this.#update(running, { status: 'error', error: (error as Error).message })
+      this.#update(running, { status: 'error', error: errorInfo(error) })
       killGroup(running.process)
       await running.server?.close()
     }
@@ -254,9 +256,9 @@ export class PreviewService {
   /** The project's preview files (`.env`…), before any command; the log says which ones. */
   async #writeFiles(running: Running, project: Project, worktree: string) {
     const { written, skipped } = await writePreviewFiles(worktree, project.preview.files)
-    for (const path of written) this.#output(running, `Fichier ${path} écrit par Kanbrigade\n`)
+    for (const path of written) this.#output(running, `File ${path} written by Kanbrigade\n`)
     for (const { path, reason } of skipped) {
-      this.#output(running, `Fichier ${path} non écrit : ${reason}\n`)
+      this.#output(running, `File ${path} not written: ${reason}\n`)
     }
   }
 
@@ -266,7 +268,7 @@ export class PreviewService {
     if (!viewer || !running.preview.url) return
     if (!running.tab) {
       if (!this.devTools.ready('chromium')) {
-        viewer.send({ type: 'log', text: `Installation de ${DEV_TOOLS.chromium.name}…\n` })
+        viewer.send({ type: 'log', text: `Installing ${DEV_TOOLS.chromium.name}…\n` })
       }
       running.tab = this.browser.openTab(running.preview.url)
       running.tab.catch(() => (running.tab = undefined))
@@ -279,7 +281,7 @@ export class PreviewService {
     } catch (error) {
       viewer.send({
         type: 'unavailable',
-        message: `Navigateur du serveur indisponible : ${(error as Error).message}`,
+        error: { code: 'previewBrowserUnavailable', params: { detail: (error as Error).message } },
       })
     }
   }
@@ -306,14 +308,16 @@ export class PreviewService {
       const child = this.#spawn(running, command, cwd, env)
       child.once('error', reject)
       child.once('exit', (code) =>
-        code === 0 ? resolve() : reject(new Error(`« ${command} » a échoué (code ${code})`)),
+        code === 0
+          ? resolve()
+          : reject(new CodedError('previewCommandFailed', { command, code: code ?? '' })),
       )
     })
   }
 
   /** In its own process group, so that stopping it stops what it started too. */
   #spawn(running: Running, command: string, cwd: string, env: Record<string, string>) {
-    if (running.abort.signal.aborted) throw new Error('Prévisualisation arrêtée')
+    if (running.abort.signal.aborted) throw new CodedError('previewStopped')
     this.#output(running, `$ ${command}\n`)
     const child = spawn('sh', ['-c', command], {
       cwd,
@@ -330,12 +334,9 @@ export class PreviewService {
     child.once('exit', (code, signal) => {
       running.abort.signal.removeEventListener('abort', onAbort)
       if (running.process !== child || running.abort.signal.aborted) return
-      this.#output(running, `\nLe serveur s’est arrêté (${signal ?? `code ${code}`})\n`)
+      this.#output(running, `\nThe server stopped (${signal ?? `code ${code}`})\n`)
       if (running.preview.status === 'running') {
-        this.#update(running, {
-          status: 'error',
-          error: 'Le serveur de l’application s’est arrêté',
-        })
+        this.#update(running, { status: 'error', error: { code: 'previewServerStopped' } })
         void running.tab?.then((tab) => tab.close()).catch(() => {})
         running.tab = undefined
       }
@@ -351,20 +352,18 @@ export class PreviewService {
     const deadline = Date.now() + READY_TIMEOUT_MS
     const child = running.process!
     for (;;) {
-      if (running.abort.signal.aborted) throw new Error('Prévisualisation arrêtée')
+      if (running.abort.signal.aborted) throw new CodedError('previewStopped')
       if (child.exitCode !== null || child.signalCode !== null) {
-        throw new Error(
-          `Le serveur s’est arrêté (${child.signalCode ?? `code ${child.exitCode}`}) sans ouvrir de port`,
-        )
+        throw new CodedError('previewServerExitedNoPort', {
+          reason: child.signalCode ?? `code ${child.exitCode}`,
+        })
       }
       const printed = fixed ? [] : [...running.logs.matchAll(LOCAL_URL)].map((m) => Number(m[1]))
       for (const candidate of new Set([...printed, port])) {
         if (candidate !== this.serverPort && (await canConnect(candidate))) return candidate
       }
       if (Date.now() > deadline) {
-        throw new Error(
-          `Aucun serveur sur le port ${port} au bout de ${READY_TIMEOUT_MS / 60_000} min`,
-        )
+        throw new CodedError('previewNoServer', { port, minutes: READY_TIMEOUT_MS / 60_000 })
       }
       await new Promise((resolve) => setTimeout(resolve, 500))
     }
@@ -389,7 +388,7 @@ export class PreviewService {
     running.abort.abort()
     killGroup(running.process)
     running.viewer?.send({ type: 'preview', preview: stopped(projectId, ticketId) })
-    running.viewer?.close('Prévisualisation arrêtée')
+    running.viewer?.close('Preview stopped')
     running.viewer = undefined
     await Promise.all([
       running.server?.close(),

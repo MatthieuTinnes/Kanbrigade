@@ -13,11 +13,11 @@ function gitEnv(env: Record<string, string> = {}): NodeJS.ProcessEnv {
 const CLONE_HINTS: [RegExp, string][] = [
   [
     /could not read Username|Authentication failed/i,
-    'Connectez gh ou glab (Réglages › Forges et CI) pour cloner en HTTPS.',
+    'Connect gh or glab (Settings › Forges and CI) to clone over HTTPS.',
   ],
   [
     /Host key verification failed|Permission denied \(publickey\)/i,
-    'Le serveur n’a pas de clé SSH : utilisez l’URL HTTPS du dépôt, avec gh ou glab connecté.',
+    'The server has no SSH key: use the HTTPS URL of the repository, with gh or glab connected.',
   ],
 ]
 

@@ -99,7 +99,7 @@ export class BrowserService {
     const browser = await this.#browser?.catch(() => undefined)
     this.#browser = undefined
     this.#process = undefined
-    for (const tab of this.#tabs) tab.detached('Navigateur arrêté')
+    for (const tab of this.#tabs) tab.detached('Browser stopped')
     this.#tabs.clear()
     if (!browser) return
     await browser.cdp.send('Browser.close').catch(() => {})
@@ -149,12 +149,12 @@ export class BrowserService {
       child.once('error', reject)
       child.once('exit', (code, signal) => {
         void rm(userDataDir, { recursive: true, force: true })
-        reject(new Error(`Chromium s’est arrêté (code ${code}) : ${lastLines(stderr)}`))
+        reject(new Error(`Chromium stopped (code ${code}): ${lastLines(stderr)}`))
         if (this.#process !== child) return
         this.#process = undefined
         this.#browser = undefined
         this.log.warn({ code, signal, stderr: lastLines(stderr) }, 'Chromium stopped')
-        for (const tab of this.#tabs) tab.detached('Le navigateur s’est arrêté')
+        for (const tab of this.#tabs) tab.detached('The browser stopped')
         this.#tabs.clear()
       })
     })
@@ -162,7 +162,7 @@ export class BrowserService {
     const cdp = new CdpConnection(child.stdio[3] as Writable, child.stdio[4] as Readable)
     try {
       const timeout = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('Chromium ne répond pas')), LAUNCH_TIMEOUT_MS).unref(),
+        setTimeout(() => reject(new Error('Chromium does not answer')), LAUNCH_TIMEOUT_MS).unref(),
       )
       const version = await Promise.race([
         cdp.send<{ userAgent: string; product: string }>('Browser.getVersion'),
@@ -201,9 +201,9 @@ function launchError(error: Error, stderr: string): Error {
   const library = MISSING_LIBRARY.exec(stderr)?.[1]
   if (!library) return error
   return new Error(
-    `bibliothèque système ${library} absente du serveur. L’image Docker de Kanbrigade les ` +
-      'contient ; ailleurs, installez les dépendances de Chrome (Debian, Ubuntu : ' +
-      'libnss3, libasound2 ou libasound2t64, libgbm1…)',
+    `system library ${library} missing from the server. Kanbrigade’s Docker image has them; ` +
+      'elsewhere, install the dependencies of Chrome (Debian, Ubuntu: ' +
+      'libnss3, libasound2 or libasound2t64, libgbm1…)',
   )
 }
 

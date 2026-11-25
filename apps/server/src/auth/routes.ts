@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { AuthFailure, type AuthService } from './auth-service.js'
+import { errorBody } from '../lib/http-error.js'
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -32,7 +33,7 @@ export function registerAuthGuard(app: FastifyInstance, auth: AuthService) {
     if (request.user) return
     const route = request.routeOptions.url
     if (!route || !PROTECTED.test(route) || request.routeOptions.config.public) return
-    return reply.code(401).send({ error: 'Authentication required' })
+    return reply.code(401).send(errorBody('authRequired'))
   })
 }
 

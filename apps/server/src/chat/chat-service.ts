@@ -246,12 +246,9 @@ export class ChatService {
       body.agent ??
       chatHarness(project) ??
       HarnessId.options.find((harness) => this.runner.isReady(harness))
-    if (!agent) throw new HttpError(422, 'Aucun harnais installé (Réglages › Harnais)')
+    if (!agent) throw new HttpError(422, 'noHarnessInstalled')
     if (!this.runner.isReady(agent)) {
-      throw new HttpError(
-        422,
-        `Le harnais ${AGENT_LABELS[agent]} n’est pas installé (Réglages › Harnais)`,
-      )
+      throw new HttpError(422, 'harnessNotInstalled', { harness: AGENT_LABELS[agent] })
     }
     const id = shortId()
     this.db
@@ -277,7 +274,7 @@ export class ChatService {
     const conversation = this.get(id)
     const modelChanged = body.model !== undefined && (conversation.model ?? '') !== body.model
     if (modelChanged && conversation.status !== 'idle') {
-      throw conflict('Changez de modèle une fois que l’agent a fini de répondre')
+      throw conflict('chatModelChangeBusy')
     }
     const patch: Partial<ConversationRow> = {
       ...(body.title !== undefined && body.title !== conversation.title && { title: body.title }),
@@ -312,9 +309,9 @@ export class ChatService {
     const body = SendChatMessageBody.parse(input)
     const conversation = this.get(id)
     if (conversation.status === 'waiting_input') {
-      throw conflict('L’agent attend la réponse à sa question')
+      throw conflict('chatAwaitingAnswer')
     }
-    if (conversation.status !== 'idle') throw conflict('L’agent est encore en train de répondre')
+    if (conversation.status !== 'idle') throw conflict('chatBusy')
     const attached = await this.#attached(conversation.projectId, body.ticketIds)
     const known = new Set(this.#projects(conversation.projectId).map((p) => p.id))
     const cited = [...new Set(body.projectIds)].filter(
@@ -356,7 +353,7 @@ export class ChatService {
   cancel(id: string): Conversation {
     const conversation = this.get(id)
     const turn = this.#turns.get(id)
-    if (!turn) throw conflict('L’agent ne répond pas en ce moment')
+    if (!turn) throw conflict('chatNotAnswering')
     turn.abort()
     return conversation
   }
@@ -365,11 +362,11 @@ export class ChatService {
   answer(id: string, eventId: number, input: AnswerChatQuestionBody): ChatEvent {
     const body = AnswerChatQuestionBody.parse(input)
     const event = this.#event(id, eventId)
-    if (!event.question) throw notFound('Question')
-    if (event.question.answer !== undefined) throw conflict('Cette question a déjà une réponse')
+    if (!event.question) throw notFound('questionNotFound')
+    if (event.question.answer !== undefined) throw conflict('questionAlreadyAnswered')
     const pending = this.#pending.get(eventId)
     if (!pending) {
-      throw conflict('L’agent n’attend plus cette réponse : écrivez-la dans la discussion')
+      throw conflict('chatQuestionStale')
     }
     const choice = Array.isArray(body.answer) ? body.answer.join(', ') : body.answer
     const answer = body.details?.trim()
@@ -395,8 +392,8 @@ export class ChatService {
     const event = this.#event(id, eventId)
     if (event.settings) return this.#undoSettings(id, eventId)
     const action = event.ticket
-    if (!action) throw notFound('Modification de ticket')
-    if (action.undone) throw conflict('Cette modification est déjà annulée')
+    if (!action) throw notFound('ticketChangeNotFound')
+    if (action.undone) throw conflict('changeAlreadyUndone')
     const projectId = action.projectId ?? conversation.projectId
 
     const current = await this.tickets.get(projectId, action.ticketId).catch((error: unknown) => {
@@ -405,15 +402,13 @@ export class ChatService {
     })
     // Compared by content: undoing a later change puts back the state an earlier one left.
     if (current && !sameContent(current, action.after)) {
-      throw conflict(
-        `Le ticket #${action.ticketId} a changé depuis : annulez d’abord les modifications plus récentes`,
-      )
+      throw conflict('ticketChangedSince', { ticket: action.ticketId })
     }
     if (action.type === 'created') {
       if (current) await this.tickets.delete(projectId, action.ticketId)
     } else {
       const before = action.before!
-      if (!current) throw notFound(`Ticket #${action.ticketId}`)
+      if (!current) throw notFound('ticketNotFound')
       await this.tickets.update(projectId, action.ticketId, {
         title: before.title,
         body: before.body,
@@ -424,13 +419,13 @@ export class ChatService {
       })
     }
 
-    const where = projectId === conversation.projectId ? '' : ` du projet ${projectId}`
-    const ticket = `#${action.ticketId} « ${action.after.title} »${where}`
+    const where = projectId === conversation.projectId ? '' : ` of the project ${projectId}`
+    const ticket = `#${action.ticketId} “${action.after.title}”${where}`
     const notes = this.#undone.get(id) ?? []
     notes.push(
       action.type === 'created'
-        ? `la création du ticket ${ticket} (supprimé)`
-        : `ta modification du ticket ${ticket} (remis comme avant)`,
+        ? `the creation of the ticket ${ticket} (deleted)`
+        : `your change of the ticket ${ticket} (put back as before)`,
     )
     this.#undone.set(id, notes)
     const updated = this.#updateEvent(eventId, { ticket: { ...action, undone: true } })
@@ -445,7 +440,7 @@ export class ChatService {
       .from(conversationEvents)
       .where(eq(conversationEvents.id, eventId))
       .get()!.settings!
-    if (action.undone) throw conflict('Cette modification est déjà annulée')
+    if (action.undone) throw conflict('changeAlreadyUndone')
     const note = await this.settingsTools.undo(this.#owner(id), action)
     const notes = this.#undone.get(id) ?? []
     notes.push(note)
@@ -533,7 +528,7 @@ export class ChatService {
       }
     } finally {
       this.#turns.delete(id)
-      this.#rejectPending(id, new Error('Tour terminé'))
+      this.#rejectPending(id, new Error('Turn finished'))
       if (!this.#closing && this.#exists(id)) {
         this.#update(id, { status: 'idle' })
         this.#publish(id)
@@ -721,7 +716,7 @@ export class ChatService {
 
   #ask(id: string, input: AskInput): Promise<string> {
     const signal = this.#turns.get(id)?.signal
-    if (!signal || signal.aborted) return Promise.reject(new Error('Question abandonnée'))
+    if (!signal || signal.aborted) return Promise.reject(new Error('Question abandoned'))
     const question: ChatQuestion = {
       header: input.header,
       options: input.options,
@@ -736,7 +731,7 @@ export class ChatService {
         'abort',
         () => {
           this.#pending.delete(event.id)
-          reject(new Error('Question abandonnée'))
+          reject(new Error('Question abandoned'))
         },
         { once: true },
       )
@@ -764,15 +759,15 @@ export class ChatService {
       this.#projects(row.projectId).map(async (p) => {
         const role =
           p.id === row.projectId
-            ? 'projet de la discussion'
+            ? 'project of the conversation'
             : linked.includes(p.id)
-              ? `cité, code dans ${this.workspaces.chatDir(p.id)}`
-              : 'project_code pour lire son code'
+              ? `cited, code in ${this.workspaces.chatDir(p.id)}`
+              : 'project_code to read its code'
         const count = await this.tickets
           .list(p.id)
           .then((t) => `${t.length} ticket${t.length > 1 ? 's' : ''}`)
-          .catch(() => 'tickets indisponibles')
-        return `- ${p.name} (project: "${p.id}") · branche ${p.defaultBranch} · ${count} · ${role}`
+          .catch(() => 'tickets unavailable')
+        return `- ${p.name} (project: "${p.id}") · branch ${p.defaultBranch} · ${count} · ${role}`
       }),
     )
     return lines.join('\n')
@@ -790,8 +785,8 @@ export class ChatService {
     const code = await this.#syncProject(id, project.id)
     this.#commits.set(`${id}:${project.id}`, code.commit)
     return (
-      `Copie du code de ${project.name} à ${code.base} (${code.commit.slice(0, 7)}) : ${code.dir}\n` +
-      'Elle est mise à jour avant chacun de tes tours. Lis-la sans rien y modifier.'
+      `Copy of the code of ${project.name} at ${code.base} (${code.commit.slice(0, 7)}): ${code.dir}\n` +
+      'It is updated before each of your turns. Read it without changing anything in it.'
     )
   }
 
@@ -805,14 +800,14 @@ export class ChatService {
     const lines = workflow.columns
       .filter((c) => !status || c.id === status)
       .flatMap((column) => {
-        const title = `${this.#title(projectId, column.id)} (status: "${column.id}"${open.has(column.id) ? ', ouverte à l’agent de discussion' : ''})`
+        const title = `${this.#title(projectId, column.id)} (status: "${column.id}"${open.has(column.id) ? ', open to the chat agent' : ''})`
         const inColumn = tickets
           .filter((t) => t.status === column.id)
           .sort((a, b) => a.position - b.position)
-        if (!inColumn.length) return status ? [`${title} : aucun ticket`] : [`## ${title}`]
+        if (!inColumn.length) return status ? [`${title}: no ticket`] : [`## ${title}`]
         return [`## ${title}`, ...inColumn.map((t) => `- #${t.id} ${t.title}`)]
       })
-    return lines.join('\n') || 'Aucun ticket dans ce projet.'
+    return lines.join('\n') || 'No ticket in this project.'
   }
 
   async mcpGetTicket(id: string, ticketId: TicketId, project?: string): Promise<string> {
@@ -841,7 +836,7 @@ export class ChatService {
     const projectId = this.#target(id, input.project)
     const status = input.status ?? chatDefaultColumn(this.projects.get(projectId))
     if (!status) {
-      throw new HttpError(403, 'Aucune colonne du tableau n’est ouverte à l’agent de discussion')
+      throw new HttpError(403, 'chatNoOpenColumn')
     }
     this.#assertOpen(projectId, status)
     const ticket = await this.tickets.create(projectId, {
@@ -855,7 +850,7 @@ export class ChatService {
       ticketId: ticket.id,
       after: snapshot(ticket),
     })
-    return `Ticket #${ticket.id} créé en ${this.#title(projectId, ticket.status)}${this.#inProject(id, projectId)}.`
+    return `Ticket #${ticket.id} created in ${this.#title(projectId, ticket.status)}${this.#inProject(id, projectId)}.`
   }
 
   async mcpUpdateTicket(
@@ -866,10 +861,10 @@ export class ChatService {
     const before = await this.tickets.get(projectId, input.id)
     const move = input.status !== undefined && input.status !== before.status
     if (move && !this.#isOpen(projectId, before.status)) {
-      throw new HttpError(
-        403,
-        `Le ticket #${before.id} est en ${this.#title(projectId, before.status)} : seul l’utilisateur peut le déplacer`,
-      )
+      throw new HttpError(403, 'chatTicketLocked', {
+        ticket: before.id,
+        column: this.#title(projectId, before.status),
+      })
     }
     if (move) this.#assertOpen(projectId, input.status!)
     const patch = {
@@ -880,7 +875,7 @@ export class ChatService {
         position: 'end' as const,
       }),
     }
-    if (!Object.keys(patch).length) return `Rien à mettre à jour sur le ticket #${before.id}.`
+    if (!Object.keys(patch).length) return `Nothing to update on the ticket #${before.id}.`
     const after = await this.tickets.update(projectId, before.id, patch)
     this.#recordAction(id, {
       type: 'updated',
@@ -889,7 +884,7 @@ export class ChatService {
       before: snapshot(before),
       after: snapshot(after),
     })
-    return `Ticket #${after.id} mis à jour${this.#inProject(id, projectId)}.`
+    return `Ticket #${after.id} updated${this.#inProject(id, projectId)}.`
   }
 
   /** What the settings tools of the conversation reach: its project owner's. */
@@ -920,10 +915,7 @@ export class ChatService {
   #assertOpen(projectId: string, status: ColumnId) {
     if (this.#isOpen(projectId, status)) return
     const open = chatColumns(this.projects.get(projectId).workflow).map((c) => `"${c.id}"`)
-    throw new HttpError(
-      403,
-      `Colonne « ${status} » fermée à l’agent de discussion${open.length ? ` : status parmi ${open.join(', ')}` : ''}`,
-    )
+    throw new HttpError(403, 'chatColumnClosed', { column: status, open: open.join(', ') })
   }
 
   /** Title of a column of the project, in the agents' language. */
@@ -956,16 +948,13 @@ export class ChatService {
   #project(id: string, projectId: string): Project {
     const owner = this.projects.ownerOf(this.#row(id).projectId)
     if (owner === undefined || this.projects.ownerOf(projectId) !== owner) {
-      throw new HttpError(
-        404,
-        `Projet « ${projectId} » introuvable : list_projects donne les identifiants`,
-      )
+      throw notFound('chatProjectNotFound', { project: projectId })
     }
     return this.projects.get(projectId)
   }
 
   #inProject(id: string, projectId: string): string {
-    return projectId === this.#row(id).projectId ? '' : ` dans ${this.projects.get(projectId).name}`
+    return projectId === this.#row(id).projectId ? '' : ` in ${this.projects.get(projectId).name}`
   }
 
   #recordAction(id: string, action: Omit<ChatTicketAction, 'undone'>) {
@@ -1022,7 +1011,7 @@ export class ChatService {
 
   #row(id: string): ConversationRow {
     const row = this.db.select().from(conversations).where(eq(conversations.id, id)).get()
-    if (!row) throw notFound('Discussion')
+    if (!row) throw notFound('conversationNotFound')
     return row
   }
 
@@ -1061,7 +1050,7 @@ export class ChatService {
     tool?: string,
     data: Partial<Pick<EventRow, 'ticket' | 'settings' | 'question'>> = {},
   ): ChatEvent {
-    if (!this.#exists(id)) throw notFound('Discussion')
+    if (!this.#exists(id)) throw notFound('conversationNotFound')
     const row = this.db
       .insert(conversationEvents)
       .values({ conversationId: id, kind, text, tool, ...data })
@@ -1078,7 +1067,7 @@ export class ChatService {
       .from(conversationEvents)
       .where(and(eq(conversationEvents.id, eventId), eq(conversationEvents.conversationId, id)))
       .get()
-    if (!row) throw notFound('Entrée de la discussion')
+    if (!row) throw notFound('conversationEntryNotFound')
     return toEvent(row)
   }
 

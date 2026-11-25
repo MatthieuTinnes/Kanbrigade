@@ -273,7 +273,7 @@ export class Workspaces {
     return {
       base,
       files: parseNumstat(numstat),
-      patch: patch.length > MAX_PATCH ? `${patch.slice(0, MAX_PATCH)}\n… (diff tronqué)` : patch,
+      patch: patch.length > MAX_PATCH ? `${patch.slice(0, MAX_PATCH)}\n… (diff truncated)` : patch,
     }
   }
 

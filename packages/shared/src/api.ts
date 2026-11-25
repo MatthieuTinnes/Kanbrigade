@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ColumnId } from './column.js'
+import { ErrorParamValues } from './errors.js'
 import { Ticket } from './ticket.js'
 
 export const CreateTicketBody = z.object({
@@ -20,8 +21,14 @@ export const UpdateTicketBody = Ticket.pick({
 }).partial()
 export type UpdateTicketBody = z.infer<typeof UpdateTicketBody>
 
+/**
+ * Error answer of the API: `code` (see `ERROR_MESSAGES`) and `params` for the client to
+ * translate; `error`: the English text, for logs and scripts.
+ */
 export const ApiError = z.object({
   error: z.string(),
+  code: z.string().optional(),
+  params: ErrorParamValues.optional(),
 })
 export type ApiError = z.infer<typeof ApiError>
 

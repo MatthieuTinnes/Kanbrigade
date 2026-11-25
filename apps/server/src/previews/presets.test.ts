@@ -88,7 +88,9 @@ describe('planPreview', () => {
   })
 
   it('needs a command when package.json has no script to run', async () => {
-    await expect(plan(worktree({ 'package.json': '{}' }))).rejects.toThrow('Aucun script dev')
+    await expect(plan(worktree({ 'package.json': '{}' }))).rejects.toThrow(
+      'No dev, start or serve script',
+    )
   })
 
   it('runs Django in a virtualenv outside the worktree', async () => {
@@ -117,11 +119,11 @@ describe('planPreview', () => {
       type: 'static',
       dir: join(dir, 'web'),
     })
-    await expect(plan(dir)).rejects.toThrow('Type d’application non reconnu')
-    await expect(plan(dir, { root: '../..' })).rejects.toThrow('dans le dépôt')
+    await expect(plan(dir)).rejects.toThrow('Unrecognized app type')
+    await expect(plan(dir, { root: '../..' })).rejects.toThrow('inside the repository')
   })
 
   it('needs a command for the command type', async () => {
-    await expect(plan(worktree({}), { type: 'command' })).rejects.toThrow('Commande de lancement')
+    await expect(plan(worktree({}), { type: 'command' })).rejects.toThrow('Start command')
   })
 })

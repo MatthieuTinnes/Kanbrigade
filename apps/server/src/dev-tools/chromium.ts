@@ -48,7 +48,7 @@ export function chromiumInstaller(root: string): DevToolInstaller {
     async install(work) {
       if (process.platform !== 'linux' || process.arch !== 'x64') {
         throw new Error(
-          'Chrome for Testing n’existe que pour Linux x64 : installez Chromium sur le serveur, ou donnez son chemin dans CHROME_PATH',
+          'Chrome for Testing only exists for Linux x64: install Chromium on the server, or give its path in CHROME_PATH',
         )
       }
       const zip = join(work, 'headless-shell.zip')
@@ -84,7 +84,7 @@ export async function extractZip(zip: string, target: string): Promise<void> {
   const unzip = new Unzip((file) => {
     const path = resolve(root, file.name)
     if (!path.startsWith(root + sep)) {
-      failure = new Error(`Chemin interdit dans l’archive : ${file.name}`)
+      failure = new Error(`Forbidden path in the archive: ${file.name}`)
       return
     }
     if (file.name.endsWith('/')) return

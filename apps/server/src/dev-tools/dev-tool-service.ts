@@ -1,4 +1,4 @@
-import { DevToolId, type DevTool } from '@kanbrigade/shared'
+import { type DevTool, DevToolId, type ErrorCode } from '@kanbrigade/shared'
 import type { FastifyBaseLogger } from 'fastify'
 import { agentEnv, type AndroidSdk } from '../agents/agent-env.js'
 import { misePackageManager, type PackageManager } from '../agents/package-manager.js'
@@ -9,6 +9,9 @@ import { androidPaths, androidSdkInstaller, systemAndroidSdk } from './android-s
 import { chromiumBinary, chromiumInstaller, systemChromium } from './chromium.js'
 import { miseInstaller } from './mise.js'
 import { ToolInstalls } from './tool-installs.js'
+
+/** Why the unused mise versions cannot be removed now. */
+export type MiseInUse = Extract<ErrorCode, 'miseUsedByRun' | 'miseUsedByPreview'>
 
 /**
  * Development tools installed on demand in `DATA_DIR/tools`: mise in `tools/bin`, already
@@ -33,7 +36,6 @@ export class DevToolService {
       },
       {
         label: 'dev tool',
-        notInstalled: 'Cet outil n’a pas été installé par Kanbrigade',
         log,
         publish: (id) => this.events.publish({ type: 'devTool.updated', tool: this.get(id) }),
       },
@@ -119,8 +121,8 @@ export class DevToolService {
    * worktrees and clones. The package manager versions given through `MISE_<TOOL>_VERSION` go
    * too: the next `mise install` brings them back. `inUse`: why it cannot run now.
    */
-  async pruneVersions(inUse?: string): Promise<DevTool> {
-    if (!this.ready('mise')) throw conflict('mise n’est pas installé')
+  async pruneVersions(inUse?: MiseInUse): Promise<DevTool> {
+    if (!this.ready('mise')) throw conflict('miseNotInstalled')
     if (inUse) throw conflict(inUse)
     await exec('mise', ['prune'], {
       env: { ...process.env, ...agentEnv({ mise: true }) },

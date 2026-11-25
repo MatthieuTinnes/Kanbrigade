@@ -29,6 +29,6 @@ describe('extractZip', () => {
   it('refuses a path that leaves the folder', async () => {
     const zip = join(dir, 'evil.zip')
     writeFileSync(zip, zipSync({ '../evil.txt': strToU8('!') }))
-    await expect(extractZip(zip, join(dir, 'evil'))).rejects.toThrow('Chemin interdit')
+    await expect(extractZip(zip, join(dir, 'evil'))).rejects.toThrow('Forbidden path')
   })
 })

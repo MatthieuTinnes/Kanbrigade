@@ -70,7 +70,7 @@ export function androidSdkInstaller(root: string): DevToolInstaller {
     async install(work) {
       // Gradle downloads aapt2 from Maven, which does not publish it for Linux arm64.
       if (process.platform !== 'linux' || process.arch !== 'x64') {
-        throw new Error('SDK Android prévu pour Linux x64 seulement (pas d’aapt2 pour arm64)')
+        throw new Error('The Android SDK installs on Linux x64 only (no aapt2 for arm64)')
       }
       const jdkArchive = join(work, 'jdk.tar.gz')
       await download(JDK.url, jdkArchive, { algorithm: 'sha256', hex: JDK.sha256 })
@@ -137,6 +137,6 @@ export async function acceptLicenses(sdkmanager: string, home: string, javaHome:
   )
   if (!existsSync(join(home, 'licenses', 'android-sdk-license'))) {
     const tail = out.trim().split('\n').slice(-10).join('\n')
-    throw new Error(`Licences du SDK Android non acceptées par sdkmanager :\n${tail}`)
+    throw new Error(`Android SDK licenses not accepted by sdkmanager:\n${tail}`)
   }
 }

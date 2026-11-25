@@ -165,7 +165,7 @@ describe('ForgeService', () => {
     expect(ticket.prUrl).toBe(forge.pr.url)
     expect(types()).toEqual(['pr.created', 'forge.updated', 'ci.failed'])
     expect(events.at(-1)).toMatchObject({ type: 'ci.failed', checks: ['lint'] })
-    expect(service.summary('carnet', 41)).toBe('PR #7 ouverte · CI échouée (lint)')
+    expect(service.summary('carnet', 41)).toBe('PR #7 open · CI failed (lint)')
 
     events = []
     await service.refresh('carnet', 41)
@@ -211,7 +211,7 @@ describe('ForgeService', () => {
       throw Object.assign(new Error('Bad credentials'), { status: 401 })
     }
     const status = await service.refresh('carnet', 41)
-    expect(status).toMatchObject({ number: 7, error: 'Jeton refusé par la forge (401)' })
+    expect(status).toMatchObject({ number: 7, error: { code: 'forgeTokenRejected' } })
   })
 })
 
@@ -384,8 +384,8 @@ describe('ForgeService.tokenStatus', () => {
     settings.onUpdate(updates)
     const status = await tokens.tokenStatus('alice')
     expect(status.map((s) => [s.forge, s.ok, s.error])).toEqual([
-      ['github', false, 'Jeton refusé par la forge (401)'],
-      ['gitlab', false, 'Jeton refusé par la forge (401)'],
+      ['github', false, { code: 'forgeTokenRejected' }],
+      ['gitlab', false, { code: 'forgeTokenRejected' }],
     ])
     expect(updates).not.toHaveBeenCalled()
     expect(settings.forUser('alice').git).toEqual(DEFAULT_SETTINGS.git)

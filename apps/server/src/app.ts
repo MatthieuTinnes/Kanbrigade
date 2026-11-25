@@ -5,6 +5,7 @@ import fastifyStatic from '@fastify/static'
 import fastifySwagger from '@fastify/swagger'
 import fastifySwaggerUi from '@fastify/swagger-ui'
 import fastifyWebsocket from '@fastify/websocket'
+import { ZodError } from 'zod'
 import Fastify from 'fastify'
 import {
   hasZodFastifySchemaValidationErrors,
@@ -51,7 +52,7 @@ import { applyGitCredentials } from './forges/git-credentials.js'
 import { forgeRoutes } from './forges/routes.js'
 import { HarnessService } from './harnesses/harness-service.js'
 import { harnessRoutes } from './harnesses/routes.js'
-import { HttpError } from './lib/http-error.js'
+import { errorBody, HttpError, issueCode } from './lib/http-error.js'
 import { VERSION } from './lib/version.js'
 import { chatMcpRoutes } from './mcp/chat-mcp.js'
 import { platformMcpRoutes } from './mcp/platform-mcp.js'
@@ -113,16 +114,39 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
   app.setSerializerCompiler(serializerCompiler)
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof HttpError) {
-      return reply.code(error.statusCode).send({ error: error.message })
+      return reply.code(error.statusCode).send(errorBody(error.code, error.params))
     }
-    if (hasZodFastifySchemaValidationErrors(error)) {
-      return reply.code(400).send({ error: error.message })
+    // The shared schemas' own checks give a code; the others, zod's English message.
+    const issues = hasZodFastifySchemaValidationErrors(error)
+      ? error.validation.map((v) => ({
+          message: v.message ?? '',
+          params: (v.params as { params?: Record<string, unknown> }).params,
+        }))
+      : error instanceof ZodError
+        ? error.issues.map((issue) => ({
+            message: issue.message,
+            params: (issue as { params?: Record<string, unknown> }).params,
+          }))
+        : undefined
+    if (issues) {
+      const coded = issues.map(issueCode).find((issue) => issue !== undefined)
+      return reply
+        .code(400)
+        .send(
+          coded
+            ? errorBody(coded.code, coded.params)
+            : errorBody('invalidRequest', { detail: (error as Error).message }),
+        )
     }
     request.log.error({ err: error }, 'unhandled error')
     const statusCode = (error as { statusCode?: number }).statusCode ?? 500
     return reply
       .code(statusCode)
-      .send({ error: statusCode < 500 ? (error as Error).message : 'Erreur interne' })
+      .send(
+        statusCode < 500
+          ? errorBody('unexpected', { detail: (error as Error).message })
+          : errorBody('internal'),
+      )
   })
 
   registerOriginGuard(app)
@@ -249,7 +273,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
   const browser = new BrowserService(
     async () => {
       if (!(await devTools.ensure('chromium'))) {
-        throw new Error(`installation impossible : ${devTools.get('chromium').error}`)
+        throw new Error(`installation failed: ${devTools.get('chromium').error}`)
       }
       return (await devTools.chromiumPath())!
     },
@@ -365,10 +389,10 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
         tools: devTools,
         miseInUse: () => {
           if (runs.list({ status: ACTIVE_RUN_STATUSES, limit: 1 }).length) {
-            return 'Un run en cours peut utiliser ces versions'
+            return 'miseUsedByRun'
           }
           const previewing = previews.list().some((p) => !['stopped', 'error'].includes(p.status))
-          return previewing ? 'Une prévisualisation en cours peut utiliser ces versions' : undefined
+          return previewing ? 'miseUsedByPreview' : undefined
         },
       })
       await api.register(previewRoutes, { previews, projects })
@@ -400,7 +424,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
         /^\/(api|ws|mcp)(\/|$)/.test(path) ||
         /\.[a-z0-9]+$/i.test(path)
       ) {
-        return reply.code(404).send({ error: 'Not found' })
+        return reply.code(404).send(errorBody('routeNotFound'))
       }
       return reply.sendFile('index.html')
     })

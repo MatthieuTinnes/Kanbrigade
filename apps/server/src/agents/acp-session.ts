@@ -167,7 +167,7 @@ export class AcpSession {
           thread.muted = false
           configOptions = loaded?.configOptions
         } else {
-          throw new Error('Ce harnais ne sait pas reprendre une session')
+          throw new Error('This harness cannot resume a session')
         }
       } else {
         const created = await agent.request(agent.agent.request('session/new', session))

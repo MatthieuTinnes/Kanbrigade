@@ -57,7 +57,7 @@ export class UserService {
 
   get(id: string): UserSummary {
     const user = this.list().find((u) => u.id === id)
-    if (!user) throw notFound('Utilisateur')
+    if (!user) throw notFound('userNotFound')
     return user
   }
 
@@ -74,7 +74,7 @@ export class UserService {
    */
   async setDisabled(actorId: string, id: string, disabled: boolean): Promise<UserSummary> {
     this.get(id)
-    if (id === actorId) throw conflict('Vous ne pouvez pas désactiver votre propre compte')
+    if (id === actorId) throw conflict('cannotDisableSelf')
     this.db.update(users).set({ disabled }).where(eq(users.id, id)).run()
     if (disabled) {
       this.db.delete(sessions).where(eq(sessions.userId, id)).run()
@@ -94,9 +94,9 @@ export class UserService {
    */
   async delete(actorId: string, id: string): Promise<void> {
     const user = this.get(id)
-    if (id === actorId) throw conflict('Vous ne pouvez pas supprimer votre propre compte')
+    if (id === actorId) throw conflict('cannotDeleteSelf')
     if (id === DEFAULT_USER_ID) {
-      throw conflict('Le compte repris du mode mono-utilisateur ne peut pas être supprimé')
+      throw conflict('cannotDeleteLegacyUser')
     }
     await this.#stopRuns(id, true)
     for (const project of this.projects.list(id)) await this.projects.delete(project.id)
@@ -117,7 +117,7 @@ export class UserService {
     const deadline = Date.now() + STOP_TIMEOUT_MS
     while (active().length) {
       if (Date.now() > deadline) {
-        throw conflict('Des agents de cet utilisateur tournent encore : réessayez dans un instant')
+        throw conflict('userAgentsRunning')
       }
       await new Promise((r) => setTimeout(r, 200))
     }

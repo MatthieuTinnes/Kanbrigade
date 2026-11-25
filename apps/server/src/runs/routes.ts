@@ -68,7 +68,7 @@ export const runRoutes: FastifyPluginAsyncZod<{
     {
       schema: {
         tags: ['runs'],
-        description: 'Journal en lecture seule d’une session synchrone (contenu du panneau tmux).',
+        description: 'Read-only log of a synchronous session (content of the tmux pane).',
         params: Params,
         response: { 200: z.object({ text: z.string() }) },
       },
@@ -81,7 +81,7 @@ export const runRoutes: FastifyPluginAsyncZod<{
     {
       schema: {
         tags: ['runs'],
-        description: 'Envoie une consigne courte à une session synchrone.',
+        description: 'Sends a short instruction to a synchronous session.',
         params: Params,
         body: SendInputBody,
         response: { 204: z.null(), 409: ApiError },

@@ -23,7 +23,7 @@ export const terminalRoutes: FastifyPluginAsync<{
     (socket, request) => {
       const run = runs.get(request.params.id)
       if (run.mode !== 'sync' || !run.tmuxSession) {
-        socket.close(4404, 'Aucune session tmux pour cette exécution')
+        socket.close(4404, 'No tmux session for this run')
         return
       }
       attach(socket, run.tmuxSession, run.workdir ?? process.cwd())
@@ -36,7 +36,7 @@ export const terminalRoutes: FastifyPluginAsync<{
     async (socket, request) => {
       const id = HarnessId.safeParse(request.params.id)
       if (!id.success || !(await harnesses.loginAlive(id.data, request.user!.id))) {
-        socket.close(4404, 'Aucune connexion en cours pour ce harnais')
+        socket.close(4404, 'No login running for this harness')
         return
       }
       attach(socket, HarnessService.loginSession(id.data, request.user!.id), process.cwd())
@@ -49,7 +49,7 @@ export const terminalRoutes: FastifyPluginAsync<{
     async (socket, request) => {
       const forge = ForgeKind.safeParse(request.params.forge)
       if (!forge.success || !(await clis.loginAlive(forge.data, request.user!.id))) {
-        socket.close(4404, 'Aucune connexion en cours pour cette forge')
+        socket.close(4404, 'No login running for this forge')
         return
       }
       attach(socket, ForgeCliService.loginSession(forge.data, request.user!.id), process.cwd())
@@ -66,7 +66,7 @@ function attach(socket: WebSocket, session: string, cwd: string) {
     env: { ...process.env, TERM: 'xterm-256color' } as Record<string, string>,
   })
   pty.onData((data) => socket.send(data))
-  pty.onExit(() => socket.close(1000, 'Session détachée'))
+  pty.onExit(() => socket.close(1000, 'Session detached'))
 
   socket.on('message', (raw: Buffer) => {
     const message = parseClientMessage(raw.toString())

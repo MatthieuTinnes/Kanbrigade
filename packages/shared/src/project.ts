@@ -2,12 +2,7 @@ import { z } from 'zod'
 import { AgentPrompts, DEFAULT_AGENT_PROMPTS } from './agent-prompts.js'
 import { AgentKind } from './agent-run.js'
 import { ColumnId, DEFAULT_WORKFLOW, Workflow } from './column.js'
-import {
-  DEFAULT_PROJECT_GIT,
-  GIT_ARGUMENT_ERROR,
-  isGitArgument,
-  ProjectGitSettings,
-} from './git.js'
+import { DEFAULT_PROJECT_GIT, isGitArgument, ProjectGitSettings } from './git.js'
 import { McpActivations } from './mcp-server.js'
 import { DEFAULT_PROJECT_PREVIEW, ProjectPreview } from './preview.js'
 import { SkillActivations } from './skill.js'
@@ -99,10 +94,10 @@ export const ProjectSummary = Project.extend({
 export type ProjectSummary = z.infer<typeof ProjectSummary>
 
 export const CreateProjectBody = z.object({
-  repoUrl: z.string().trim().min(1).refine(isGitArgument, GIT_ARGUMENT_ERROR),
+  repoUrl: z.string().trim().min(1).refine(isGitArgument, 'gitArgumentDash'),
   name: z.string().min(1).optional(),
   /** Absent: the repository's default branch, read after the clone. */
-  defaultBranch: z.string().trim().min(1).refine(isGitArgument, GIT_ARGUMENT_ERROR).optional(),
+  defaultBranch: z.string().trim().min(1).refine(isGitArgument, 'gitArgumentDash').optional(),
   ticketStore: TicketStoreKind.default('kanbrigade'),
   workflow: Workflow.default(DEFAULT_WORKFLOW),
   /** Absent profiles: the profile's harness, else the first installed one. */
@@ -131,7 +126,7 @@ export const CreateRepositoryBody = CreateProjectBody.omit({
   defaultBranch: true,
 }).extend({
   forge: z.enum(['github', 'gitlab']),
-  name: z.string().regex(/^[\w.-]{1,100}$/, 'Nom de dépôt invalide (lettres, chiffres, . _ -)'),
+  name: z.string().regex(/^[\w.-]{1,100}$/, 'repoNameInvalid'),
   /** GitHub organization or GitLab group (`group/subgroup`); empty: the token's account. */
   namespace: z.string().trim().optional(),
   description: z.string().trim().optional(),
@@ -157,7 +152,7 @@ export const UpdateProjectBody = Project.pick({
 })
   .partial()
   .extend({
-    defaultBranch: z.string().trim().refine(isGitArgument, GIT_ARGUMENT_ERROR).optional(),
+    defaultBranch: z.string().trim().refine(isGitArgument, 'gitArgumentDash').optional(),
     /**
      * With a new workflow: where the tickets of each removed column go. A ticket left in a
      * removed column refuses the change.

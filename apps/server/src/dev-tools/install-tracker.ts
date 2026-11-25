@@ -102,7 +102,7 @@ export class InstallTracker<
 
   /** Throws a conflict while an installation runs: removing the tool has to wait. */
   assertIdle(id: Id) {
-    if (this.#jobs.has(id)) throw conflict('Installation en cours')
+    if (this.#jobs.has(id)) throw conflict('installInProgress')
   }
 
   /** Forgets what Kanbrigade installed, once removed from the disk. */

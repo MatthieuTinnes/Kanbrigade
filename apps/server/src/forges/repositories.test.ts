@@ -62,7 +62,7 @@ describe('createGithubRepository', () => {
         { name: 'carnet', namespace: 'Moi', visibility: 'internal' },
         { fetch: github.fetch },
       ),
-    ).rejects.toThrow('organisation')
+    ).rejects.toThrow('organization')
     expect(github.calls).toEqual([])
   })
 })

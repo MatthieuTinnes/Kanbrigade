@@ -163,11 +163,11 @@ describe('ticket attachments', () => {
   it('refuses other types (400) and files over 10 MB (413)', async () => {
     const svg = await upload([{ name: 'logo.svg', data: Buffer.from('<svg/>') }])
     expect(svg.statusCode).toBe(400)
-    expect(svg.json<{ error: string }>().error).toContain('Type de fichier non pris en charge')
+    expect(svg.json<{ error: string; code: string }>().code).toBe('attachmentTypeUnsupported')
 
     const big = await upload([{ name: 'big.log', data: Buffer.alloc(MAX_ATTACHMENT_SIZE + 1) }])
     expect(big.statusCode).toBe(413)
-    expect(big.json<{ error: string }>().error).toContain('10 Mo maximum')
+    expect(big.json<{ error: string }>().error).toContain('10 MB maximum')
 
     const ticket = await get<Ticket>(base)
     expect(ticket.attachments.map((a) => a.name)).not.toContain('big.log')
@@ -204,9 +204,9 @@ describe('ticket attachments', () => {
 
     expect(runner.results.tools?.content).toContainEqual({ type: 'text', text: 'get_attachment' })
     const ticket = (runner.results.ticket?.content as { text: string }[])[0]!.text
-    expect(ticket).toContain('## Pièces jointes')
+    expect(ticket).toContain('## Attachments')
     expect(ticket).toMatch(
-      new RegExp(`- shot\\.png \\(image, image/png, 16 o\\) : /.*attachments/1/shot\\.png`),
+      new RegExp(`- shot\\.png \\(image, image/png, 16 B\\): /.*attachments/1/shot\\.png`),
     )
     expect(ticket).toContain('get_attachment')
 
@@ -217,7 +217,7 @@ describe('ticket attachments', () => {
       { type: 'text', text: 'Le bouton est caché.\n' },
     ])
     expect(runner.results['absent.txt']?.isError).toBe(true)
-    expect(JSON.stringify(runner.results['absent.txt']?.content)).toContain('introuvable')
+    expect(JSON.stringify(runner.results['absent.txt']?.content)).toContain('not found')
   })
 
   it('deletes an attachment', async () => {

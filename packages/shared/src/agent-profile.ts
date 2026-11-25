@@ -41,14 +41,14 @@ export const AgentProfile = z
       ctx.addIssue({
         code: 'custom',
         path: ['git'],
-        message: 'Pousser une branche demande l’écriture',
+        message: 'profilePushNeedsWrite',
       })
     }
     if (profile.tools.includes('set_pull_request')) {
       ctx.addIssue({
         code: 'custom',
         path: ['tools'],
-        message: 'set_pull_request demande l’écriture',
+        message: 'profilePullRequestNeedsWrite',
       })
     }
   })
@@ -61,7 +61,8 @@ export const AgentProfiles = z.array(AgentProfile).superRefine((profiles, ctx) =
       ctx.addIssue({
         code: 'custom',
         path: [index, 'id'],
-        message: `Profil « ${profile.id} » en double`,
+        message: 'profileDuplicate',
+        params: { id: profile.id },
       })
     }
     seen.add(profile.id)

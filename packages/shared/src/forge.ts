@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ErrorInfo } from './errors.js'
 import { HarnessStatus } from './harness.js'
 import type { Locale } from './locale.js'
 import { TicketId } from './ticket.js'
@@ -62,7 +63,7 @@ export const TicketForgeStatus = z.object({
   apk: Apk.optional(),
   checkedAt: z.string(),
   /** Last error of the forge API (missing token, repository not found…). */
-  error: z.string().optional(),
+  error: ErrorInfo.optional(),
 })
 export type TicketForgeStatus = z.infer<typeof TicketForgeStatus>
 
@@ -103,7 +104,7 @@ export const ForgeTokenStatus = z.object({
   source: z.enum(['settings', 'env', 'cli']).optional(),
   ok: z.boolean(),
   login: z.string().optional(),
-  error: z.string().optional(),
+  error: ErrorInfo.optional(),
   /** `gh` or `glab`: installed, and logged in to the forge (readable token). */
   cli: ForgeCliState,
   /** Host the CLI logs in to (`github.com`, or the settings' GitLab instance). */
@@ -132,7 +133,7 @@ export type ForgeRepository = z.infer<typeof ForgeRepository>
 export const ForgeRepositories = z.object({
   repositories: z.array(ForgeRepository),
   /** Connected forges whose list could not be read. */
-  errors: z.array(z.object({ forge: ForgeKind, error: z.string() })),
+  errors: z.array(z.object({ forge: ForgeKind, error: ErrorInfo })),
 })
 export type ForgeRepositories = z.infer<typeof ForgeRepositories>
 

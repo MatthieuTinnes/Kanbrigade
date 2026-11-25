@@ -16,7 +16,7 @@ export interface Checksum {
 export async function download(url: string, file: string, checksum?: Checksum): Promise<void> {
   const response = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) })
   if (!response.ok || !response.body) {
-    throw new Error(`Téléchargement de ${url} : HTTP ${response.status}`)
+    throw new Error(`Download of ${url}: HTTP ${response.status}`)
   }
   const hash = checksum && createHash(checksum.algorithm)
   await pipeline(
@@ -31,6 +31,6 @@ export async function download(url: string, file: string, checksum?: Checksum): 
   )
   const actual = hash?.digest('hex')
   if (checksum && actual !== checksum.hex) {
-    throw new Error(`Empreinte inattendue pour ${url} : ${actual} au lieu de ${checksum.hex}`)
+    throw new Error(`Unexpected checksum for ${url}: ${actual} instead of ${checksum.hex}`)
   }
 }

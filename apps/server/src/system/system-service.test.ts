@@ -216,7 +216,7 @@ describe('SystemService', () => {
   it('cleans up a known project only', async () => {
     expect(await system.clean('p1')).toBe(2)
     expect(cleaned).toEqual(['p1'])
-    await expect(system.clean('nope')).rejects.toThrow('introuvable')
+    await expect(system.clean('nope')).rejects.toThrow('not found')
   })
 })
 

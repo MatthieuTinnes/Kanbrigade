@@ -15,7 +15,7 @@ export const systemRoutes: FastifyPluginAsyncZod<{ system: SystemService }> = as
       schema: {
         tags: ['system'],
         description:
-          'État de la plateforme : volumes, dernier relevé du stockage, outils installés, activité et informations techniques.',
+          'State of the platform: volumes, last storage scan, installed tools, activity and technical details.',
         response: { 200: SystemReport },
       },
     },
@@ -29,7 +29,7 @@ export const systemRoutes: FastifyPluginAsyncZod<{ system: SystemService }> = as
       config: { admin: true },
       schema: {
         tags: ['system'],
-        description: 'Mesure à nouveau la place occupée sur le disque (plusieurs secondes).',
+        description: 'Measures the disk space used again (several seconds).',
         response: { 200: StorageScan },
       },
     },
@@ -44,7 +44,7 @@ export const systemRoutes: FastifyPluginAsyncZod<{ system: SystemService }> = as
       schema: {
         tags: ['system'],
         description:
-          'Supprime tout de suite les worktrees des tickets terminés (modifications non commitées comprises) et les worktrees orphelins du projet.',
+          'Removes right away the worktrees of the done tickets (uncommitted changes included) and the orphan worktrees of the project.',
         params: ProjectParams,
         response: { 200: CleanupResult },
       },

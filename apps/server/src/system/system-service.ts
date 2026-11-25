@@ -110,7 +110,7 @@ export class SystemService {
   /** Removes the project's done and orphan worktrees now (see `WorktreeCleaner.clean`). */
   async clean(projectId: string): Promise<number> {
     if (!this.deps.projects.list().some((p) => p.id === projectId)) {
-      throw notFound('Projet')
+      throw notFound('projectNotFound')
     }
     const removed = await this.deps.cleaner.clean(projectId)
     this.deps.log.info({ project: projectId, removed }, 'worktrees cleaned up on demand')

@@ -160,7 +160,10 @@ describe('cycle d’une exécution', () => {
     // The harness of a running agent cannot be removed.
     const uninstall = await app.inject({ method: 'DELETE', url: '/api/harnesses/claude' })
     expect(uninstall.statusCode).toBe(409)
-    expect(uninstall.json()).toEqual({ error: 'Un run en cours utilise ce harnais' })
+    expect(uninstall.json()).toEqual({
+      error: 'A running run uses this harness',
+      code: 'harnessUsedByRun',
+    })
 
     await app.inject({
       method: 'POST',
@@ -180,7 +183,10 @@ describe('cycle d’une exécution', () => {
     // Its MCP token went with it.
     const expired = await app.inject({ method: 'POST', url: new URL(ctx.mcpUrl).pathname })
     expect(expired.statusCode).toBe(401)
-    expect(expired.json()).toEqual({ error: 'Exécution terminée : jeton MCP expiré' })
+    expect(expired.json()).toEqual({
+      error: 'Run finished: expired MCP token',
+      code: 'mcpTokenExpired',
+    })
 
     const events = await get<{ kind: string }[]>(`/api/runs/${run.id}/events`)
     expect(events.map((e) => e.kind)).toEqual(['status', 'text', 'user', 'mcp'])
@@ -240,7 +246,10 @@ describe('cycle d’une exécution', () => {
         payload: { role: 'spec', agent: 'codex', mode },
       })
       expect(response.statusCode).toBe(422)
-      expect(response.json<{ error: string }>().error).toContain('Codex n’est pas installé')
+      expect(response.json()).toMatchObject({
+        code: 'harnessNotInstalled',
+        params: { harness: 'Codex' },
+      })
     }
   })
 

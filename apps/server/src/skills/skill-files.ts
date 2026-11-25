@@ -3,7 +3,7 @@ import { join, posix, relative, sep } from 'node:path'
 import { MAX_SKILL_DESCRIPTION_LENGTH, SkillName } from '@kanbrigade/shared'
 import { Unzip, UnzipInflate } from 'fflate'
 import { parseFrontmatter } from '../lib/frontmatter.js'
-import { HttpError } from '../lib/http-error.js'
+import { badRequest, HttpError } from '../lib/http-error.js'
 
 export const SKILL_FILE = 'SKILL.md'
 
@@ -14,47 +14,52 @@ const MAX_SKILL_FILES = 2000
 /** Folders never copied into the library nor searched for skills. */
 const IGNORED_DIRS = new Set(['.git', 'node_modules', '__MACOSX'])
 
-const invalid = (message: string) => new HttpError(400, message)
-
-/** Name and description from the frontmatter of a `SKILL.md`; a clear error when invalid. */
-export function parseSkillFile(content: string): { name: SkillName; description: string } {
-  if (!content.startsWith('---')) {
-    throw invalid(
-      'SKILL.md doit commencer par un frontmatter YAML (entre deux lignes ---) avec name et description',
-    )
-  }
+/**
+ * Name and description from the frontmatter of a `SKILL.md`; a clear error when invalid. `file`:
+ * the path the errors name.
+ */
+export function parseSkillFile(
+  content: string,
+  file = SKILL_FILE,
+): { name: SkillName; description: string } {
+  if (!content.startsWith('---')) throw badRequest('skillFrontmatterMissing', { file })
   let data: Record<string, unknown>
   try {
     data = parseFrontmatter(content).data
   } catch (error) {
-    throw invalid(`Frontmatter de SKILL.md illisible : ${(error as Error).message.split('\n')[0]}`)
+    throw badRequest('skillFrontmatterUnreadable', {
+      file,
+      detail: (error as Error).message.split('\n')[0] ?? '',
+    })
   }
   const { name, description } = data
-  if (typeof name !== 'string' || !name.trim()) {
-    throw invalid('Le frontmatter de SKILL.md n’a pas de champ name')
-  }
+  if (typeof name !== 'string' || !name.trim()) throw badRequest('skillNameMissing', { file })
   if (!SkillName.safeParse(name).success) {
-    throw invalid(
-      `Nom de skill invalide « ${name} » : lettres minuscules, chiffres et tirets, 64 caractères maximum`,
-    )
+    throw badRequest('skillNameInvalid', { file, name })
   }
   if (typeof description !== 'string' || !description.trim()) {
-    throw invalid('Le frontmatter de SKILL.md n’a pas de champ description')
+    throw badRequest('skillDescriptionMissing', { file })
   }
   if (description.length > MAX_SKILL_DESCRIPTION_LENGTH) {
-    throw invalid(
-      `La description du skill dépasse ${MAX_SKILL_DESCRIPTION_LENGTH} caractères (${description.length})`,
-    )
+    throw badRequest('skillDescriptionTooLong', {
+      file,
+      max: MAX_SKILL_DESCRIPTION_LENGTH,
+      length: description.length,
+    })
   }
   return { name, description: description.trim() }
 }
 
-/** Reads and validates the `SKILL.md` of a folder. */
-export async function readSkillDir(dir: string): Promise<{ name: SkillName; description: string }> {
+/** Reads and validates the `SKILL.md` of a folder; `path`: the folder the errors name. */
+export async function readSkillDir(
+  dir: string,
+  path = '',
+): Promise<{ name: SkillName; description: string }> {
   const file = join(dir, SKILL_FILE)
+  const shown = path ? `${path}/${SKILL_FILE}` : SKILL_FILE
   const stats = await lstat(file).catch(() => undefined)
-  if (!stats?.isFile()) throw invalid('Le dossier du skill n’a pas de fichier SKILL.md')
-  return parseSkillFile(await readFile(file, 'utf8'))
+  if (!stats?.isFile()) throw badRequest('skillFileMissing', { file: shown })
+  return parseSkillFile(await readFile(file, 'utf8'), shown)
 }
 
 /**
@@ -105,10 +110,10 @@ export async function copySkillDir(source: string, target: string): Promise<void
       } else if (entry.isFile()) {
         size += (await lstat(src)).size
         if (++count > MAX_SKILL_FILES || size > MAX_SKILL_CONTENT_SIZE) {
-          throw new HttpError(
-            413,
-            `Skill trop volumineux : ${MAX_SKILL_FILES} fichiers et ${MAX_SKILL_CONTENT_SIZE / 1024 / 1024} Mo maximum`,
-          )
+          throw new HttpError(413, 'skillTooLarge', {
+            files: MAX_SKILL_FILES,
+            max: MAX_SKILL_CONTENT_SIZE / 1024 / 1024,
+          })
         }
         await copyFile(src, join(to, entry.name))
       }
@@ -124,10 +129,10 @@ export async function copySkillDir(source: string, target: string): Promise<void
 export function archiveEntryPath(name: string): string | undefined {
   const path = name.replaceAll('\\', '/')
   if (path.startsWith('/') || /^[a-zA-Z]:/.test(path)) {
-    throw invalid(`Chemin absolu interdit dans l’archive : ${name}`)
+    throw badRequest('archiveAbsolutePath', { name })
   }
   const segments = path.split('/').filter((s) => s && s !== '.')
-  if (segments.includes('..')) throw invalid(`Chemin interdit dans l’archive : ${name}`)
+  if (segments.includes('..')) throw badRequest('archiveForbiddenPath', { name })
   if (path.endsWith('/') || !segments.length || IGNORED_DIRS.has(segments[0]!)) return undefined
   return posix.join(...segments)
 }
@@ -142,13 +147,13 @@ function zipSymlinks(data: Uint8Array): Set<string> {
       break
     }
   }
-  if (end < 0) throw invalid('Archive zip invalide')
+  if (end < 0) throw badRequest('archiveInvalid')
   const links = new Set<string>()
   const decoder = new TextDecoder()
   let offset = view.getUint32(end + 16, true)
   for (let n = view.getUint16(end + 10, true); n > 0; n--) {
     if (offset + 46 > data.length || view.getUint32(offset, true) !== 0x02014b50) {
-      throw invalid('Archive zip invalide')
+      throw badRequest('archiveInvalid')
     }
     const madeBy = view.getUint16(offset + 4, true) >> 8
     const nameLength = view.getUint16(offset + 28, true)
@@ -182,7 +187,7 @@ export function readZip(data: Uint8Array): Map<string, Uint8Array> {
       return
     }
     if (links.has(file.name)) {
-      failure = invalid(`Lien symbolique interdit dans l’archive : ${file.name}`)
+      failure = badRequest('archiveSymlink', { name: file.name })
       return
     }
     if (!path) return
@@ -191,15 +196,15 @@ export function readZip(data: Uint8Array): Map<string, Uint8Array> {
     file.ondata = (error, chunk, final) => {
       if (failure) return
       if (error) {
-        failure = invalid(`Archive zip invalide : ${error.message}`)
+        failure = badRequest('archiveCorrupt', { detail: error.message })
         return
       }
       total += chunk.length
       if (total > MAX_SKILL_CONTENT_SIZE || files.size >= MAX_SKILL_FILES) {
-        failure = new HttpError(
-          413,
-          `Archive trop volumineuse une fois extraite (${MAX_SKILL_CONTENT_SIZE / 1024 / 1024} Mo et ${MAX_SKILL_FILES} fichiers maximum)`,
-        )
+        failure = new HttpError(413, 'archiveExtractedTooLarge', {
+          max: MAX_SKILL_CONTENT_SIZE / 1024 / 1024,
+          files: MAX_SKILL_FILES,
+        })
         file.terminate()
         return
       }
@@ -212,7 +217,7 @@ export function readZip(data: Uint8Array): Map<string, Uint8Array> {
   try {
     unzip.push(data, true)
   } catch (error) {
-    failure ??= invalid(`Archive zip invalide : ${(error as Error).message}`)
+    failure ??= badRequest('archiveCorrupt', { detail: (error as Error).message })
   }
   if (failure) throw failure
   return files

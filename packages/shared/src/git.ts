@@ -16,7 +16,6 @@ export const GIT_LANGUAGE_SUGGESTIONS: Record<Locale, string[]> = {
  * with a dash would be read as an option (`--upload-pack=…` runs a command).
  */
 export const isGitArgument = (value: string) => !value.startsWith('-')
-export const GIT_ARGUMENT_ERROR = 'Ne peut pas commencer par un tiret'
 
 /**
  * Whether a repository URL names a remote repository (`https://`, `ssh://`, `git://`, or the

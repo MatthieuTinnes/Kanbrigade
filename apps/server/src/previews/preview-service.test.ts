@@ -155,14 +155,15 @@ describe('PreviewService', () => {
     await previews.start('site', 1)
     expect(await settled()).toMatchObject({
       status: 'error',
-      error: '« exit 3 » a échoué (code 3)',
+      error: { code: 'previewCommandFailed', params: { command: 'exit 3', code: 3 } },
     })
 
     preview = { ...DEFAULT_PROJECT_PREVIEW, type: 'command', command: 'exit 0' }
     await previews.start('site', 1)
-    expect((await settled()).error).toMatch(
-      /Le serveur s’est arrêté \(code 0\) sans ouvrir de port/,
-    )
+    expect((await settled()).error).toEqual({
+      code: 'previewServerExitedNoPort',
+      params: { reason: 'code 0' },
+    })
   })
 
   it('writes the preview files before the install, never over an existing one', async () => {
@@ -194,11 +195,9 @@ describe('PreviewService', () => {
     }
     previews.attach('site', 1, viewer).detach()
     const logs = messages.flatMap((m) => (m.type === 'log' ? [m.text] : [])).join('')
-    expect(logs).toContain('Fichier .env écrit par Kanbrigade')
-    expect(logs).toContain(
-      'Fichier api/config.local.json non écrit : fichier déjà présent dans le worktree',
-    )
-    expect(logs.indexOf('Fichier .env')).toBeLessThan(logs.indexOf('$ grep'))
+    expect(logs).toContain('File .env written by Kanbrigade')
+    expect(logs).toContain('File api/config.local.json not written: file already in the worktree')
+    expect(logs.indexOf('File .env')).toBeLessThan(logs.indexOf('$ grep'))
     expect(readFileSync(join(worktree, 'api/config.local.json'), 'utf8')).toBe('{}')
   })
 
@@ -208,7 +207,7 @@ describe('PreviewService', () => {
     mkdirSync(join(worktree, 'src'))
     await expect(previews.start('site', 1)).rejects.toMatchObject({
       statusCode: 422,
-      message: expect.stringContaining('Type d’application non reconnu'),
+      code: 'previewTypeUnknown',
     })
     expect(previews.get('site', 1).status).toBe('stopped')
   })
@@ -222,7 +221,10 @@ describe('PreviewService', () => {
     } finally {
       worktreeCreated = true
     }
-    expect((await settled()).error).toBe('Dossier web absent du worktree')
+    expect((await settled()).error).toEqual({
+      code: 'previewRootMissing',
+      params: { root: 'web' },
+    })
   })
 })
 

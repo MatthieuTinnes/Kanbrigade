@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { TicketId } from './ticket.js'
+import { ErrorInfo } from './errors.js'
 
 /**
  * How a project's app runs for a preview. `auto`: detected from the repository's files when the
@@ -18,7 +19,7 @@ export const RepoPath = z
   .trim()
   .refine(
     (path) => !path.startsWith('/') && !path.split(/[\\/]/).includes('..'),
-    'Chemin relatif au dépôt attendu, sans « .. »',
+    'previewPathInvalid',
   )
 
 /**
@@ -29,8 +30,8 @@ export const RepoPath = z
 export const PreviewFile = z.object({
   path: RepoPath.refine(
     (path) => path !== '' && !/[\\/]$/.test(path),
-    'Chemin de fichier attendu',
-  ).refine((path) => !path.split(/[\\/]/).includes('.git'), 'Chemin hors du dossier .git attendu'),
+    'previewFilePathExpected',
+  ).refine((path) => !path.split(/[\\/]/).includes('.git'), 'previewFileInGit'),
   content: z.string().max(100_000),
 })
 export type PreviewFile = z.infer<typeof PreviewFile>
@@ -56,7 +57,7 @@ export const ProjectPreview = z.object({
     .default([])
     .refine(
       (files) => new Set(files.map((file) => file.path)).size === files.length,
-      'Deux fichiers ont le même chemin',
+      'previewFilesDuplicate',
     ),
 })
 export type ProjectPreview = z.infer<typeof ProjectPreview>
@@ -81,7 +82,7 @@ export const Preview = z.object({
   type: ResolvedPreviewType.optional(),
   /** Address of the app on the server, opened by the server's browser. */
   url: z.string().optional(),
-  error: z.string().optional(),
+  error: ErrorInfo.optional(),
   startedAt: z.string().optional(),
 })
 export type Preview = z.infer<typeof Preview>
@@ -117,9 +118,10 @@ export const PreviewServerMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('log'), text: z.string() }),
   z.object({ type: z.literal('console'), level: ConsoleLevel, text: z.string() }),
   z.object({ type: z.literal('page'), page: PreviewPage }),
-  z.object({ type: z.literal('error'), message: z.string() }),
+  /** A request of the viewer failed (address refused…). */
+  z.object({ type: z.literal('error'), error: ErrorInfo }),
   /** The server's browser could not open the app: shown until the viewer tries again. */
-  z.object({ type: z.literal('unavailable'), message: z.string() }),
+  z.object({ type: z.literal('unavailable'), error: ErrorInfo }),
 ])
 export type PreviewServerMessage = z.infer<typeof PreviewServerMessage>
 

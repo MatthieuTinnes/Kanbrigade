@@ -17,7 +17,7 @@ export class GitHubClient implements ForgeClient {
 
   constructor(target: RepoTarget, token: string, options: { fetch?: typeof fetch } = {}) {
     const [owner, repo] = target.path.split('/')
-    if (!owner || !repo) throw new ForgeError(`Dépôt GitHub invalide : ${target.path}`)
+    if (!owner || !repo) throw new ForgeError('githubRepoInvalid', { path: target.path })
     this.#owner = owner
     this.#repo = repo
     this.#octokit = new Octokit({

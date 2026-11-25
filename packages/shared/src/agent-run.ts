@@ -68,7 +68,7 @@ export const ModelName = z
   .string()
   .trim()
   .max(100)
-  .regex(/^[\w.:/@[\]-]*$/, 'Nom de modèle invalide')
+  .regex(/^[\w.:/@[\]-]*$/, 'modelNameInvalid')
 
 export const StartRunBody = z.object({
   role: AgentRole,

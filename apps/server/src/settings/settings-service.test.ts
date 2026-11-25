@@ -134,7 +134,7 @@ describe('SettingsService', () => {
 
   it('refuses a change of the instance’s settings to a non-admin', () => {
     expect(() => service.update('bob', { parallelism: 5 }, { admin: false })).toThrow(
-      /administrateurs/,
+      /administrators/,
     )
     service.update(U, { publicUrl: 'http://kb.lan' }, ADMIN)
     // Sent back unchanged, as the settings page does: accepted, nothing changes.

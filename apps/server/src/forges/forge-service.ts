@@ -4,6 +4,7 @@ import {
   aggregateCi,
   codeColumns,
   CreateRepositoryBody,
+  ErrorInfo,
   FORGE_CLIS,
   PR_STATE_LABELS,
   prNumber,
@@ -26,7 +27,7 @@ import type { Accounts, CliAccount } from '../accounts/accounts.js'
 import type { Db } from '../db/client.js'
 import { ticketForge } from '../db/schema.js'
 import type { EventBus } from '../events/event-bus.js'
-import { HttpError } from '../lib/http-error.js'
+import { errorInfo, HttpError } from '../lib/http-error.js'
 import { secretToken } from '../lib/ids.js'
 import type { ProjectService } from '../projects/project-service.js'
 import type { SettingsService } from '../settings/settings-service.js'
@@ -86,14 +87,14 @@ const connectForge: ForgeConnector = async (target, settings, account) => {
   if (target.forge === 'github') {
     const credentials = await githubCredentials(settings, account)
     if (!credentials) {
-      throw new ForgeError('Aucun jeton GitHub : Réglages › Forges et CI, ou `gh auth login`')
+      throw new ForgeError('forgeNoGithubToken')
     }
     return new GitHubClient(target, credentials.token)
   }
   const host = gitlabHost(settings, target.host)
   const credentials = await gitlabCredentials(settings, new URL(host).host, account)
   if (!credentials) {
-    throw new ForgeError('Aucun jeton GitLab : Réglages › Forges et CI, ou `glab auth login`')
+    throw new ForgeError('forgeNoGitlabToken')
   }
   return new GitLabClient(target, credentials.token, host)
 }
@@ -192,13 +193,13 @@ export class ForgeService {
   summary(projectId: string, ticketId: number): string | undefined {
     const status = this.get(projectId, ticketId)
     if (!status) return undefined
-    const state = PR_STATE_LABELS.fr[status.state]
+    const state = PR_STATE_LABELS.en[status.state]
     const failed = status.checks.filter((c) => c.state === 'failure').map((c) => c.name)
     const ci = {
-      none: 'pas de CI',
-      pending: 'en cours',
-      success: 'réussie',
-      failure: `échouée (${failed.join(', ')})`,
+      none: 'none',
+      pending: 'running',
+      success: 'passed',
+      failure: `failed (${failed.join(', ')})`,
     }[status.ci]
     return `PR #${status.number} ${state} · CI ${ci}`
   }
@@ -216,16 +217,16 @@ export class ForgeService {
     const repo = await (async () => {
       if (body.forge === 'github') {
         const credentials = await githubCredentials(settings, account)
-        if (!credentials) throw new ForgeError('Aucun jeton GitHub : Réglages › Forges et CI')
+        if (!credentials) throw new ForgeError('forgeNoGithubToken')
         return createGithubRepository(credentials.token, body)
       }
       const host = gitlabInstance(settings)
       const credentials = await gitlabCredentials(settings, new URL(host).host, account)
-      if (!credentials) throw new ForgeError('Aucun jeton GitLab : Réglages › Forges et CI')
+      if (!credentials) throw new ForgeError('forgeNoGitlabToken')
       return createGitlabRepository(host, credentials.token, body)
     })().catch((error: unknown) => {
       this.log.warn({ err: error, repo: body.name }, 'repository creation failed')
-      throw new HttpError(422, creationError(error))
+      throw creationError(error)
     })
     this.log.info({ url: repo.webUrl }, 'repository created')
     // All project settings follow; `CreateProjectBody` drops the repo ones (forge, visibility…).
@@ -264,7 +265,7 @@ export class ForgeService {
       sources.map(([forge, list]) =>
         list().catch((error: unknown) => {
           this.log.warn({ err: error, forge }, 'repository listing failed')
-          errors.push({ forge, error: describe(error) })
+          errors.push({ forge, error: errorInfo(forgeError(error)) })
           return undefined
         }),
       ),
@@ -298,7 +299,7 @@ export class ForgeService {
           ? 'connected'
           : 'disconnected'
       const base = { forge, cli, cliHost: host }
-      if (!credentials) return { status: { ...base, ok: false, error: 'Aucun jeton' } }
+      if (!credentials) return { status: { ...base, ok: false, error: { code: 'forgeNoToken' } } }
       try {
         const account = await this.readAccount(forge, credentials.token, apiUrl)
         return {
@@ -307,7 +308,12 @@ export class ForgeService {
         }
       } catch (error) {
         return {
-          status: { ...base, source: credentials.source, ok: false, error: describe(error) },
+          status: {
+            ...base,
+            source: credentials.source,
+            ok: false,
+            error: errorInfo(forgeError(error)),
+          },
         }
       }
     }
@@ -494,11 +500,11 @@ export class ForgeService {
       this.log.warn({ err: error, project: projectId, ticket: ticketId }, 'forge API call failed')
       // Nothing to show yet: the reason goes back to the caller as a 4xx.
       if (!previous && !known) {
-        throw error instanceof HttpError ? error : new ForgeError(describe(error))
+        throw forgeError(error)
       }
       next = {
         ...(previous ?? emptyRow(projectId, ticketId, ticket.prUrl!, known!)),
-        error: describe(error),
+        error: JSON.stringify(errorInfo(forgeError(error))),
         checkedAt: new Date().toISOString(),
       }
     }
@@ -647,7 +653,7 @@ function toStatus(row: Row): TicketForgeStatus {
           }
         : undefined,
     checkedAt: row.checkedAt,
-    error: row.error ?? undefined,
+    error: storedError(row.error),
   }
 }
 
@@ -663,16 +669,16 @@ function changed(a: TicketForgeStatus, b: TicketForgeStatus): boolean {
 }
 
 /** Reason of the forge's refusal: name already taken, insufficient rights on the group… */
-function creationError(error: unknown): string {
-  if (error instanceof HttpError) return error.message
+function creationError(error: unknown): HttpError {
+  if (error instanceof HttpError) return error
   const e = error as {
     status?: number
     response?: { data?: { message?: string; errors?: { message?: string }[] } }
     cause?: { description?: unknown; response?: { status?: number } }
   }
   const status = e.status ?? e.cause?.response?.status
-  if (status === 401 || status === 403) return describe(error)
-  if (status === 404) return 'Organisation ou groupe introuvable avec ce jeton (404)'
+  if (status === 401 || status === 403) return forgeError(error)
+  if (status === 404) return new ForgeError('forgeOwnerNotFound')
   const description = e.cause?.description
   const detail =
     e.response?.data?.errors?.find((x) => x.message)?.message ??
@@ -684,16 +690,31 @@ function creationError(error: unknown): string {
             .join(' ; ')
         : undefined) ??
     e.response?.data?.message
-  return `La forge a refusé la création du dépôt : ${detail ?? describe(error)}`
+  return new ForgeError('forgeRepoRefused', { detail: detail ?? forgeError(error).message })
 }
 
-/** Readable error message (the HTTP errors of Octokit and gitbeaker are verbose). */
-function describe(error: unknown): string {
+/** Coded forge failure (the HTTP errors of Octokit and gitbeaker are verbose). */
+function forgeError(error: unknown): HttpError {
+  if (error instanceof HttpError) return error
   const status =
     (error as { status?: number }).status ??
     (error as { cause?: { response?: { status?: number } } }).cause?.response?.status
-  if (status === 401) return 'Jeton refusé par la forge (401)'
-  if (status === 403) return 'Accès refusé : vérifiez les droits du jeton (403)'
-  if (status === 404) return 'PR ou dépôt introuvable avec ce jeton (404)'
-  return (error as Error).message?.split('\n')[0] ?? String(error)
+  if (status === 401) return new ForgeError('forgeTokenRejected')
+  if (status === 403) return new ForgeError('forgeAccessDenied')
+  if (status === 404) return new ForgeError('forgeNotFound')
+  return new ForgeError('forgeFailed', {
+    detail: (error as Error).message?.split('\n')[0] ?? String(error),
+  })
+}
+
+/** Error of a forge row: JSON of its code, or the text older versions stored. */
+function storedError(value: string | null): ErrorInfo | undefined {
+  if (!value) return undefined
+  try {
+    const parsed = ErrorInfo.safeParse(JSON.parse(value))
+    if (parsed.success) return parsed.data
+  } catch {
+    // Text of an older version.
+  }
+  return { code: 'forgeFailed', params: { detail: value } }
 }

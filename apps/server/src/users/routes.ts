@@ -13,7 +13,7 @@ export const userRoutes: FastifyPluginAsyncZod<{ users: UserService }> = async (
       config: { admin: true },
       schema: {
         tags: ['users'],
-        description: 'Utilisateurs (créés à leur première connexion par le SSO).',
+        description: 'Users (created at their first login through the SSO).',
         response: { 200: z.array(UserSummary) },
       },
     },
@@ -27,7 +27,7 @@ export const userRoutes: FastifyPluginAsyncZod<{ users: UserService }> = async (
       schema: {
         tags: ['users'],
         description:
-          'Désactive un utilisateur (connexion refusée, sessions fermées, agents arrêtés) ou le réactive.',
+          'Disables a user (login refused, sessions closed, agents stopped) or enables them again.',
         params: Params,
         body: UpdateUserBody,
         response: { 200: UserSummary, 404: ApiError, 409: ApiError },
@@ -43,7 +43,7 @@ export const userRoutes: FastifyPluginAsyncZod<{ users: UserService }> = async (
       schema: {
         tags: ['users'],
         description:
-          'Supprime un utilisateur et tout ce qui lui appartient : projets et leurs fichiers, réglages, skills, comptes des harnais et des forges.',
+          'Deletes a user and everything they own: projects and their files, settings, skills, harness and forge accounts.',
         params: Params,
         response: { 204: z.null(), 404: ApiError, 409: ApiError },
       },

@@ -5,7 +5,7 @@ import type { Locale } from './locale.js'
 export const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/
 
 /** Column of a project's board, chosen in its workflow. */
-export const ColumnId = z.string().regex(SLUG_PATTERN, 'Identifiant de colonne invalide')
+export const ColumnId = z.string().regex(SLUG_PATTERN, 'columnIdInvalid')
 export type ColumnId = z.infer<typeof ColumnId>
 
 /** Who an MCP server or a skill is given to besides the agent profiles: the chat agent. */
@@ -14,8 +14,8 @@ export const CHAT_ROLE = 'chat'
 /** Agent profile a run plays (`spec`, `dev`, `review`, or one of the library's). */
 export const AgentRole = z
   .string()
-  .regex(SLUG_PATTERN, 'Identifiant de profil invalide')
-  .refine((id) => id !== CHAT_ROLE, 'Identifiant réservé à l’agent de discussion')
+  .regex(SLUG_PATTERN, 'profileIdInvalid')
+  .refine((id) => id !== CHAT_ROLE, 'columnIdReserved')
 export type AgentRole = z.infer<typeof AgentRole>
 
 export const Column = z.object({
@@ -51,14 +51,15 @@ export const Workflow = z
         ctx.addIssue({
           code: 'custom',
           path: ['columns', index, 'id'],
-          message: `Colonne « ${column.id} » en double`,
+          message: 'columnDuplicate',
+          params: { id: column.id },
         })
       }
       ids.add(column.id)
     })
     const exists = (id: string | undefined, path: (string | number)[]) => {
       if (id !== undefined && !ids.has(id)) {
-        ctx.addIssue({ code: 'custom', path, message: `Colonne « ${id} » inconnue` })
+        ctx.addIssue({ code: 'custom', path, message: 'columnUnknown', params: { id } })
       }
     }
     exists(workflow.entry, ['entry'])
@@ -67,7 +68,7 @@ export const Workflow = z
       ctx.addIssue({
         code: 'custom',
         path: ['done'],
-        message: 'La colonne de fin doit être différente de celle d’entrée',
+        message: 'workflowEndIsEntry',
       })
     }
     workflow.columns.forEach((column, index) => {
@@ -77,14 +78,14 @@ export const Workflow = z
         ctx.addIssue({
           code: 'custom',
           path: ['columns', index, 'agent'],
-          message: 'La colonne de fin n’a pas d’agent',
+          message: 'columnEndHasAgent',
         })
       }
       if (column.chat && column.agent && column.autoStart) {
         ctx.addIssue({
           code: 'custom',
           path: ['columns', index, 'chat'],
-          message: 'L’agent de discussion ne dépose pas de ticket là où un agent démarre seul',
+          message: 'chatColumnAutoStart',
         })
       }
     })

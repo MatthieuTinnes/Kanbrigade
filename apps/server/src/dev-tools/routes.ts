@@ -1,14 +1,14 @@
 import { ApiError, DevTool, DevToolId } from '@kanbrigade/shared'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
-import type { DevToolService } from './dev-tool-service.js'
+import type { DevToolService, MiseInUse } from './dev-tool-service.js'
 
 const ToolParams = z.object({ id: DevToolId })
 
 export const devToolRoutes: FastifyPluginAsyncZod<{
   tools: DevToolService
   /** Why mise's tool versions cannot be pruned now: a run or a preview may use them. */
-  miseInUse: () => string | undefined
+  miseInUse: () => MiseInUse | undefined
 }> = async (app, { tools, miseInUse }) => {
   app.get(
     '/dev-tools',
@@ -16,7 +16,7 @@ export const devToolRoutes: FastifyPluginAsyncZod<{
       schema: {
         tags: ['dev-tools'],
         description:
-          'Outils installés à la demande pour que les agents lancent les projets (mise : Node, Python, Java…).',
+          'Tools installed on demand for the agents to run the projects (mise: Node, Python, Java…).',
         response: { 200: z.array(DevTool) },
       },
     },
@@ -40,8 +40,7 @@ export const devToolRoutes: FastifyPluginAsyncZod<{
       config: { admin: true },
       schema: {
         tags: ['dev-tools'],
-        description:
-          'Supprime les versions d’outils installées par mise qu’aucun checkout n’utilise plus.',
+        description: 'Removes the tool versions installed by mise that no checkout uses anymore.',
         response: { 200: DevTool, 409: ApiError },
       },
     },

@@ -228,7 +228,7 @@ describe('agent de discussion', () => {
     const events = await thread(id)
     expect(events.map((e) => e.kind)).toEqual(['user', 'status', 'ticket', 'text'])
     expect(events[2]!.ticket).toMatchObject({ type: 'created', ticketId: 1, undone: false })
-    expect(events[3]!.text).toBe('Ticket #1 créé en Backlog.')
+    expect(events[3]!.text).toBe('Ticket #1 created in Backlog.')
   })
 
   it('garde le processus de l’agent d’un message à l’autre et joint les tickets cités', async () => {
@@ -298,7 +298,7 @@ describe('agent de discussion', () => {
 
     await say(id, 'Merci')
     expect(runner.prompts.at(-1)).toContain("Depuis ton dernier message, l'utilisateur a annulé :")
-    expect(runner.prompts.at(-1)).toContain('la création du ticket #1 « Partage par lien »')
+    expect(runner.prompts.at(-1)).toContain('the creation of the ticket #1 “Partage par lien”')
   })
 
   it('ne déplace pas un ticket hors de Backlog et Prêt', async () => {
@@ -310,7 +310,7 @@ describe('agent de discussion', () => {
     await say(id, `MOVE le ticket #${ticketId}`)
     const last = (await thread(id)).at(-1)!
     expect(last).toMatchObject({ kind: 'error' })
-    expect(last.text).toContain('seul l’utilisateur peut le déplacer')
+    expect(last.text).toContain('only the user can move it')
     expect((await get<Ticket>(`/api/projects/carnet/tickets/${ticketId}`)).status).toBe('dev')
   })
 
@@ -416,8 +416,8 @@ describe('agent de discussion', () => {
     expect(texts.some((t) => /^Code lu \(atelier\) : origin\/main/.test(t))).toBe(true)
     const reply = events.at(-1)!.text
     expect(reply).toContain('- atelier (project: "atelier")')
-    expect(reply).toContain('Ticket #1 créé en Backlog dans atelier.')
-    expect(reply).toContain('Projet « inconnu » introuvable : list_projects donne les identifiants')
+    expect(reply).toContain('Ticket #1 created in Backlog in atelier.')
+    expect(reply).toContain('Project “inconnu” not found: list_projects gives the ids')
 
     const created = events.find((e) => e.ticket?.projectId === 'atelier')!
     expect(created.ticket).toMatchObject({ type: 'created', ticketId: 1 })
@@ -435,7 +435,7 @@ describe('agent de discussion', () => {
     })
     await say(id, 'Et ensuite ?')
     expect(runner.prompts.at(-1)).not.toContain('Projets cités')
-    expect(runner.prompts.at(-1)).toContain('du projet atelier (supprimé)')
+    expect(runner.prompts.at(-1)).toContain('of the project atelier (deleted)')
     expect(runner.opened.at(-1)!.additionalDirectories).toEqual([otherCode])
   })
 
@@ -460,7 +460,7 @@ describe('agent de discussion', () => {
     expect(conversation.linkedProjectIds).not.toContain('voisin')
     const reply = (await thread(id)).at(-1)!.text
     expect(reply).not.toContain('project: "voisin"')
-    expect(reply.match(/Projet « voisin » introuvable/g)).toHaveLength(2)
+    expect(reply.match(/Project “voisin” not found/g)).toHaveLength(2)
     expect((await app.inject({ method: 'GET', url: '/api/projects/voisin' })).statusCode).toBe(404)
     expect((await get<{ id: string }[]>('/api/projects')).map((p) => p.id)).not.toContain('voisin')
     // Neither the list nor the search of every project shows its conversations.
@@ -658,7 +658,7 @@ describe('settings from the chat', () => {
       }),
     )
     expect(created).toMatchObject({ kind: 'text' })
-    expect(created!.text).toContain('Serveur MCP « context7 » ajouté')
+    expect(created!.text).toContain('MCP server “context7” added')
     expect(created!.text).not.toContain(secret)
     const event = await lastSettings()
     expect(event.settings).toMatchObject({ target: 'mcpServer', type: 'created', undone: false })
@@ -715,7 +715,7 @@ describe('settings from the chat', () => {
     )
     expect(created!.kind).toBe('text')
     expect(selfGranted).toMatchObject({ kind: 'error' })
-    expect(selfGranted!.text).toContain('Seul l’utilisateur donne un serveur MCP')
+    expect(selfGranted!.text).toContain('Only the user gives an MCP server')
     expect((await get<{ mcpServers: object }>('/api/projects/labo')).mcpServers).not.toHaveProperty(
       'shell',
     )
@@ -732,7 +732,7 @@ describe('settings from the chat', () => {
       tool('set_project_mcp_servers', { name: 'shell', role: 'chat', enabled: false }),
     )
     expect(changed).toMatchObject({ kind: 'error' })
-    expect(changed!.text).toContain('seul l’utilisateur le modifie')
+    expect(changed!.text).toContain('only the user changes it')
     expect(removed!.kind).toBe('text')
   })
 
@@ -744,14 +744,14 @@ describe('settings from the chat', () => {
       tool('set_project_skills', { name: 'migrations', role: 'chat', enabled: true }),
       tool('get_skill', { name: 'migrations' }),
     )
-    expect(created!.text).toContain('Skill « migrations » créé')
+    expect(created!.text).toContain('Skill “migrations” created')
     expect(enabled!.kind).toBe('text')
     expect(read!.text).toContain('Une migration par changement.')
 
     const [edited] = await run(
       tool('edit_skill', { name: 'migrations', content: content.replace('Une', 'Toujours une') }),
     )
-    expect(edited!.text).toBe('Skill « migrations » modifié.')
+    expect(edited!.text).toBe('Skill “migrations” changed.')
 
     await run(tool('delete_skill', { name: 'migrations' }))
     expect((await app.inject({ method: 'GET', url: '/api/skills/migrations' })).statusCode).toBe(
@@ -778,9 +778,9 @@ describe('settings from the chat', () => {
     )
     expect(created!.kind).toBe('text')
     expect(builtin).toMatchObject({ kind: 'error' })
-    expect(builtin!.text).toContain('Le profil « dev » est intégré')
+    expect(builtin!.text).toContain('The profile “dev” is built in')
     expect(invalid).toMatchObject({ kind: 'error' })
-    expect(invalid!.text).toContain('Pousser une branche demande l’écriture')
+    expect(invalid!.text).toContain('Pushing a branch needs write access')
     const settings = await get<{ agentProfiles: { id: string }[] }>('/api/settings')
     expect(settings.agentProfiles.map((p) => p.id)).toContain('qa')
     expect(settings.agentProfiles.map((p) => p.id)).not.toContain('pusher')
@@ -799,7 +799,7 @@ describe('settings from the chat', () => {
       tool('set_workflow', { workflow: withQa }),
     )
     expect(invalid).toMatchObject({ kind: 'error' })
-    expect(invalid!.text).toContain('La colonne de fin doit être différente de celle d’entrée')
+    expect(invalid!.text).toContain('The end column must differ from the entry column')
     expect(added!.kind).toBe('text')
     const read = await run(tool('get_workflow', {}))
     expect(read[0]!.text).toContain('"label": "QA"')
@@ -807,7 +807,7 @@ describe('settings from the chat', () => {
     // A profile in use stays in the library.
     const [inUse] = await run(tool('delete_agent_profile', { id: 'qa' }))
     expect(inUse).toMatchObject({ kind: 'error' })
-    expect(inUse!.text).toContain('Le profil « qa » sert encore dans le projet labo')
+    expect(inUse!.text).toContain('The profile “qa” is still used in the project labo')
 
     const ticket = (
       await post('/api/projects/labo/tickets', { title: 'Recette', status: 'qa' })
@@ -817,8 +817,8 @@ describe('settings from the chat', () => {
       tool('set_workflow', { template: 'standard', columnMoves: { qa: 'review' } }),
     )
     expect(stranded).toMatchObject({ kind: 'error' })
-    expect(stranded!.text).toContain('La colonne « qa » contient encore des tickets')
-    expect(moved!.text).toContain('1 ticket déplacé')
+    expect(stranded!.text).toContain('The column “qa” still holds tickets')
+    expect(moved!.text).toContain('1 ticket moved')
     expect((await get<Ticket>(`/api/projects/labo/tickets/${ticket.id}`)).status).toBe('review')
     const event = await lastSettings()
     expect(event.settings).toMatchObject({
@@ -833,7 +833,7 @@ describe('settings from the chat', () => {
     expect((await undo(event.id)).statusCode).toBe(409)
 
     await say(id, 'Merci')
-    expect(runner.prompts.at(-1)).toContain('ta modification du workflow du projet labo')
+    expect(runner.prompts.at(-1)).toContain('your change of the workflow of the project labo')
   })
 
   it('reaches neither the instance settings nor another user’s projects', async () => {
@@ -862,8 +862,8 @@ describe('settings from the chat', () => {
       tool('update_settings', { parallelism: 16 }),
     )
     expect(replies.map((r) => r.kind)).toEqual(['error', 'error', 'error'])
-    expect(replies[0]!.text).toContain('Projet « voisin » introuvable')
-    expect(replies[1]!.text).toContain('Projet « voisin » introuvable')
+    expect(replies[0]!.text).toContain('Project “voisin” not found')
+    expect(replies[1]!.text).toContain('Project “voisin” not found')
     expect((await get<{ parallelism: number }>('/api/settings')).parallelism).toBe(
       before.parallelism,
     )

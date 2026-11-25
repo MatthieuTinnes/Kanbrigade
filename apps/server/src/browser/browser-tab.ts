@@ -103,7 +103,7 @@ export class BrowserTab {
   attach(viewer: TabViewer) {
     const previous = this.#viewer
     this.#viewer = viewer
-    if (previous !== viewer) previous?.close('Prévisualisation ouverte dans un autre onglet', true)
+    if (previous !== viewer) previous?.close('Preview opened in another tab', true)
     viewer.send({ type: 'page', page: this.#page })
     for (const entry of this.#console) viewer.send({ type: 'console', ...entry })
   }
@@ -128,7 +128,7 @@ export class BrowserTab {
 
   async close() {
     if (this.#closed) return
-    this.detached('Prévisualisation arrêtée')
+    this.detached('Preview stopped')
     await this.options.onClose()
   }
 
@@ -204,13 +204,16 @@ export class BrowserTab {
     try {
       url = new URL(input.trim(), this.#page.url).href
     } catch {
-      this.#viewer?.send({ type: 'error', message: `Adresse invalide : ${input}` })
+      this.#viewer?.send({
+        type: 'error',
+        error: { code: 'browserAddressInvalid', params: { address: input } },
+      })
       return
     }
     if (!isAllowedRequest(url, this.options.serverPort)) {
       this.#viewer?.send({
         type: 'error',
-        message: `Adresse interdite depuis le navigateur du serveur : ${url}`,
+        error: { code: 'browserAddressForbidden', params: { url } },
       })
       return
     }
@@ -306,7 +309,7 @@ export class BrowserTab {
         if (isAllowedRequest(request.url, this.options.serverPort)) {
           void this.session.send('Fetch.continueRequest', { requestId }).catch(() => {})
         } else {
-          this.#log('warning', `Requête bloquée par Kanbrigade (adresse locale) : ${request.url}`)
+          this.#log('warning', `Request blocked by Kanbrigade (local address): ${request.url}`)
           void this.session
             .send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' })
             .catch(() => {})
@@ -348,7 +351,7 @@ export class BrowserTab {
         return
       }
       case 'Inspector.targetCrashed':
-        this.#log('error', 'La page a planté : rechargez-la')
+        this.#log('error', 'The page crashed: reload it')
         return
       case 'Page.frameNavigated':
         if ((params.frame as { parentId?: string }).parentId) return

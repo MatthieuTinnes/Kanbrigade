@@ -27,7 +27,7 @@ import type { Db } from '../db/client.js'
 import { projects } from '../db/schema.js'
 import type { DevToolService } from '../dev-tools/dev-tool-service.js'
 import type { EventBus } from '../events/event-bus.js'
-import { conflict, HttpError, notFound } from '../lib/http-error.js'
+import { badRequest, conflict, notFound } from '../lib/http-error.js'
 import type { SettingsService } from '../settings/settings-service.js'
 import { FsTicketStore } from '../tickets/fs-ticket-store.js'
 import type { TicketStore } from '../tickets/ticket-store.js'
@@ -95,7 +95,7 @@ export class ProjectService {
 
   get(id: string): Project {
     const row = this.db.select().from(projects).where(eq(projects.id, id)).get()
-    if (!row) throw notFound('Projet')
+    if (!row) throw notFound('projectNotFound')
     return toProject(row)
   }
 
@@ -165,7 +165,7 @@ export class ProjectService {
    */
   availableId(name: string, owner: string = DEFAULT_USER_ID): string {
     const id = slugify(name)
-    if (!ProjectId.safeParse(id).success) throw new HttpError(400, 'Nom de projet invalide')
+    if (!ProjectId.safeParse(id).success) throw badRequest('projectNameInvalid')
     const taken = (candidate: string) =>
       this.db
         .select({ userId: projects.userId })
@@ -179,7 +179,7 @@ export class ProjectService {
         .where(and(eq(projects.id, id), eq(projects.userId, owner)))
         .get()
     ) {
-      throw conflict(`Le projet « ${id} » existe déjà`)
+      throw conflict('projectExists', { id })
     }
     for (let n = 1; ; n++) {
       const candidate = n === 1 ? id : `${id.slice(0, 60)}-${n}`
@@ -222,9 +222,7 @@ export class ProjectService {
     for (const project of this.list(owner)) {
       const missing = workflowRoles(project.workflow).find((role) => !findProfile(profiles, role))
       if (missing) {
-        throw conflict(
-          `Le profil « ${missing} » sert encore dans le projet ${project.name} : retirez-le d’abord de ses colonnes`,
-        )
+        throw conflict('profileStillUsed', { profile: missing, project: project.name })
       }
     }
   }
@@ -238,7 +236,7 @@ export class ProjectService {
     const presets = presetProfiles(settings.language)
     const added = missing.map((role) => {
       const preset = findProfile(presets, role)
-      if (!preset) throw new HttpError(400, `Profil d’agent « ${role} » inconnu`)
+      if (!preset) throw badRequest('agentProfileUnknown', { role })
       return preset
     })
     this.settings.update(owner, { agentProfiles: [...library, ...added] }, { admin: false })
@@ -271,9 +269,7 @@ export class ProjectService {
     return tickets.map((ticket) => {
       const to = moves[ticket.status]
       if (!to || !kept.has(to)) {
-        throw conflict(
-          `La colonne « ${ticket.status} » contient encore des tickets : choisissez où les déplacer`,
-        )
+        throw conflict('columnHasTickets', { column: ticket.status })
       }
       return { id: ticket.id, to }
     })
@@ -327,9 +323,9 @@ export class ProjectService {
    */
   async delete(id: string): Promise<void> {
     const project = this.get(id)
-    if (project.status === 'cloning') throw conflict('Le dépôt est en cours de clonage')
+    if (project.status === 'cloning') throw conflict('projectCloning')
     if (this.#stats?.activeCount(id)) {
-      throw conflict('Des agents tournent sur ce projet : arrêtez-les avant de le supprimer')
+      throw conflict('projectAgentsRunning')
     }
 
     // The runs, questions, reviews and PR tracking follow through cascade.

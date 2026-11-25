@@ -99,7 +99,7 @@ export async function createGithubRepository(
   const params = { name: request.name, description: request.description, auto_init: true }
   const inOrg = request.namespace && request.namespace.toLowerCase() !== login.toLowerCase()
   if (!inOrg && request.visibility === 'internal') {
-    throw new ForgeError('La visibilité « interne » n’existe que dans une organisation GitHub')
+    throw new ForgeError('githubInternalVisibility')
   }
   const { data } = inOrg
     ? await octokit.rest.repos.createInOrg({

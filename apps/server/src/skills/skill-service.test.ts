@@ -69,9 +69,9 @@ describe('parseSkillFile', () => {
     expect(() => parseSkillFile('# Skill')).toThrow(/frontmatter/)
     expect(() => parseSkillFile('---\ndescription: x\n---\n')).toThrow(/name/)
     expect(() => parseSkillFile('---\nname: pdf\n---\n')).toThrow(/description/)
-    expect(() => parseSkillFile(skillMd('Mon_Skill'))).toThrow(/Nom de skill invalide/)
-    expect(() => parseSkillFile(skillMd('a--b'))).toThrow(/Nom de skill invalide/)
-    expect(() => parseSkillFile('---\nname: [unclosed\n---\n')).toThrow(/illisible/)
+    expect(() => parseSkillFile(skillMd('Mon_Skill'))).toThrow(/Invalid skill name/)
+    expect(() => parseSkillFile(skillMd('a--b'))).toThrow(/Invalid skill name/)
+    expect(() => parseSkillFile('---\nname: [unclosed\n---\n')).toThrow(/Unreadable/)
     expect(() => parseSkillFile(skillMd('pdf', 'x'.repeat(1025)))).toThrow(/1024/)
   })
 })
@@ -124,7 +124,7 @@ describe('git', () => {
     expect((await service.scanGit({ url, path: 'skills/pdf' })).skills).toEqual([
       expect.objectContaining({ path: 'skills/pdf', name: 'pdf' }),
     ])
-    await expect(service.scanGit({ url, path: 'absent' })).rejects.toThrow(/introuvable/)
+    await expect(service.scanGit({ url, path: 'absent' })).rejects.toThrow(/not found/)
     await expect(service.scanGit({ url, path: '../..' })).rejects.toMatchObject({
       statusCode: 400,
     })
@@ -199,10 +199,10 @@ describe('zip', () => {
       service.importZip(
         zip({ 'pdf/SKILL.md': strToU8(skillMd('pdf')), '../../evil.txt': strToU8('x') }),
       ),
-    ).rejects.toThrow(/Chemin interdit/)
+    ).rejects.toThrow(/Forbidden path/)
     await expect(
       service.importZip(zip({ '/etc/evil': strToU8('x'), 'SKILL.md': strToU8(skillMd('a')) })),
-    ).rejects.toThrow(/Chemin absolu/)
+    ).rejects.toThrow(/Absolute path/)
     await expect(
       service.importZip(
         zip({
@@ -210,9 +210,9 @@ describe('zip', () => {
           'pdf/link': [strToU8('/etc/passwd'), { os: 3, attrs: 0o120777 << 16 }],
         }),
       ),
-    ).rejects.toThrow(/Lien symbolique/)
+    ).rejects.toThrow(/Symbolic link/)
     await expect(service.importZip(zip({ 'README.md': strToU8('x') }))).rejects.toThrow(
-      /aucun fichier SKILL.md/,
+      /no SKILL.md file/,
     )
     await expect(service.importZip(zip({ 'a/SKILL.md': strToU8('bad') }))).rejects.toThrow(
       /a\/SKILL.md/,

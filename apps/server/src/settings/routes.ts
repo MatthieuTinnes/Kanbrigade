@@ -12,7 +12,7 @@ export const settingsRoutes: FastifyPluginAsyncZod<{ settings: SettingsService }
       schema: {
         tags: ['settings'],
         description:
-          'Réglages de l’utilisateur, complétés par ceux de l’instance (INSTANCE_SETTING_KEYS).',
+          'Settings of the user, completed by those of the instance (INSTANCE_SETTING_KEYS).',
         response: { 200: PublicSettings },
       },
     },
@@ -25,7 +25,7 @@ export const settingsRoutes: FastifyPluginAsyncZod<{ settings: SettingsService }
       schema: {
         tags: ['settings'],
         description:
-          'Enregistre les réglages de l’utilisateur ; ceux de l’instance, réservés aux administrateurs, sont ignorés s’ils sont renvoyés inchangés.',
+          'Saves the settings of the user; those of the instance, reserved for administrators, are ignored when sent back unchanged.',
         body: UpdateSettingsBody,
         response: { 200: PublicSettings, 403: ApiError },
       },

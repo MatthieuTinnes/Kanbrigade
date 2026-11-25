@@ -61,6 +61,12 @@ import {
   type UpdateUserBody,
 } from '@kanbrigade/shared'
 import { z, type ZodType } from 'zod'
+import { errorText } from '@/lib/errors'
+
+/** The API's error in the interface's language: from its code, else its English text. */
+function apiErrorText(body: ApiError): string {
+  return body.code ? errorText({ code: body.code, params: body.params }, body.error) : body.error
+}
 
 class RequestError extends Error {
   constructor(
@@ -81,7 +87,10 @@ async function request<T>(schema: ZodType<T>, path: string, init?: RequestInit):
   if (response.status === 401 && !path.startsWith('/auth/')) window.location.reload()
   if (!response.ok) {
     const body = ApiError.safeParse(await response.json().catch(() => undefined))
-    throw new RequestError(response.status, body.success ? body.data.error : response.statusText)
+    throw new RequestError(
+      response.status,
+      body.success ? apiErrorText(body.data) : response.statusText,
+    )
   }
   return schema.parse(response.status === 204 ? null : await response.json())
 }

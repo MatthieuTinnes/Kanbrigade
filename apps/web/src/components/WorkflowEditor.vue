@@ -19,6 +19,7 @@ import { useSettingsStore } from '@/stores/settings'
 import AppIcon from './AppIcon.vue'
 import BaseDialog from './BaseDialog.vue'
 import WorkflowTemplates from './WorkflowTemplates.vue'
+import { issueText } from '@/lib/errors'
 
 /**
  * Columns of a project's board and the agent each one launches. `savedIds`: columns the
@@ -66,7 +67,7 @@ function dot(role: string | undefined): Record<string, string> {
 /** Errors the server would refuse, in the interface's language when the editor knows them. */
 const issues = computed(() => {
   const result = Workflow.safeParse(workflow.value)
-  return result.success ? [] : [...new Set(result.error.issues.map((i) => i.message))]
+  return result.success ? [] : [...new Set(result.error.issues.map(issueText))]
 })
 
 /** A new column's id: lowercase letters, digits and hyphens, unique. */

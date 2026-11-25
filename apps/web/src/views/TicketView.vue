@@ -46,6 +46,7 @@ import { useQuestionsStore } from '@/stores/questions'
 import { useRunsStore } from '@/stores/runs'
 import { useSettingsStore } from '@/stores/settings'
 import { useTicketsStore } from '@/stores/tickets'
+import { errorText } from '@/lib/errors'
 
 const props = defineProps<{ projectId: string; ticketId: number }>()
 
@@ -540,7 +541,7 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
             </dd>
           </dl>
           <p v-if="forgeStatus?.error" class="error-text small" role="alert">
-            {{ forgeStatus.error }}
+            {{ errorText(forgeStatus.error) }}
           </p>
           <p v-if="forgeError" class="muted small" role="status">{{ forgeError }}</p>
           <div v-if="ticket.prUrl || ticket.branch" class="forge-foot small">
@@ -562,7 +563,7 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
           </div>
           <p class="muted small">{{ $t('ticket.previewHint') }}</p>
           <p v-if="preview?.status === 'error'" class="error-text small" role="alert">
-            {{ preview.error }}
+            {{ preview.error && errorText(preview.error) }}
           </p>
           <p v-if="previewError" class="error-text small" role="alert">{{ previewError }}</p>
           <div class="preview-actions">

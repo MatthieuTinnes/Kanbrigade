@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import type { IncomingHttpHeaders } from 'node:http'
 import { isIP } from 'node:net'
+import { errorBody } from '../lib/http-error.js'
 
 /** Routes whose cross-site use would act for the user: the API and the WebSockets. */
 const GUARDED = /^\/(api|ws)(\/|\?|$)/
@@ -43,7 +44,7 @@ export function registerOriginGuard(app: FastifyInstance) {
       { origin: request.headers.origin, url: request.url },
       'cross-site request refused',
     )
-    return reply.code(403).send({ error: 'Cross-site request refused' })
+    return reply.code(403).send(errorBody('crossSiteRefused'))
   })
 }
 
@@ -83,9 +84,7 @@ export function registerHostGuard(
     const publicUrl = options.publicUrl()
     if (name && URL.canParse(publicUrl) && hostName(new URL(publicUrl).host) === name) return
     request.log.warn({ host: request.headers.host, url: request.url }, 'unknown host refused')
-    return reply.code(403).send({
-      error: `Unknown host ${name ?? ''}: add it to ALLOWED_HOSTS or set it as the public address`,
-    })
+    return reply.code(403).send(errorBody('unknownHost', { host: name ?? '' }))
   })
 }
 

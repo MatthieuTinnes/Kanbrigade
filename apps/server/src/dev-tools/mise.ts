@@ -28,7 +28,7 @@ export function miseInstaller(root: string): DevToolInstaller {
     async install(work) {
       const arch = ARCHES[process.arch]
       if (process.platform !== 'linux' || !arch) {
-        throw new Error('Installation de mise prévue pour Linux (x64 ou arm64) seulement')
+        throw new Error('mise installs on Linux (x64 or arm64) only')
       }
       const file = join(work, 'mise')
       await download(

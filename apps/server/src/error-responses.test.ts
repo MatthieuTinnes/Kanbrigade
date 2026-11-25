@@ -83,12 +83,13 @@ const refresh = () =>
 describe('expected business errors', () => {
   it('answers 422 with the reason when the forge is not configured', async () => {
     connect = async () => {
-      throw new ForgeError('Aucun jeton GitHub : Réglages › Forges et CI, ou `gh auth login`')
+      throw new ForgeError('forgeNoGithubToken')
     }
     const response = await refresh()
     expect(response.statusCode).toBe(422)
     expect(response.json()).toEqual({
-      error: 'Aucun jeton GitHub : Réglages › Forges et CI, ou `gh auth login`',
+      error: 'No GitHub token: Settings › Forges and CI, or `gh auth login`',
+      code: 'forgeNoGithubToken',
     })
   })
 
@@ -98,7 +99,27 @@ describe('expected business errors', () => {
     }
     const response = await refresh()
     expect(response.statusCode).toBe(422)
-    expect(response.json()).toEqual({ error: 'getaddrinfo ENOTFOUND api.github.com' })
+    expect(response.json()).toEqual({
+      error: 'getaddrinfo ENOTFOUND api.github.com',
+      code: 'forgeFailed',
+      params: { detail: 'getaddrinfo ENOTFOUND api.github.com' },
+    })
+  })
+
+  it('answers 400 with the code of a shared schema check', async () => {
+    const response = await app.inject({
+      method: 'PATCH',
+      url: '/api/projects/carnet/tickets/1',
+      payload: { branch: '--upload-pack=touch' },
+    })
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toMatchObject({ code: 'gitArgumentDash' })
+  })
+
+  it('answers 404 with a code for a missing resource', async () => {
+    const response = await app.inject({ method: 'GET', url: '/api/projects/carnet/tickets/99' })
+    expect(response.statusCode).toBe(404)
+    expect(response.json()).toEqual({ error: 'Ticket not found', code: 'ticketNotFound' })
   })
 
   it('answers 422 when the preview is misconfigured', async () => {
@@ -112,6 +133,10 @@ describe('expected business errors', () => {
 
     const response = await app.inject({ method: 'POST', url: preview })
     expect(response.statusCode).toBe(422)
-    expect(response.json()).toEqual({ error: 'Dossier web absent du worktree' })
+    expect(response.json()).toEqual({
+      error: 'Folder web missing from the worktree',
+      code: 'previewRootMissing',
+      params: { root: 'web' },
+    })
   })
 })
