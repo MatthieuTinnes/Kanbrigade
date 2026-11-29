@@ -17,8 +17,6 @@ questions, and merge.
 
 </div>
 
-![The Kanbrigade board: tickets from Backlog to Done, with an agent waiting for an answer in Spec and reviewed tickets in Review](docs/media/board.png)
-
 ## Demo
 
 ![Demo: a ticket goes to Spec, the agent asks a question, writes the spec, the dev agent implements it, the review agent reviews it, then the app of the ticket runs in the preview](docs/media/demo.gif)
