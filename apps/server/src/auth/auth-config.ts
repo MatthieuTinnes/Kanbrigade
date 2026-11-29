@@ -35,7 +35,9 @@ export function readAuthConfig(env: NodeJS.ProcessEnv): AuthConfig {
     (name) => !env[name]?.trim(),
   )
   if (missing.length) {
-    throw new Error(`MULTI_USER is set: ${missing.join(', ')} must be set too (see the README)`)
+    throw new Error(
+      `MULTI_USER is set: ${missing.join(', ')} must be set too (see docs/authentication.md)`,
+    )
   }
   const clientSecret = env.OIDC_CLIENT_SECRET?.trim() ?? ''
   const method =

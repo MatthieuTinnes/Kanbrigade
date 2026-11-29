@@ -242,7 +242,7 @@ const groups = computed<NavGroup[]>(() => {
   <aside class="sidebar" :class="{ collapsed }">
     <nav :aria-label="$t('sidebar.mainNav')" class="inner" @keydown.esc="switcherOpen = false">
       <RouterLink :to="{ name: 'home' }" class="brand" aria-label="Kanbrigade">
-        <span class="logo" aria-hidden="true">K</span>
+        <img class="logo" src="/icon.svg" alt="" />
         <span v-if="!collapsed" class="brand-name" aria-hidden="true">Kanbrigade</span>
       </RouterLink>
 
@@ -413,15 +413,9 @@ const groups = computed<NavGroup[]>(() => {
 }
 .logo {
   flex: 0 0 32px;
+  width: 32px;
   height: 32px;
-  border-radius: 8px;
-  background: var(--accent);
-  color: var(--on-accent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 700;
-  font-size: 16px;
+  display: block;
 }
 .brand-name {
   font-weight: 700;

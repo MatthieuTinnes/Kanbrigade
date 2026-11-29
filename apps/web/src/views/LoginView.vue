@@ -26,7 +26,7 @@ onMounted(() => {
 <template>
   <main class="login">
     <section class="card panel" aria-labelledby="login-title">
-      <span class="logo" aria-hidden="true">K</span>
+      <img class="logo" src="/icon.svg" alt="" />
       <h1 id="login-title">Kanbrigade</h1>
       <p v-if="error.success" class="error-text" role="alert">
         {{ $t(`signIn.errors.${error.data}`) }}
@@ -67,15 +67,9 @@ p {
   color: var(--subtle);
 }
 .logo {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 40px;
   height: 40px;
-  border-radius: var(--radius);
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: 700;
-  font-size: 18px;
 }
 .btn {
   width: 100%;
