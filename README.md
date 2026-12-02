@@ -19,8 +19,8 @@ questions, and merge.
 
 ## Demo
 
-![Demo: a ticket goes to Spec, the agent asks a question, writes the spec, the dev agent implements it, the review agent reviews it, then the app of the ticket runs in the preview](docs/media/demo.gif)
 
+https://github.com/user-attachments/assets/6604377e-349a-45c6-b5a3-ad3b10f98a44
 <!--
   To get an inline video player on GitHub, drag docs/media/demo.mp4 into the README editor on
   github.com: it uploads the file and inserts a https://github.com/user-attachments/assets/… link.
