@@ -34,6 +34,7 @@ const project: Project = {
   workflow: DEFAULT_WORKFLOW,
   defaultAgents: { spec: 'claude', dev: 'claude', review: 'claude' },
   models: DEFAULT_ROLE_MODELS,
+  efforts: {},
   mise: true,
   git: DEFAULT_PROJECT_GIT,
   agentPrompts: DEFAULT_AGENT_PROMPTS,

@@ -1,4 +1,10 @@
-import type { AnswerChatQuestionBody, ChatEvent, Conversation, HarnessId } from '@kanbrigade/shared'
+import type {
+  AnswerChatQuestionBody,
+  ChatEvent,
+  Conversation,
+  Effort,
+  HarnessId,
+} from '@kanbrigade/shared'
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api/client'
@@ -99,10 +105,11 @@ export const useChatStore = defineStore('chat', () => {
     events.value[id] = await api.conversationEvents(id)
   }
 
-  async function create(projectId: string, agent?: HarnessId, model?: string) {
+  async function create(projectId: string, agent?: HarnessId, model?: string, effort?: Effort) {
     const conversation = await api.createConversation(projectId, {
       ...(agent && { agent }),
       ...(model && { model }),
+      ...(effort && { effort }),
     })
     upsert(conversation)
     events.value[conversation.id] = []
@@ -113,6 +120,11 @@ export const useChatStore = defineStore('chat', () => {
   /** Model of the next messages; empty: the harness default. */
   async function setModel(id: string, model: string) {
     upsert(await api.updateConversation(id, { model }))
+  }
+
+  /** Effort of the next messages; empty: the model's default. */
+  async function setEffort(id: string, effort: Effort) {
+    upsert(await api.updateConversation(id, { effort }))
   }
 
   async function rename(id: string, title: string) {
@@ -221,6 +233,7 @@ export const useChatStore = defineStore('chat', () => {
     loadEvents,
     create,
     setModel,
+    setEffort,
     rename,
     setPinned,
     search,

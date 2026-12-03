@@ -10,6 +10,7 @@ import {
   type McpActivations,
   type ProjectGitSettings,
   type ProjectPreview,
+  type RoleEfforts,
   type RoleModels,
   type SkillActivations,
   type SkillSource,
@@ -55,6 +56,8 @@ export const projects = sqliteTable(
     defaultAgents: text('default_agents', { mode: 'json' }).$type<DefaultAgents>().notNull(),
     /** Model of each agent profile, by profile id. */
     models: text('models', { mode: 'json' }).$type<RoleModels>().notNull().default({}),
+    /** Reasoning effort of each agent profile, by profile id. */
+    efforts: text('efforts', { mode: 'json' }).$type<RoleEfforts>().notNull().default({}),
     /** Tool versions of the project through mise. */
     mise: integer('mise', { mode: 'boolean' }).notNull().default(false),
     /** Git identity and conventions of the agents; empty field: the application setting. */
@@ -117,6 +120,8 @@ export const agentRuns = sqliteTable(
     instructions: text('instructions'),
     /** Model requested at launch (empty: the harness's default; null: not recorded). */
     model: text('model'),
+    /** Reasoning effort requested at launch (empty: the model's default; null: not recorded). */
+    effort: text('effort'),
     result: text('result'),
     /** Agent session, to resume a run after a pause or a restart. */
     sessionId: text('session_id'),
@@ -265,6 +270,8 @@ export const conversations = sqliteTable(
     agent: text('agent').$type<HarnessId>().notNull(),
     /** Model asked for (empty: the harness default). */
     model: text('model').notNull().default(''),
+    /** Reasoning effort asked for (empty: the model's default). */
+    effort: text('effort').notNull().default(''),
     status: text('status', { enum: ['idle', 'running', 'waiting_input'] })
       .notNull()
       .default('idle'),

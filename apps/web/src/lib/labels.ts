@@ -1,6 +1,7 @@
 import {
   ACTIVE_RUN_STATUSES,
   BUILTIN_PROFILES,
+  effortFor,
   findColumn,
   findProfile,
   isBuiltinProfile,
@@ -15,9 +16,12 @@ import {
   type ColumnId,
   type CommitFormat,
   type DevToolId,
+  type Effort,
+  type EffortLevel,
   type Harness,
   type HarnessId,
   type HarnessStatus,
+  type Project,
   type PreviewStatus,
   type PreviewType,
   type TicketForgeStatus,
@@ -50,6 +54,22 @@ export function profileOf(role: AgentRole): AgentProfile | undefined {
   return findProfile(library, role) ?? findProfile(presetProfiles(currentLocale()), role)
 }
 
+/**
+ * Effort a run of the profile on this harness takes when none is picked, as the server resolves
+ * it: the project's (if it targets this harness), the profile's (same), then the application's.
+ */
+export function defaultEffort(
+  agent: HarnessId,
+  role: AgentRole | undefined,
+  project?: Pick<Project, 'defaultAgents' | 'efforts'>,
+): Effort {
+  const profile = role ? profileOf(role) : undefined
+  const forProject = role && project?.defaultAgents[role] === agent ? project.efforts[role] : ''
+  const forProfile = (profile?.harness ?? agent) === agent ? profile?.effort : ''
+  const forApp = useSettingsStore().settings?.harnessEfforts[agent]
+  return effortFor(agent, forProject) || effortFor(agent, forProfile) || effortFor(agent, forApp)
+}
+
 /** Name of an agent profile: "Spec", "Security audit"; the id of a profile deleted since. */
 export function roleLabel(role: AgentRole): string {
   return profileOf(role)?.name ?? role
@@ -80,6 +100,21 @@ export function defaultModelText(
   label: (value: string) => string = (value) => value,
 ): string {
   return `${prefix} · ${resolved ? label(resolved) : t('models.harness')}`
+}
+
+/** "Low", "Extra high"… */
+export function effortLabel(level: EffortLevel): string {
+  return t(`efforts.${level}`)
+}
+
+/** A run's effort: its label; empty or absent: the model's default. */
+export function effortText(effort: string | undefined): string {
+  return effort ? t(`efforts.${effort}`) : t('models.modelDefault')
+}
+
+/** Empty option of an effort select, with the effort it resolves to: "Default · High". */
+export function defaultEffortText(prefix: string, resolved: Effort | undefined): string {
+  return `${prefix} · ${resolved ? effortLabel(resolved) : t('models.modelDefault')}`
 }
 
 /**

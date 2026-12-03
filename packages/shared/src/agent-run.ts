@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { AgentRole, ColumnId } from './column.js'
-import { HARNESSES, HarnessId } from './harness.js'
+import { Effort, HARNESSES, HarnessId } from './harness.js'
 import { Ticket, TicketId } from './ticket.js'
 
 /** The agent of a run is the harness that drives it. */
@@ -49,6 +49,8 @@ export const AgentRun = z.object({
   status: AgentRunStatus,
   /** Model requested at launch; empty: the harness's default. Absent for older runs. */
   model: z.string().optional(),
+  /** Reasoning effort requested at launch; empty: the model's default. Absent for older runs. */
+  effort: z.string().optional(),
   /** One-line summary of the result (or of the error). */
   result: z.string().optional(),
   sessionId: z.string().optional(),
@@ -78,6 +80,11 @@ export const StartRunBody = z.object({
   instructions: z.string().optional(),
   /** Model to use; absent or empty: the project's model of the profile, then the profile's, then the application's one. */
   model: ModelName.optional(),
+  /**
+   * Reasoning effort; absent or empty: the project's effort of the profile, then the profile's,
+   * then the application's one.
+   */
+  effort: Effort.optional(),
 })
 export type StartRunBody = z.input<typeof StartRunBody>
 

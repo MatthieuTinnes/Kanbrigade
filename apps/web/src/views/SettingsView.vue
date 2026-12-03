@@ -8,6 +8,7 @@ import {
   Locale,
   LOCALE_LABELS,
   type ForgeTokenStatus,
+  type Effort,
   type HarnessId,
   type PublicSettings,
 } from '@kanbrigade/shared'
@@ -16,6 +17,7 @@ import { computed, onMounted, ref, toRaw, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AgentProfilesEditor from '@/components/AgentProfilesEditor.vue'
 import AppIcon from '@/components/AppIcon.vue'
+import EffortSelect from '@/components/EffortSelect.vue'
 import McpServersFields from '@/components/McpServersFields.vue'
 import PushDevices from '@/components/PushDevices.vue'
 import SkillLibrary from '@/components/SkillLibrary.vue'
@@ -123,6 +125,15 @@ function setModel(id: HarnessId, value: string) {
   if (value) models[id] = value
   else delete models[id]
   form.value.harnessModels = models
+}
+
+function setEffort(id: HarnessId, value: Effort) {
+  if (!form.value) return
+  // Same as the model: no key for the default.
+  const efforts = { ...form.value.harnessEfforts }
+  if (value) efforts[id] = value
+  else delete efforts[id]
+  form.value.harnessEfforts = efforts
 }
 
 async function save() {
@@ -297,37 +308,51 @@ async function logout() {
                 <option disabled>{{ $t('settings.container') }}</option>
               </select>
             </div>
-            <div v-for="id in harnesses.ready" :key="id" class="field">
-              <label :for="`${id}-model`">{{
-                $t('settings.model', { harness: HARNESSES[id].label })
-              }}</label>
-              <!-- Free input when the harness could not give its list. -->
-              <input
-                v-if="store.models && !store.hasModels(id)"
-                :id="`${id}-model`"
-                :value="form.harnessModels[id] ?? ''"
-                class="input mono"
-                :placeholder="$t('settings.defaultLower')"
-                @change="setModel(id, ($event.target as HTMLInputElement).value.trim())"
-              />
-              <select
-                v-else
-                :id="`${id}-model`"
-                :value="form.harnessModels[id] ?? ''"
-                class="input"
-                @change="setModel(id, ($event.target as HTMLSelectElement).value)"
-              >
-                <option value="">{{ $t('runs.defaultModel') }}</option>
-                <option
-                  v-for="model in store.modelOptions(id, form.harnessModels[id] ?? '')"
-                  :key="model.value"
-                  :value="model.value"
-                  :title="model.description"
+            <template v-for="id in harnesses.ready" :key="id">
+              <div class="field">
+                <label :for="`${id}-model`">{{
+                  $t('settings.model', { harness: HARNESSES[id].label })
+                }}</label>
+                <!-- Free input when the harness could not give its list. -->
+                <input
+                  v-if="store.models && !store.hasModels(id)"
+                  :id="`${id}-model`"
+                  :value="form.harnessModels[id] ?? ''"
+                  class="input mono"
+                  :placeholder="$t('settings.defaultLower')"
+                  @change="setModel(id, ($event.target as HTMLInputElement).value.trim())"
+                />
+                <select
+                  v-else
+                  :id="`${id}-model`"
+                  :value="form.harnessModels[id] ?? ''"
+                  class="input"
+                  @change="setModel(id, ($event.target as HTMLSelectElement).value)"
                 >
-                  {{ model.label }}
-                </option>
-              </select>
-            </div>
+                  <option value="">{{ $t('runs.defaultModel') }}</option>
+                  <option
+                    v-for="model in store.modelOptions(id, form.harnessModels[id] ?? '')"
+                    :key="model.value"
+                    :value="model.value"
+                    :title="model.description"
+                  >
+                    {{ model.label }}
+                  </option>
+                </select>
+              </div>
+              <div class="field">
+                <label :for="`${id}-effort`">{{
+                  $t('settings.effort', { harness: HARNESSES[id].label })
+                }}</label>
+                <EffortSelect
+                  :id="`${id}-effort`"
+                  :agent="id"
+                  :model-value="form.harnessEfforts[id] ?? ''"
+                  :default-label="$t('runs.defaultModel')"
+                  @update:model-value="setEffort(id, $event)"
+                />
+              </div>
+            </template>
           </div>
         </section>
 

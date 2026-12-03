@@ -73,7 +73,8 @@ The functional reference of Kanbrigade: what each part of the application does, 
      (running, question, finished, failed). A button offers the next step: “Start the spec agent”,
      “Approve: move to Ready”, “Send back to Dev” (blocking review or failed CI, toward the
      column's `onBlocking`), “Move to …”; during a run, “See the run” (or “Answer”) and “Stop the agent”. Clicking a stage
-     with an agent opens the start panel (agent, model and mode collapsed to the project settings,
+     with an agent opens the start panel (agent, model, effort and mode collapsed to the project
+     settings,
      instructions, or “Only move it”); clicking the current stage restarts its agent; a stage
      without an agent moves the ticket right away, with “Undo”. An agent still running on the
      ticket is stopped first (the panel says so). From a finished spec, clicking Dev approves and
@@ -159,10 +160,11 @@ The functional reference of Kanbrigade: what each part of the application does, 
    platform MCP tools it gets (`get_ticket` and `get_attachment` always; `ask_user`,
    `update_ticket`, `set_pull_request`, `submit_review` as chosen), whether it commits and pushes
    the branch (git conventions in its prompt, forge polling of its columns, APK of Android
-   projects), a default harness and model, and its prompt: its role and its steps. Spec, Dev and
-   Review are built in: they can be changed and reset, not deleted; a profile a project's column
-   still starts cannot be deleted either. Each project sets the harness, the model and the prompt
-   of the profiles of its workflow (Project settings › Agents); an empty prompt falls back to the
+   projects), a default harness, model and reasoning effort, and its prompt: its role and its
+   steps. Spec, Dev and Review are built in: they can be changed and reset, not deleted; a profile
+   a project's column still starts cannot be deleted either. Each project sets the harness, the
+   model, the effort and the prompt of the profiles of its workflow (Project settings › Agents);
+   an empty prompt falls back to the
    profile's, then to the built-in default (shown in grey). Kanbrigade always adds to the system
    prompt the profile's MCP tools, how to ask questions depending on the mode, the language and,
    for the profiles that push, the commit conventions. The prompt is read at start: editing it does
@@ -178,10 +180,21 @@ The functional reference of Kanbrigade: what each part of the application does, 
      asynchronous agent, the ticket moves to its column's `onSuccess`.
 
    When starting from the ticket’s timeline, the panel lets you change the agent, the mode, the
-   model (the harness’s list, or free input if it provides none) and add instructions; without a
-   choice, the model is the project stage’s, then the application’s, then the harness default.
-   The panel shows this default model before the start. The model of each run is shown on its page
-   and in the ticket’s history (“harness default” when none was chosen).
+   model (the harness’s list, or free input if it provides none), the effort and add
+   instructions; without a choice, the model is the project stage’s, then the application’s, then
+   the harness default. The panel shows this default model before the start. The model of each run
+   is shown on its page and in the ticket’s history (“harness default” when none was chosen).
+
+   _Reasoning effort_: how much the model thinks before answering, from `none` to `max` (the
+   levels each harness takes: Claude `low` to `max`, Codex `none` to `xhigh`, OpenCode and Copilot
+   all of them). It is set like the model: per harness in Settings › Harnesses, per profile, per
+   project stage and at the start of a run, each level falling back to the next one, then to the
+   model's default. Claude, Codex and OpenCode get it over ACP (the session option of category
+   `thought_level`), after the model, since the levels on offer depend on it: a level the model
+   does not offer is skipped with a line in the thread. Copilot takes it at launch
+   (`--reasoning-effort`). In synchronous mode it goes on the CLI's command line (Claude
+   `--effort`, Codex `model_reasoning_effort`, Copilot `--reasoning-effort`); OpenCode's TUI takes
+   none. The effort of a run is shown next to its model.
 
 10. **Platform MCP server** (`/mcp/<per-run token>`): `get_ticket`, `get_attachment`,
     `update_ticket`, `ask_user` (asynchronous only), `set_pull_request`, `submit_review`. All
@@ -279,11 +292,12 @@ The functional reference of Kanbrigade: what each part of the application does, 
       button of the input box moves it to another one before the first message. In the side
       panel, the title opens the project's list, recent chats first, with the same search.
       Each chat’s « ⋯ » menu renames it (in place), pins it, copies it as Markdown or deletes it.
-    - _Agent and model_: one button in the input box. A new chat takes the agent and the model of
-      the project’s Spec stage; before the first message, the button switches to another installed
-      harness (tabs, or Tab) and picks the model (the harness’s list, searchable when it is long,
-      or free input if it provides none). The agent is then fixed; the model can change during the
-      chat: the agent restarts and resumes its session with the new model. The agent’s process
+    - _Agent, model and effort_: one button in the input box. A new chat takes the agent, the
+      model and the effort of the project’s Spec stage; before the first message, the button
+      switches to another installed harness (tabs, or Tab) and picks the model (the harness’s
+      list, searchable when it is long, or free input if it provides none) and the effort (← and →).
+      The agent is then fixed; the model and the effort can change during the chat: the agent
+      restarts and resumes its session with them. The agent’s process
       stays open between two messages and stops after 15 minutes without a message; the next
       message resumes its session. Its questions show up in the thread, with their options.
     - _Citing a ticket or a project_: in the input, `#` suggests the project’s tickets, with their

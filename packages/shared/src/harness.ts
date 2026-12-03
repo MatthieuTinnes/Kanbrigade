@@ -78,6 +78,31 @@ export const AgentModel = z.object({
 })
 export type AgentModel = z.infer<typeof AgentModel>
 
+/** Reasoning effort levels, from the lowest to the highest. */
+export const EffortLevel = z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
+export type EffortLevel = z.infer<typeof EffortLevel>
+
+/** An effort setting: a level, or empty to fall back on the next setting (the model's last). */
+export const Effort = z.union([z.literal(''), EffortLevel])
+export type Effort = z.infer<typeof Effort>
+
+/**
+ * Levels each harness takes. Which ones a model offers depends on the model: a level it does not
+ * offer is skipped at launch, with a line in the thread. OpenCode's variants depend on the
+ * provider: it gets them all.
+ */
+export const HARNESS_EFFORTS: Record<HarnessId, readonly EffortLevel[]> = {
+  claude: ['low', 'medium', 'high', 'xhigh', 'max'],
+  codex: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'],
+  opencode: EffortLevel.options,
+  copilot: EffortLevel.options,
+}
+
+/** The effort if the harness takes it; empty otherwise (another harness's setting, say). */
+export function effortFor(agent: HarnessId, effort: Effort | undefined): Effort {
+  return effort && HARNESS_EFFORTS[agent].includes(effort) ? effort : ''
+}
+
 /** Models of the installed harnesses; empty list if the harness could not be queried. */
 export const AgentModels = z.partialRecord(HarnessId, z.array(AgentModel))
 export type AgentModels = z.infer<typeof AgentModels>

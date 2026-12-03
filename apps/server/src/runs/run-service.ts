@@ -2,6 +2,8 @@ import {
   ACTIVE_RUN_STATUSES,
   AGENT_LABELS,
   AnswerQuestionBody,
+  effortFor,
+  type Effort,
   DEFAULT_USER_ID,
   type Settings,
   DEV_TOOLS,
@@ -253,6 +255,7 @@ export class RunService {
         status: 'queued',
         instructions: body.instructions,
         model: body.model?.trim() || this.#model(project, body.role, agent),
+        effort: effortFor(agent, body.effort) || this.#effort(project, body.role, agent),
         mcpToken: secretToken(),
       })
       .run()
@@ -488,6 +491,7 @@ export class RunService {
         mcpUrl: this.#mcpUrl(run.id),
         mcpServers: this.#mcpServers(project, run.role),
         model: run.model ?? this.#model(project, run.role, run.agent),
+        effort: this.#runEffort(project, run) || undefined,
         git,
         locale,
         resumeSessionId: resume ? run.sessionId : undefined,
@@ -722,6 +726,7 @@ export class RunService {
         ),
         prompt,
         model: (run.model ?? this.#model(project, run.role, run.agent)) || undefined,
+        effort: this.#runEffort(project, run) || undefined,
       })
       await this.tmux.start({
         name,
@@ -981,6 +986,24 @@ export class RunService {
     return settings.harnessModels[agent] ?? ''
   }
 
+  /** Same rule as the model, for the reasoning effort; a level the harness lacks is skipped. */
+  #effort(project: Project, role: AgentRole, agent: AgentKind): Effort {
+    const settings = this.#settings(project.id)
+    const profile = findProfile(settings.agentProfiles, role)
+    return (
+      effortFor(agent, project.defaultAgents[role] === agent ? project.efforts[role] : '') ||
+      effortFor(agent, (profile?.harness ?? agent) === agent ? profile?.effort : '') ||
+      effortFor(agent, settings.harnessEfforts[agent])
+    )
+  }
+
+  /** Effort recorded at launch; older runs have none recorded: the current settings. */
+  #runEffort(project: Project, run: AgentRun): Effort {
+    return run.effort === undefined
+      ? this.#effort(project, run.role, run.agent)
+      : effortFor(run.agent, run.effort as Effort)
+  }
+
   /**
    * Settings of the project's owner: their profiles, models, MCP servers, git identity and
    * language drive the project's agents.
@@ -1113,6 +1136,7 @@ function toRun(row: RunRow): AgentRun {
     role: row.role,
     status: row.status,
     model: row.model ?? undefined,
+    effort: row.effort ?? undefined,
     result: row.result ?? undefined,
     sessionId: row.sessionId ?? undefined,
     tmuxSession: row.tmuxSession ?? undefined,

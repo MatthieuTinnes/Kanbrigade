@@ -7,6 +7,7 @@ import {
   workflowRoles,
   type DefaultAgents,
   type RepoVisibility,
+  type RoleEfforts,
   type RoleModels,
   type TicketStoreKind,
   type WorkflowTemplateId,
@@ -48,6 +49,7 @@ const form = reactive({
   /** Harness of each profile; absent: the profile's, else the first installed. */
   defaultAgents: {} as DefaultAgents,
   models: { ...DEFAULT_ROLE_MODELS } as RoleModels,
+  efforts: {} as RoleEfforts,
   mise: false,
   git: { ...DEFAULT_PROJECT_GIT },
   android: false,
@@ -104,7 +106,7 @@ async function create() {
   saving.value = true
   error.value = undefined
   try {
-    const { ticketStore, models, mise, android, git, autoRun } = form
+    const { ticketStore, models, efforts, mise, android, git, autoRun } = form
     // Only the profiles of the chosen workflow.
     const defaultAgents = Object.fromEntries(roles.value.map((role) => [role, harnessOf(role)]))
     const common = {
@@ -112,6 +114,7 @@ async function create() {
       workflow: workflow.value,
       defaultAgents,
       models,
+      efforts,
       mise,
       git,
       android,
@@ -366,6 +369,7 @@ const ctaLabel = computed(() => {
             v-if="roles.length"
             v-model:agents="form.defaultAgents"
             v-model:models="form.models"
+            v-model:efforts="form.efforts"
             id-prefix="new"
             :roles="roles"
           />

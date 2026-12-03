@@ -9,6 +9,35 @@ let reportUsage = false
 let turns = 0
 /** MCP servers of the last `session/new` or `session/resume`. */
 let mcpServers = []
+/** Session options; like Claude's, the efforts on offer depend on the model. */
+let config = { model: 'petit', effort: 'default' }
+const EFFORTS = { grand: ['default', 'low', 'high'] }
+
+const configOptions = () => [
+  {
+    type: 'select',
+    id: 'model',
+    name: 'Modèle',
+    category: 'model',
+    currentValue: config.model,
+    options: [
+      { value: 'petit', name: 'Petit' },
+      { value: 'grand', name: 'Grand' },
+    ],
+  },
+  ...(EFFORTS[config.model]
+    ? [
+        {
+          type: 'select',
+          id: 'effort',
+          name: 'Effort',
+          category: 'thought_level',
+          currentValue: config.effort,
+          options: EFFORTS[config.model].map((value) => ({ value, name: value })),
+        },
+      ]
+    : []),
+]
 
 const say = (client, sessionId, text) =>
   client.notify('session/update', {
@@ -24,31 +53,23 @@ acp
   }))
   .onRequest('session/new', ({ params }) => {
     mcpServers = params.mcpServers
-    return {
-      sessionId: 'fake-session',
-      configOptions: [
-        {
-          type: 'select',
-          id: 'model',
-          name: 'Modèle',
-          category: 'model',
-          currentValue: 'petit',
-          options: [
-            { value: 'petit', name: 'Petit' },
-            { value: 'grand', name: 'Grand' },
-          ],
-        },
-      ],
-    }
+    config = { model: 'petit', effort: 'default' }
+    return { sessionId: 'fake-session', configOptions: configOptions() }
   })
   .onRequest('session/resume', ({ params }) => {
     mcpServers = params.mcpServers
     return {}
   })
-  .onRequest('session/set_config_option', ({ params }) => ({
-    configOptions: [],
-    _meta: { model: params.value },
-  }))
+  .onRequest('session/set_config_option', ({ params }) => {
+    if (params.configId === 'effort' && !EFFORTS[config.model]?.includes(params.value)) {
+      throw new Error(`Unknown effort ${params.value}`)
+    }
+    config =
+      params.configId === 'model'
+        ? { model: params.value, effort: 'default' }
+        : { ...config, effort: params.value }
+    return { configOptions: configOptions() }
+  })
   .onNotification('session/cancel', ({ params }) => {
     cancelled.add(params.sessionId)
     waitCancel?.()
@@ -60,6 +81,10 @@ acp
       await say(client, sessionId, 'Je réfléchis longuement.')
       await new Promise((resolve) => (waitCancel = resolve))
       return { stopReason: 'cancelled' }
+    }
+    if (text.includes('SCENARIO:config')) {
+      await say(client, sessionId, `CONFIG ${config.model} ${config.effort}`)
+      return { stopReason: 'end_turn' }
     }
     if (text.includes('SCENARIO:mcp')) {
       await say(client, sessionId, `MCP ${JSON.stringify(mcpServers)}`)

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { AgentProfiles, BUILTIN_PROFILES } from './agent-profile.js'
 import { DEFAULT_GIT_SETTINGS, GitSettings } from './git.js'
-import { HarnessId } from './harness.js'
+import { Effort, HarnessId } from './harness.js'
 import { DEFAULT_LOCALE, Locale } from './locale.js'
 import { McpServerCatalog } from './mcp-server.js'
 
@@ -23,6 +23,8 @@ export const Settings = z.object({
   maxRunsPerUser: z.number().int().min(0).max(16),
   /** Model of each harness at the application level; absent or empty: the harness's default. */
   harnessModels: z.partialRecord(HarnessId, z.string()),
+  /** Reasoning effort of each harness for the application; absent or empty: the model's default. */
+  harnessEfforts: z.partialRecord(HarnessId, Effort),
   githubToken: z.string(),
   gitlabUrl: z.string(),
   gitlabToken: z.string(),
@@ -64,6 +66,7 @@ export const DEFAULT_SETTINGS: Settings = {
   parallelism: 4,
   maxRunsPerUser: 0,
   harnessModels: {},
+  harnessEfforts: {},
   githubToken: '',
   gitlabUrl: '',
   gitlabToken: '',

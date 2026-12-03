@@ -9,7 +9,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import { setLocale } from '@/i18n'
-import { modelText } from '@/lib/labels'
+import { effortText, modelText } from '@/lib/labels'
 
 export const useSettingsStore = defineStore('settings', () => {
   const settings = ref<PublicSettings>()
@@ -60,9 +60,13 @@ export const useSettingsStore = defineStore('settings', () => {
     return models.value?.[agent]?.find((m) => m.value === value)?.label ?? value
   }
 
-  /** Model of a run, for display: empty or absent (old runs) is the harness default. */
-  function runModelLabel(agent: AgentKind, model: string | undefined): string {
-    return modelText(model, (value) => modelLabel(agent, value))
+  /**
+   * Model of a run, for display: empty or absent (old runs) is the harness default. Followed by
+   * the effort when one was picked.
+   */
+  function runModelLabel(agent: AgentKind, model: string | undefined, effort?: string): string {
+    const text = modelText(model, (value) => modelLabel(agent, value))
+    return effort ? `${text} · ${effortText(effort)}` : text
   }
 
   /** Origin to put in the links opened from the phone (QR code of the APK). */

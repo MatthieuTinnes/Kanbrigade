@@ -37,6 +37,8 @@ export interface ThreadTexts {
   mcpServerSkipped(server: string, transport: string, harness?: string): string
   modelUnsupported(model: string): string
   modelRejected(model: string, error: string): string
+  effortUnsupported(effort: string): string
+  effortRejected(effort: string, error: string): string
   /** `agent`: the run's role, or `chatAgent`. */
   toolRefused(agent: string, tool: string): string
   chatAgent: string
@@ -45,6 +47,7 @@ export interface ThreadTexts {
 
   // Conversations
   model(model: string | undefined): string
+  effort(effort: string | undefined): string
   projectCited(names: string): string
   readsProject(name: string): string
   chatInterrupted: string
@@ -84,12 +87,16 @@ const fr: ThreadTexts = {
     `Serveur MCP ${server} ignoré : ${harness ?? 'ce harnais'} ne gère pas le transport ${transport}`,
   modelUnsupported: (model) => `Ce harnais ne propose pas de choisir le modèle : ${model} ignoré`,
   modelRejected: (model, error) => `Modèle ${model} refusé (${error}) : modèle par défaut`,
+  effortUnsupported: (effort) =>
+    `Ce modèle ne propose pas l’effort ${effort} : effort par défaut du modèle`,
+  effortRejected: (effort, error) => `Effort ${effort} refusé (${error}) : effort par défaut`,
   toolRefused: (agent, tool) => `Refusé à l’agent ${agent} : ${tool}`,
   chatAgent: 'de discussion',
   turnCancelled: 'Tour annulé par le harnais',
   modelRefused: 'Le modèle a refusé de poursuivre',
 
   model: (model) => `Modèle : ${model || 'défaut du harnais'}`,
+  effort: (effort) => `Effort : ${effort || 'défaut du modèle'}`,
   projectCited: (names) => `Projet cité : ${names}. L’agent lit aussi son code et ses tickets.`,
   readsProject: (name) => `L’agent lit aussi le code et les tickets de ${name}`,
   chatInterrupted: 'Réponse interrompue par le redémarrage du serveur',
@@ -131,12 +138,16 @@ const en: ThreadTexts = {
     `MCP server ${server} skipped: ${harness ?? 'this harness'} does not support the ${transport} transport`,
   modelUnsupported: (model) => `This harness does not offer a choice of model: ${model} ignored`,
   modelRejected: (model, error) => `Model ${model} rejected (${error}): default model`,
+  effortUnsupported: (effort) =>
+    `This model does not offer the ${effort} effort: the model's default effort`,
+  effortRejected: (effort, error) => `Effort ${effort} rejected (${error}): default effort`,
   toolRefused: (agent, tool) => `Refused to the ${agent} agent: ${tool}`,
   chatAgent: 'chat',
   turnCancelled: 'Turn cancelled by the harness',
   modelRefused: 'The model refused to continue',
 
   model: (model) => `Model: ${model || 'harness default'}`,
+  effort: (effort) => `Effort: ${effort || 'model default'}`,
   projectCited: (names) => `Project cited: ${names}. The agent also reads its code and tickets.`,
   readsProject: (name) => `The agent also reads the code and tickets of ${name}`,
   chatInterrupted: 'Answer interrupted by the server restart',

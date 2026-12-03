@@ -635,7 +635,7 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
               >
               <span class="history-meta">
                 <span class="mono" :title="$t('models.model')">{{
-                  settings.runModelLabel(run.agent, run.model)
+                  settings.runModelLabel(run.agent, run.model, run.effort)
                 }}</span>
                 · {{ clock(run.startedAt ?? run.createdAt) }} ·
                 {{
