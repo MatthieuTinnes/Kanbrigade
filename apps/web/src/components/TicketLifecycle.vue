@@ -8,6 +8,7 @@ import {
   type AgentRole,
   type AgentRun,
   type ColumnId,
+  type Effort,
   type Project,
   type Review,
   type Ticket,
@@ -21,7 +22,10 @@ import {
   ciFixInstructions,
   profileOf,
   columnTitle,
+  defaultEffort,
+  defaultEffortText,
   defaultModelText,
+  effortLabel,
   failedChecks,
   modeLabel,
   roleLabel,
@@ -32,6 +36,7 @@ import { useHarnessesStore } from '@/stores/harnesses'
 import { useRunsStore } from '@/stores/runs'
 import { useSettingsStore } from '@/stores/settings'
 import AppIcon from './AppIcon.vue'
+import EffortSelect from './EffortSelect.vue'
 
 /**
  * The ticket's steps, the columns of the project's workflow: the single place to move a ticket
@@ -141,6 +146,7 @@ const primaryLabel = computed(() => {
 const target = ref<ColumnId>()
 const agent = ref<AgentKind>('claude')
 const model = ref('')
+const effort = ref<Effort>('')
 const mode = ref<AgentMode>('async')
 const instructions = ref('')
 const moveOnly = ref(false)
@@ -171,10 +177,18 @@ const defaultLabel = computed(() => {
   )
 })
 
+const defaultEffortLabel = computed(() =>
+  defaultEffortText(
+    t('common.default'),
+    defaultEffort(agent.value, targetRole.value, props.project),
+  ),
+)
+
 const optionsSummary = computed(() =>
   [
     AGENT_LABELS[agent.value],
     model.value ? settings.modelLabel(agent.value, model.value) : defaultLabel.value,
+    ...(effort.value ? [effortLabel(effort.value)] : []),
     modeLabel(mode.value),
   ].join(' · '),
 )
@@ -232,6 +246,7 @@ function resetAgent(role: AgentRole) {
   agent.value =
     props.project.defaultAgents[role] ?? profileOf(role)?.harness ?? harnesses.ready[0] ?? 'claude'
   model.value = ''
+  effort.value = ''
   mode.value = 'async'
 }
 
@@ -291,6 +306,7 @@ async function submit() {
       ? {
           agent: agent.value,
           model: model.value || undefined,
+          effort: effort.value || undefined,
           mode: mode.value,
           instructions: instructions.value.trim() || undefined,
         }
@@ -420,7 +436,15 @@ defineExpose({ addInstruction })
         <div v-if="showOptions" class="options">
           <div class="field">
             <label for="lc-agent">{{ $t('models.agent') }}</label>
-            <select id="lc-agent" v-model="agent" class="input" @change="model = ''">
+            <select
+              id="lc-agent"
+              v-model="agent"
+              class="input"
+              @change="
+                model = ''
+                effort = ''
+              "
+            >
               <option v-for="id in harnesses.options(agent)" :key="id" :value="id">
                 {{ AGENT_LABELS[id]
                 }}{{ harnesses.ready.includes(id) ? '' : ` (${$t('models.notInstalled')})` }}
@@ -448,6 +472,15 @@ defineExpose({ addInstruction })
                 {{ option.label }}
               </option>
             </select>
+          </div>
+          <div class="field">
+            <label for="lc-effort">{{ $t('models.effort') }}</label>
+            <EffortSelect
+              id="lc-effort"
+              v-model="effort"
+              :agent="agent"
+              :default-label="defaultEffortLabel"
+            />
           </div>
           <div class="field">
             <label for="lc-mode">{{ $t('startRun.mode') }}</label>

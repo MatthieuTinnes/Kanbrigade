@@ -2,6 +2,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type {
   AgentModel,
+  EffortLevel,
   HarnessId,
   McpServerConfig,
   McpTransport,
@@ -21,6 +22,8 @@ export interface SyncContext {
   systemPrompt: string
   prompt: string
   model?: string
+  /** Reasoning effort; absent: the model's default. */
+  effort?: EffortLevel
   /**
    * Private folder of the session (`TmuxSessions.privateDir`): the MCP servers' headers and
    * variables are secrets, written to a file there rather than on the command line.
@@ -46,8 +49,11 @@ export interface HarnessDefinition {
   packages: string[]
   /** Version of the harness itself, shown in the settings. */
   version: string
-  /** ACP server of the async mode. The model only appears there if it does not go through ACP. */
-  acp(dir: string, options: { model?: string; mcpServers?: string[] }): Launch
+  /**
+   * ACP server of the async mode. The model and the effort only appear there if they do not go
+   * through ACP.
+   */
+  acp(dir: string, options: { model?: string; effort?: EffortLevel; mcpServers?: string[] }): Launch
   /** Interactive CLI: sync mode and login. */
   cli(dir: string): string
   /** CLI arguments to log in to the provider. */
@@ -63,6 +69,8 @@ export interface HarnessDefinition {
   syncTransports: McpTransport[]
   /** The model is picked at launch: the list comes from the CLI, not from ACP. */
   cliModels?(cli: string): Promise<AgentModel[]>
+  /** The reasoning effort is picked at launch (`acp()` takes it), not through ACP. */
+  launchEffort?: boolean
 }
 
 const bin = (dir: string, name: string) => join(dir, 'node_modules', '.bin', name)
@@ -98,6 +106,7 @@ const claude: HarnessDefinition = {
       ctx.systemPrompt,
       ...(ctx.access === 'read' ? ['--permission-mode', 'plan'] : []),
       ...(ctx.model ? ['--model', ctx.model] : []),
+      ...(ctx.effort ? ['--effort', ctx.effort] : []),
       ctx.prompt,
     ],
     files: {
@@ -123,6 +132,7 @@ const codex: HarnessDefinition = {
         ...args,
         ...(ctx.access === 'read' ? ['--sandbox', 'read-only'] : []),
         ...(ctx.model ? ['--model', ctx.model] : []),
+        ...(ctx.effort ? ['-c', `model_reasoning_effort=${JSON.stringify(ctx.effort)}`] : []),
         firstMessage(ctx.systemPrompt, ctx.prompt),
       ],
       env,
@@ -161,6 +171,7 @@ const opencode: HarnessDefinition = {
       firstMessage(ctx.systemPrompt, ctx.prompt),
       ...(ctx.access === 'read' ? ['--agent', 'plan'] : []),
       ...(ctx.model ? ['--model', ctx.model] : []),
+      // The TUI takes no effort (variant): only the async mode sets it, over ACP.
     ],
     env: {
       OPENCODE_CONFIG_CONTENT: JSON.stringify({
@@ -176,10 +187,15 @@ const opencode: HarnessDefinition = {
 const copilot: HarnessDefinition = {
   id: 'copilot',
   ...VERSIONS.copilot,
-  // Copilot does not expose its models over ACP: the model is picked at launch.
-  acp: (dir, { model }) => ({
+  // Copilot does not expose its models nor its efforts over ACP: they are picked at launch.
+  acp: (dir, { model, effort }) => ({
     command: bin(dir, 'copilot'),
-    args: ['--acp', '--stdio', ...(model ? ['--model', model] : [])],
+    args: [
+      '--acp',
+      '--stdio',
+      ...(model ? ['--model', model] : []),
+      ...(effort ? ['--reasoning-effort', effort] : []),
+    ],
   }),
   cli: (dir) => bin(dir, 'copilot'),
   login: ['login'],
@@ -190,6 +206,7 @@ const copilot: HarnessDefinition = {
       `@${join(ctx.dir, 'mcp.json')}`,
       ...(ctx.access === 'read' ? ['--deny-tool', 'write'] : []),
       ...(ctx.model ? ['--model', ctx.model] : []),
+      ...(ctx.effort ? ['--reasoning-effort', ctx.effort] : []),
       '--interactive',
       firstMessage(ctx.systemPrompt, ctx.prompt),
     ],
@@ -200,6 +217,7 @@ const copilot: HarnessDefinition = {
   skillDirs: ['.github/skills', '.claude/skills', '.agents/skills'],
   syncTransports: ['http', 'sse', 'stdio'],
   cliModels: copilotModels,
+  launchEffort: true,
 }
 
 /** MCP servers of a CLI's config file, by name. */

@@ -78,6 +78,7 @@ const project: Project = {
   workflow: DEFAULT_WORKFLOW,
   defaultAgents: { spec: 'claude', dev: 'claude', review: 'codex' },
   models: { spec: '', dev: '', review: '' },
+  efforts: {},
   mise: false,
   git: { userName: '', userEmail: '', commitFormat: '', language: '' },
   agentPrompts: { spec: '', dev: '', review: '' },

@@ -6,7 +6,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import { useNow } from '@/composables/useNow'
 import { useI18n } from 'vue-i18n'
 import { clock, duration, tokenDetails, tokens, usd } from '@/lib/format'
-import { isActive, roleLabel, runStatusLabel } from '@/lib/labels'
+import { effortText, isActive, roleLabel, runStatusLabel } from '@/lib/labels'
 import { useProjectsStore } from '@/stores/projects'
 import { useRunsStore } from '@/stores/runs'
 import { useSettingsStore } from '@/stores/settings'
@@ -153,6 +153,7 @@ function resultText(run: AgentRun): string {
                 <span v-else class="muted">{{
                   run.model === '' ? $t('runs.defaultModel') : '—'
                 }}</span>
+                <span v-if="run.effort" class="muted"> · {{ effortText(run.effort) }}</span>
               </td>
               <td class="nowrap">{{ clock(run.startedAt ?? run.createdAt) }}</td>
               <td class="nowrap">

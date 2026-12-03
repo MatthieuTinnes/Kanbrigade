@@ -10,6 +10,7 @@ import {
   slugify,
   CHAT_ROLE,
   type AgentProfile,
+  type Effort,
   type HarnessId,
 } from '@kanbrigade/shared'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -21,6 +22,7 @@ import { useHarnessesStore } from '@/stores/harnesses'
 import { useProjectsStore } from '@/stores/projects'
 import { useSettingsStore } from '@/stores/settings'
 import AppIcon from './AppIcon.vue'
+import EffortSelect from './EffortSelect.vue'
 
 /**
  * The library of agent profiles: rights on the repository, platform tools and instructions.
@@ -69,6 +71,7 @@ function patch(changes: Partial<AgentProfile>) {
       next.tools = next.tools.filter((tool) => tool !== 'set_pull_request')
     }
     if (next.harness === undefined) delete next.harness
+    if (!next.effort) delete next.effort
     return next
   })
 }
@@ -310,6 +313,7 @@ function setPrompt(value: string) {
                 harness: (($event.target as HTMLSelectElement).value || undefined) as
                   HarnessId | undefined,
                 model: '',
+                effort: undefined,
               })
             "
           >
@@ -346,6 +350,16 @@ function setPrompt(value: string) {
               {{ model.label }}
             </option>
           </select>
+        </div>
+        <div class="field">
+          <label for="profile-effort">{{ $t('models.effort') }}</label>
+          <EffortSelect
+            id="profile-effort"
+            :agent="harness"
+            :model-value="selected.effort ?? ''"
+            :default-label="$t('models.appDefault')"
+            @update:model-value="(effort: Effort) => patch({ effort })"
+          />
         </div>
       </div>
 

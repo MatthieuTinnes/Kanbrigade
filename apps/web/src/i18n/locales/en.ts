@@ -256,11 +256,22 @@ export const en: typeof fr = {
   models: {
     agent: 'Agent',
     model: 'Model',
+    effort: 'Effort',
     harness: 'harness',
     harnessDefault: 'harness default',
+    modelDefault: 'model default',
     appDefault: 'Application default',
     appDefaultLower: 'application default',
     notInstalled: 'not installed',
+  },
+  efforts: {
+    none: 'None',
+    minimal: 'Minimal',
+    low: 'Low',
+    medium: 'Medium',
+    high: 'High',
+    xhigh: 'Extra high',
+    max: 'Max',
   },
   nav: {
     users: 'Users',
@@ -446,6 +457,7 @@ export const en: typeof fr = {
   },
   chat: {
     harnessDefault: 'Harness default',
+    modelDefault: 'Model default',
     projectLabel: 'Project of the conversation',
     projectPicker: 'Project of the conversation: {project}',
     noProject: 'Create a project to chat with its agent.',
@@ -517,8 +529,8 @@ export const en: typeof fr = {
       renameHint: 'Enter to save, Escape to cancel',
     },
     picker: {
-      title: 'Agent and model',
-      label: 'Agent and model: {agent}, {model}',
+      title: 'Agent, model and effort',
+      label: 'Agent, model and effort: {agent}, {model}',
       agentLocked: 'Agent fixed for this conversation',
       agents: 'Agent',
       models: '{agent} models',
@@ -526,6 +538,8 @@ export const en: typeof fr = {
       search: 'Search a model',
       noMatch: 'No model matches.',
       free: 'The harness does not list its models: type an identifier.',
+      effortsNext: 'Effort of the next messages',
+      effortKey: 'effort',
       agentKey: 'agent',
       navigate: 'navigate',
       choose: 'choose',
@@ -562,7 +576,7 @@ export const en: typeof fr = {
     stop: 'Stop the answer',
     sendTitle: 'Send (Enter)',
     send: 'Send',
-    modelBusy: 'Change the model once the answer is over',
+    modelBusy: 'Change the model or the effort once the answer is over',
     deleteTitle: 'Delete the conversation?',
     deleteBody:
       '{title} will be erased. The tickets the agent created or edited stay on the board.',
@@ -1182,6 +1196,7 @@ export const en: typeof fr = {
     worktree: 'One git worktree per ticket',
     container: 'One container per run (soon)',
     model: '{harness} model',
+    effort: '{harness} effort',
     defaultLower: 'default',
     agentsHint:
       'The profiles the projects’ columns start: their rights on the repository, their Kanbrigade tools and their instructions. Kanbrigade always adds the chosen tools, how to ask questions, the language and, for the profiles that push the branch, the commit conventions. Each project can change a profile’s harness, model and prompt.',

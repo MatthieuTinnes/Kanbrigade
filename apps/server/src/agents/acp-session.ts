@@ -2,6 +2,7 @@ import { basename } from 'node:path'
 import type * as acp from '@agentclientprotocol/sdk'
 import type { Usage } from '@agentclientprotocol/sdk/unstable'
 import type {
+  EffortLevel,
   Locale,
   McpServerConfig,
   QuestionOption,
@@ -74,6 +75,8 @@ export interface AcpSessionOptions {
   /** External MCP servers the project enables for this role. */
   mcpServers: McpServerConfig[]
   model?: string
+  /** Reasoning effort; absent: the model's default. */
+  effort?: EffortLevel
   /** ACP session of the agent to resume. */
   resumeSessionId?: string
   /**
@@ -123,6 +126,7 @@ export class AcpSession {
     const thread = new Thread(ctx)
     const launch = definition.acp(dir, {
       model: options.model,
+      effort: options.effort,
       mcpServers: options.mcpServers.map((server) => server.name),
     })
     const env = { ...options.env, ...launch.env }
@@ -176,7 +180,11 @@ export class AcpSession {
       }
       ctx.setSessionId(sessionId)
       if (options.model && !definition.cliModels) {
-        await setModel(agent, ctx, texts, sessionId, configOptions, options.model)
+        configOptions = await setModel(agent, ctx, texts, sessionId, configOptions, options.model)
+      }
+      // After the model: the levels on offer depend on it.
+      if (options.effort && !definition.launchEffort) {
+        await setEffort(agent, ctx, texts, sessionId, configOptions, options.effort)
       }
       signal.throwIfAborted()
       return new AcpSession(agent, sessionId, thread, ctx, texts)
@@ -228,18 +236,55 @@ function tokenUsage(usage: Usage): TokenUsage {
   }
 }
 
-/** Picks the model through the session option of category `model`, if the harness has one. */
+type ConfigOptions = acp.SessionConfigOption[] | null | undefined
+
+/**
+ * Picks the model through the session option of category `model`, if the harness has one.
+ * Returns the session's options after the change.
+ */
 async function setModel(
   agent: AcpProcess,
   ctx: AcpSessionContext,
   texts: ThreadTexts,
   sessionId: string,
-  options: acp.SessionConfigOption[] | null | undefined,
+  options: ConfigOptions,
   model: string,
-) {
+): Promise<ConfigOptions> {
   const option = options?.find((o) => o.category === 'model')
   if (!option) {
     ctx.emit('status', texts.modelUnsupported(model))
+    return options
+  }
+  try {
+    const response = await agent.request(
+      agent.agent.request('session/set_config_option', {
+        sessionId,
+        configId: option.id,
+        value: model,
+      }),
+    )
+    return response.configOptions
+  } catch (error) {
+    ctx.emit('status', texts.modelRejected(model, (error as Error).message))
+    return options
+  }
+}
+
+/**
+ * Picks the reasoning effort through the session option of category `thought_level`, if the
+ * model offers that level.
+ */
+async function setEffort(
+  agent: AcpProcess,
+  ctx: AcpSessionContext,
+  texts: ThreadTexts,
+  sessionId: string,
+  options: ConfigOptions,
+  effort: EffortLevel,
+) {
+  const option = options?.find((o) => o.category === 'thought_level')
+  if (option?.type !== 'select' || !selectValues(option.options).includes(effort)) {
+    ctx.emit('status', texts.effortUnsupported(effort))
     return
   }
   try {
@@ -247,12 +292,16 @@ async function setModel(
       agent.agent.request('session/set_config_option', {
         sessionId,
         configId: option.id,
-        value: model,
+        value: effort,
       }),
     )
   } catch (error) {
-    ctx.emit('status', texts.modelRejected(model, (error as Error).message))
+    ctx.emit('status', texts.effortRejected(effort, (error as Error).message))
   }
+}
+
+function selectValues(options: acp.SessionConfigSelectOptions): string[] {
+  return options.flatMap((o) => ('group' in o ? o.options : [o])).map((o) => o.value)
 }
 
 /** Like `canUseTool`: the platform tools are always allowed, the rest according to the policy. */

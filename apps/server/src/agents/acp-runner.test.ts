@@ -3,6 +3,7 @@ import {
   emptyMcpServer,
   type AgentRole,
   type AgentRun,
+  type EffortLevel,
   type Locale,
   type McpServerConfig,
   type Project,
@@ -48,6 +49,7 @@ function context(
     answers?: string[]
     deferred?: { question: string; answer: string }[]
     model?: string
+    effort?: EffortLevel
     signal?: AbortSignal
     mcpServers?: McpServerConfig[]
     resumeSessionId?: string
@@ -70,6 +72,7 @@ function context(
     mcpUrl: 'http://127.0.0.1:1/mcp/x',
     mcpServers: options.mcpServers ?? [],
     model: options.model,
+    effort: options.effort,
     resumeSessionId: options.resumeSessionId,
     git: DEFAULT_GIT_SETTINGS,
     locale: options.locale ?? 'fr',
@@ -220,6 +223,24 @@ describe('AcpRunner', () => {
     expect(recorded.events).toContainEqual({
       kind: 'status',
       text: 'Serveur MCP sentry ignoré : ce harnais ne gère pas le transport sse',
+      tool: undefined,
+    })
+  })
+
+  it('sets the effort after the model, among the levels of that model', async () => {
+    const [ctx, recorded] = context('spec', 'SCENARIO:config', { model: 'grand', effort: 'high' })
+    await runner.run(ctx)
+    expect(recorded.events.map((e) => e.text)).toContain('CONFIG grand high')
+    expect(recorded.events.filter((e) => e.kind === 'status')).toEqual([])
+  })
+
+  it('skips an effort the model does not offer', async () => {
+    const [ctx, recorded] = context('spec', 'SCENARIO:config', { effort: 'high' })
+    await runner.run(ctx)
+    expect(recorded.events.map((e) => e.text)).toContain('CONFIG petit default')
+    expect(recorded.events).toContainEqual({
+      kind: 'status',
+      text: 'Ce modèle ne propose pas l’effort high : effort par défaut du modèle',
       tool: undefined,
     })
   })

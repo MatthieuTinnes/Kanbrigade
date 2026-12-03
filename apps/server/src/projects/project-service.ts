@@ -139,6 +139,7 @@ export class ProjectService {
         workflow,
         defaultAgents: this.#harnesses(workflow, body.defaultAgents, owner),
         models: body.models,
+        efforts: body.efforts,
         mise: body.mise,
         git: body.git,
         agentPrompts: body.agentPrompts,

@@ -1,4 +1,10 @@
-import { AGENT_LABELS, type HarnessId, type Locale, type McpServerConfig } from '@kanbrigade/shared'
+import {
+  AGENT_LABELS,
+  type EffortLevel,
+  type HarnessId,
+  type Locale,
+  type McpServerConfig,
+} from '@kanbrigade/shared'
 import { AcpSession, isReadOnlyTool, type AcpSessionContext } from '../agents/acp-session.js'
 import { threadTexts } from '../agents/thread-texts.js'
 import type { HarnessService } from '../harnesses/harness-service.js'
@@ -15,6 +21,8 @@ export interface ChatAgentContext extends AcpSessionContext {
   /** External MCP servers the project enables for the chat agent. */
   mcpServers: McpServerConfig[]
   model?: string
+  /** Reasoning effort; absent: the model's default. */
+  effort?: EffortLevel
   /** Session of the agent to resume. */
   resumeSessionId?: string
   /** Language of what the session writes in the thread. */
@@ -54,6 +62,7 @@ export class AcpChatRunner implements ChatRunner {
         mcpUrl: ctx.mcpUrl,
         mcpServers: ctx.mcpServers,
         model: ctx.model,
+        effort: ctx.effort,
         resumeSessionId: ctx.resumeSessionId,
         // Read only: the tools of an external server only if it is trusted.
         allow: (toolCall, server) => (server ? server.trustedReadOnly : isReadOnlyTool(toolCall)),

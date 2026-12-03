@@ -263,11 +263,22 @@ export const fr = {
   models: {
     agent: 'Agent',
     model: 'Modèle',
+    effort: 'Effort',
     harness: 'harnais',
     harnessDefault: 'défaut du harnais',
+    modelDefault: 'défaut du modèle',
     appDefault: 'Défaut de l’application',
     appDefaultLower: 'défaut de l’application',
     notInstalled: 'non installé',
+  },
+  efforts: {
+    none: 'Aucun',
+    minimal: 'Minimal',
+    low: 'Faible',
+    medium: 'Moyen',
+    high: 'Élevé',
+    xhigh: 'Très élevé',
+    max: 'Max',
   },
   nav: {
     users: 'Utilisateurs',
@@ -454,6 +465,7 @@ export const fr = {
   },
   chat: {
     harnessDefault: 'Défaut du harnais',
+    modelDefault: 'Défaut du modèle',
     projectLabel: 'Projet de la discussion',
     projectPicker: 'Projet de la discussion : {project}',
     noProject: 'Créez un projet pour discuter avec son agent.',
@@ -525,8 +537,8 @@ export const fr = {
       renameHint: 'Entrée pour valider, Échap pour annuler',
     },
     picker: {
-      title: 'Agent et modèle',
-      label: 'Agent et modèle : {agent}, {model}',
+      title: 'Agent, modèle et effort',
+      label: 'Agent, modèle et effort : {agent}, {model}',
       agentLocked: 'Agent fixé pour cette discussion',
       agents: 'Agent',
       models: 'Modèles de {agent}',
@@ -534,6 +546,8 @@ export const fr = {
       search: 'Rechercher un modèle',
       noMatch: 'Aucun modèle ne correspond.',
       free: 'Le harnais ne liste pas ses modèles : saisissez un identifiant.',
+      effortsNext: 'Effort des prochains messages',
+      effortKey: 'effort',
       agentKey: 'agent',
       navigate: 'naviguer',
       choose: 'choisir',
@@ -570,7 +584,7 @@ export const fr = {
     stop: 'Arrêter la réponse',
     sendTitle: 'Envoyer (Entrée)',
     send: 'Envoyer',
-    modelBusy: 'Changez de modèle une fois la réponse terminée',
+    modelBusy: 'Changez de modèle ou d’effort une fois la réponse terminée',
     deleteTitle: 'Supprimer la discussion ?',
     deleteBody:
       '{title} sera effacée. Les tickets que l’agent a créés ou modifiés restent sur le tableau.',
@@ -1200,6 +1214,7 @@ export const fr = {
     worktree: 'Un git worktree par ticket',
     container: 'Un conteneur par exécution (bientôt)',
     model: 'Modèle {harness}',
+    effort: 'Effort {harness}',
     defaultLower: 'par défaut',
     agentsHint:
       'Les profils que lancent les colonnes des projets : leurs droits sur le dépôt, leurs outils Kanbrigade et leurs consignes. Kanbrigade ajoute toujours les outils choisis, la manière de poser les questions, la langue et, pour les profils qui poussent la branche, les conventions de commit. Chaque projet peut changer le harnais, le modèle et le prompt d’un profil.',
@@ -1711,6 +1726,7 @@ export const fr = {
     settingChangedSince:
       'Le réglage a changé depuis : annulez d’abord les modifications plus récentes',
     chatModelChangeBusy: 'Changez de modèle une fois que l’agent a fini de répondre',
+    chatEffortChangeBusy: 'Changez d’effort une fois que l’agent a fini de répondre',
     chatAwaitingAnswer: 'L’agent attend la réponse à sa question',
     chatBusy: 'L’agent est encore en train de répondre',
     chatNotAnswering: 'L’agent ne répond pas en ce moment',

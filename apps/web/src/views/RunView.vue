@@ -156,7 +156,7 @@ const readOnlyRole = computed(() =>
       <div class="meta">
         {{ $t('questions.agent', { role: roleName(run.role) }) }} · {{ AGENT_LABELS[run.agent] }} ·
         <span class="mono" :title="$t('models.model')">{{
-          settings.runModelLabel(run.agent, run.model)
+          settings.runModelLabel(run.agent, run.model, run.effort)
         }}</span>
         ·
         {{ modeLabel(run.mode)

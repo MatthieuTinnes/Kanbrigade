@@ -93,6 +93,7 @@ beforeAll(async () => {
       name: 'carnet',
       defaultAgents: { spec: 'claude', dev: 'claude', review: 'claude' },
       models: { spec: '', dev: 'sonnet', review: '' },
+      efforts: { dev: 'high' },
       git: { userName: '', userEmail: 'dev@carnet.fr', commitFormat: '', language: 'français' },
       agentPrompts: { spec: '', dev: 'Custom dev prompt of the project.', review: '' },
       autoRun: true,
@@ -438,6 +439,46 @@ describe('cycle d’une exécution', () => {
       const run = await start(model)
       expect(run.json<AgentRun>().model).toBe('sonnet')
       await stop(run.json<AgentRun>())
+    }
+  })
+
+  it('enregistre l’effort choisi au lancement, sinon celui du projet', async () => {
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets',
+      payload: { title: 'Effort' },
+    })
+    const ticketId = created.json<Ticket>().id
+    const start = (effort?: string) =>
+      app.inject({
+        method: 'POST',
+        url: `/api/projects/carnet/tickets/${ticketId}/runs`,
+        payload: { role: 'dev', effort },
+      })
+    const stop = async (run: AgentRun) => {
+      await app.inject({ method: 'POST', url: `/api/runs/${run.id}/cancel` })
+      await until(
+        () => get<AgentRun>(`/api/runs/${run.id}`),
+        (r) => r.status === 'cancelled',
+      )
+    }
+
+    // Chosen effort: stored on the run and passed to the agent.
+    const chosen = (await start('max')).json<AgentRun>()
+    expect(chosen.effort).toBe('max')
+    const ctx = await until(
+      async () => runner.contexts.find((c) => c.run.id === chosen.id),
+      Boolean,
+    )
+    expect(ctx!.effort).toBe('max')
+    await stop(chosen)
+
+    // An unknown level is refused; one Claude does not take falls back to the project's.
+    expect((await start('extreme')).statusCode).toBe(400)
+    for (const effort of [undefined, '', 'minimal']) {
+      const run = (await start(effort)).json<AgentRun>()
+      expect(run.effort).toBe('high')
+      await stop(run)
     }
   })
 

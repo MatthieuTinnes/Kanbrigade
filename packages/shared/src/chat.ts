@@ -3,6 +3,7 @@ import { AgentProfile } from './agent-profile.js'
 import { AgentKind, AnswerQuestionBody, ModelName, QuestionOption } from './agent-run.js'
 import { ColumnId, Workflow } from './column.js'
 import { McpRole, McpServerConfig } from './mcp-server.js'
+import { Effort } from './harness.js'
 import { DefaultAgents } from './project.js'
 import { SkillSource } from './skill.js'
 import { TicketId } from './ticket.js'
@@ -21,6 +22,8 @@ export const Conversation = z.object({
   agent: AgentKind,
   /** Model asked for; empty: the harness default. */
   model: z.string().optional(),
+  /** Reasoning effort asked for; empty: the model's default. */
+  effort: z.string().optional(),
   status: ConversationStatus,
   /** Other projects cited in the conversation: the agent reads their code and tickets. */
   linkedProjectIds: z.array(z.string()),
@@ -183,6 +186,11 @@ export const CreateConversationBody = z.object({
   agent: AgentKind.optional(),
   /** Model; absent or empty: the project's spec model for this harness, then the application's. */
   model: ModelName.optional(),
+  /**
+   * Reasoning effort; absent or empty: the project's spec effort for this harness, then the
+   * application's.
+   */
+  effort: Effort.optional(),
 })
 export type CreateConversationBody = z.input<typeof CreateConversationBody>
 
@@ -191,6 +199,8 @@ export const ConversationTitle = z.string().trim().min(1).max(120)
 export const UpdateConversationBody = z.object({
   /** Model of the next messages; empty: the harness default. */
   model: ModelName.optional(),
+  /** Reasoning effort of the next messages; empty: the model's default. */
+  effort: Effort.optional(),
   title: ConversationTitle.optional(),
   pinned: z.boolean().optional(),
 })

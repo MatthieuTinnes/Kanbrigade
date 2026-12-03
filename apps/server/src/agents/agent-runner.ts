@@ -1,6 +1,7 @@
 import type {
   AgentKind,
   AgentRun,
+  EffortLevel,
   GitSettings,
   Locale,
   McpServerConfig,
@@ -39,6 +40,8 @@ export interface AgentRunContext {
   /** External MCP servers the project enables for the run's profile. */
   mcpServers: McpServerConfig[]
   model?: string
+  /** Reasoning effort, a level the harness takes; absent: the model's default. */
+  effort?: EffortLevel
   /** Git identity and conventions of the project, completed by the application settings. */
   git: GitSettings
   /** Language of the agent's prompts, read from the settings when the run started. */

@@ -70,7 +70,7 @@ browser, and letting agents from several providers share the work on a kanban bo
 - **Work from anywhere.** Agents, repositories and builds run on your server. Close the tab, they
   keep working, and a push notification tells you when one has a question.
 - **No lock-in.** Claude Code, Codex, OpenCode and GitHub Copilot, with your own subscriptions.
-  Pick a harness and a model per column.
+  Pick a harness, a model and a reasoning effort per column.
 - **Your workflow.** By default Backlog › Spec › Ready › Dev › Review › Done, and a blocking review
   sends the ticket back to Dev. Columns, agents, prompts, MCP servers and skills are yours to set.
 - **Parallel and isolated.** Each ticket gets its own git worktree and branch.

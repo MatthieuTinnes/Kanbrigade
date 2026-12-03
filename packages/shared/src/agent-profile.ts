@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { AgentRole, type Workflow } from './column.js'
-import { HarnessId } from './harness.js'
+import { Effort, HarnessId } from './harness.js'
 import type { Locale } from './locale.js'
 
 /** What an agent may do to the repository: read it, also run commands, or change it. */
@@ -32,6 +32,8 @@ export const AgentProfile = z
     harness: HarnessId.optional(),
     /** Model for its harness; empty: the application's model of the harness. */
     model: z.string(),
+    /** Reasoning effort for its harness; absent or empty: the application's one for the harness. */
+    effort: Effort.optional(),
     /** Role block of the system prompt; empty: the default of a built-in profile. */
     prompt: z.string().max(20_000),
   })

@@ -44,6 +44,7 @@ export class AcpRunner implements AgentRunner {
         mcpUrl: ctx.mcpUrl,
         mcpServers: ctx.mcpServers,
         model: ctx.model,
+        effort: ctx.effort,
         resumeSessionId: ctx.resumeSessionId,
         allow: (toolCall, server) => isAllowed(ctx.access, toolCall, server),
         agentLabel: ctx.run.role,

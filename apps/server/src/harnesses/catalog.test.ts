@@ -164,3 +164,33 @@ describe('sync() MCP servers', () => {
     expect(HARNESS_DEFINITIONS.codex.syncTransports).not.toContain('sse')
   })
 })
+
+describe('reasoning effort', () => {
+  const after = (args: string[], flag: string) => args[args.indexOf(flag) + 1]
+
+  it('goes on the command line of the CLIs that take one', () => {
+    const effort = { ...ctx, effort: 'high' as const }
+    expect(after(HARNESS_DEFINITIONS.claude.sync('claude', effort).args, '--effort')).toBe('high')
+    expect(HARNESS_DEFINITIONS.codex.sync('codex', effort).args).toContain(
+      'model_reasoning_effort="high"',
+    )
+    const copilot = HARNESS_DEFINITIONS.copilot.sync('copilot', effort).args
+    expect(after(copilot, '--reasoning-effort')).toBe('high')
+  })
+
+  it('is left out without one', () => {
+    for (const definition of Object.values(HARNESS_DEFINITIONS)) {
+      expect(definition.sync('cli', ctx).args.join(' ')).not.toMatch(/effort/)
+    }
+  })
+
+  it('is picked at launch by Copilot, over ACP by the others', () => {
+    const { args } = HARNESS_DEFINITIONS.copilot.acp('dir', { effort: 'max' })
+    expect(after(args, '--reasoning-effort')).toBe('max')
+    expect(HARNESS_DEFINITIONS.copilot.launchEffort).toBe(true)
+    for (const id of ['claude', 'codex', 'opencode'] as const) {
+      expect(HARNESS_DEFINITIONS[id].launchEffort, id).toBeUndefined()
+      expect(HARNESS_DEFINITIONS[id].acp('dir', { effort: 'max' }).args, id).not.toContain('max')
+    }
+  })
+})

@@ -99,6 +99,7 @@ export const ERROR_MESSAGES = {
   ticketChangedSince: 'Ticket #{ticket} changed since: undo the more recent changes first',
   settingChangedSince: 'The setting changed since: undo the more recent changes first',
   chatModelChangeBusy: 'Change the model once the agent has finished answering',
+  chatEffortChangeBusy: 'Change the effort once the agent has finished answering',
   chatAwaitingAnswer: 'The agent is waiting for the answer to its question',
   chatBusy: 'The agent is still answering',
   chatNotAnswering: 'The agent is not answering right now',

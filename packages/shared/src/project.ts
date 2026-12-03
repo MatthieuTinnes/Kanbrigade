@@ -3,6 +3,7 @@ import { AgentPrompts, DEFAULT_AGENT_PROMPTS } from './agent-prompts.js'
 import { AgentKind } from './agent-run.js'
 import { ColumnId, DEFAULT_WORKFLOW, Workflow } from './column.js'
 import { DEFAULT_PROJECT_GIT, isGitArgument, ProjectGitSettings } from './git.js'
+import { Effort } from './harness.js'
 import { McpActivations } from './mcp-server.js'
 import { DEFAULT_PROJECT_PREVIEW, ProjectPreview } from './preview.js'
 import { SkillActivations } from './skill.js'
@@ -29,6 +30,13 @@ export type RoleModels = z.infer<typeof RoleModels>
 
 export const DEFAULT_ROLE_MODELS: RoleModels = {}
 
+/**
+ * Reasoning effort of each agent profile in a project, for the project's harness of the profile.
+ * Empty or absent: the profile's effort, then the application's one for the harness.
+ */
+export const RoleEfforts = z.record(z.string(), Effort)
+export type RoleEfforts = z.infer<typeof RoleEfforts>
+
 /** Days a ticket stays in Done before it is archived; 0: never archived automatically. */
 export const ArchiveAfterDays = z.number().int().min(0).max(3650)
 export const DEFAULT_ARCHIVE_AFTER_DAYS = 7
@@ -47,6 +55,7 @@ export const Project = z.object({
   workflow: Workflow,
   defaultAgents: DefaultAgents,
   models: RoleModels,
+  efforts: RoleEfforts,
   /**
    * Installs mise if needed, then the Node, Python, Java… versions the repository requires
    * (`.nvmrc`, `.python-version`, `mise.toml`) before the dev and review agents.
@@ -103,6 +112,7 @@ export const CreateProjectBody = z.object({
   /** Absent profiles: the profile's harness, else the first installed one. */
   defaultAgents: DefaultAgents.default({}),
   models: RoleModels.default(DEFAULT_ROLE_MODELS),
+  efforts: RoleEfforts.default({}),
   mise: z.boolean().default(false),
   git: ProjectGitSettings.default(DEFAULT_PROJECT_GIT),
   agentPrompts: AgentPrompts.default(DEFAULT_AGENT_PROMPTS),
@@ -140,6 +150,7 @@ export const UpdateProjectBody = Project.pick({
   workflow: true,
   defaultAgents: true,
   models: true,
+  efforts: true,
   mise: true,
   git: true,
   agentPrompts: true,

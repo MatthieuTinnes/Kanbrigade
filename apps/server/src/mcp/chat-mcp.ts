@@ -4,6 +4,7 @@ import {
   AgentRole,
   ColumnId,
   DefaultAgents,
+  Effort,
   HarnessId,
   McpKeyValue,
   McpRole,
@@ -196,6 +197,10 @@ const AgentProfileFields = {
   git: z.boolean().optional().describe('Commits and pushes the ticket’s branch (needs write)'),
   harness: HarnessId.optional().describe('Default harness of the profile'),
   model: z.string().optional().describe('Model; empty: the harness’s'),
+  effort: Effort.optional().describe(
+    'Reasoning effort (none, minimal, low, medium, high, xhigh, max; which ones depend on the ' +
+      'harness and the model); empty: the application’s for the harness',
+  ),
   prompt: z.string().optional().describe('Instructions of the role in the system prompt'),
 }
 
@@ -329,7 +334,7 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
     'list_agent_profiles',
     {
       description:
-        'Lists the agent profile library (rights, tools, harness, model, prompt) and the ' +
+        'Lists the agent profile library (rights, tools, harness, model, effort, prompt) and the ' +
         'projects where a column launches each one.',
       inputSchema: {},
     },

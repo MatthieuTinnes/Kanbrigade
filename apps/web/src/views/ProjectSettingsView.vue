@@ -13,6 +13,7 @@ import {
   type SkillActivations,
   type DefaultAgents,
   type ProjectSummary,
+  type RoleEfforts,
   type Workflow,
 } from '@kanbrigade/shared'
 import { computed, onMounted, reactive, ref, toRaw, useTemplateRef, watch } from 'vue'
@@ -88,6 +89,7 @@ const edit = reactive({
   workflow: structuredClone(DEFAULT_WORKFLOW) as Workflow,
   defaultAgents: {} as DefaultAgents,
   models: { ...DEFAULT_ROLE_MODELS },
+  efforts: {} as RoleEfforts,
   mise: false,
   git: { ...DEFAULT_PROJECT_GIT },
   agentPrompts: { ...DEFAULT_AGENT_PROMPTS },
@@ -116,6 +118,7 @@ function reset(p: ProjectSummary) {
     workflow: structuredClone(toRaw(p.workflow)),
     defaultAgents: { ...p.defaultAgents },
     models: { ...p.models },
+    efforts: { ...p.efforts },
     mise: p.mise,
     git: { ...p.git },
     agentPrompts: { ...p.agentPrompts },
@@ -342,6 +345,7 @@ const SECTIONS = computed(() => [
           <StepAgentsFields
             v-model:agents="edit.defaultAgents"
             v-model:models="edit.models"
+            v-model:efforts="edit.efforts"
             id-prefix="edit"
             :roles="roles"
           />

@@ -177,6 +177,7 @@ beforeAll(async () => {
     name: 'carnet',
     defaultAgents: { spec: 'claude', dev: 'claude', review: 'claude' },
     models: { spec: 'opus', dev: '', review: '' },
+    efforts: { spec: 'max' },
     autoRun: false,
   })
   await until(
@@ -201,6 +202,7 @@ describe('agent de discussion', () => {
       projectId: 'carnet',
       agent: 'claude',
       model: 'opus',
+      effort: 'max',
       status: 'idle',
       title: 'Nouvelle discussion',
     })
@@ -364,6 +366,26 @@ describe('agent de discussion', () => {
     expect(runner.prompts.at(-1)).not.toContain('agent de discussion')
   })
 
+  it('change d’effort : l’agent repart sur sa session avec le nouvel effort', async () => {
+    const patch = (effort: string) =>
+      app.inject({ method: 'PATCH', url: `/api/conversations/${id}`, payload: { effort } })
+    expect((await patch('extreme')).statusCode).toBe(400)
+    const closed = runner.closed
+    expect((await patch('low')).json<Conversation>().effort).toBe('low')
+    expect(runner.closed).toBe(closed + 1)
+    expect((await thread(id)).at(-1)).toMatchObject({ kind: 'status', text: 'Effort : low' })
+
+    await say(id, 'Bonjour')
+    expect(runner.opened.at(-1)).toMatchObject({ model: 'sonnet', effort: 'low' })
+
+    // Back to the default: the model's.
+    expect((await patch('')).json<Conversation>().effort).toBeUndefined()
+    expect((await thread(id)).at(-1)).toMatchObject({
+      kind: 'status',
+      text: 'Effort : défaut du modèle',
+    })
+  })
+
   it('crée une discussion avec le modèle choisi', async () => {
     const response = await post('/api/projects/carnet/conversations', { model: 'haiku' })
     const conversation = response.json<Conversation>()
@@ -511,9 +533,10 @@ describe('agent de discussion', () => {
 
   it('supprime la discussion et arrête son agent', async () => {
     expect(await get<Conversation[]>('/api/projects/carnet/conversations')).toHaveLength(1)
+    const closed = runner.closed
     const response = await app.inject({ method: 'DELETE', url: `/api/conversations/${id}` })
     expect(response.statusCode).toBe(204)
-    expect(runner.closed).toBe(3)
+    expect(runner.closed).toBe(closed + 1)
     expect((await app.inject({ method: 'GET', url: `/api/conversations/${id}` })).statusCode).toBe(
       404,
     )

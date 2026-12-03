@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { AGENT_LABELS, parseMentions, type HarnessId } from '@kanbrigade/shared'
+import {
+  AGENT_LABELS,
+  effortFor,
+  parseMentions,
+  type Effort,
+  type HarnessId,
+} from '@kanbrigade/shared'
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppIcon, { type IconName } from './AppIcon.vue'
@@ -13,7 +19,7 @@ import ProjectBadge from './ProjectBadge.vue'
 import ChatProjectPicker from './ChatProjectPicker.vue'
 import { t } from '@/i18n'
 import { usd } from '@/lib/format'
-import { defaultModelText } from '@/lib/labels'
+import { defaultEffortText, defaultModelText } from '@/lib/labels'
 import { projectStyle } from '@/lib/project-color'
 import { useChatStore } from '@/stores/chat'
 import { useHarnessesStore } from '@/stores/harnesses'
@@ -82,9 +88,42 @@ const defaultModelLabel = computed(() => {
   )
 })
 
+/** Effort of the conversation being drafted; empty: the default the server resolves. */
+const draftEffort = ref<Effort>('')
+const effortValue = computed<Effort>(() =>
+  conversation.value ? ((conversation.value.effort ?? '') as Effort) : draftEffort.value,
+)
+/** Same rule as the server: the project's spec effort for this harness, then the application's. */
+const defaultEffortLabel = computed(() => {
+  const harness = currentAgent.value
+  if (conversation.value || !harness) return t('chat.modelDefault')
+  const forSpec = project.value?.defaultAgents.spec === harness ? project.value.efforts.spec : ''
+  return defaultEffortText(
+    t('common.default'),
+    effortFor(harness, forSpec) || effortFor(harness, settings.settings?.harnessEfforts[harness]),
+  )
+})
+
 function chooseAgent(value: HarnessId) {
   agent.value = value
   draftModel.value = ''
+  draftEffort.value = ''
+}
+
+/** Like the model: kept for the creation, then applied to the next messages. */
+async function chooseEffort(value: Effort) {
+  const target = conversation.value
+  if (!target) {
+    draftEffort.value = value
+    return
+  }
+  if (value === (target.effort ?? '')) return
+  error.value = undefined
+  try {
+    await chat.setEffort(target.id, value)
+  } catch (e) {
+    error.value = (e as Error).message
+  }
 }
 
 /** Before the first message, kept for the creation; afterwards, applied to the next messages. */
@@ -315,8 +354,10 @@ async function send() {
         props.projectId,
         agent.value ?? defaultAgent.value,
         draftModel.value,
+        draftEffort.value,
       )
       draftModel.value = ''
+      draftEffort.value = ''
       drafting.value = false
     }
     // `#12` and `@projet` typed in the message, when they exist.
@@ -361,6 +402,7 @@ async function stop() {
 function newConversation() {
   drafting.value = true
   draftModel.value = ''
+  draftEffort.value = ''
   error.value = undefined
   void nextTick(() => input.value?.focus())
 }
@@ -378,6 +420,7 @@ function chooseProject(projectId: string) {
   keepDraft = true
   agent.value = undefined
   draftModel.value = ''
+  draftEffort.value = ''
   contextTicketId.value = undefined
   emit('update:projectId', projectId)
 }
@@ -608,10 +651,13 @@ defineExpose({ newConversation, selectConversation, startRename, conversation })
             :locked="!!conversation"
             :model="modelValue"
             :default-label="defaultModelLabel"
+            :effort="effortValue"
+            :default-effort-label="defaultEffortLabel"
             :disabled="busy || waiting"
             :disabled-reason="$t('chat.modelBusy')"
             @update:agent="chooseAgent"
             @update:model="chooseModel"
+            @update:effort="chooseEffort"
           />
           <span class="spacer"></span>
           <span v-if="variant === 'page' && !showBack" class="keys" aria-hidden="true">

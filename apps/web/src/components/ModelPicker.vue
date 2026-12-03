@@ -1,15 +1,22 @@
 <script setup lang="ts">
-import { AGENT_LABELS, HARNESSES, type HarnessId } from '@kanbrigade/shared'
+import {
+  AGENT_LABELS,
+  HARNESS_EFFORTS,
+  HARNESSES,
+  type Effort,
+  type HarnessId,
+} from '@kanbrigade/shared'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import { useDismiss } from '@/composables/useDismiss'
 import { t } from '@/i18n'
 import { normalize } from '@/lib/conversations'
+import { effortLabel } from '@/lib/labels'
 import { useSettingsStore } from '@/stores/settings'
 
 /**
- * Agent and model of the chat, one button in the composer. The agent is chosen before the first
- * message, then fixed; the model applies to the next messages.
+ * Agent, model and effort of the chat, one button in the composer. The agent is chosen before the
+ * first message, then fixed; the model and the effort apply to the next messages.
  */
 const props = defineProps<{
   id: string
@@ -20,10 +27,17 @@ const props = defineProps<{
   model: string
   /** Label of the empty choice, with the model it resolves to. */
   defaultLabel: string
+  effort: Effort
+  /** Label of the empty effort, with the effort it resolves to. */
+  defaultEffortLabel: string
   disabled?: boolean
   disabledReason?: string
 }>()
-const emit = defineEmits<{ 'update:agent': [agent: HarnessId]; 'update:model': [model: string] }>()
+const emit = defineEmits<{
+  'update:agent': [agent: HarnessId]
+  'update:model': [model: string]
+  'update:effort': [effort: Effort]
+}>()
 
 const settings = useSettingsStore()
 const root = useTemplateRef<HTMLElement>('root')
@@ -55,9 +69,14 @@ const options = computed(() => {
   )
 })
 const switchable = computed(() => !props.locked && props.agents.length > 1)
-const modelText = computed(() =>
-  props.model ? settings.modelLabel(props.agent, props.model) : t('common.default'),
-)
+const modelText = computed(() => {
+  const model = props.model ? settings.modelLabel(props.agent, props.model) : t('common.default')
+  return props.effort ? `${model} · ${effortLabel(props.effort)}` : model
+})
+const effortOptions = computed<{ value: Effort; label: string }[]>(() => [
+  { value: '', label: props.defaultEffortLabel },
+  ...HARNESS_EFFORTS[props.agent].map((level) => ({ value: level, label: effortLabel(level) })),
+])
 
 watch(query, () => (active.value = 0))
 
@@ -89,6 +108,18 @@ function choose(value: string) {
   close(true)
 }
 
+function chooseEffort(value: Effort) {
+  if (value !== props.effort) emit('update:effort', value)
+}
+
+/** ← and →: the previous or next level, without leaving the model list. */
+function stepEffort(step: number) {
+  const options = effortOptions.value
+  const index = options.findIndex((o) => o.value === props.effort)
+  const next = Math.min(options.length - 1, Math.max(0, index + step))
+  chooseEffort(options[next]!.value)
+}
+
 function chooseAgent(agent: HarnessId) {
   if (agent === props.agent) return
   emit('update:agent', agent)
@@ -109,6 +140,13 @@ function onKeydown(event: KeyboardEvent) {
     const index = props.agents.indexOf(props.agent)
     const step = event.shiftKey ? props.agents.length - 1 : 1
     chooseAgent(props.agents[(index + step) % props.agents.length]!)
+    return
+  }
+  // Left and right arrows move the cursor in a text field.
+  const typing = event.target instanceof HTMLInputElement
+  if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !typing) {
+    event.preventDefault()
+    stepEffort(event.key === 'ArrowLeft' ? -1 : 1)
     return
   }
   if (freeModel.value) return
@@ -245,8 +283,25 @@ function applyFree(event: Event) {
         </div>
       </template>
 
+      <div class="popover-section">{{ t('chat.picker.effortsNext') }}</div>
+      <div class="efforts" role="radiogroup" :aria-label="t('chat.picker.effortsNext')">
+        <button
+          v-for="option in effortOptions"
+          :key="option.value"
+          type="button"
+          role="radio"
+          tabindex="-1"
+          class="effort"
+          :aria-checked="option.value === effort"
+          @click="chooseEffort(option.value)"
+        >
+          {{ option.label }}
+        </button>
+      </div>
+
       <div class="popover-footer">
         <span v-if="switchable"><kbd>⇥</kbd> {{ t('chat.picker.agentKey') }}</span>
+        <span><kbd>←</kbd> <kbd>→</kbd> {{ t('chat.picker.effortKey') }}</span>
         <span v-if="!freeModel"><kbd>↑</kbd> <kbd>↓</kbd> {{ t('chat.picker.navigate') }}</span>
         <span><kbd>↵</kbd> {{ t('chat.picker.choose') }}</span>
         <span><kbd>Esc</kbd> {{ t('chat.picker.close') }}</span>
@@ -420,6 +475,30 @@ function applyFree(event: Event) {
 .free .input {
   height: 36px;
   font-size: 13px;
+}
+.efforts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 12px 10px;
+}
+.effort {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.effort:hover {
+  border-color: var(--border-hover);
+  background: var(--surface-subtle);
+}
+.effort[aria-checked='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 500;
 }
 .nothing {
   margin: 12px 10px;

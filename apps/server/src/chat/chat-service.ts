@@ -5,6 +5,8 @@ import {
   columnTitle,
   CreateConversationBody,
   DEFAULT_USER_ID,
+  effortFor,
+  type Effort,
   type Settings,
   enabledMcpServers,
   findColumn,
@@ -259,6 +261,7 @@ export class ChatService {
         title: DEFAULT_TITLE,
         agent,
         model: body.model || this.#model(project, agent),
+        effort: effortFor(agent, body.effort) || this.#effort(project, agent),
         mcpToken: secretToken(),
       })
       .run()
@@ -266,30 +269,33 @@ export class ChatService {
   }
 
   /**
-   * Renames or pins the conversation, or changes the model of the next messages: the agent's
-   * process then stops, and the next message resumes its session with the new model.
+   * Renames or pins the conversation, or changes the model or the effort of the next messages:
+   * the agent's process then stops, and the next message resumes its session with them.
    */
   update(id: string, input: UpdateConversationBody): Conversation {
     const body = UpdateConversationBody.parse(input)
     const conversation = this.get(id)
     const modelChanged = body.model !== undefined && (conversation.model ?? '') !== body.model
-    if (modelChanged && conversation.status !== 'idle') {
-      throw conflict('chatModelChangeBusy')
+    const effort =
+      body.effort === undefined ? undefined : effortFor(conversation.agent, body.effort)
+    const effortChanged = effort !== undefined && (conversation.effort ?? '') !== effort
+    if (conversation.status !== 'idle') {
+      if (modelChanged) throw conflict('chatModelChangeBusy')
+      if (effortChanged) throw conflict('chatEffortChangeBusy')
     }
     const patch: Partial<ConversationRow> = {
       ...(body.title !== undefined && body.title !== conversation.title && { title: body.title }),
       ...(body.pinned !== undefined &&
         body.pinned !== conversation.pinned && { pinned: body.pinned }),
+      ...(modelChanged && { model: body.model }),
+      ...(effortChanged && { effort }),
     }
-    if (!modelChanged && !Object.keys(patch).length) return conversation
-    if (modelChanged) {
-      this.#stop(id)
-      patch.model = body.model
-    }
+    if (!Object.keys(patch).length) return conversation
+    if (modelChanged || effortChanged) this.#stop(id)
     this.#update(id, patch)
-    if (modelChanged) {
-      this.#emit(id, 'status', this.#texts(conversation.projectId).model(body.model))
-    }
+    const texts = this.#texts(conversation.projectId)
+    if (modelChanged) this.#emit(id, 'status', texts.model(body.model))
+    if (effortChanged) this.#emit(id, 'status', texts.effort(effort))
     return this.#publish(id)
   }
 
@@ -659,6 +665,7 @@ export class ChatService {
         'chat',
       ),
       model: row.model || undefined,
+      effort: effortFor(row.agent, row.effort as Effort) || undefined,
       resumeSessionId,
       locale: this.#settings(project.id).language,
       emit: (kind, text, tool) => this.#emitAgent(row.id, kind, text, tool),
@@ -980,6 +987,16 @@ export class ChatService {
     return forRole || this.#settings(project.id).harnessModels[agent] || ''
   }
 
+  /** Same rule as the model, for the reasoning effort. */
+  #effort(project: Project, agent: Conversation['agent']): Effort {
+    const role = chatRole(project)
+    const forRole = role && project.defaultAgents[role] === agent ? project.efforts[role] : ''
+    return (
+      effortFor(agent, forRole) ||
+      effortFor(agent, this.#settings(project.id).harnessEfforts[agent])
+    )
+  }
+
   #toConversation(row: ConversationRow): Conversation {
     return toConversation(row, this.#ticketCounts([row.id]).get(row.id) ?? 0)
   }
@@ -1132,6 +1149,7 @@ function toConversation(row: ConversationRow, ticketCount: number): Conversation
     title: row.title,
     agent: row.agent,
     model: row.model || undefined,
+    effort: row.effort || undefined,
     status: row.status,
     linkedProjectIds: row.linkedProjects,
     pinned: row.pinned,
