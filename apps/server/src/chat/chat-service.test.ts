@@ -204,7 +204,7 @@ describe('agent de discussion', () => {
       model: 'opus',
       effort: 'max',
       status: 'idle',
-      title: 'Nouvelle discussion',
+      title: '',
     })
     id = conversation.id
   })

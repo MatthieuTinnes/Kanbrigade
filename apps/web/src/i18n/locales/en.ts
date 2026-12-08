@@ -1076,7 +1076,8 @@ export const en: typeof fr = {
       ask_user: 'Ask a question and wait for the answer (asynchronous mode).',
       update_ticket: 'Rewrite the ticket’s body: spec, checked criteria.',
       set_pull_request: 'Link the opened PR to the ticket. Needs write access.',
-      submit_review: 'Submit a review; its "blocking" remarks open the send back the column plans.',
+      submit_review:
+        'Submit a review; its “blocking” remarks trigger the send-back set by the column.',
     },
     git: 'Commits and pushes the ticket’s branch',
     gitHint:

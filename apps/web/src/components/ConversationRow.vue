@@ -2,7 +2,7 @@
 import type { Conversation } from '@kanbrigade/shared'
 import { computed } from 'vue'
 import ProjectBadge from './ProjectBadge.vue'
-import { conversationMeta } from '@/lib/conversations'
+import { conversationMeta, conversationTitle } from '@/lib/conversations'
 import { shortDate } from '@/lib/format'
 
 /** Content of a conversation's line in the history: status, title, date, then what it holds. */
@@ -23,7 +23,7 @@ const linked = computed(() => props.conversation.linkedProjectIds.length)
     <span class="status-dot" :class="conversation.status" aria-hidden="true"></span>
     <span class="text">
       <span class="top">
-        <span class="title">{{ conversation.title }}</span>
+        <span class="title">{{ conversationTitle(conversation) }}</span>
         <span class="time">{{ shortDate(conversation.updatedAt) }}</span>
       </span>
       <span class="bottom">

@@ -1,6 +1,7 @@
 import {
   chatColumns,
   columnTitle,
+  DEFAULT_GIT_LANGUAGE,
   findColumn,
   ticketBranch,
   type AgentMode,
@@ -22,8 +23,9 @@ const TEXTS: Record<Locale, PromptTexts> = { fr, en }
 export type PromptProfile = Pick<AgentProfile, 'id' | 'access' | 'tools' | 'git'>
 
 /** Format and language of the commits and of the pull request, for the agents that push. */
-function gitConventions(texts: PromptTexts, git: GitSettings): string {
-  return texts.gitConventions(texts.commitFormats[git.commitFormat], git.language)
+function gitConventions(texts: PromptTexts, git: GitSettings, locale: Locale): string {
+  const language = git.language || DEFAULT_GIT_LANGUAGE[locale]
+  return texts.gitConventions(texts.commitFormats[git.commitFormat], language)
 }
 
 /** Platform tools the agent gets: `ask_user` only in async mode, where the platform asks. */
@@ -48,7 +50,7 @@ export function systemPrompt(
     .join(locale === 'fr' ? ' ;\n' : ';\n')
   const parts = [texts.common(tools, texts.questions[mode])]
   if (rolePrompt.trim()) parts.push(rolePrompt)
-  if (profile.git) parts.push(gitConventions(texts, git))
+  if (profile.git) parts.push(gitConventions(texts, git, locale))
   return parts.join('\n\n')
 }
 

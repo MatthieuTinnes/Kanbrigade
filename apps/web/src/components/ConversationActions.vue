@@ -5,7 +5,7 @@ import AppIcon from './AppIcon.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import { useDismiss } from '@/composables/useDismiss'
 import { t } from '@/i18n'
-import { conversationMarkdown } from '@/lib/conversations'
+import { conversationMarkdown, conversationTitle } from '@/lib/conversations'
 import { useChatStore } from '@/stores/chat'
 
 /** « ⋯ » menu of a conversation: rename, pin, copy as Markdown, delete. */
@@ -143,7 +143,7 @@ function askDelete() {
     >
       <i18n-t keypath="chat.deleteBody" tag="p" scope="global">
         <template #title>
-          <strong>{{ conversation.title }}</strong>
+          <strong>{{ conversationTitle(conversation) }}</strong>
         </template>
       </i18n-t>
     </ConfirmDialog>
