@@ -2,10 +2,13 @@ import type { AgentQuestion, AnswerQuestionBody } from '@kanbrigade/shared'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api } from '@/api/client'
+import { Freshness } from '@/lib/freshness'
 
 export const useQuestionsStore = defineStore('questions', () => {
   /** Unanswered questions, from oldest to newest. */
   const pending = ref<AgentQuestion[]>([])
+  /** A list fetched before an `agent.question` or `question.answered` event must not undo it. */
+  const freshness = new Freshness()
 
   const count = computed(() => pending.value.length)
 
@@ -18,7 +21,9 @@ export const useQuestionsStore = defineStore('questions', () => {
   }
 
   async function load() {
-    pending.value = await api.pendingQuestions()
+    const mark = freshness.mark()
+    const list = await api.pendingQuestions()
+    pending.value = freshness.merge(pending.value, list, (q) => q.id, mark)
   }
 
   async function answer(id: string, body: AnswerQuestionBody) {
@@ -28,10 +33,12 @@ export const useQuestionsStore = defineStore('questions', () => {
   }
 
   function add(question: AgentQuestion) {
+    freshness.touch(question.id)
     if (!pending.value.some((q) => q.id === question.id)) pending.value.push(question)
   }
 
   function resolve(question: AgentQuestion) {
+    freshness.touch(question.id)
     pending.value = pending.value.filter((q) => q.id !== question.id)
   }
 

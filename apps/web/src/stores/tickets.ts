@@ -10,6 +10,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api } from '@/api/client'
 import { t } from '@/i18n'
+import { Freshness } from '@/lib/freshness'
 import { attachmentError, replaceAttachmentLinks } from '@/lib/attachments'
 import { useProjectsStore } from './projects'
 
@@ -27,6 +28,8 @@ export interface PendingAttachment {
   previewUrl: string
 }
 
+const ticketKey = (projectId: string, id: number) => `${projectId}:${id}`
+
 export const useTicketsStore = defineStore('tickets', () => {
   /** Tickets per project. */
   const byProject = ref<Record<string, Ticket[]>>({})
@@ -34,6 +37,8 @@ export const useTicketsStore = defineStore('tickets', () => {
   const draft = ref<TicketDraft>()
   /** Error of a creation that went only partway, shown on the ticket page it lands on. */
   const creationError = ref<{ projectId: string; id: number; message: string }>()
+  /** A response computed before a `ticket.*` event must not bring back the older state. */
+  const freshness = new Freshness()
 
   function list(projectId: string): Ticket[] {
     return byProject.value[projectId] ?? []
@@ -70,32 +75,47 @@ export const useTicketsStore = defineStore('tickets', () => {
       .sort((a, b) => b.archivedAt!.localeCompare(a.archivedAt!))
   }
 
+  /**
+   * Sends a request about a ticket and applies the ticket it returns, unless an event changed it
+   * in the meantime.
+   */
+  function request(projectId: string, send: () => Promise<Ticket>) {
+    return freshness.request(
+      send,
+      (ticket) => ticketKey(projectId, ticket.id),
+      (ticket) => set(projectId, ticket),
+    )
+  }
+
   async function archive(projectId: string, id: number) {
-    upsert(projectId, await api.archiveTicket(projectId, id))
+    await request(projectId, () => api.archiveTicket(projectId, id))
   }
 
   async function unarchive(projectId: string, id: number) {
-    upsert(projectId, await api.unarchiveTicket(projectId, id))
+    await request(projectId, () => api.unarchiveTicket(projectId, id))
   }
 
   async function load(projectId: string) {
-    byProject.value[projectId] = await api.listTickets(projectId)
+    const mark = freshness.mark()
+    const fetched = await api.listTickets(projectId)
+    byProject.value[projectId] = freshness.merge(
+      list(projectId),
+      fetched,
+      (ticket) => ticketKey(projectId, ticket.id),
+      mark,
+    )
   }
 
   async function loadOne(projectId: string, id: number) {
-    upsert(projectId, await api.getTicket(projectId, id))
+    await request(projectId, () => api.getTicket(projectId, id))
   }
 
-  async function create(projectId: string, body: CreateTicketBody) {
-    const ticket = await api.createTicket(projectId, body)
-    upsert(projectId, ticket)
-    return ticket
+  function create(projectId: string, body: CreateTicketBody) {
+    return request(projectId, () => api.createTicket(projectId, body))
   }
 
-  async function update(projectId: string, id: number, patch: UpdateTicketBody) {
-    const ticket = await api.updateTicket(projectId, id, patch)
-    upsert(projectId, ticket)
-    return ticket
+  function update(projectId: string, id: number, patch: UpdateTicketBody) {
+    return request(projectId, () => api.updateTicket(projectId, id, patch))
   }
 
   /** Moves a ticket to a column, at the given index. */
@@ -201,6 +221,11 @@ export const useTicketsStore = defineStore('tickets', () => {
   }
 
   function upsert(projectId: string, ticket: Ticket) {
+    freshness.touch(ticketKey(projectId, ticket.id))
+    set(projectId, ticket)
+  }
+
+  function set(projectId: string, ticket: Ticket) {
     const tickets = (byProject.value[projectId] ??= [])
     const index = tickets.findIndex((t) => t.id === ticket.id)
     if (index === -1) tickets.push(ticket)
@@ -208,6 +233,7 @@ export const useTicketsStore = defineStore('tickets', () => {
   }
 
   function remove(projectId: string, id: number) {
+    freshness.touch(ticketKey(projectId, id))
     byProject.value[projectId] = list(projectId).filter((t) => t.id !== id)
   }
 
