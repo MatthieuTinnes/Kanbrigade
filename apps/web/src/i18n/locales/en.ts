@@ -1482,6 +1482,7 @@ export const en: typeof fr = {
     copyDiagnostic: 'Copy diagnostics',
     copied: 'Diagnostics copied',
     loadError: 'Could not load the system status: {error}',
+    scanError: 'Could not measure the disk: {error}',
     volume: {
       data: 'Data volume',
       tools: 'Tools volume',

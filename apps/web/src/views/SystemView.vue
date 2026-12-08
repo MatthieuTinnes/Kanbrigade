@@ -33,6 +33,8 @@ const auth = useAuthStore()
 const now = useNow()
 const report = ref<SystemReport>()
 const error = ref<string>()
+/** Failure of the last scan: kept until a scan succeeds, `load()` does not clear it. */
+const scanError = ref<string>()
 const scanning = ref(false)
 const copied = ref(false)
 const notice = ref<string>()
@@ -50,8 +52,9 @@ async function rescan() {
   scanning.value = true
   try {
     await api.scanSystem()
+    scanError.value = undefined
   } catch (e) {
-    error.value = t('system.loadError', { error: (e as Error).message })
+    scanError.value = t('system.scanError', { error: (e as Error).message })
   } finally {
     scanning.value = false
   }
@@ -429,6 +432,7 @@ const facts = computed(() => {
         </button>
       </div>
       <p v-if="error" class="error-text" role="alert">{{ error }}</p>
+      <p v-if="scanError" class="error-text" role="alert">{{ scanError }}</p>
       <p v-if="notice" class="ok-text" role="status">{{ notice }}</p>
     </header>
 

@@ -6,6 +6,7 @@ import {
   DEFAULT_USER_ID,
   StorageCategoryId,
   type DiskVolume,
+  type Project,
   type ProjectUsage,
   type ServerInfo,
   type StorageCategory,
@@ -155,7 +156,7 @@ export class SystemService {
     const projects: ProjectUsage[] = []
     for (const project of this.deps.projects.list()) {
       const userId = this.deps.projects.ownerOf(project.id) ?? DEFAULT_USER_ID
-      projects.push(await this.#projectUsage(project.id, project.name, userId, sizes))
+      projects.push(await this.#projectUsage(project, userId, sizes))
     }
     projects.sort((a, b) => b.totalBytes - a.totalBytes)
     const users = this.#userUsage(projects)
@@ -207,27 +208,32 @@ export class SystemService {
     return new Map(this.deps.users.list().map((u) => [u.id, u.name || u.login || u.id]))
   }
 
+  /**
+   * Folder sizes of the project, and the state of each ticket worktree. Without its tickets (a
+   * project still cloning or whose clone failed, or tickets that cannot be read), the worktrees
+   * cannot be told apart: only the sizes are reported, and nothing is counted as reclaimable.
+   */
   async #projectUsage(
-    projectId: string,
-    name: string,
+    project: Pick<Project, 'id' | 'name' | 'status'>,
     userId: string,
     sizes: Map<string, number>,
   ): Promise<ProjectUsage> {
-    const tickets = new Map<number, Ticket>(
-      (await this.deps.tickets.list(projectId).catch(() => [])).map((t) => [t.id, t]),
-    )
+    const { id: projectId, name } = project
+    const tickets = await this.#tickets(project)
     const worktrees: WorktreeUsage[] = []
     const chatBytes = sizes.get(`worktrees/${projectId}/.chat`)
     if (chatBytes) worktrees.push({ name: '.chat', bytes: chatBytes, state: 'chat' })
 
     let reclaimableBytes = 0
-    for (const worktree of await this.deps.workspaces.ticketWorktrees(projectId)) {
+    // Without its tickets the worktrees cannot be told apart.
+    const ticketWorktrees = tickets ? await this.deps.workspaces.ticketWorktrees(projectId) : []
+    for (const worktree of ticketWorktrees) {
       const folder = worktree.dir.split(/[\\/]/).pop()!
       const bytes = sizes.get(`worktrees/${projectId}/${folder}`) ?? 0
       const usage = await this.#worktreeUsage(
         projectId,
         worktree.dir,
-        tickets.get(worktree.ticketId),
+        tickets?.get(worktree.ticketId),
       )
       worktrees.push({ name: folder, bytes, ticketId: worktree.ticketId, ...usage })
       if (usage.state === 'done' || usage.state === 'orphan') {
@@ -252,6 +258,19 @@ export class SystemService {
       totalBytes: repoBytes + worktreeBytes + previewBytes + apkBytes,
       reclaimableBytes,
       worktrees,
+    }
+  }
+
+  /** The project's tickets by id, `undefined` when they cannot be read. */
+  async #tickets(
+    project: Pick<Project, 'id' | 'status'>,
+  ): Promise<Map<number, Ticket> | undefined> {
+    if (project.status !== 'ready') return undefined
+    try {
+      return new Map((await this.deps.tickets.list(project.id)).map((t) => [t.id, t]))
+    } catch (error) {
+      this.deps.log.warn({ err: error, project: project.id }, 'tickets not read for the scan')
+      return undefined
     }
   }
 
