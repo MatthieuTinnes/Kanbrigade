@@ -5,7 +5,16 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/drizzle/**', '**/node_modules/**', '**/data/**'] },
+  {
+    ignores: [
+      '**/dist/**',
+      '**/drizzle/**',
+      '**/node_modules/**',
+      '**/data/**',
+      '**/playwright-report/**',
+      '**/test-results/**',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...vue.configs['flat/recommended'],
@@ -18,7 +27,7 @@ export default tseslint.config(
     languageOptions: { globals: globals.browser },
   },
   {
-    files: ['apps/server/**', 'packages/**', '*.config.*'],
+    files: ['apps/server/**', 'packages/**', 'e2e/**', '*.config.*'],
     languageOptions: { globals: globals.node },
   },
   prettier,

@@ -12,6 +12,7 @@
     "build": "pnpm --recursive build",
     "typecheck": "pnpm --recursive typecheck",
     "test": "pnpm --recursive test",
+    "test:e2e": "pnpm --filter @kanbrigade/web build && pnpm --filter @kanbrigade/e2e test:e2e",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

@@ -22,6 +22,7 @@ pnpm dev                 # web on :5173 (Vite), API on :3000 (tsx watch)
 pnpm build
 pnpm typecheck           # tsc + vue-tsc
 pnpm test                # Vitest in every package
+pnpm test:e2e            # Playwright scenarios (e2e/, see docs/development.md)
 pnpm lint                # ESLint
 pnpm format              # Prettier (format:check in check mode)
 pnpm knip                # unused files, exports and dependencies
@@ -36,7 +37,8 @@ pnpm --filter @kanbrigade/server exec vitest run src/runs/run-service.test.ts
 pnpm --filter @kanbrigade/server exec vitest run -t "test name"
 ```
 
-CI (`.github/workflows/publish.yml`) runs `lint`, `format:check`, `knip`, `typecheck` and `test`,
+CI (`.github/workflows/publish.yml`) runs `lint`, `format:check`, `knip`, `typecheck`, `test` and
+the Playwright end-to-end scenarios (`test:e2e`),
 then builds the Docker image and publishes it on GHCR: push to `main` → `main` (and
 `main-<sha>`), version tag `x.y.z` → `latest` (and `x.y.z`). Nothing is deployed from the
 repository: deployments pull the image tag they track. `docker-compose.yml` is the reference
