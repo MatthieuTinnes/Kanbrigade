@@ -48,6 +48,7 @@ const MB = 1024 * 1024
 let workspaces: Workspaces
 let system: SystemService
 let cleaned: string[]
+let deps: SystemDeps
 
 beforeAll(async () => {
   execFileSync('git', ['init', '-q', '-b', 'main', origin])
@@ -68,7 +69,7 @@ beforeAll(async () => {
   writeFileSync(join(dataDir, 'kanbrigade.db'), Buffer.alloc(MB, 1))
 
   cleaned = []
-  const deps: SystemDeps = {
+  deps = {
     config: {
       dataDir,
       toolsDir: join(dataDir, 'tools'),
@@ -207,6 +208,30 @@ describe('SystemService', () => {
     ])
 
     expect((await system.report()).storage).toEqual(scan)
+  })
+
+  it('measures a project whose clone failed without reading its tickets', async () => {
+    // What a failed clone leaves: a partial clone, and tickets the service refuses to read.
+    const failed = { ...project, id: 'p3', name: 'Projet 3', status: 'error' } as Project
+    mkdirSync(join(dataDir, 'repos', 'p3'), { recursive: true })
+    writeFileSync(join(dataDir, 'repos', 'p3', 'pack.bin'), Buffer.alloc(MB, 1))
+    const scanner = new SystemService({
+      ...deps,
+      projects: { list: () => [project, failed], ownerOf: () => 'alice' },
+      tickets: {
+        list: (projectId) => {
+          // Like `TicketService.list`, which throws before returning a promise.
+          if (projectId === 'p3') throw new Error('projectNotCloned')
+          return Promise.resolve(tickets)
+        },
+      },
+    })
+
+    const scan = await scanner.scan()
+    const usage = scan.projects.find((p) => p.projectId === 'p3')
+    expect(usage).toMatchObject({ reclaimableBytes: 0, worktrees: [] })
+    expect(usage!.repoBytes).toBeGreaterThanOrEqual(MB)
+    expect(scan.projects.find((p) => p.projectId === 'p1')!.worktrees).toHaveLength(5)
   })
 
   it('shares a scan already running', () => {

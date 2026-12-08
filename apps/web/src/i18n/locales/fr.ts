@@ -1503,6 +1503,7 @@ export const fr = {
     copyDiagnostic: 'Copier le diagnostic',
     copied: 'Diagnostic copié',
     loadError: 'Impossible de charger l’état du système : {error}',
+    scanError: 'Impossible de mesurer le disque : {error}',
     volume: {
       data: 'Volume des données',
       tools: 'Volume des outils',
