@@ -37,8 +37,9 @@ pnpm --filter @kanbrigade/server exec vitest run src/runs/run-service.test.ts
 pnpm --filter @kanbrigade/server exec vitest run -t "test name"
 ```
 
-CI (`.github/workflows/publish.yml`) runs `lint`, `format:check`, `knip`, `typecheck`, `test` and
-the Playwright end-to-end scenarios (`test:e2e`),
+The `Checks` workflow (`.github/workflows/checks.yml`) runs `lint`, `format:check`, `knip`,
+`typecheck`, `test` and the Playwright end-to-end scenarios (`test:e2e`) on every pull request.
+`.github/workflows/publish.yml` runs the same checks (it calls `checks.yml`),
 then builds the Docker image and publishes it on GHCR: push to `main` → `main` (and
 `main-<sha>`), version tag `x.y.z` → `latest` (and `x.y.z`). Nothing is deployed from the
 repository: deployments pull the image tag they track. `docker-compose.yml` is the reference
