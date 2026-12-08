@@ -250,6 +250,12 @@ function resetAgent(role: AgentRole) {
   mode.value = 'async'
 }
 
+/** Another harness has its own models and effort levels: reset both. */
+function onAgentChange() {
+  model.value = ''
+  effort.value = ''
+}
+
 /** A step of the bar: steps with an agent, or that stop one, go through the panel. */
 function choose(to: ColumnId) {
   const role = agentOf(to)
@@ -436,15 +442,7 @@ defineExpose({ addInstruction })
         <div v-if="showOptions" class="options">
           <div class="field">
             <label for="lc-agent">{{ $t('models.agent') }}</label>
-            <select
-              id="lc-agent"
-              v-model="agent"
-              class="input"
-              @change="
-                model = ''
-                effort = ''
-              "
-            >
+            <select id="lc-agent" v-model="agent" class="input" @change="onAgentChange">
               <option v-for="id in harnesses.options(agent)" :key="id" :value="id">
                 {{ AGENT_LABELS[id]
                 }}{{ harnesses.ready.includes(id) ? '' : ` (${$t('models.notInstalled')})` }}
