@@ -2,7 +2,7 @@
 import {
   ANDROID_SDK_LICENSE_URL,
   CommitFormat,
-  DEFAULT_GIT_SETTINGS,
+  DEFAULT_GIT_LANGUAGE,
   GIT_LANGUAGE_SUGGESTIONS,
   HARNESSES,
   Locale,
@@ -488,7 +488,7 @@ async function logout() {
                 type="text"
                 autocomplete="off"
                 list="git-languages"
-                :placeholder="DEFAULT_GIT_SETTINGS.language"
+                :placeholder="DEFAULT_GIT_LANGUAGE[currentLocale()]"
               />
               <datalist id="git-languages">
                 <option

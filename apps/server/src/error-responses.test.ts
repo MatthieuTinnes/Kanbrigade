@@ -116,6 +116,23 @@ describe('expected business errors', () => {
     expect(response.json()).toMatchObject({ code: 'gitArgumentDash' })
   })
 
+  it('answers 400 with a code for an invalid commit email', async () => {
+    const response = await app.inject({
+      method: 'PATCH',
+      url: '/api/settings',
+      payload: {
+        git: {
+          userName: '',
+          userEmail: 'not-an-email',
+          commitFormat: 'conventional',
+          language: '',
+        },
+      },
+    })
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toEqual({ error: 'Invalid email address', code: 'invalidEmail' })
+  })
+
   it('answers 404 with a code for a missing resource', async () => {
     const response = await app.inject({ method: 'GET', url: '/api/projects/carnet/tickets/99' })
     expect(response.statusCode).toBe(404)

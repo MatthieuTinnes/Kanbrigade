@@ -18,6 +18,7 @@ import ModelPicker from './ModelPicker.vue'
 import ProjectBadge from './ProjectBadge.vue'
 import ChatProjectPicker from './ChatProjectPicker.vue'
 import { t } from '@/i18n'
+import { conversationTitle } from '@/lib/conversations'
 import { usd } from '@/lib/format'
 import { defaultEffortText, defaultModelText } from '@/lib/labels'
 import { projectStyle } from '@/lib/project-color'
@@ -319,7 +320,7 @@ const pageMeta = computed(() => {
 
 function startRename() {
   if (!conversation.value) return
-  titleDraft.value = conversation.value.title
+  titleDraft.value = conversationTitle(conversation.value)
   editingTitle.value = true
   void nextTick(() => {
     titleInput.value?.focus()
@@ -332,7 +333,7 @@ async function saveTitle() {
   editingTitle.value = false
   const target = conversation.value
   const title = titleDraft.value.trim()
-  if (!target || !title || title === target.title) return
+  if (!target || !title || title === conversationTitle(target)) return
   try {
     await chat.rename(target.id, title)
   } catch (e) {
@@ -517,7 +518,7 @@ defineExpose({ newConversation, selectConversation, startRename, conversation })
             />
           </template>
           <template v-else>
-            <h1>{{ conversation?.title ?? $t('chat.new') }}</h1>
+            <h1>{{ conversation ? conversationTitle(conversation) : $t('chat.new') }}</h1>
             <button
               v-if="conversation"
               type="button"

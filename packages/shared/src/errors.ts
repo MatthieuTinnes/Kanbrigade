@@ -34,6 +34,7 @@ export const ERROR_MESSAGES = {
   previewFileInGit: 'Path outside the .git folder expected',
   httpUrlExpected: 'http(s) address expected',
   gitArgumentDash: 'Cannot start with a dash',
+  invalidEmail: 'Invalid email address',
   modelNameInvalid: 'Invalid model name',
   repoNameInvalid: 'Invalid repository name (letters, digits, . _ -)',
   mcpServerNameReserved: 'Name reserved for Kanbrigade',

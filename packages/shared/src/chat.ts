@@ -18,6 +18,7 @@ export type ConversationStatus = z.infer<typeof ConversationStatus>
 export const Conversation = z.object({
   id: z.string(),
   projectId: z.string(),
+  /** Empty until the first message: the interface shows its own "New conversation". */
   title: z.string(),
   agent: AgentKind,
   /** Model asked for; empty: the harness default. */

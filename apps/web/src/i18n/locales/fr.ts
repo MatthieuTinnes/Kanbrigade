@@ -1662,6 +1662,7 @@ export const fr = {
     previewFileInGit: 'Chemin hors du dossier .git attendu',
     httpUrlExpected: 'Adresse http(s) attendue',
     gitArgumentDash: 'Ne peut pas commencer par un tiret',
+    invalidEmail: 'Adresse e-mail invalide',
     modelNameInvalid: 'Nom de modèle invalide',
     repoNameInvalid: 'Nom de dépôt invalide (lettres, chiffres, . _ -)',
     mcpServerNameReserved: 'Nom réservé à Kanbrigade',

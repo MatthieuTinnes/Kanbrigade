@@ -7,7 +7,7 @@ import ConversationRow from './ConversationRow.vue'
 import ProjectBadge from './ProjectBadge.vue'
 import { useConversationSearch } from '@/composables/useConversationSearch'
 import { t } from '@/i18n'
-import { groupConversations, normalize } from '@/lib/conversations'
+import { conversationTitle, groupConversations, normalize } from '@/lib/conversations'
 import { useChatStore } from '@/stores/chat'
 import { useProjectsStore } from '@/stores/projects'
 
@@ -83,7 +83,7 @@ const filtered = computed(() => all.value.filter(keep))
 const searching = computed(() => query.value.trim().length > 0)
 const byTitle = computed(() => {
   const needle = normalize(query.value.trim())
-  return filtered.value.filter((c) => normalize(c.title).includes(needle))
+  return filtered.value.filter((c) => normalize(conversationTitle(c)).includes(needle))
 })
 /** Conversations found by their messages only, with the passage found. */
 const byMessage = computed(() => {
@@ -142,7 +142,7 @@ const subtitle = computed(() =>
 
 function startRename(conversation: Conversation) {
   renaming.value = conversation.id
-  draft.value = conversation.title
+  draft.value = conversationTitle(conversation)
   error.value = undefined
   void nextTick(() => {
     const input = document.getElementById(`rename-${conversation.id}`) as HTMLInputElement | null
@@ -162,7 +162,8 @@ async function saveRename() {
   if (!id) return
   renaming.value = undefined
   const title = draft.value.trim()
-  if (!title || title === chat.conversations[id]?.title) return
+  const current = chat.conversations[id]
+  if (!title || (current && title === conversationTitle(current))) return
   try {
     await chat.rename(id, title)
   } catch (e) {
@@ -293,7 +294,8 @@ defineExpose({ startRename })
         <span class="waiting-text">
           <span class="waiting-title">{{ t('chat.history.waitingTitle', waiting.length) }}</span>
           <span class="waiting-detail"
-            >{{ projects.byId(waiting[0]!.projectId)?.name }} · {{ waiting[0]!.title }}</span
+            >{{ projects.byId(waiting[0]!.projectId)?.name }} ·
+            {{ conversationTitle(waiting[0]!) }}</span
           >
         </span>
         <AppIcon name="chevron-right" :size="16" :stroke-width="2" />

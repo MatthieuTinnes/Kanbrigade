@@ -87,8 +87,6 @@ const CARD_TOOLS = new Set([
   'set_workflow',
 ])
 
-const DEFAULT_TITLE = 'Nouvelle discussion'
-
 /** Conversations returned by a search of the messages. */
 const SEARCH_LIMIT = 20
 /** Characters kept on each side of the text found in a message. */
@@ -258,7 +256,8 @@ export class ChatService {
       .values({
         id,
         projectId,
-        title: DEFAULT_TITLE,
+        // No title until the first message names it: the web shows its own "New conversation".
+        title: '',
         agent,
         model: body.model || this.#model(project, agent),
         effort: effortFor(agent, body.effort) || this.#effort(project, agent),
@@ -336,7 +335,7 @@ export class ChatService {
     this.#update(id, {
       status: 'running',
       updatedAt: now(),
-      ...(conversation.title === DEFAULT_TITLE && { title: firstLine(body.text, 80) }),
+      ...(!conversation.title && { title: firstLine(body.text, 80) }),
     })
     const execution = this.#turn(id, (codes, newCode) =>
       chatPrompt(

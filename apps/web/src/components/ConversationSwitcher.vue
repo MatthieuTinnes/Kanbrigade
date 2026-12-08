@@ -6,7 +6,7 @@ import ConversationRow from './ConversationRow.vue'
 import { useConversationSearch } from '@/composables/useConversationSearch'
 import { useDismiss } from '@/composables/useDismiss'
 import { t } from '@/i18n'
-import { normalize } from '@/lib/conversations'
+import { conversationTitle, normalize } from '@/lib/conversations'
 import { usd } from '@/lib/format'
 import { useChatStore } from '@/stores/chat'
 import { useProjectsStore } from '@/stores/projects'
@@ -51,7 +51,7 @@ const sections = computed<{ id: string; label: string; options: Option[] }[]>(()
       .map((s) => ({ ...s, options: s.options.map((conversation) => ({ conversation })) }))
       .filter((s) => s.options.length)
   }
-  const byTitle = all.value.filter((c) => normalize(c.title).includes(q))
+  const byTitle = all.value.filter((c) => normalize(conversationTitle(c)).includes(q))
   const shown = new Set(byTitle.map((c) => c.id))
   const byMessage = matches.value
     .filter((m) => !shown.has(m.conversationId) && chat.conversations[m.conversationId])
@@ -130,7 +130,9 @@ const indexOf = (option: Option) => options.value.indexOf(option)
       @click="toggle"
     >
       <span class="title-line">
-        <span class="title">{{ conversation?.title ?? t('chat.new') }}</span>
+        <span class="title">{{
+          conversation ? conversationTitle(conversation) : t('chat.new')
+        }}</span>
         <AppIcon name="chevron-down" :size="15" :stroke-width="2" class="chevron" />
       </span>
       <span class="meta">{{ meta }}</span>

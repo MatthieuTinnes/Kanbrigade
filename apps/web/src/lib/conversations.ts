@@ -3,6 +3,11 @@ import { t } from '@/i18n'
 import { clock } from './format'
 import { columnTitle } from './labels'
 
+/** Title of a conversation: before its first message names it, "New conversation". */
+export function conversationTitle(conversation: Pick<Conversation, 'title'>): string {
+  return conversation.title || t('chat.new')
+}
+
 /** Sections of the chat history: pinned first, then by date of the last activity. */
 export type ConversationGroupId = 'pinned' | 'today' | 'yesterday' | 'week' | 'older'
 
@@ -76,7 +81,7 @@ export function conversationMarkdown(
   now = new Date(),
 ): string {
   const agent = AGENT_LABELS[conversation.agent]
-  const parts = [`# ${conversation.title}`]
+  const parts = [`# ${conversationTitle(conversation)}`]
   for (const event of events) {
     const at = clock(event.at, now)
     if (event.kind === 'user') parts.push(`**${t('runThread.you')}** · ${at}\n\n${event.text}`)

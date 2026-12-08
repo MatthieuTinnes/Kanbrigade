@@ -24,9 +24,8 @@ describe('resolveGitSettings', () => {
     })
   })
 
-  it('revient à l’anglais si aucune langue n’est réglée', () => {
-    const app = { ...DEFAULT_GIT_SETTINGS, language: '' }
-    expect(resolveGitSettings(app, DEFAULT_PROJECT_GIT).language).toBe('anglais')
+  it('leaves the language empty (English) when none is set', () => {
+    expect(resolveGitSettings(DEFAULT_GIT_SETTINGS, DEFAULT_PROJECT_GIT).language).toBe('')
   })
 })
 

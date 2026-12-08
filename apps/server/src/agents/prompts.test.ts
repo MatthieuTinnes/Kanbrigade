@@ -165,6 +165,12 @@ describe('prompts in English', () => {
     expect(system('dev', 'sync', DEFAULT_GIT_SETTINGS, 'en')).not.toContain('ask_user')
   })
 
+  it('spells out the default git language in the language of the prompts', () => {
+    expect(system('dev', 'async', DEFAULT_GIT_SETTINGS, 'en')).toContain(
+      'the pull request in this language: English,',
+    )
+  })
+
   it('keeps the git language of the settings for the commits', () => {
     const prompt = system('dev', 'async', { ...DEFAULT_GIT_SETTINGS, language: 'français' }, 'en')
     expect(prompt).toContain('Git conventions:')

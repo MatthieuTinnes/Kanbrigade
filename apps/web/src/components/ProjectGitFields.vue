@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {
   CommitFormat,
-  DEFAULT_GIT_SETTINGS,
+  DEFAULT_GIT_LANGUAGE,
   GIT_LANGUAGE_SUGGESTIONS,
   type ProjectGitSettings,
 } from '@kanbrigade/shared'
@@ -84,7 +84,7 @@ const id = (field: string) => `${props.idPrefix}-git-${field}`
         autocomplete="off"
         :list="id('languages')"
         :value="git.language"
-        :placeholder="app?.language || DEFAULT_GIT_SETTINGS.language"
+        :placeholder="app?.language || DEFAULT_GIT_LANGUAGE[currentLocale()]"
         @change="set('language', ($event.target as HTMLInputElement).value.trim())"
       />
       <datalist :id="id('languages')">
