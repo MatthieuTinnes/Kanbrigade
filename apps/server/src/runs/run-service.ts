@@ -389,10 +389,13 @@ export class RunService {
   async stopTicket(projectId: string, ticketId: TicketId): Promise<void> {
     for (const active of this.list({ projectId, ticketId, status: ACTIVE_RUN_STATUSES })) {
       await this.cancel(active.id)
-      await this.#executionsById.get(active.id)
     }
   }
 
+  /**
+   * Stops a run and returns it once its end is recorded: returning it while still running
+   * would let the caller overwrite the `cancelled` state the event bus already sent.
+   */
   async cancel(id: string): Promise<AgentRun> {
     const run = this.get(id)
     if (!ACTIVE_RUN_STATUSES.includes(run.status)) throw conflict('runAlreadyFinished')
@@ -401,6 +404,7 @@ export class RunService {
     if (controller) {
       // `#execute` records the stop when the runner returns.
       controller.abort()
+      await this.#executionsById.get(id)
     } else {
       if (run.tmuxSession) await this.tmux.kill(run.tmuxSession)
       this.#finish(id, 'cancelled', this.#texts(run.projectId).cancelled)

@@ -442,6 +442,33 @@ describe('cycle d’une exécution', () => {
     }
   })
 
+  it('returns the stopped run as cancelled once its end is recorded', async () => {
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/projects/carnet/tickets',
+      payload: { title: 'Arrêt' },
+    })
+    const ticketId = created.json<Ticket>().id
+    const run = (
+      await app.inject({
+        method: 'POST',
+        url: `/api/projects/carnet/tickets/${ticketId}/runs`,
+        payload: { role: 'dev' },
+      })
+    ).json<AgentRun>()
+    // The fake agent is running, waiting on its question.
+    await until(
+      () => get<AgentRun>(`/api/runs/${run.id}`),
+      (r) => r.status === 'waiting_input',
+    )
+
+    const stopped = await app.inject({ method: 'POST', url: `/api/runs/${run.id}/cancel` })
+    expect(stopped.statusCode).toBe(200)
+    expect(stopped.json<AgentRun>()).toMatchObject({ status: 'cancelled' })
+    expect(stopped.json<AgentRun>().finishedAt).toBeTruthy()
+    expect((await get<AgentRun>(`/api/runs/${run.id}`)).status).toBe('cancelled')
+  })
+
   it('enregistre l’effort choisi au lancement, sinon celui du projet', async () => {
     const created = await app.inject({
       method: 'POST',
