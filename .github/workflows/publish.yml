@@ -1,8 +1,8 @@
 name: Build & Publish
 
-# Checks the code, then builds and publishes the Docker image on GHCR. Push to
-# main → `main` and `main-<sha>`, version tag x.y.z → `latest` and
-# `x.y.z`. Tags are created by release.yml, which dispatches this workflow on
+# Checks the code (checks.yml), then builds and publishes the Docker image on
+# GHCR. Push to main → `main` and `main-<sha>`, version tag x.y.z → `latest`
+# and `x.y.z`. Tags are created by release.yml, which dispatches this workflow on
 # the tag itself (a tag pushed with GITHUB_TOKEN doesn't trigger `push`); a tag
 # pushed by hand triggers it. A manual run (workflow_dispatch) on main or on a
 # tag rebuilds and republishes its image. Deployments pull the image they
@@ -56,37 +56,14 @@ jobs:
           echo "version_tag=$version_tag"                    >> "$GITHUB_OUTPUT"
           echo "image=ghcr.io/${GITHUB_REPOSITORY,,}"        >> "$GITHUB_OUTPUT"
 
-  test:
+  # Lint, format, types, unit tests and end-to-end scenarios (checks.yml, also
+  # run on pull requests).
+  checks:
     needs: setup
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-
-      # better-sqlite3 and node-pty are compiled here (build tools provided by
-      # the runner).
-      - run: pnpm install --frozen-lockfile
-
-      - run: pnpm lint
-
-      - run: pnpm format:check
-
-      # Unused files, exports and dependencies.
-      - run: pnpm knip
-
-      - run: pnpm typecheck
-
-      - run: pnpm test
+    uses: ./.github/workflows/checks.yml
 
   build:
-    needs: [setup, test]
+    needs: [setup, checks]
     runs-on: ubuntu-latest
     permissions:
       contents: read

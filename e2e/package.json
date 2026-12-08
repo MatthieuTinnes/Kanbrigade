@@ -1,0 +1,18 @@
+{
+  "name": "@kanbrigade/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:e2e": "playwright test",
+    "server": "tsx server/main.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@kanbrigade/server": "workspace:*",
+    "@kanbrigade/shared": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@playwright/test": "^1.65.2",
+    "tsx": "^4.23.15"
+  }
+}
