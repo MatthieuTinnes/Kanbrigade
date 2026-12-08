@@ -41,9 +41,7 @@ test.describe('projects', () => {
     await expect(page.getByText(/does not exist/).first()).toBeVisible()
   })
 
-  // Known bug, about one run in two: the project list fetched after the creation overwrites
-  // the clone error the WebSocket brought. Fixed on the branch fix/project-status-race.
-  test.fixme('the board shows the clone error without reload', async ({ page }) => {
+  test('the board shows the clone error without reload', async ({ page }) => {
     const missing = `/does/not/${uniqueName('live-missing')}`
     await page.goto('/projects/new')
     await page.getByRole('textbox', { name: 'Repository URL' }).fill(missing)

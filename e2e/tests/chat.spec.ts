@@ -84,9 +84,6 @@ test.describe('chat', () => {
   })
 
   test('a new conversation is titled in the language of the interface', async ({ page, api }) => {
-    // Known bug: the server stores the French "Nouvelle discussion"; fixed on the branch
-    // fix/i18n-leaks. Remove this line once merged.
-    test.fail()
     const project = await api.createProject(uniqueName('chattitle'))
     const conversation = await api.post<{ id: string }>(`/projects/${project.id}/conversations`)
     await page.goto(`/chat?project=${project.id}&conversation=${conversation.id}`)

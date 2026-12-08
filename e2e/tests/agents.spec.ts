@@ -158,9 +158,6 @@ test.describe('agents', () => {
   })
 
   test('stops a running agent from its run page', async ({ page, api }) => {
-    // Known bug: the stale `running` answer of the cancel request overwrites the `cancelled`
-    // event; fixed on the branch fix/run-stop-status. Remove this line once merged.
-    test.fail()
     const project = await api.createProject(uniqueName('stop'))
     const ticket = await api.createTicket(project.id, 'Long work [slow]')
     const run = await api.startRun(project.id, ticket.id, 'spec')

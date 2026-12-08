@@ -110,9 +110,6 @@ test.describe('application settings', () => {
   })
 
   test('the platform status page measures the storage', async ({ page, api }) => {
-    // Known bug: one project that failed to clone makes the scan answer 409, and the page
-    // hides the error. Fixed on the branch fix/system-scan-uncloned.
-    test.fail()
     const broken = await api.post<{ id: string }>('/projects', {
       repoUrl: `/does/not/${uniqueName('unscanned')}`,
     })
