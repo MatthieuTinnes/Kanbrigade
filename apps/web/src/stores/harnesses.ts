@@ -2,12 +2,17 @@ import { HarnessId, type Harness, type HarnessCheck } from '@kanbrigade/shared'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api } from '@/api/client'
+import { Freshness } from '@/lib/freshness'
+
+const harnessKey = (harness: Harness) => harness.id
 
 /** Coding harnesses of the server: install, login and models. */
 export const useHarnessesStore = defineStore('harnesses', () => {
   const harnesses = ref<Partial<Record<HarnessId, Harness>>>({})
   const checks = ref<Partial<Record<HarnessId, HarnessCheck>>>({})
   const loaded = ref(false)
+  /** A response computed before a `harness.updated` event must not bring back the older state. */
+  const freshness = new Freshness()
 
   /** In catalog order. */
   const list = computed(() =>
@@ -21,7 +26,10 @@ export const useHarnessesStore = defineStore('harnesses', () => {
   }
 
   async function load() {
-    for (const harness of await api.listHarnesses()) upsert(harness)
+    const mark = freshness.mark()
+    for (const harness of await api.listHarnesses()) {
+      if (freshness.accept(harness.id, mark)) set(harness)
+    }
     loaded.value = true
   }
 
@@ -30,6 +38,11 @@ export const useHarnessesStore = defineStore('harnesses', () => {
   }
 
   function upsert(harness: Harness) {
+    freshness.touch(harness.id)
+    set(harness)
+  }
+
+  function set(harness: Harness) {
     const previous = harnesses.value[harness.id]
     harnesses.value[harness.id] = harness
     // New version installed: login and models to check again.
@@ -37,11 +50,11 @@ export const useHarnessesStore = defineStore('harnesses', () => {
   }
 
   async function install(id: HarnessId) {
-    upsert(await api.installHarness(id))
+    await freshness.request(() => api.installHarness(id), harnessKey, set)
   }
 
   async function uninstall(id: HarnessId) {
-    upsert(await api.uninstallHarness(id))
+    await freshness.request(() => api.uninstallHarness(id), harnessKey, set)
   }
 
   async function check(id: HarnessId, force = false): Promise<HarnessCheck> {

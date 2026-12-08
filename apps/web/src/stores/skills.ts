@@ -2,40 +2,58 @@ import type { GitSkillsBody, ImportGitSkillsBody, Skill } from '@kanbrigade/shar
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api } from '@/api/client'
+import { Freshness } from '@/lib/freshness'
+
+const skillKey = (skill: Skill) => skill.name
 
 /** Library of agent skills, kept in sync by the `skill.*` events. */
 export const useSkillsStore = defineStore('skills', () => {
   const skills = ref<Record<string, Skill>>({})
   const loaded = ref(false)
+  /** A response computed before a `skill.*` event must not bring back the older state. */
+  const freshness = new Freshness()
 
   const list = computed(() =>
     Object.values(skills.value).sort((a, b) => a.name.localeCompare(b.name)),
   )
 
   async function load() {
+    const mark = freshness.mark()
     const all = await api.listSkills()
-    skills.value = Object.fromEntries(all.map((skill) => [skill.name, skill]))
+    const merged = freshness.merge(Object.values(skills.value), all, skillKey, mark)
+    skills.value = Object.fromEntries(merged.map((skill) => [skill.name, skill]))
     loaded.value = true
   }
 
   function upsert(skill: Skill) {
+    freshness.touch(skill.name)
+    set(skill)
+  }
+
+  function set(skill: Skill) {
     skills.value[skill.name] = skill
   }
 
   function remove(name: string) {
+    freshness.touch(name)
     delete skills.value[name]
   }
 
   async function create(content: string) {
-    upsert(await api.createSkill(content))
+    await freshness.request(() => api.createSkill(content), skillKey, set)
   }
 
   async function edit(name: string, content: string) {
-    upsert(await api.editSkill(name, content))
+    await freshness.request(() => api.editSkill(name, content), skillKey, set)
   }
 
   async function update(name: string) {
-    upsert(await api.updateSkill(name))
+    await freshness.request(() => api.updateSkill(name), skillKey, set)
+  }
+
+  /** Applies the skills a request returned, but those an event changed since `mark`. */
+  function setAll(list: Skill[], mark: number) {
+    for (const skill of list) if (freshness.accept(skill.name, mark)) set(skill)
   }
 
   async function destroy(name: string) {
@@ -44,12 +62,14 @@ export const useSkillsStore = defineStore('skills', () => {
   }
 
   async function importGit(body: ImportGitSkillsBody) {
-    for (const skill of await api.importGitSkills(body)) upsert(skill)
+    const mark = freshness.mark()
+    setAll(await api.importGitSkills(body), mark)
   }
 
   async function importZip(file: File) {
+    const mark = freshness.mark()
     const imported = await api.importZipSkills(file)
-    for (const skill of imported) upsert(skill)
+    setAll(imported, mark)
     return imported
   }
 

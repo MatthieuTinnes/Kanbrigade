@@ -7,6 +7,7 @@ import type {
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api/client'
+import { Freshness } from '@/lib/freshness'
 import { projectHues } from '@/lib/project-color'
 import { useTicketsStore } from './tickets'
 
@@ -23,6 +24,8 @@ function readStoredProject(): string | undefined {
 export const useProjectsStore = defineStore('projects', () => {
   const projects = ref<ProjectSummary[]>([])
   const loaded = ref(false)
+  /** A list fetched before a `project.updated` event must not bring back the older state. */
+  const freshness = new Freshness()
   /** Project shown by default on the board, remembered in this browser. */
   const lastProjectId = ref(readStoredProject())
 
@@ -51,7 +54,9 @@ export const useProjectsStore = defineStore('projects', () => {
   }
 
   async function fetchAll() {
-    projects.value = await api.listProjects()
+    const mark = freshness.mark()
+    const list = await api.listProjects()
+    projects.value = freshness.merge(projects.value, list, (p) => p.id, mark)
     loaded.value = true
   }
 
@@ -73,6 +78,7 @@ export const useProjectsStore = defineStore('projects', () => {
   }
 
   function upsert(project: ProjectSummary) {
+    freshness.touch(project.id)
     const index = projects.value.findIndex((p) => p.id === project.id)
     if (index === -1) projects.value.push(project)
     else projects.value[index] = project
@@ -84,6 +90,7 @@ export const useProjectsStore = defineStore('projects', () => {
   }
 
   function remove(id: string) {
+    freshness.touch(id)
     projects.value = projects.value.filter((p) => p.id !== id)
     useTicketsStore().forget(id)
   }

@@ -8,6 +8,7 @@ import type {
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api/client'
+import { Freshness } from '@/lib/freshness'
 
 const PANEL_KEY = 'kanbrigade.chat.panel'
 const ACTIVE_KEY = 'kanbrigade.chat.active'
@@ -33,6 +34,8 @@ function write(key: string, value: unknown) {
 }
 
 const ticketKey = (projectId: string, ticketId: number) => `${projectId}:${ticketId}`
+const conversationKey = (conversation: Conversation) => conversation.id
+const eventKey = (event: ChatEvent) => `${event.conversationId}:${event.id}`
 
 export const useChatStore = defineStore('chat', () => {
   const conversations = ref<Record<string, Conversation>>({})
@@ -52,6 +55,14 @@ export const useChatStore = defineStore('chat', () => {
   const requestedTicket = ref<{ projectId: string; ticketId: number }>()
   /** Tickets the agent just created or changed: `projet:ticket` → time. */
   const highlighted = ref<Record<string, number>>({})
+  /**
+   * A response computed before a `conversation.*` event must not bring back the older state: one
+   * for the conversations, one for the thread entries.
+   */
+  const conversationFreshness = new Freshness()
+  const eventFreshness = new Freshness()
+  /** Entries received while their thread loads for the first time, merged into it once loaded. */
+  const arriving: Record<string, ChatEvent[]> = {}
 
   watch(panelOpen, (value) => write(PANEL_KEY, value))
   watch(active, (value) => write(ACTIVE_KEY, value), { deep: true })
@@ -82,8 +93,14 @@ export const useChatStore = defineStore('chat', () => {
     active.value[projectId] = id
   }
 
+  /** Applies the conversations a request returned, but those an event changed since `mark`. */
+  function setAll(list: Conversation[], mark: number) {
+    for (const c of list) if (conversationFreshness.accept(c.id, mark)) set(c)
+  }
+
   async function load(projectId: string) {
-    for (const c of await api.listConversations(projectId)) conversations.value[c.id] = c
+    const mark = conversationFreshness.mark()
+    setAll(await api.listConversations(projectId), mark)
     loaded.value[projectId] = true
   }
 
@@ -92,8 +109,8 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   async function loadAll() {
-    const list = await api.listAllConversations()
-    for (const c of list) conversations.value[c.id] = c
+    const mark = conversationFreshness.mark()
+    setAll(await api.listAllConversations(), mark)
     allLoaded.value = true
   }
 
@@ -102,37 +119,52 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   async function loadEvents(id: string) {
-    events.value[id] = await api.conversationEvents(id)
+    const mark = eventFreshness.mark()
+    const first = !events.value[id] && !arriving[id]
+    if (first) arriving[id] = []
+    try {
+      const fetched = await api.conversationEvents(id)
+      const current = events.value[id] ?? arriving[id] ?? []
+      events.value[id] = eventFreshness.merge(current, fetched, eventKey, mark)
+    } finally {
+      if (first) delete arriving[id]
+    }
+  }
+
+  /** Sends a request about a conversation and applies the conversation it returns. */
+  function request(send: () => Promise<Conversation>) {
+    return conversationFreshness.request(send, conversationKey, set)
   }
 
   async function create(projectId: string, agent?: HarnessId, model?: string, effort?: Effort) {
-    const conversation = await api.createConversation(projectId, {
-      ...(agent && { agent }),
-      ...(model && { model }),
-      ...(effort && { effort }),
-    })
-    upsert(conversation)
-    events.value[conversation.id] = []
+    const conversation = await request(() =>
+      api.createConversation(projectId, {
+        ...(agent && { agent }),
+        ...(model && { model }),
+        ...(effort && { effort }),
+      }),
+    )
+    events.value[conversation.id] ??= []
     select(projectId, conversation.id)
     return conversation
   }
 
   /** Model of the next messages; empty: the harness default. */
   async function setModel(id: string, model: string) {
-    upsert(await api.updateConversation(id, { model }))
+    await request(() => api.updateConversation(id, { model }))
   }
 
   /** Effort of the next messages; empty: the model's default. */
   async function setEffort(id: string, effort: Effort) {
-    upsert(await api.updateConversation(id, { effort }))
+    await request(() => api.updateConversation(id, { effort }))
   }
 
   async function rename(id: string, title: string) {
-    upsert(await api.updateConversation(id, { title }))
+    await request(() => api.updateConversation(id, { title }))
   }
 
   async function setPinned(id: string, pinned: boolean) {
-    upsert(await api.updateConversation(id, { pinned }))
+    await request(() => api.updateConversation(id, { pinned }))
   }
 
   /**
@@ -154,19 +186,23 @@ export const useChatStore = defineStore('chat', () => {
     ticketIds: number[] = [],
     projectIds: string[] = [],
   ) {
-    upsert(await api.sendChatMessage(id, { text, ticketIds, projectIds }))
+    await request(() => api.sendChatMessage(id, { text, ticketIds, projectIds }))
   }
 
   async function cancel(id: string) {
-    upsert(await api.cancelChat(id))
+    await request(() => api.cancelChat(id))
   }
 
   async function answer(id: string, eventId: number, body: AnswerChatQuestionBody) {
-    addEvent(await api.answerChatQuestion(id, eventId, body))
+    await eventFreshness.request(
+      () => api.answerChatQuestion(id, eventId, body),
+      eventKey,
+      setEvent,
+    )
   }
 
   async function undo(id: string, eventId: number) {
-    addEvent(await api.undoChatAction(id, eventId))
+    await eventFreshness.request(() => api.undoChatAction(id, eventId), eventKey, setEvent)
   }
 
   async function remove(id: string) {
@@ -184,12 +220,22 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   function upsert(conversation: Conversation) {
+    conversationFreshness.touch(conversation.id)
+    set(conversation)
+  }
+
+  function set(conversation: Conversation) {
     conversations.value[conversation.id] = conversation
   }
 
   /** New thread entry, or an entry updated (undone change, answered question). */
   function addEvent(event: ChatEvent) {
-    const thread = events.value[event.conversationId]
+    eventFreshness.touch(eventKey(event))
+    setEvent(event)
+  }
+
+  function setEvent(event: ChatEvent) {
+    const thread = events.value[event.conversationId] ?? arriving[event.conversationId]
     if (thread) {
       const index = thread.findIndex((e) => e.id === event.id)
       if (index === -1) thread.push(event)
@@ -208,6 +254,7 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   function forget(id: string) {
+    conversationFreshness.touch(id)
     delete conversations.value[id]
     delete events.value[id]
   }
