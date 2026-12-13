@@ -17,10 +17,10 @@
     "tools:bump": "tsx scripts/bump-tools.ts"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "^2.12.1",
+    "@agentclientprotocol/sdk": "^2.14.0",
     "@fastify/multipart": "^10.1.9",
     "@fastify/static": "^11.0.0",
-    "@fastify/swagger": "^9.9.5",
+    "@fastify/swagger": "^9.10.0",
     "@fastify/swagger-ui": "^6.1.5",
     "@fastify/websocket": "^11.3.8",
     "@gitbeaker/rest": "^44.1.10",
@@ -30,7 +30,7 @@
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.8",
     "fastify-type-provider-zod": "^7.0.0",
-    "fflate": "^0.8.3",
+    "fflate": "^0.8.4",
     "gray-matter": "^4.0.3",
     "nanoid": "^6.0.2",
     "node-pty": "^1.1.0",
