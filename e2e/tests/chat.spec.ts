@@ -113,9 +113,11 @@ test.describe('chat', () => {
       .getByRole('alertdialog', { name: 'Delete the conversation?' })
       .getByRole('button', { name: /Delete/ })
       .click()
+    // The title is also in the row's closed delete dialog: toBeHidden() would fail on the two
+    // matches while the row is still there, toHaveCount() waits for both to go.
     await expect(
       page.getByRole('region', { name: 'Conversation history' }).getByText('Renamed conversation'),
-    ).toBeHidden()
+    ).toHaveCount(0)
   })
 
   test('searches the conversations', async ({ page, api }) => {
@@ -129,6 +131,6 @@ test.describe('chat', () => {
     await history
       .getByRole('searchbox', { name: 'Search the conversations' })
       .fill('nothing-matches-this')
-    await expect(history.getByText(/Findable zebra topic/)).toBeHidden()
+    await expect(history.getByText(/Findable zebra topic/)).toHaveCount(0)
   })
 })
