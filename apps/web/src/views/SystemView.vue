@@ -102,9 +102,12 @@ const alerts = computed(() => {
       danger: used >= VOLUME_FULL,
     })
   }
-  const { forgePolling, cleanup } = r.activity
+  const { forgePolling, automations, cleanup } = r.activity
   if (forgePolling.error) {
     list.push({ text: t('system.alerts.forge', { error: forgePolling.error }), danger: false })
+  }
+  if (automations.error) {
+    list.push({ text: t('system.alerts.automations', { error: automations.error }), danger: false })
   }
   if (cleanup.error) {
     list.push({ text: t('system.alerts.cleanup', { error: cleanup.error }), danger: false })
@@ -335,6 +338,12 @@ const activity = computed(() => {
       value: pass(a.forgePolling),
       detail: a.forgePolling.error ?? t('system.forgeDetail', a.forgePolling.tracked),
       chip: a.forgePolling.error ? failed : ok,
+    },
+    {
+      label: t('system.automations'),
+      value: pass(a.automations),
+      detail: a.automations.error ?? t('system.automationsDetail'),
+      chip: a.automations.error ? failed : ok,
     },
     {
       label: t('system.cleanup'),

@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, rm } from 'node:fs/promises'
+import { mkdir, readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { ticketBranch, type Project, type Ticket } from '@kanbrigade/shared'
+import { isGitArgument, ticketBranch, type Project, type Ticket } from '@kanbrigade/shared'
+import { commitSignature, type CommitInfo } from '../forges/forge-client.js'
 import { CommandError, tryExec } from '../lib/exec.js'
 import { branchExists, clone, git, parseNumstat, type DiffFile } from '../lib/git.js'
 import { KeyedQueue } from '../lib/keyed-queue.js'
@@ -192,6 +193,133 @@ export class Workspaces {
       })
     })
     return { dir, branch }
+  }
+
+  /**
+   * Worktree of a pull request (`pr-<n>`), at the latest commit of its head on the forge. Its
+   * local branch has its own name: a ticket's worktree may have the head's checked out. `keep`:
+   * an agent resumes there, its work stays as it is.
+   */
+  async ensurePrWorktree(
+    project: Pick<Project, 'id'>,
+    pr: { number: number; branch: string },
+    keep = false,
+  ): Promise<{ dir: string; branch: string }> {
+    if (!isGitArgument(pr.branch)) throw new Error(`invalid branch name: ${pr.branch}`)
+    const repo = this.repoDir(project.id)
+    const dir = join(this.worktreesDir, project.id, `pr-${pr.number}`)
+    if (keep && existsSync(dir)) return { dir, branch: pr.branch }
+    const remote = `refs/remotes/origin/${pr.branch}`
+    await mkdir(join(this.worktreesDir, project.id), { recursive: true })
+    const local = `kanbrigade/pr-${pr.number}`
+    await this.#queue.run(project.id, async () => {
+      await this.#fetch(project.id, repo)
+      if (existsSync(dir)) {
+        // Left by a run that failed.
+        const args = ['checkout', '--quiet', '--force', '--no-track', '-B', local, remote]
+        await retryOnLock(() => git(dir, args))
+        await git(dir, ['clean', '-fdq'])
+      } else {
+        await retryOnLock(() => git(repo, ['worktree', 'prune']))
+        await retryOnLock(() =>
+          git(repo, ['worktree', 'add', '--quiet', '--no-track', '-B', local, dir, remote]),
+        )
+      }
+    })
+    return { dir, branch: pr.branch }
+  }
+
+  /**
+   * Worktree of a run without ticket nor pull request (`auto-<run>`), at the main branch: on a
+   * new `branch`, or detached when the agent only reads. A resumed run finds its own again.
+   */
+  async ensureRunWorktree(
+    project: Pick<Project, 'id' | 'defaultBranch'>,
+    runId: string,
+    branch?: string,
+  ): Promise<{ dir: string }> {
+    const repo = this.repoDir(project.id)
+    const dir = join(this.worktreesDir, project.id, `auto-${runId}`)
+    if (existsSync(dir)) return { dir }
+    await mkdir(join(this.worktreesDir, project.id), { recursive: true })
+    await this.#queue.run(project.id, async () => {
+      await this.#fetch(project.id, repo)
+      const base = `origin/${project.defaultBranch}`
+      await retryOnLock(() =>
+        git(repo, [
+          ...['worktree', 'add', '--quiet'],
+          ...(branch ? ['--no-track', '-B', branch] : ['--detach']),
+          ...[dir, base],
+        ]),
+      )
+    })
+    return { dir }
+  }
+
+  /** The worktrees of the runs without a ticket worktree: `pr-<n>` and `auto-<run>` folders. */
+  async automationWorktrees(projectId: string): Promise<{ dir: string; changedAt: number }[]> {
+    const parent = join(this.worktreesDir, projectId)
+    if (!existsSync(parent)) return []
+    const names = (await readdir(parent)).filter((name) => /^(pr-\d+|auto-.+)$/.test(name))
+    return Promise.all(
+      names.map(async (name) => {
+        const dir = join(parent, name)
+        return { dir, changedAt: (await stat(dir)).mtimeMs }
+      }),
+    )
+  }
+
+  /**
+   * Brings a clean worktree to the latest commit of its branch on the forge, when others pushed
+   * there. Local commits or changes: it stays as it is, for its agent to sort out.
+   */
+  async fastForward(projectId: string, dir: string, branch: string): Promise<void> {
+    if (!existsSync(dir) || !isGitArgument(branch)) return
+    await this.#queue.run(projectId, () => this.#fetch(projectId, dir))
+    if ((await this.status(dir)) > 0) return
+    await tryExec('git', ['merge', '--quiet', '--ff-only', `origin/${branch}`], { cwd: dir })
+  }
+
+  /** Commit checked out in a worktree. */
+  async head(dir: string): Promise<string> {
+    return (await git(dir, ['rev-parse', 'HEAD'])).trim()
+  }
+
+  /** Branch checked out in a worktree; undefined: detached. */
+  async branch(dir: string): Promise<string | undefined> {
+    return (
+      await tryExec('git', ['symbolic-ref', '--quiet', '--short', 'HEAD'], { cwd: dir })
+    )?.trim()
+  }
+
+  /** Commits made in a worktree since `start`, without those merged from the branch `base`. */
+  async commitsSince(dir: string, start: string, base: string): Promise<CommitInfo[]> {
+    const exclude = (await branchExists(dir, `refs/remotes/origin/${base}`))
+      ? [`^origin/${base}`]
+      : []
+    const format = '--format=%H%x09%aI%x09%s'
+    const out = await git(dir, ['log', format, 'HEAD', `^${start}`, ...exclude, '--'])
+    return out
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const [sha, authoredAt, ...subject] = line.split('\t')
+        return { sha: sha!, signature: commitSignature(authoredAt!, subject.join('\t')) }
+      })
+  }
+
+  /** The remote branch has every commit of the worktree. */
+  async isPushed(projectId: string, dir: string, branch: string): Promise<boolean> {
+    await this.#queue.run(projectId, () => this.#fetch(projectId, dir))
+    const remote = `refs/remotes/origin/${branch}`
+    if (!(await branchExists(dir, remote))) return false
+    return (await git(dir, ['rev-list', '--count', 'HEAD', `^${remote}`, '--'])).trim() === '0'
+  }
+
+  /** Reads the remote's branches, with the accounts of the project's owner. */
+  #fetch(projectId: string, dir: string) {
+    const args = ['fetch', '--quiet', 'origin']
+    return git(dir, args, 5 * 60_000, undefined, this.envOf(projectId))
   }
 
   /**

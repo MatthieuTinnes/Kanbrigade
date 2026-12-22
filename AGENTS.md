@@ -74,7 +74,7 @@ API docs: http://localhost:3000/api/docs (OpenAPI generated from the zod schemas
 MCP servers, and serves the Vue build in production. `AppOptions` lets tests inject fake
 `AgentRunner`s, a fake `ChatRunner` and a fake `ForgeConnector`. Each domain folder (`projects/`,
 `tickets/`, `runs/`, `chat/`, `forges/`, `harnesses/`, `dev-tools/`, `apks/`, `previews/`,
-`settings/`, `skills/`, `system/`, `users/`, `usage/`, `notifications/`) has a `*-service.ts`
+`settings/`, `skills/`, `system/`, `users/`, `usage/`, `notifications/`, `automations/`) has a `*-service.ts`
 and a `routes.ts`. `apks/` holds the APKs the dev agent builds in Android projects, served through
 the same `/api/apks/<token>/<file>` links (and QR codes) as CI APKs. `auth/` holds the sessions and
 the OIDC login (`auth-service.ts`), the per-user ownership guard (`ownership.ts`) and the
@@ -148,6 +148,20 @@ token>`: `get_ticket`, `get_attachment`, `update_ticket`, `ask_user`, `set_pull_
 
 `runs/run-service.test.ts` is an integration test of a full run cycle: it builds the real app
 against a temp git repo with a `FakeRunner`.
+
+### Automations
+
+`automations/automation-service.ts` reads the triggers of each project's rules, applies the filters,
+the trust level and the limits, and creates executions that `executor.ts` carries through (run,
+review, ticket, merge). The catalog in `packages/shared/src/automation.ts` (`TRIGGER_TYPES`,
+`ACTION_TYPES`) declares the fields, defaults and needs of each type; the form renders from it, and
+`automationProblem` checks a rule on both sides. A trigger is a reader in `automations/triggers/`
+that returns events of one shape (`event.ts`: key, title, url, variables, trust, optional target):
+a new one needs its reader and its catalog entry. Every field
+has a default, so a new option needs no migration. Templates exist on the web only
+(`lib/automation-templates.ts`). A run without a ticket has `ticketId` 0 and a `subject`
+(`RunSubject`). The security rules are checked in the service and before each launch, never only in
+the form.
 
 ### Previews
 

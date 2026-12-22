@@ -38,6 +38,10 @@ The agents use the credentials and tools of the user running the server:
 - `gh` or `glab` logged in (Settings › Forges and CI): the dev agent opens the PRs with it, and
   git uses it to clone and push. There is no SSH key: SSH URLs of github.com and of the GitLab
   instance are switched to HTTPS;
+- for the automations that comment, review, push or merge, a forge token with the rights to: on
+  GitHub, the `repo` scope of a classic token, or a fine-grained token with Contents, Issues and
+  Pull requests in read and write, and Checks and Commit statuses in read; on GitLab, the `api`
+  scope and a role allowed to push and merge. They act under the account of that token;
 - `tmux` for the synchronous mode;
 - for the preview outside Docker, Chrome’s libraries (the image contains them). On Ubuntu 24.04:
   `sudo apt install libnss3 libasound2t64`; on Debian 12 or a minimal install, the full list is in

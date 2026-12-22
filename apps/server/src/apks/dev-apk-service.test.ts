@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import type { ServerEvent } from '@kanbrigade/shared'
 import type { FastifyBaseLogger } from 'fastify'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDatabase } from '../db/client.js'
 import { EventBus } from '../events/event-bus.js'
 import { DevApkService, findBuiltApk } from './dev-apk-service.js'
@@ -99,8 +99,8 @@ describe('DevApkService', () => {
     const apk = await service.publish('carnet', ticket, workdir, start)
     const path = service.file(apk!.downloadPath.split('/')[3]!)!.path
     bus.publish({ type: 'ticket.deleted', projectId: 'carnet', ticketId: 7 })
-    await new Promise((r) => setTimeout(r, 20))
+    // The file goes in the background, after the row.
+    await vi.waitFor(() => expect(existsSync(path)).toBe(false))
     expect(service.list()).toEqual([])
-    expect(existsSync(path)).toBe(false)
   })
 })

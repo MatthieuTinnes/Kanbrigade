@@ -7,8 +7,8 @@ export interface FrontmatterLine {
   kind: 'string' | 'number'
 }
 
-/** Fields in the order the server writes them (`TicketMeta`). */
-const KEYS: (keyof TicketMeta)[] = [
+/** Scalar fields in the order the server writes them (`TicketMeta`); `source` is a mapping. */
+const KEYS: Exclude<keyof TicketMeta, 'source'>[] = [
   'id',
   'title',
   'status',

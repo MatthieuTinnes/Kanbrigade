@@ -1,6 +1,7 @@
 import { ServerEvent } from '@kanbrigade/shared'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
+import { useAutomationsStore } from '@/stores/automations'
 import { useChatStore } from '@/stores/chat'
 import { useForgeStore } from '@/stores/forge'
 import { useDevApksStore } from '@/stores/devApks'
@@ -32,6 +33,7 @@ export function useServerEvents() {
   const chat = useChatStore()
   const skills = useSkillsStore()
   const settings = useSettingsStore()
+  const automations = useAutomationsStore()
   let socket: WebSocket | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
   let closed = false
@@ -41,6 +43,7 @@ export function useServerEvents() {
       case 'project.updated':
         return projects.upsert(event.project)
       case 'project.deleted':
+        automations.forget(event.projectId)
         return projects.remove(event.projectId)
       case 'ticket.created':
       case 'ticket.updated':
@@ -68,6 +71,20 @@ export function useServerEvents() {
         return chat.addEvent(event.event)
       case 'forge.updated':
         return forge.upsert(event.status)
+      case 'automation.updated':
+        return automations.upsert(event.automation)
+      case 'automation.deleted':
+        return automations.remove(event.projectId, event.id)
+      case 'automation.settings':
+        automations.settings[event.projectId] = event.settings
+        return
+      case 'automation.status':
+        automations.status[event.projectId] = event.status
+        return
+      case 'automation.execution':
+        return automations.upsertExecution(event.execution)
+      case 'automation.journal':
+        return automations.upsertEntry(event.entry)
       case 'devApk.updated':
         return devApks.upsert(event.apk)
       case 'harness.updated':
@@ -106,6 +123,11 @@ export function useServerEvents() {
     await Promise.all([
       ...Object.keys(tickets.byProject).map((id) => tickets.load(id)),
       ...Object.keys(chat.loaded).map((id) => chat.load(id).catch(() => undefined)),
+      ...Object.keys(automations.executions).map((id) =>
+        (automations.rules[id] ? automations.load(id) : automations.loadExecutions(id)).catch(
+          () => undefined,
+        ),
+      ),
       ...Object.keys(chat.events).map((id) => chat.loadEvents(id).catch(() => chat.forget(id))),
     ])
   }

@@ -163,7 +163,15 @@ function tokenLine(status: ForgeTokenStatus | undefined): string | undefined {
 /** MCP servers already saved: their name is locked. */
 const savedMcpNames = computed(() => store.settings?.mcpServers.map((s) => s.name) ?? [])
 
-const NOTIFY_KEYS = ['question', 'apk', 'pr', 'ciFailed', 'review', 'ticketMoved'] as const
+const NOTIFY_KEYS = [
+  'question',
+  'apk',
+  'pr',
+  'ciFailed',
+  'review',
+  'ticketMoved',
+  'automation',
+] as const
 
 /** Agent profiles already saved: their id is locked. */
 const savedProfileIds = computed(() => store.settings?.agentProfiles.map((p) => p.id) ?? [])

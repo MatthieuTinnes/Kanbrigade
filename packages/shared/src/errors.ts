@@ -62,6 +62,7 @@ export const ERROR_MESSAGES = {
   projectNotFound: 'Project not found',
   projectNameInvalid: 'Invalid project name',
   projectExists: 'The project “{id}” already exists',
+  projectNotReady: 'The repository of the project is not cloned',
   projectCloning: 'The repository is being cloned',
   projectNotCloned: 'The project’s repository is not cloned yet',
   projectAgentsRunning: 'Agents are running on this project: stop them before deleting it',
@@ -185,6 +186,67 @@ export const ERROR_MESSAGES = {
   trackedPrNotFound: 'Tracked PR not found',
   ticketPrNotFound: 'Ticket PR not found',
   apkNotFound: 'APK not found',
+
+  // Automations: what cannot be combined
+  automationNameRequired: 'Name the automation',
+  automationNeedsForge:
+    'The project has no GitHub or GitLab repository: only a schedule with a report or a ticket works',
+  automationNeedsPr: 'Only possible for an event that always gives a pull request',
+  automationAlreadyPr: 'The event may already be a pull request: push to it instead',
+  automationNeedsRequest: 'Only possible for a comment, which asks from an issue or a pull request',
+  automationMergeNeedsCi: 'Only possible when the CI passed',
+  automationTicketMode: 'Not available with this action',
+  automationTimezoneInvalid: 'Unknown time zone “{timezone}”',
+  automationCronInvalid:
+    'Invalid cron expression: five fields expected (minute hour day month weekday)',
+  automationLabelRequired: 'Choose the label to watch',
+  automationWordRequired: 'Fill in the call word',
+  automationAccountRequired: 'Allow at least one account to comment',
+  automationColumnRequired: 'Choose the column of the ticket',
+  automationColumnStartsAgent:
+    'The tickets an agent creates must arrive in a column that starts no agent on its own',
+  automationUntrustedColumn:
+    'Anyone can trigger this automation: its tickets must arrive in a column that starts no agent on its own. To choose this one, fill in the authors',
+  automationUntrustedWrite:
+    'Anyone can trigger this automation: its agent cannot change the code. To allow it, fill in the authors',
+  automationUntrustedMerge:
+    'Anyone can trigger this automation: every merge needs an approval. To change it, fill in the authors',
+  automationProfileMissing: 'Choose an agent profile',
+  automationProfileCannotPush: 'The profile {profile} cannot push code',
+  automationProfileCannotReview: 'The profile {profile} submits no review',
+  automationProfileWrites: 'The profile {profile} changes the code: choose one that only reads',
+  automationProfileExecutes:
+    'Anyone can trigger this automation: the profile {profile}, which runs commands, needs the authors to be filled in',
+
+  // Automations: executions
+  automationNotFound: 'Automation not found',
+  executionNotFound: 'Execution not found',
+  executionStateChanged: 'The execution changed in the meantime: this is no longer possible',
+  journalEntryNotFound: 'Journal line not found, or already launched',
+  automationsOff: 'The automations of the project are off',
+  automationItemGone: 'This item no longer matches the automation',
+  automationAgentBusy: 'An agent is already working on it',
+  automationAwaitsReview: 'Waits for a review of the latest commit',
+  automationReviewRunning: 'Waits for the review in progress',
+  automationConflictsUnknown: 'Waits for the forge to look for conflicts',
+  automationInterrupted: 'Kanbrigade stopped in the meantime',
+  automationRunFailed: 'The agent failed: {detail}',
+  automationNoReview: 'The agent submitted no review',
+  automationNotPushed: 'The agent committed changes without pushing them',
+  automationNoPullRequest: 'The agent committed changes without opening a pull request',
+  automationStopped: 'Stopped by the user',
+  automationRejected: 'Merge refused by the user',
+  automationPrClosed: 'The pull request is no longer open',
+  automationPrDraft: 'The pull request is a draft',
+  automationPrFork: 'The pull request comes from a fork',
+  automationPrConflict: 'The pull request has conflicts',
+  automationNewCommit: 'A new commit arrived',
+  automationCiNotPassed: 'The CI has not passed on the latest commit',
+  automationReviewBlocks: 'The latest review by Kanbrigade has blocking remarks',
+  automationMergeRefused: 'The forge refused the merge: {detail}',
+  automationTicketLimit: 'This execution already created its {max} ticket(s)',
+  runHasNoTicket: 'This run has no ticket',
+  runHasNoPullRequest: 'This run is not about a pull request',
 
   // Previews
   previewNotFound: 'Preview not found',

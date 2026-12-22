@@ -111,6 +111,7 @@ beforeAll(async () => {
     },
     browser: { stats: () => ({ running: false, tabs: 0 }) },
     forge: { pollStatus: () => ({ tracked: 2, lastAt: '2026-11-08T12:00:00.000Z' }) },
+    automations: { pollStatus: () => ({}) },
     cleaner: {
       status: () => ({ removed: 0 }),
       removableAt: () => Date.parse('2026-11-01T01:00:00.000Z'),

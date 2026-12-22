@@ -21,7 +21,10 @@ export const useRunsStore = defineStore('runs', () => {
   }
 
   function forTicket(projectId: string, ticketId: number) {
-    return all.value.filter((r) => r.projectId === projectId && r.ticketId === ticketId)
+    return all.value.filter(
+      (r) =>
+        r.projectId === projectId && r.subject.kind === 'ticket' && r.subject.ticketId === ticketId,
+    )
   }
 
   /** Latest run of the ticket (the most recent one). */
@@ -79,6 +82,8 @@ export const useRunsStore = defineStore('runs', () => {
   }
 
   function addReview(review: Review) {
+    // A review without a ticket shows on the execution of its automation.
+    if (review.subject.kind !== 'ticket') return
     const key = `${review.projectId}:${review.ticketId}`
     const list = (reviews.value[key] ?? []).filter((r) => r.runId !== review.runId)
     reviews.value[key] = [review, ...list]

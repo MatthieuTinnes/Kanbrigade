@@ -45,6 +45,17 @@ export const conflict = <C extends ErrorCode>(code: C, ...params: ErrorArgs<C>) 
 export const badRequest = <C extends ErrorCode>(code: C, ...params: ErrorArgs<C>) =>
   new HttpError(400, code, ...params)
 
+/** The HTTP error of an `ErrorInfo` (a check of the shared schemas that returns one). */
+export function httpError(statusCode: number, info: ErrorInfo): HttpError {
+  const code = isErrorCode(info.code) ? info.code : 'unexpected'
+  const params = isErrorCode(info.code) ? (info.params ?? {}) : { detail: info.code }
+  return new (HttpError as new (s: number, c: ErrorCode, p: object) => HttpError)(
+    statusCode,
+    code,
+    params,
+  )
+}
+
 /** Code and parameters of any error: an uncoded one gives `unexpected` with its message. */
 export function errorInfo(error: unknown): ErrorInfo {
   if (error instanceof CodedError) {

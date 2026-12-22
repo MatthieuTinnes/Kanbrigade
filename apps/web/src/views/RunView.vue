@@ -17,6 +17,7 @@ import {
   profileOf,
   roleName,
   runStatusChip,
+  subjectRef,
   runStatusLabel,
 } from '@/lib/labels'
 import { useProjectsStore } from '@/stores/projects'
@@ -44,7 +45,13 @@ let logTimer: ReturnType<typeof setInterval> | undefined
 
 const run = computed(() => runs.runs[props.runId])
 const project = computed(() => run.value && projects.byId(run.value.projectId))
-const ticket = computed(() => run.value && tickets.find(run.value.projectId, run.value.ticketId))
+const ticket = computed(() =>
+  run.value?.subject.kind === 'ticket'
+    ? tickets.find(run.value.projectId, run.value.subject.ticketId)
+    : undefined,
+)
+/** The pull request of a run without a ticket. */
+const pr = computed(() => (run.value?.subject.kind === 'pr' ? run.value.subject : undefined))
 const events = computed(() => runs.events[props.runId] ?? [])
 const pending = computed<AgentQuestion | undefined>(() =>
   questions.pending.find((q) => q.runId === props.runId),
@@ -72,7 +79,7 @@ watch(
     try {
       await Promise.all([runs.loadOne(id), runs.loadEvents(id)])
       const r = runs.runs[id]!
-      await tickets.loadOne(r.projectId, r.ticketId)
+      if (r.subject.kind === 'ticket') await tickets.loadOne(r.projectId, r.subject.ticketId)
     } catch (e) {
       error.value = (e as Error).message
     }
@@ -134,16 +141,30 @@ const readOnlyRole = computed(() =>
         <span aria-hidden="true">/</span>
         <RouterLink :to="{ name: 'runs' }">{{ $t('nav.runs') }}</RouterLink>
         <span aria-hidden="true">/</span>
-        <span>{{ roleName(run.role) }} #{{ run.ticketId }}</span>
+        <span>{{ roleName(run.role) }} {{ subjectRef(run.subject) }}</span>
       </nav>
       <div class="row">
-        <span class="mono ticket-id">#{{ run.ticketId }}</span>
+        <span class="mono ticket-id">{{ subjectRef(run.subject) }}</span>
         <h1>{{ ticket?.title ?? run.ticketTitle }}</h1>
         <span class="chip status" :class="runStatusChip(run.status)">
           <span v-if="isActive(run)" class="dot" aria-hidden="true"></span>{{ statusText }}
         </span>
         <span class="spacer"></span>
+        <a v-if="pr" :href="pr.url" target="_blank" rel="noopener" class="btn">
+          {{ $t('run.openPr') }}
+        </a>
         <RouterLink
+          v-if="run.automation"
+          :to="{
+            name: 'execution',
+            params: { projectId: run.projectId, executionId: run.automation.executionId },
+          }"
+          class="btn"
+        >
+          {{ $t('run.openExecution') }}
+        </RouterLink>
+        <RouterLink
+          v-if="run.subject.kind === 'ticket'"
           :to="{ name: 'ticket', params: { projectId: run.projectId, ticketId: run.ticketId } }"
           class="btn"
         >
@@ -285,7 +306,7 @@ const readOnlyRole = computed(() =>
             class="other"
           >
             <span class="small muted">
-              <span class="mono">#{{ q.ticketId }}</span> · {{ roleName(q.role) }} ·
+              <span class="mono">{{ subjectRef(q.subject) }}</span> · {{ roleName(q.role) }} ·
               {{ AGENT_LABELS[q.agent] }} ·
               {{ timeAgo(q.createdAt, now) }}
             </span>

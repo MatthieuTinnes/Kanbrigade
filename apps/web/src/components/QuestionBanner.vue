@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { AgentQuestion } from '@kanbrigade/shared'
 import { computed } from 'vue'
+import { subjectRef } from '@/lib/labels'
 
 const props = defineProps<{ questions: AgentQuestion[] }>()
 
 const summary = computed(() =>
-  props.questions.map((q) => `#${q.ticketId} ${q.ticketTitle}`).join(' · '),
+  props.questions.map((q) => `${subjectRef(q.subject)} ${q.ticketTitle}`).join(' · '),
 )
 </script>
 

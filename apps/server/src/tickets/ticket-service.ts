@@ -11,7 +11,7 @@ import {
 import type { EventBus } from '../events/event-bus.js'
 import { badRequest, conflict, HttpError, notFound } from '../lib/http-error.js'
 import type { ProjectService } from '../projects/project-service.js'
-import type { TicketPatch } from './ticket-store.js'
+import type { TicketOrigin, TicketPatch } from './ticket-store.js'
 
 type StatusListener = (projectId: string, ticket: Ticket, previous: Ticket | undefined) => void
 
@@ -39,11 +39,14 @@ export class TicketService {
     return ticket
   }
 
-  /** In the given column, else the entry column of the project's workflow. */
-  async create(projectId: string, input: CreateTicketBody): Promise<Ticket> {
+  /**
+   * In the given column, else the entry column of the project's workflow. `meta`: internal, what
+   * the API never sets (`TicketOrigin`).
+   */
+  async create(projectId: string, input: CreateTicketBody, meta?: TicketOrigin): Promise<Ticket> {
     const status = input.status ?? this.projects.get(projectId).workflow.entry
     this.#assertColumn(projectId, status)
-    const ticket = await this.#store(projectId).create({ ...input, status })
+    const ticket = await this.#store(projectId).create({ ...input, status }, meta)
     this.events.publish({ type: 'ticket.created', projectId, ticket })
     void this.projects.publish(projectId)
     this.#notify(projectId, ticket, undefined)

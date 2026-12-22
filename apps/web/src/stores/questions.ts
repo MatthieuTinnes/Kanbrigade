@@ -17,7 +17,10 @@ export const useQuestionsStore = defineStore('questions', () => {
   }
 
   function forTicket(projectId: string, ticketId: number) {
-    return pending.value.find((q) => q.projectId === projectId && q.ticketId === ticketId)
+    return pending.value.find(
+      (q) =>
+        q.projectId === projectId && q.subject.kind === 'ticket' && q.subject.ticketId === ticketId,
+    )
   }
 
   async function load() {

@@ -24,6 +24,7 @@ import type { ArtifactRef, ForgeAccount, ForgeClient, PullRequestInfo } from './
 import { ForgeService } from './forge-service.js'
 import { githubIdentity } from './github.js'
 import { gitlabIdentity } from './gitlab.js'
+import { MemoryForge } from './memory-forge.js'
 
 vi.mock('./repositories.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./repositories.js')>()),
@@ -35,7 +36,7 @@ vi.mock('./repositories.js', async (importOriginal) => ({
 }))
 
 /** Fake forge: the state of the PR and of the CI is driven by the test. */
-class FakeForge implements ForgeClient {
+class FakeForge extends MemoryForge implements ForgeClient {
   pr: PullRequestInfo = {
     number: 7,
     url: 'https://github.com/moi/carnet/pull/7',
@@ -43,24 +44,31 @@ class FakeForge implements ForgeClient {
     draft: false,
     title: 'Recherche par ingrédient',
     headSha: 'aaa',
+    author: 'moi',
+    headBranch: 'ticket/41-recherche',
+    baseBranch: 'main',
+    labels: [],
+    body: '',
+    sameRepo: true,
+    createdAt: '2026-10-20T10:00:00.000Z',
   }
   checks_: CiCheck[] = []
   artifacts_: ArtifactRef[] = []
   downloads: string[] = []
 
-  async findPullRequest(branch: string) {
+  override async findPullRequest(branch: string) {
     return branch === 'ticket/41-recherche' ? this.pr : undefined
   }
-  async getPullRequest() {
+  override async getPullRequest() {
     return this.pr
   }
-  async checks() {
+  override async checks() {
     return this.checks_
   }
-  async artifacts() {
+  override async artifacts() {
     return this.artifacts_
   }
-  async downloadArtifact(artifact: ArtifactRef) {
+  override async downloadArtifact(artifact: ArtifactRef) {
     this.downloads.push(artifact.name)
     return artifact.name === 'app-debug'
       ? zipSync({ 'apk/debug/app-debug.apk': new Uint8Array([42]) })

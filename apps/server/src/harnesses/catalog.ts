@@ -58,6 +58,11 @@ export interface HarnessDefinition {
   cli(dir: string): string
   /** CLI arguments to log in to the provider. */
   login: string[]
+  /**
+   * Whether the CLI says it is logged in, for a harness whose ACP server opens a session without
+   * a login; undefined when it does not say.
+   */
+  loggedIn?(cli: string, env: NodeJS.ProcessEnv): Promise<boolean | undefined>
   sync(cli: string, ctx: SyncContext): Launch
   /**
    * Project-level skill folders the harness discovers, relative to its working folder. The
@@ -97,6 +102,7 @@ const claude: HarnessDefinition = {
   }),
   cli: claudeCli,
   login: ['auth', 'login'],
+  loggedIn: claudeLoggedIn,
   sync: (cli, ctx) => ({
     command: cli,
     args: [
@@ -306,6 +312,17 @@ function copilotServer(server: McpServerConfig): object {
         tools: ['*'],
       }
     : { type: server.transport, url: server.url, headers: keyValues(server.headers), tools: ['*'] }
+}
+
+/** `claude auth status`: exits with 1 when nobody is logged in. */
+async function claudeLoggedIn(cli: string, env: NodeJS.ProcessEnv): Promise<boolean | undefined> {
+  const out = await tryExec(cli, ['auth', 'status'], { env, timeoutMs: 30_000, okCodes: [1] })
+  try {
+    const { loggedIn } = JSON.parse(out ?? '') as { loggedIn?: unknown }
+    return typeof loggedIn === 'boolean' ? loggedIn : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /** Models listed by `copilot help config`, under the `model` key. */

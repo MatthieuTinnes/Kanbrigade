@@ -5,7 +5,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { AgentRunContext, AgentRunner } from '@kanbrigade/server/src/agents/agent-runner.js'
 import type { ForgeConnector } from '@kanbrigade/server/src/forges/forge-service.js'
-import type { PullRequestInfo } from '@kanbrigade/server/src/forges/forge-client.js'
+import type { ForgeClient, PullRequestInfo } from '@kanbrigade/server/src/forges/forge-client.js'
+import { MemoryForge } from '@kanbrigade/server/src/forges/memory-forge.js'
 import type { CiCheck } from '@kanbrigade/shared'
 import type {
   ChatAgentContext,
@@ -50,6 +51,7 @@ export class FakeAgentRunner implements AgentRunner {
 
   async run(ctx: AgentRunContext) {
     const { run, ticket } = ctx
+    if (!ticket) return this.#automation(ctx)
     const marker = (name: string) => ticket.title.includes(`[${name}]`)
     ctx.setSessionId(`fake-session-${run.id}`)
     ctx.emit('text', `Reading ticket #${ticket.id}: ${ticket.title}`)
@@ -114,6 +116,27 @@ export class FakeAgentRunner implements AgentRunner {
     ctx.emit('text', 'Done.')
     return { summary: `Fake ${run.role} agent finished${answer ? ` (${answer})` : ''}.` }
   }
+
+  /** Launched by an automation, without a ticket: a review, or a report and the tickets it may create. */
+  async #automation(ctx: AgentRunContext) {
+    const { automation } = ctx.run
+    ctx.setSessionId(`fake-session-${ctx.run.id}`)
+    ctx.emit('text', `Prompt: ${ctx.prompt}`)
+    if (automation?.output === 'review') {
+      await callTool(ctx.mcpUrl, 'submit_review', {
+        summary: 'Reviewed by the fake agent.',
+        remarks: [{ level: 'suggestion', text: 'Rename the helper.' }],
+      })
+      return { summary: 'Review done.' }
+    }
+    if (automation?.tickets && ctx.prompt.includes('[find]')) {
+      await callTool(ctx.mcpUrl, 'create_ticket', {
+        title: 'Outdated dependency',
+        body: 'Found by the fake agent.',
+      })
+    }
+    return { summary: 'Audit done.', report: '## Audit\n\nEverything was examined.' }
+  }
 }
 
 /**
@@ -175,9 +198,18 @@ export interface FakePull {
  */
 export class FakeForges {
   readonly #pulls = new Map<string, FakePull>()
+  /** What the automations read and write, by repository. */
+  readonly #memory = new Map<string, MemoryForge>()
 
   set(pull: FakePull) {
     this.#pulls.set(pull.branch, pull)
+  }
+
+  /** The repository as the automations see it: `https://github.com/e2e/<repo>`. */
+  repository(url: string): MemoryForge {
+    const known = this.#memory.get(url) ?? new MemoryForge(url)
+    this.#memory.set(url, known)
+    return known
   }
 
   readonly connect: ForgeConnector = async (target) => {
@@ -188,21 +220,35 @@ export class FakeForges {
       draft: false,
       title: `PR of ${pull.branch}`,
       headSha: `sha-${pull.number}-${pull.checks.map((c) => c.state).join('-')}`,
+      author: 'e2e',
+      headBranch: pull.branch,
+      baseBranch: 'main',
+      labels: [],
+      body: '',
+      sameRepo: true,
+      createdAt: new Date(0).toISOString(),
     })
     const byNumber = (number: number) => [...this.#pulls.values()].find((p) => p.number === number)
-    return {
+    // The pull requests of the tickets come from `set`, everything else from the memory forge.
+    const memory = this.repository(`https://${target.host}/${target.path}`)
+    const tickets: Partial<ForgeClient> = {
       findPullRequest: async (branch) => {
         const pull = this.#pulls.get(branch)
-        return pull && info(pull)
+        return pull ? info(pull) : memory.findPullRequest(branch)
       },
       getPullRequest: async (number) => {
         const pull = byNumber(number)
-        if (!pull) throw new Error(`No pull request #${number}`)
-        return info(pull)
+        return pull ? info(pull) : memory.getPullRequest(number)
       },
-      checks: async (pr) => byNumber(pr.number)?.checks ?? [],
-      artifacts: async () => [],
-      downloadArtifact: async () => new Uint8Array(),
+      checks: async (pr) => byNumber(pr.number)?.checks ?? memory.checks(pr),
     }
+    return new Proxy(memory, {
+      get: (forge, key) => {
+        if (key in tickets) return tickets[key as keyof ForgeClient]
+        // Bound to the forge: its private fields are not the proxy's.
+        const value: unknown = Reflect.get(forge, key)
+        return typeof value === 'function' ? value.bind(forge) : value
+      },
+    })
   }
 }

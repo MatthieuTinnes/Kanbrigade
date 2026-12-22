@@ -1,5 +1,12 @@
 import { z } from 'zod'
 import { AgentQuestion, AgentRun, Review, RunEvent } from './agent-run.js'
+import { AutomationSettings } from './automation.js'
+import {
+  Automation,
+  AutomationExecution,
+  AutomationStatus,
+  JournalEntry,
+} from './automation-execution.js'
 import { ChatEvent, Conversation } from './chat.js'
 import { DevTool } from './dev-tool.js'
 import { DevApk, ForgeCli, TicketForgeStatus } from './forge.js'
@@ -10,6 +17,10 @@ import { Skill } from './skill.js'
 import { Ticket, TicketId } from './ticket.js'
 
 const ProjectScoped = { projectId: z.string() }
+
+/** Why an automation asks for the user's attention. */
+export const AutomationNotice = z.enum(['approval', 'merged', 'failed', 'limit'])
+export type AutomationNotice = z.infer<typeof AutomationNotice>
 
 /**
  * Single event stream of the platform, consumed by the WebSocket
@@ -41,6 +52,29 @@ export const ServerEvent = z.discriminatedUnion('type', [
     url: z.string(),
   }),
   z.object({ type: z.literal('forge.updated'), status: TicketForgeStatus }),
+  z.object({ type: z.literal('automation.updated'), automation: Automation }),
+  z.object({ type: z.literal('automation.deleted'), ...ProjectScoped, id: z.string() }),
+  z.object({
+    type: z.literal('automation.settings'),
+    ...ProjectScoped,
+    settings: AutomationSettings,
+  }),
+  z.object({
+    type: z.literal('automation.status'),
+    ...ProjectScoped,
+    status: AutomationStatus,
+  }),
+  z.object({ type: z.literal('automation.execution'), execution: AutomationExecution }),
+  z.object({ type: z.literal('automation.journal'), entry: JournalEntry }),
+  /** Worth a notification: a merge to approve or done, a failure, the first limit of the day. */
+  z.object({
+    type: z.literal('automation.notice'),
+    ...ProjectScoped,
+    reason: AutomationNotice,
+    automationName: z.string(),
+    title: z.string(),
+    executionId: z.string().optional(),
+  }),
   z.object({ type: z.literal('devApk.updated'), apk: DevApk }),
   z.object({ type: z.literal('harness.updated'), harness: Harness }),
   z.object({ type: z.literal('forgeCli.updated'), cli: ForgeCli }),

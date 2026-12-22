@@ -392,14 +392,15 @@ export class ProjectService {
   }
 }
 
-/** The owner stays on the server: the API and the events never carry it. */
+/** The owner stays on the server; the automations' settings go through their own API. */
 function toProject(row: ProjectRow): Project {
-  const project: Project & { userId?: string } = {
+  const project: Project & Partial<Pick<ProjectRow, 'userId' | 'automationSettings'>> = {
     ...row,
     preview: { ...DEFAULT_PROJECT_PREVIEW, ...row.preview },
     error: row.error ?? undefined,
   }
   delete project.userId
+  delete project.automationSettings
   return project
 }
 

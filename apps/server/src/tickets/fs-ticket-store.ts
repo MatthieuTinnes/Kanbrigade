@@ -17,7 +17,7 @@ import {
 import matter from 'gray-matter'
 import { prettifyError, ZodError } from 'zod'
 import { parseFrontmatter } from '../lib/frontmatter.js'
-import type { TicketChange, TicketPatch, TicketStore } from './ticket-store.js'
+import type { TicketChange, TicketOrigin, TicketPatch, TicketStore } from './ticket-store.js'
 
 const FILE_RE = /^(\d+)-.*\.md$/
 
@@ -57,8 +57,8 @@ export class FsTicketStore implements TicketStore {
     })
   }
 
-  create(input: CreateTicketBody & { status: ColumnId }): Promise<Ticket> {
-    return this.#serialize(() => this.#create(input))
+  create(input: CreateTicketBody & { status: ColumnId }, meta: TicketOrigin = {}): Promise<Ticket> {
+    return this.#serialize(() => this.#create(input, meta))
   }
 
   update(id: TicketId, patch: TicketPatch): Promise<TicketChange | undefined> {
@@ -134,7 +134,10 @@ export class FsTicketStore implements TicketStore {
     return Math.max(0, ...column.map((t) => t.position)) + 1
   }
 
-  async #create(input: CreateTicketBody & { status: ColumnId }): Promise<Ticket> {
+  async #create(
+    input: CreateTicketBody & { status: ColumnId },
+    meta: TicketOrigin,
+  ): Promise<Ticket> {
     const { title, body } = CreateTicketBody.parse(input)
     const { status } = input
     const { tickets } = await this.#scan()
@@ -146,6 +149,7 @@ export class FsTicketStore implements TicketStore {
       title,
       status,
       position: this.#endOf(tickets, status),
+      ...meta,
       createdAt: now,
       updatedAt: now,
       ...(status === this.doneColumn() && { doneAt: now }),

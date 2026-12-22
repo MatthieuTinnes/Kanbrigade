@@ -257,11 +257,16 @@ export class UsageService {
         perProject.of(r.projectId, { projectId: r.projectId, name: r.projectName }),
         perProfile.of(`run:${r.role}`, { source: 'run', profile: r.role }),
         perModel.of(`${r.agent}:${r.model}`, { agent: r.agent, model: r.model }),
-        perTicket.of(`${r.projectId}:${r.ticketId}`, {
-          projectId: r.projectId,
-          ticketId: r.ticketId,
-          ticketTitle: r.ticketTitle,
-        }),
+        // An automation may run without a ticket.
+        ...(r.ticketId
+          ? [
+              perTicket.of(`${r.projectId}:${r.ticketId}`, {
+                projectId: r.projectId,
+                ticketId: r.ticketId,
+                ticketTitle: r.ticketTitle,
+              }),
+            ]
+          : []),
       ]
       for (const t of targets) t.add(r, r.costUsd, r.runs)
     }

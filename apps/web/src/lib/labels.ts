@@ -24,12 +24,19 @@ import {
   type Project,
   type PreviewStatus,
   type PreviewType,
+  type RunSubject,
   type TicketForgeStatus,
   type TicketStoreKind,
   type Workflow,
 } from '@kanbrigade/shared'
 import { currentLocale, i18n, t } from '@/i18n'
 import { useSettingsStore } from '@/stores/settings'
+
+/** What a run works on, short: "#12", "PR #31", or that an automation launched it alone. */
+export function subjectRef(subject: RunSubject): string {
+  if (subject.kind === 'ticket') return `#${subject.ticketId}`
+  return subject.kind === 'pr' ? `PR #${subject.number}` : t('automations.projectRun')
+}
 
 /** "Running", "Succeeded"… */
 export function runStatusLabel(status: AgentRunStatus): string {
