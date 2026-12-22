@@ -150,6 +150,14 @@ function stepLabel(p: ProjectSummary, role: AgentRole): string {
             {{ $t('nav.board') }}
           </RouterLink>
           <RouterLink
+            :to="{ name: 'automations', params: { projectId: p.id } }"
+            class="btn btn-md"
+            :aria-label="$t('projects.automationsOf', { name: p.name })"
+          >
+            <AppIcon name="bolt" :size="16" :stroke-width="1.9" />
+            {{ $t('nav.automations') }}
+          </RouterLink>
+          <RouterLink
             :to="{ name: 'project-settings', params: { projectId: p.id } }"
             class="btn btn-md"
             :aria-label="$t('projects.settingsOf', { name: p.name })"

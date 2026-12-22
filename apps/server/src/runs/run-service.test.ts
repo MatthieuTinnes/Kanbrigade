@@ -327,7 +327,7 @@ describe('cycle d’une exécution', () => {
     expect((await get<AgentRun>(`/api/runs/${review!.id}`)).status).toBe('cancelled')
 
     const ctx = await until(
-      async () => runner.contexts.find((c) => c.ticket.id === 5 && c.run.role === 'dev'),
+      async () => runner.contexts.find((c) => c.ticket?.id === 5 && c.run.role === 'dev'),
       Boolean,
     )
     // What the platform writes in the run's thread follows the language too.

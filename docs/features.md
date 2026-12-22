@@ -481,3 +481,53 @@ The functional reference of Kanbrigade: what each part of the application does, 
       workflow), Node.js, platform, memory, load, folders, database size and last migration.
       _Copy diagnostics_ copies all of it as JSON.
     - API: `GET /api/system`, `POST /api/system/scan`, `POST /api/system/projects/<id>/cleanup`.
+20. **Automations** (Project › Automations, `/p/<project>/automations`, under the board in the
+    side menu): _when_ something happens, _do_ something, with or without a ticket. Everything acts
+    with the settings and the forge account of the project's owner.
+    - _Page_: the main switch of the project (off: nothing triggers and nothing merges, the running
+      agents finish), “Your turn” (merges to approve, agents' questions), what is in progress, the
+      automations with a sentence that sums each one up, and the journal. The badge of the menu
+      counts what waits for the user.
+    - _Form_: one form for every automation. The templates (answer an issue, review the pull
+      requests, repair the CI, merge or repair the dependency bumps, weekly audit, on request) only
+      fill it in. A choice that cannot be combined says why, and the server checks the same rules
+      again. A rule that needs a profile the library lacks adds it, with the harness and the model of
+      the other profiles when they all share the same. _Preview_ lists the current items that
+      match, or the next three dates, without launching anything; a saved automation can be launched
+      by hand on one of them.
+    - _Triggers_: schedule (daily, weekly, monthly or cron, in a time zone), issue (opened or
+      labelled), pull request (opened, new commits), CI finished (every check of the latest commit
+      is over; a pull request without CI triggers nothing), comment (contains the call word,
+      `/kanbrigade` by default, and comes from an allowed account). The pull request filters
+      (authors, labels, target and source branches, changed files, level of the dependency update,
+      read from the title and the description) also apply to the CI. Drafts, forks and, unless the box is ticked, the pull requests of the
+      tickets are left out. The forge is read every `ciPollMinutes` (2 minutes by default), so the
+      reaction is not immediate. Enabling an automation, or changing its trigger, never handles
+      what already exists; what happened on the forge while Kanbrigade was stopped is caught up,
+      except the dates of a schedule, which the journal reports as missed.
+    - _Actions_: launch an agent (a report, a new pull request, a push to the pull request, or for a
+      comment one or the other depending on where it was written), review the pull request (never an
+      approval on the forge), or merge it. A merge needs a passed CI on the latest commit, no draft,
+      no conflict and no blocking remark in Kanbrigade's latest review; it asks for an approval
+      always, only if Kanbrigade changed the pull request, or never. It names the commit it checked,
+      so the forge refuses it if another one arrived.
+    - _Ticket_: none (the run shows on the page of its execution and in the runs), created right
+      away (the board takes over with the agent of its column; `source` in the frontmatter links the
+      issue or the pull request), or left to the agent (it may call `create_ticket`, up to a
+      maximum, in a column that starts no agent). A pull request that already has a ticket never
+      gets a second one: the run joins it, or the ticket moves.
+    - _Trust_: an event is trusted if it comes from a schedule, an allowed commenter, an author named
+      in the filter, or a label set on an issue. Any other is external: its agent only reads, with a
+      profile that runs no command, its ticket lands in a column that starts no agent, and its merge
+      always asks for an approval. The server checks this when saving, when the event arrives and
+      again before each launch, since columns and profiles change.
+    - _Limits_: executions per day (10), attempts per pull request without a new commit from outside
+      Kanbrigade (2), one agent at a time per issue or pull request. What a limit sets aside is
+      in the journal (the project's last 500 lines), with its reason, and can be launched by hand.
+    - Kanbrigade signs what it posts with a hidden marker, since it may use the user's own account:
+      comments that carry it never trigger anything.
+    - _Runs without a ticket_ work in their own worktree (`pr-<n>` for a pull request, `auto-<id>`
+      otherwise), removed after the execution.
+    - API: `/api/projects/<id>/automations` (rules, `settings`, `status`, `preview`, `poll`,
+      `executions`, `journal`). Notifications: approvals to give, failures, merges and the first
+      daily limit reached (Settings › Notifications).

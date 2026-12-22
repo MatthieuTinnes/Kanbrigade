@@ -57,7 +57,8 @@ the HOME is empty, the tokens of the environment are removed, and fakes stand in
   question, `[slow]` waits until stopped.
 - **Forge**: `https://github.com/e2e/<repo>.git` clones a fixture repository (a git
   `insteadOf` in the test HOME) and its PRs and CI are those a test declares with
-  `PUT /e2e/forge/pulls`.
+  `PUT /e2e/forge/pulls`. The issues and pull requests the automations read are in a
+  `MemoryForge` per repository, filled with `PUT /e2e/forge/<repo>`.
 
 ```sh
 pnpm exec playwright install chromium    # once, from e2e/

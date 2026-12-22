@@ -12,6 +12,8 @@ export const NotifyOn = z.object({
   review: z.boolean(),
   ciFailed: z.boolean(),
   ticketMoved: z.boolean(),
+  /** Automations: merge to approve or done, failure, limit reached. */
+  automation: z.boolean(),
 })
 export type NotifyOn = z.infer<typeof NotifyOn>
 
@@ -81,6 +83,7 @@ export const DEFAULT_SETTINGS: Settings = {
     review: true,
     ciFailed: true,
     ticketMoved: false,
+    automation: true,
   },
   publicUrl: '',
 }

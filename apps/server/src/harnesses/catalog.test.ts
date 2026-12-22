@@ -1,3 +1,6 @@
+import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { emptyMcpServer, type McpServerConfig } from '@kanbrigade/shared'
 import { describe, expect, it } from 'vitest'
 import { platformMcpServer } from '../agents/mcp-servers.js'
@@ -192,5 +195,27 @@ describe('reasoning effort', () => {
       expect(HARNESS_DEFINITIONS[id].launchEffort, id).toBeUndefined()
       expect(HARNESS_DEFINITIONS[id].acp('dir', { effort: 'max' }).args, id).not.toContain('max')
     }
+  })
+})
+
+describe('login', () => {
+  /** A CLI that answers `auth status` so. */
+  function cli(output: string, code: number): string {
+    const path = join(mkdtempSync(join(tmpdir(), 'kanbrigade-cli-')), 'claude')
+    writeFileSync(
+      path,
+      `#!/bin/sh\n[ "$1 $2" = "auth status" ] || exit 2\necho '${output}'\nexit ${code}\n`,
+    )
+    chmodSync(path, 0o755)
+    return path
+  }
+  const loggedIn = (path: string) => HARNESS_DEFINITIONS.claude.loggedIn!(path, process.env)
+
+  it('is asked to Claude, whose ACP server opens a session without one', async () => {
+    expect(await loggedIn(cli('{"loggedIn":true}', 0))).toBe(true)
+    expect(await loggedIn(cli('{"loggedIn":false}', 1))).toBe(false)
+    // A CLI that does not say: the session decides, as before.
+    expect(await loggedIn(cli('unknown command', 1))).toBeUndefined()
+    expect(await loggedIn('/nonexistent/claude')).toBeUndefined()
   })
 })

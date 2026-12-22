@@ -23,6 +23,9 @@ export interface TicketChange {
   after: Ticket
 }
 
+/** What only the server sets on a new ticket: where an automation takes it from. */
+export type TicketOrigin = Pick<TicketMeta, 'source' | 'branch' | 'prUrl'>
+
 /**
  * Ticket storage. First implementation: a markdown folder in the data volume;
  * the second one will live in the project's repository (`.kanban/`).
@@ -33,8 +36,8 @@ export interface TicketStore {
   /** The tickets, and the files left out because they cannot be read. */
   scan(): Promise<{ tickets: Ticket[]; invalid: InvalidTicketFile[] }>
   get(id: TicketId): Promise<Ticket | undefined>
-  /** At the end of its column. */
-  create(input: CreateTicketBody & { status: ColumnId }): Promise<Ticket>
+  /** At the end of its column; `meta`: what only the server sets (an automation's source). */
+  create(input: CreateTicketBody & { status: ColumnId }, meta?: TicketOrigin): Promise<Ticket>
   /**
    * Reaching the end column sets `doneAt`; leaving it clears `doneAt` and `archivedAt` (the ticket
    * goes back on the board).

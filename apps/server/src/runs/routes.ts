@@ -4,6 +4,7 @@ import {
   AgentRunStatus,
   AnswerQuestionBody,
   ApiError,
+  Review,
   RunEvent,
   SendInputBody,
 } from '@kanbrigade/shared'
@@ -55,6 +56,19 @@ export const runRoutes: FastifyPluginAsyncZod<{
     '/runs/:id/questions',
     { schema: { tags: ['runs'], params: Params, response: { 200: z.array(AgentQuestion) } } },
     (request) => runs.runQuestions(request.params.id),
+  )
+
+  app.get(
+    '/runs/:id/review',
+    {
+      schema: {
+        tags: ['runs'],
+        description: 'Review the run submitted; null if it submitted none.',
+        params: Params,
+        response: { 200: Review.nullable() },
+      },
+    },
+    (request) => runs.review(request.params.id) ?? null,
   )
 
   app.post(

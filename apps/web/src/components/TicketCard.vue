@@ -115,7 +115,21 @@ const showBranch = computed(() => {
         {{ $t('ticketCard.answer') }}
       </RouterLink>
     </div>
-    <div v-if="run || pr || openPr || apk" class="chips">
+    <div v-if="run || pr || openPr || apk || ticket.source" class="chips">
+      <a
+        v-if="ticket.source"
+        :href="ticket.source.url"
+        target="_blank"
+        rel="noopener"
+        class="chip chip-mono chip-outline"
+        @click.stop
+      >
+        {{
+          ticket.source.kind === 'pr'
+            ? $t('automations.sourcePr', { number: ticket.source.number })
+            : $t('automations.source', { number: ticket.source.number })
+        }}
+      </a>
       <span v-if="run" class="chip">{{ AGENT_LABELS[run.agent] }}</span>
       <span v-if="run && isActive(run)" class="chip chip-outline">{{
         run.mode === 'async' ? 'async' : 'sync'

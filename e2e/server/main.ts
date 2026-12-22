@@ -98,6 +98,20 @@ app.put<{ Body: FakePull }>('/e2e/forge/pulls', async (request, reply) => {
   forges.set(request.body)
   return reply.code(204).send()
 })
+// Issues and pull requests of a fixture repository, for the automations; and what they did there.
+app.put<{
+  Params: { repo: string }
+  Body: { issue?: { number: number }; pull?: { number: number } }
+}>('/e2e/forge/:repo', async ({ params, body }, reply) => {
+  const forge = forges.repository(`https://github.com/e2e/${params.repo}`)
+  if (body.issue) forge.setIssue(body.issue)
+  if (body.pull) forge.setPull(body.pull)
+  return reply.code(204).send()
+})
+app.get<{ Params: { repo: string } }>('/e2e/forge/:repo', async ({ params }) => {
+  const { reviews, merges } = forges.repository(`https://github.com/e2e/${params.repo}`)
+  return { reviews, merges }
+})
 await app.ready()
 // The tests read the English UI.
 await app.inject({ method: 'PATCH', url: '/api/settings', payload: { language: 'en' } })

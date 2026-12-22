@@ -25,8 +25,9 @@ export interface AgentRunContext {
   /** What the run's agent profile may do to the repository. */
   access: RepoAccess
   project: Project
-  ticket: Ticket
-  /** Worktree of the ticket. */
+  /** Ticket of the run; absent when an automation launched it without one. */
+  ticket?: Ticket
+  /** Worktree of the ticket, of the pull request, or of the run. */
   workdir: string
   /** Main clone: the worktree keeps its `.git` folder there. */
   repoDir: string
@@ -66,6 +67,8 @@ export interface AgentRunContext {
 
 export interface AgentRunResult {
   summary: string
+  /** Last message of the agent in full: the report an automation asks for. */
+  report?: string
   costUsd?: number
 }
 

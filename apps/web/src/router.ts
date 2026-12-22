@@ -32,6 +32,34 @@ export const router = createRouter({
       props: true,
     },
     {
+      path: '/p/:projectId/automations',
+      name: 'automations',
+      component: () => import('./views/AutomationsView.vue'),
+      props: true,
+    },
+    {
+      path: '/p/:projectId/automations/new',
+      name: 'automation-new',
+      component: () => import('./views/AutomationFormView.vue'),
+      props: ({ params, query }) => ({
+        projectId: String(params.projectId),
+        template: typeof query.template === 'string' ? query.template : undefined,
+        from: typeof query.from === 'string' ? query.from : undefined,
+      }),
+    },
+    {
+      path: '/p/:projectId/automations/rules/:automationId',
+      name: 'automation',
+      component: () => import('./views/AutomationFormView.vue'),
+      props: true,
+    },
+    {
+      path: '/p/:projectId/automations/executions/:executionId',
+      name: 'execution',
+      component: () => import('./views/ExecutionView.vue'),
+      props: true,
+    },
+    {
       path: '/p/:projectId/settings',
       name: 'project-settings',
       component: () => import('./views/ProjectSettingsView.vue'),

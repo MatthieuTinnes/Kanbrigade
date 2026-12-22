@@ -24,6 +24,8 @@ import {
 import { Accounts } from './accounts/accounts.js'
 import { AcpRunner } from './agents/acp-runner.js'
 import { AuthService } from './auth/auth-service.js'
+import { AutomationService } from './automations/automation-service.js'
+import { automationRoutes } from './automations/routes.js'
 import { OpenIdProvider, type OidcProvider } from './auth/oidc.js'
 import {
   registerHostGuard,
@@ -254,6 +256,18 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     { isDisabled: (userId): boolean => users.isDisabled(userId) },
   )
   const users = new UserService(db, projects, runs, config, app.log)
+  const automations = new AutomationService(
+    db,
+    events,
+    projects,
+    tickets,
+    runs,
+    forge,
+    workspaces,
+    settings,
+    app.log,
+    { isDisabled: (userId) => users.isDisabled(userId) },
+  )
   // More agents allowed, in all or per user: the queue may move on.
   settings.onUpdate(() => runs.schedule())
   const chat = new ChatService(
@@ -321,6 +335,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     previews,
     browser,
     forge,
+    automations,
     cleaner: worktreeCleaner,
     harnesses,
     clis,
@@ -347,6 +362,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     await worktreeCleaner.stop()
     await previews.shutdown()
     await browser.shutdown()
+    await automations.stop()
     await forge.stop()
     await runs.shutdown()
     await chat.shutdown()
@@ -384,6 +400,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       await api.register(pushRoutes, { push, settings })
       await api.register(harnessRoutes, { harnesses, projects, runs, chat })
       await api.register(forgeRoutes, { forge, clis, devApks, projects })
+      await api.register(automationRoutes, { automations })
       await api.register(devApkRoutes, { devApks, projects })
       await api.register(devToolRoutes, {
         tools: devTools,
@@ -436,6 +453,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     await devTools.load()
     forge.start()
     await runs.recover()
+    automations.start()
     chat.recover()
     archiver.start()
     worktreeCleaner.start()

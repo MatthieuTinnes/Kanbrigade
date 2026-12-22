@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { AgentRole, ColumnId } from './column.js'
 import { Effort, HARNESSES, HarnessId } from './harness.js'
-import { Ticket, TicketId } from './ticket.js'
+import { HttpUrl, Ticket, TicketId } from './ticket.js'
+import { AgentOutput } from './automation.js'
 
 /** The agent of a run is the harness that drives it. */
 export const AgentKind = HarnessId
@@ -38,11 +39,55 @@ export const TokenUsage = z.object({
 })
 export type TokenUsage = z.infer<typeof TokenUsage>
 
+/** A pull request a run works on without a ticket. */
+export const PullRequestSubject = z.object({
+  kind: z.literal('pr'),
+  number: z.number().int().positive(),
+  url: HttpUrl,
+  /** Head of the pull request, in the repository itself. */
+  branch: z.string(),
+  base: z.string(),
+})
+export type PullRequestSubject = z.infer<typeof PullRequestSubject>
+
+/** What a run works on: a ticket of the board, a pull request, or just the project. */
+export const RunSubject = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('ticket'), ticketId: TicketId }),
+  PullRequestSubject,
+  z.object({ kind: z.literal('project') }),
+])
+export type RunSubject = z.infer<typeof RunSubject>
+
+/** What an automation asks of a run it launches, and what the run gave so far. */
+export const RunAutomation = z.object({
+  executionId: z.string(),
+  output: z.enum([...AgentOutput.exclude(['context']).options, 'review']),
+  /** Event from outside: the agent only reads, whatever its profile. */
+  readOnly: z.boolean(),
+  /** Issue the event is about: the pull request closes it. */
+  issue: z.object({ number: z.number(), url: HttpUrl }).optional(),
+  /** Pull request the event is about, also when the run belongs to its ticket. */
+  pr: PullRequestSubject.optional(),
+  /** Lets the agent create tickets, in this column. */
+  tickets: z.object({ column: ColumnId, max: z.number() }).optional(),
+  created: z.array(z.number()).default([]),
+  prUrl: z.string().optional(),
+})
+export type RunAutomation = z.infer<typeof RunAutomation>
+
+/** Ticket of a run; 0 for a run without one (ticket ids are positive): read the subject. */
+const RunTicketId = z.number().int().nonnegative()
+
 export const AgentRun = z.object({
   id: z.string(),
   projectId: z.string(),
-  ticketId: TicketId,
+  subject: RunSubject,
+  ticketId: RunTicketId,
+  /** Title of the ticket, of the pull request, or of the event. */
   ticketTitle: z.string(),
+  automation: RunAutomation.optional(),
+  /** Commit the agent started from. */
+  startSha: z.string().optional(),
   agent: AgentKind,
   mode: AgentMode,
   role: AgentRole,
@@ -132,7 +177,8 @@ export const AgentQuestion = z.object({
   id: z.string(),
   runId: z.string(),
   projectId: z.string(),
-  ticketId: TicketId,
+  subject: RunSubject,
+  ticketId: RunTicketId,
   ticketTitle: z.string(),
   agent: AgentKind,
   role: AgentRole,
@@ -163,7 +209,8 @@ export type ReviewRemark = z.infer<typeof ReviewRemark>
 export const Review = z.object({
   runId: z.string(),
   projectId: z.string(),
-  ticketId: TicketId,
+  subject: RunSubject,
+  ticketId: RunTicketId,
   agent: AgentKind,
   summary: z.string(),
   remarks: z.array(ReviewRemark),

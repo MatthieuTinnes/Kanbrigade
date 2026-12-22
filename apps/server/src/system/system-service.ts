@@ -25,6 +25,7 @@ import type { ChatService } from '../chat/chat-service.js'
 import type { Config } from '../config.js'
 import type { DevToolService } from '../dev-tools/dev-tool-service.js'
 import type { ForgeCliService } from '../forges/forge-clis.js'
+import type { AutomationService } from '../automations/automation-service.js'
 import type { ForgeService } from '../forges/forge-service.js'
 import type { HarnessService } from '../harnesses/harness-service.js'
 import { notFound } from '../lib/http-error.js'
@@ -67,6 +68,7 @@ export interface SystemDeps {
   previews: Pick<PreviewService, 'list' | 'get'>
   browser: Pick<BrowserService, 'stats'>
   forge: Pick<ForgeService, 'pollStatus'>
+  automations: Pick<AutomationService, 'pollStatus'>
   cleaner: Pick<WorktreeCleaner, 'status' | 'removableAt' | 'clean'>
   harnesses: Pick<HarnessService, 'list'>
   clis: Pick<ForgeCliService, 'list'>
@@ -340,6 +342,7 @@ export class SystemService {
       previews: previews.length,
       browser: this.deps.browser.stats(),
       forgePolling: this.deps.forge.pollStatus(),
+      automations: this.deps.automations.pollStatus(),
       cleanup: this.deps.cleaner.status(),
       users: this.#userActivity(runs, previews),
     }

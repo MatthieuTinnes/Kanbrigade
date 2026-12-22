@@ -150,7 +150,11 @@ describe('AcpRunner', () => {
         multiSelect: false,
       },
     ])
-    expect(result).toEqual({ summary: expect.stringContaining('Écriture accordée'), costUsd: 0.25 })
+    expect(result).toEqual({
+      summary: expect.stringContaining('Écriture accordée'),
+      report: expect.stringContaining('Écriture accordée'),
+      costUsd: 0.25,
+    })
     expect(recorded.costUsd).toBe(0.25)
     // The harness reports no usage: nothing is recorded.
     expect(recorded.usages).toEqual([])

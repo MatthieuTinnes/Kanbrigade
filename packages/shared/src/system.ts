@@ -160,6 +160,7 @@ export const SystemActivity = z.object({
   previews: z.number(),
   browser: z.object({ running: z.boolean(), tabs: z.number() }),
   forgePolling: JobStatus.extend({ tracked: z.number() }),
+  automations: JobStatus,
   cleanup: JobStatus.extend({ removed: z.number() }),
   /** Users with projects or activity, by name. */
   users: z.array(UserActivity),

@@ -1,11 +1,34 @@
 import { readFile } from 'node:fs/promises'
-import type { Ticket, TicketId } from '@kanbrigade/shared'
+import {
+  columnTitle,
+  type Locale,
+  type Ticket,
+  type TicketId,
+  type Workflow,
+} from '@kanbrigade/shared'
 import type { ForgeService } from '../forges/forge-service.js'
 import type { TicketService } from '../tickets/ticket-service.js'
 
 /** Content of an attachment as an MCP tool returns it. */
 export type AttachmentContent =
   { kind: 'image'; data: string; mimeType: string } | { kind: 'text'; text: string }
+
+/** The board for the agent of an automation: its columns and their tickets, archived ones left out. */
+export function ticketListText(
+  workflow: Workflow,
+  tickets: readonly Ticket[],
+  locale: Locale,
+): string {
+  return workflow.columns
+    .flatMap((column) => [
+      `## ${columnTitle(column, locale)}`,
+      ...tickets
+        .filter((t) => t.status === column.id && !t.archivedAt)
+        .sort((a, b) => a.position - b.position)
+        .map((t) => `- #${t.id} ${t.title}${t.source ? ` (${t.source.url})` : ''}`),
+    ])
+    .join('\n')
+}
 
 /** Text of `get_ticket`, shared by the run and chat MCP servers. */
 export async function ticketText(

@@ -40,6 +40,17 @@ function eventProject(event: ServerEvent, lookups: AudienceLookups): string | nu
       return lookups.projectOfConversation(event.event.conversationId)
     case 'forge.updated':
       return event.status.projectId
+    case 'automation.updated':
+      return event.automation.projectId
+    case 'automation.execution':
+      return event.execution.projectId
+    case 'automation.journal':
+      return event.entry.projectId
+    case 'automation.deleted':
+    case 'automation.settings':
+    case 'automation.status':
+    case 'automation.notice':
+      return event.projectId
     case 'devApk.updated':
       return event.apk.projectId
     case 'preview.updated':

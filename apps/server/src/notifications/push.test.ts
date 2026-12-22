@@ -173,6 +173,7 @@ describe('PushNotifier', () => {
     id: 'q1',
     runId: 'r1',
     projectId: 'p1',
+    subject: { kind: 'ticket', ticketId: 7 },
     ticketId: 7,
     ticketTitle: 'Login',
     agent: 'claude',
@@ -196,6 +197,37 @@ describe('PushNotifier', () => {
           tag: 'question:q1',
         },
       },
+    ])
+  })
+
+  it('tells what an automation needs or did, and where a run without a ticket is', async () => {
+    events.publish({
+      type: 'automation.notice',
+      projectId: 'p1',
+      reason: 'approval',
+      automationName: 'Merge bumps',
+      title: 'Update vue',
+      executionId: 'e1',
+    })
+    const asked = {
+      ...question('spec'),
+      ticketId: 0,
+      ticketTitle: 'Weekly audit',
+      subject: { kind: 'project' as const },
+    }
+    events.publish({ type: 'agent.question', question: asked })
+    await flush()
+    expect(sender.sent.map((s) => s.message)).toEqual([
+      {
+        title: 'Merge bumps · merge to approve',
+        body: 'Update vue',
+        url: '/p/p1/automations/executions/e1',
+        tag: 'automation:e1',
+      },
+      expect.objectContaining({
+        title: 'Weekly audit · question from the Spec agent',
+        url: '/runs/r1',
+      }),
     ])
   })
 

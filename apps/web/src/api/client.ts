@@ -4,6 +4,16 @@ import {
   AgentRun,
   ApiError,
   AuthSession,
+  Automation,
+  AutomationExecution,
+  AutomationExecutionDetail,
+  AutomationPreview,
+  AutomationSettings,
+  AutomationStatus,
+  JournalEntry,
+  type AutomationInput,
+  type AutomationPreviewBody,
+  type UpdateAutomationSettingsBody,
   ChatEvent,
   Conversation,
   ConversationMatch,
@@ -106,7 +116,50 @@ const ticketPath = (projectId: string, id?: number) =>
 const attachmentPath = (projectId: string, id: number, name: string) =>
   `${ticketPath(projectId, id)}/attachments/${encodeURIComponent(name)}`
 
+const automationsPath = (projectId: string, rest = '') =>
+  `/projects/${encodeURIComponent(projectId)}/automations${rest}`
+
+/** What the buttons of an execution do. */
+export type ExecutionAction = 'approve' | 'reject' | 'stop' | 'retry'
+
 export const api = {
+  // Automations of a project
+  automations: (projectId: string) => request(z.array(Automation), automationsPath(projectId)),
+  createAutomation: (projectId: string, body: AutomationInput) =>
+    request(Automation, automationsPath(projectId), json('POST', body)),
+  updateAutomation: (projectId: string, id: string, body: AutomationInput) =>
+    request(Automation, automationsPath(projectId, `/${id}`), json('PUT', body)),
+  enableAutomation: (projectId: string, id: string, enabled: boolean) =>
+    request(Automation, automationsPath(projectId, `/${id}`), json('PATCH', { enabled })),
+  deleteAutomation: (projectId: string, id: string) =>
+    request(z.null(), automationsPath(projectId, `/${id}`), { method: 'DELETE' }),
+  launchAutomation: (projectId: string, id: string, key?: string) =>
+    request(AutomationExecution, automationsPath(projectId, `/${id}/run`), json('POST', { key })),
+  previewAutomation: (projectId: string, body: AutomationPreviewBody) =>
+    request(AutomationPreview, automationsPath(projectId, '/preview'), json('POST', body)),
+  automationSettings: (projectId: string) =>
+    request(AutomationSettings, automationsPath(projectId, '/settings')),
+  updateAutomationSettings: (projectId: string, body: UpdateAutomationSettingsBody) =>
+    request(AutomationSettings, automationsPath(projectId, '/settings'), json('PATCH', body)),
+  automationStatus: (projectId: string) =>
+    request(AutomationStatus, automationsPath(projectId, '/status')),
+  pollAutomations: (projectId: string) =>
+    request(AutomationStatus, automationsPath(projectId, '/poll'), { method: 'POST' }),
+  executions: (projectId: string) =>
+    request(z.array(AutomationExecution), automationsPath(projectId, '/executions')),
+  execution: (projectId: string, id: string) =>
+    request(AutomationExecutionDetail, automationsPath(projectId, `/executions/${id}`)),
+  executionAction: (projectId: string, id: string, action: ExecutionAction) =>
+    request(AutomationExecution, automationsPath(projectId, `/executions/${id}/${action}`), {
+      method: 'POST',
+    }),
+  automationJournal: (projectId: string) =>
+    request(z.array(JournalEntry), automationsPath(projectId, '/journal')),
+  launchJournalEntry: (projectId: string, id: number) =>
+    request(AutomationExecution, automationsPath(projectId, `/journal/${id}/run`), {
+      method: 'POST',
+    }),
+
   // Authentication: SSO login of the multi-user mode
   session: () => request(AuthSession, '/auth/session'),
   logout: () => request(LogoutResult, '/auth/logout', { method: 'POST' }),
@@ -216,6 +269,7 @@ export const api = {
   getRun: (id: string) => request(AgentRun, `/runs/${id}`),
   runEvents: (id: string) => request(z.array(RunEvent), `/runs/${id}/events`),
   runQuestions: (id: string) => request(z.array(AgentQuestion), `/runs/${id}/questions`),
+  runReview: (id: string) => request(Review.nullable(), `/runs/${id}/review`),
   cancelRun: (id: string) => request(AgentRun, `/runs/${id}/cancel`, { method: 'POST' }),
   runLog: (id: string) => request(z.object({ text: z.string() }), `/runs/${id}/log`),
   sendInput: (id: string, text: string) =>

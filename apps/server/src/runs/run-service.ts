@@ -14,6 +14,7 @@ import {
   resolveGitSettings,
   resolveRolePrompt,
   StartRunBody,
+  ticketColumnProblem,
   TransitionBody,
   AgentKind,
   type AgentProfile,
@@ -27,6 +28,8 @@ import {
   type McpServerConfig,
   type Project,
   type Review,
+  RunAutomation,
+  type RunSubject,
   type ReviewRemark,
   type RunEvent,
   type RunEventKind,
@@ -35,27 +38,42 @@ import {
   type TokenUsage,
   type TransitionResult,
 } from '@kanbrigade/shared'
-import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import type { FastifyBaseLogger } from 'fastify'
 import { agentEnv } from '../agents/agent-env.js'
 import type { Accounts } from '../accounts/accounts.js'
 import type { AgentRunContext, AgentRunner, AskInput } from '../agents/agent-runner.js'
 import { platformMcpServer } from '../agents/mcp-servers.js'
-import { initialPrompt, resumePrompt, reworkInstructions, systemPrompt } from '../agents/prompts.js'
+import {
+  automationPrompt,
+  initialPrompt,
+  resumePrompt,
+  reworkInstructions,
+  runBranch,
+  systemPrompt,
+} from '../agents/prompts.js'
 import { threadTexts, type ThreadTexts } from '../agents/thread-texts.js'
 import { TmuxSessions } from '../agents/tmux.js'
 import type { Config } from '../config.js'
 import type { Db } from '../db/client.js'
-import { agentRuns, questions, reviews, runEvents } from '../db/schema.js'
+import { agentCommits, agentRuns, questions, reviews, runEvents } from '../db/schema.js'
+import { runAccess, runSubject } from './run-subject.js'
 import type { DevApkService } from '../apks/dev-apk-service.js'
 import type { DevToolService } from '../dev-tools/dev-tool-service.js'
 import type { EventBus } from '../events/event-bus.js'
 import { secretToken, shortId } from '../lib/ids.js'
+import type { CommitInfo } from '../forges/forge-client.js'
 import type { ForgeService } from '../forges/forge-service.js'
 import type { HarnessService } from '../harnesses/harness-service.js'
-import { attachmentContent, ticketText, type AttachmentContent } from '../mcp/ticket-tools.js'
-import { badRequest, conflict, HttpError, notFound } from '../lib/http-error.js'
+import {
+  attachmentContent,
+  ticketListText,
+  ticketText,
+  type AttachmentContent,
+} from '../mcp/ticket-tools.js'
+import { badRequest, conflict, httpError, HttpError, notFound } from '../lib/http-error.js'
+import { KeyedQueue } from '../lib/keyed-queue.js'
 import type { ProjectService } from '../projects/project-service.js'
 import type { Workspaces } from '../projects/workspaces.js'
 import type { SettingsService } from '../settings/settings-service.js'
@@ -105,6 +123,8 @@ export class RunService {
   /** Tickets moved by a transition, whose column must not auto-start its agent. */
   readonly #manualMoves = new Set<string>()
   readonly #runners: Map<string, AgentRunner>
+  /** Tickets the runs create, one at a time per run: their number is limited. */
+  readonly #creations = new KeyedQueue()
   /** Server shutting down: nothing starts or writes to the database anymore. */
   #closing = false
 
@@ -113,7 +133,7 @@ export class RunService {
     private readonly events: EventBus,
     private readonly projects: ProjectService,
     private readonly tickets: TicketService,
-    private readonly forge: Pick<ForgeService, 'summary'>,
+    private readonly forge: Pick<ForgeService, 'summary' | 'pullRequestText'>,
     private readonly workspaces: Workspaces,
     private readonly settings: SettingsService,
     /** The harness and forge accounts of each project's owner. */
@@ -220,6 +240,76 @@ export class RunService {
       .map(({ review, run }) => toReview(review, run))
   }
 
+  /** Review a run submitted; undefined if it submitted none. */
+  review(runId: string): Review | undefined {
+    const row = this.db.select().from(reviews).where(eq(reviews.runId, runId)).get()
+    return row && toReview(row, this.#row(runId))
+  }
+
+  /**
+   * Latest review of a pull request, by an automation or on its ticket, with the commit it read.
+   */
+  latestReview(
+    projectId: string,
+    pr: number,
+    ticketId?: number,
+  ): { review: Review; sha?: string } | undefined {
+    const onPr = sql`json_extract(${agentRuns.automation}, '$.pr.number') = ${pr}`
+    const row = this.db
+      .select({ review: reviews, run: agentRuns })
+      .from(reviews)
+      .innerJoin(agentRuns, eq(reviews.runId, agentRuns.id))
+      .where(
+        and(
+          eq(agentRuns.projectId, projectId),
+          ticketId ? or(onPr, eq(agentRuns.ticketId, ticketId)) : onPr,
+        ),
+      )
+      .orderBy(desc(reviews.createdAt), desc(agentRuns.createdAt))
+      .limit(1)
+      .get()
+    return row && { review: toReview(row.review, row.run), sha: row.run.startSha ?? undefined }
+  }
+
+  /** Last message of the run's agent, in full; undefined for an older run. */
+  report(runId: string): string | undefined {
+    return this.#row(runId).report ?? undefined
+  }
+
+  /**
+   * Which of these commits of the project an agent made, even if they were rebased since. An agent
+   * still at work may have pushed already: its commits are read in its worktree.
+   */
+  async agentCommits(projectId: string, commits: readonly CommitInfo[]): Promise<Set<string>> {
+    if (!commits.length) return new Set()
+    for (const run of this.list({ projectId, status: ACTIVE_RUN_STATUSES })) {
+      await this.#recordCommits(this.#row(run.id))
+    }
+    const known = this.db
+      .select()
+      .from(agentCommits)
+      .where(
+        and(
+          eq(agentCommits.projectId, projectId),
+          or(
+            inArray(
+              agentCommits.sha,
+              commits.map((c) => c.sha),
+            ),
+            inArray(
+              agentCommits.signature,
+              commits.map((c) => c.signature),
+            ),
+          ),
+        ),
+      )
+      .all()
+    const marks = new Set(known.flatMap((c) => [c.sha, c.signature]))
+    return new Set(
+      commits.filter((c) => marks.has(c.sha) || marks.has(c.signature)).map((c) => c.sha),
+    )
+  }
+
   // ── Start and queue ──────────────────────────────────────────────────────
 
   async start(projectId: string, ticketId: TicketId, input: StartRunBody): Promise<AgentRun> {
@@ -231,7 +321,45 @@ export class RunService {
       throw conflict('runAlreadyActive', { ticket: ticketId })
     }
 
-    const profile = this.profile(projectId, body.role)
+    return this.#enqueue(project, body, { ticketId }, ticket.title)
+  }
+
+  /**
+   * Launches the agent of an automation, on a pull request, on the project, or on the ticket the
+   * pull request belongs to. Never a move on the board; always async: nobody sits in front of it.
+   */
+  startForAutomation(
+    projectId: string,
+    input: {
+      subject: RunSubject
+      title: string
+      role: AgentRole
+      /** Event and instructions (`automationRequest`). */
+      request: string
+      automation: RunAutomation
+    },
+  ): AgentRun {
+    const project = this.projects.get(projectId)
+    const { subject, title, role, request, automation } = input
+    const ticketId = subject.kind === 'ticket' ? subject.ticketId : 0
+    if (ticketId && this.list({ projectId, ticketId, status: ACTIVE_RUN_STATUSES }).length) {
+      throw conflict('runAlreadyActive', { ticket: ticketId })
+    }
+    const target = subject.kind === 'ticket' ? undefined : subject
+    const body = StartRunBody.parse({ role, mode: 'async' })
+    const values = { ticketId, target, automation, instructions: request }
+    return this.#enqueue(project, body, values, title)
+  }
+
+  #enqueue(
+    project: Project,
+    body: ReturnType<typeof StartRunBody.parse>,
+    values: Pick<typeof agentRuns.$inferInsert, 'ticketId' | 'target' | 'automation'> & {
+      instructions?: string
+    },
+    title: string,
+  ): AgentRun {
+    const profile = this.profile(project.id, body.role)
     const agent =
       body.agent ??
       project.defaultAgents[body.role] ??
@@ -246,21 +374,21 @@ export class RunService {
       .insert(agentRuns)
       .values({
         id,
-        projectId,
-        ticketId,
-        ticketTitle: ticket.title,
+        projectId: project.id,
+        ticketTitle: title,
         agent,
         mode: body.mode,
         role: body.role,
         status: 'queued',
         instructions: body.instructions,
+        ...values,
         model: body.model?.trim() || this.#model(project, body.role, agent),
         effort: effortFor(agent, body.effort) || this.#effort(project, body.role, agent),
         mcpToken: secretToken(),
       })
       .run()
     const run = this.#publishRun(id)
-    void this.projects.publish(projectId)
+    void this.projects.publish(project.id)
     this.schedule()
     return run
   }
@@ -375,10 +503,10 @@ export class RunService {
         if (run.tmuxSession && (await this.tmux.has(run.tmuxSession))) {
           this.#monitorSync(run)
         } else {
-          this.#finish(run.id, 'interrupted', this.#texts(run.projectId).tmuxLost)
+          await this.#finish(run.id, 'interrupted', this.#texts(run.projectId).tmuxLost)
         }
       } else if (run.status === 'running') {
-        this.#finish(run.id, 'interrupted', this.#texts(run.projectId).interrupted)
+        await this.#finish(run.id, 'interrupted', this.#texts(run.projectId).interrupted)
       }
       // A paused async run will resume its session on the answer.
     }
@@ -407,7 +535,7 @@ export class RunService {
       await this.#executionsById.get(id)
     } else {
       if (run.tmuxSession) await this.tmux.kill(run.tmuxSession)
-      this.#finish(id, 'cancelled', this.#texts(run.projectId).cancelled)
+      await this.#finish(id, 'cancelled', this.#texts(run.projectId).cancelled)
     }
     return this.get(id)
   }
@@ -454,11 +582,11 @@ export class RunService {
     try {
       const runner = this.#runners.get(run.agent)
       if (!runner) throw new Error(this.#texts(run.projectId).unknownAgent(run.agent))
-      const { project, ticket, workdir } = await this.#prepare(run)
-      const profile = this.profile(run.projectId, run.role)
-      controller.signal.throwIfAborted()
       const resume = this.#resumePrompts.get(run.id)
       this.#resumePrompts.delete(run.id)
+      const { project, ticket, workdir } = await this.#prepare(run, resume !== undefined)
+      const profile = this.#runProfile(run)
+      controller.signal.throwIfAborted()
       if (!resume) await this.#installSkills(run, project, workdir)
       const setupError = resume
         ? undefined
@@ -466,6 +594,11 @@ export class RunService {
       const locale = this.#locale(project.id)
       if (!resume) this.#emit(run.id, 'status', threadTexts(locale).starting(run.role, workdir))
       const git = this.#git(project)
+      const instructions = this.#row(run.id).instructions ?? undefined
+      const firstPrompt = () =>
+        ticket
+          ? initialPrompt(profile, project, ticket, locale, instructions, setupError)
+          : automationPrompt(profile, project, run, locale, instructions ?? '', setupError)
 
       const ctx: AgentRunContext = {
         run,
@@ -475,19 +608,10 @@ export class RunService {
         workdir,
         repoDir: this.workspaces.repoDir(project.id),
         env: await this.#agentEnv(project, git, workdir),
-        prompt:
-          resume ??
-          initialPrompt(
-            profile,
-            project,
-            ticket,
-            locale,
-            this.#row(run.id).instructions ?? undefined,
-            setupError,
-          ),
+        prompt: resume ?? firstPrompt(),
         systemPrompt: systemPrompt(
           profile,
-          'async',
+          run,
           git,
           locale,
           this.#rolePrompt(project, profile, locale),
@@ -516,16 +640,17 @@ export class RunService {
       const result = await runner.run(ctx)
       if (this.#closing) return
       await this.#publishApk(this.get(run.id))
-      this.#finish(run.id, 'succeeded', result.summary, result.costUsd)
+      this.#update(run.id, { report: result.report ?? result.summary })
+      await this.#finish(run.id, 'succeeded', result.summary, result.costUsd)
       await this.#afterSuccess(this.get(run.id))
     } catch (error) {
       if (this.#closing) return
       if (controller.signal.aborted) {
-        this.#finish(run.id, 'cancelled', this.#texts(run.projectId).cancelled)
+        await this.#finish(run.id, 'cancelled', this.#texts(run.projectId).cancelled)
       } else {
         this.log.error({ err: error, run: run.id }, 'run failed')
         this.#emit(run.id, 'error', (error as Error).message)
-        this.#finish(run.id, 'failed', (error as Error).message)
+        await this.#finish(run.id, 'failed', (error as Error).message)
       }
     } finally {
       this.#controllers.delete(run.id)
@@ -538,16 +663,63 @@ export class RunService {
     }
   }
 
-  /** Worktree of the ticket, and branch recorded in the ticket. */
-  async #prepare(run: AgentRun) {
+  /**
+   * Working folder of the run: the ticket's worktree, whose branch is recorded in the ticket, or
+   * the one its automation takes (then without `ticket`). `resumed`: it stays as the agent left it.
+   */
+  async #prepare(run: AgentRun, resumed = false) {
     const project = this.projects.get(run.projectId)
-    let ticket = await this.tickets.get(run.projectId, run.ticketId)
-    const { dir, branch } = await this.workspaces.ensureWorktree(project, ticket)
-    if (ticket.branch !== branch) {
-      ticket = await this.tickets.update(project.id, ticket.id, { branch })
+    let ticket: Ticket | undefined
+    let dir: string
+    if (run.automation) {
+      const { pr, output } = run.automation
+      const branch = output === 'newPr' ? runBranch(run) : undefined
+      dir = pr
+        ? (await this.workspaces.ensurePrWorktree(project, pr, resumed)).dir
+        : (await this.workspaces.ensureRunWorktree(project, run.id, branch)).dir
+    } else {
+      ticket = await this.tickets.get(run.projectId, run.ticketId)
+      const worktree = await this.workspaces.ensureWorktree(project, ticket)
+      dir = worktree.dir
+      if (ticket.branch !== worktree.branch) {
+        ticket = await this.tickets.update(project.id, ticket.id, { branch: worktree.branch })
+      }
+      // The pull request existed before the ticket: others may push to its branch.
+      if (ticket.source?.kind === 'pr' && !resumed) {
+        await this.workspaces
+          .fastForward(project.id, dir, worktree.branch)
+          .catch((error: unknown) => this.log.warn({ err: error, run: run.id }, 'branch not read'))
+      }
     }
-    this.#update(run.id, { workdir: dir })
+    this.#update(run.id, {
+      workdir: dir,
+      ...(!resumed && { startSha: await this.workspaces.head(dir) }),
+    })
     return { project, ticket, workdir: dir }
+  }
+
+  /** Profile of the run, with the access its automation leaves it. */
+  #runProfile(run: AgentRun): AgentProfile {
+    const profile = this.profile(run.projectId, run.role)
+    return { ...profile, access: runAccess(profile.access, run) }
+  }
+
+  /** The agent worked: its commits are told from the others', whoever signs them. */
+  async #recordCommits(row: RunRow) {
+    if (!row.workdir || !row.startSha) return
+    try {
+      const project = this.projects.get(row.projectId)
+      const base = row.automation?.pr?.base ?? project.defaultBranch
+      const commits = await this.workspaces.commitsSince(row.workdir, row.startSha, base)
+      if (!commits.length) return
+      this.db
+        .insert(agentCommits)
+        .values(commits.map((commit) => ({ projectId: row.projectId, ...commit })))
+        .onConflictDoNothing()
+        .run()
+    } catch (error) {
+      this.log.warn({ err: error, run: row.id }, "agent's commits not recorded")
+    }
   }
 
   /**
@@ -650,6 +822,7 @@ export class RunService {
    * run is made available through a QR code on the ticket's page.
    */
   async #publishApk(run: AgentRun) {
+    if (run.automation) return
     const project = this.projects.get(run.projectId)
     if (!project.android || !run.workdir || !run.startedAt) return
     if (!findProfile(this.#settings(run.projectId).agentProfiles, run.role)?.git) return
@@ -674,6 +847,8 @@ export class RunService {
    * start that column's agent).
    */
   async #afterSuccess(run: AgentRun) {
+    // The automation reads the end of its run: the board does not move.
+    if (run.automation) return
     const ticket = await this.tickets.get(run.projectId, run.ticketId)
     const column = findColumn(this.projects.get(run.projectId).workflow, ticket.status)
     if (column?.agent !== run.role || !column.onSuccess) return
@@ -685,6 +860,8 @@ export class RunService {
   async #startSync(run: AgentRun) {
     try {
       const { project, ticket, workdir } = await this.#prepare(run)
+      // The automations only launch async runs.
+      if (!ticket) throw new Error('No interactive mode without a ticket')
       const profile = this.profile(run.projectId, run.role)
       const name = TmuxSessions.sessionName(project.id, ticket.id)
       await this.tmux.kill(name)
@@ -723,7 +900,7 @@ export class RunService {
         mcpServers: [platformMcpServer(this.#mcpUrl(run.id)), ...external],
         systemPrompt: systemPrompt(
           profile,
-          'sync',
+          run,
           git,
           locale,
           this.#rolePrompt(project, profile, locale),
@@ -751,7 +928,7 @@ export class RunService {
     } catch (error) {
       if (this.#closing) return
       this.#emit(run.id, 'error', (error as Error).message)
-      this.#finish(run.id, 'failed', (error as Error).message)
+      await this.#finish(run.id, 'failed', (error as Error).message)
     }
   }
 
@@ -774,7 +951,7 @@ export class RunService {
       const { sessionEnded } = this.#texts(run.projectId)
       this.#rejectPending(run.id, new Error(sessionEnded))
       await this.#publishApk(current)
-      this.#finish(run.id, 'succeeded', sessionEnded)
+      await this.#finish(run.id, 'succeeded', sessionEnded)
       await this.#afterSuccess(this.get(run.id))
       await this.projects.publish(run.projectId)
     }
@@ -895,22 +1072,76 @@ export class RunService {
 
   // ── Platform MCP tools ───────────────────────────────────────────────────
 
+  /** The run's own ticket, for the tools that take none. */
+  #ticketOf(run: AgentRun): TicketId {
+    if (run.subject.kind !== 'ticket') throw conflict('runHasNoTicket')
+    return run.subject.ticketId
+  }
+
   async mcpGetTicket(runId: string, otherId?: number): Promise<string> {
     const run = this.get(runId)
-    const ticket = await this.tickets.get(run.projectId, otherId ?? run.ticketId)
+    const ticket = await this.tickets.get(run.projectId, otherId ?? this.#ticketOf(run))
     return ticketText(this.tickets, this.forge, run.projectId, ticket)
   }
 
   mcpGetAttachment(runId: string, name: string, otherId?: number): Promise<AttachmentContent> {
     const run = this.get(runId)
-    return attachmentContent(this.tickets, run.projectId, otherId ?? run.ticketId, name)
+    return attachmentContent(this.tickets, run.projectId, otherId ?? this.#ticketOf(run), name)
   }
 
   async mcpUpdateTicket(runId: string, input: { body?: string; title?: string }): Promise<string> {
     const run = this.get(runId)
     if (input.body === undefined && input.title === undefined) return 'Nothing to update.'
-    await this.tickets.update(run.projectId, run.ticketId, input)
-    return `Ticket #${run.ticketId} updated.`
+    const ticketId = this.#ticketOf(run)
+    await this.tickets.update(run.projectId, ticketId, input)
+    return `Ticket #${ticketId} updated.`
+  }
+
+  /** The pull request an automation launched the run on, read from the forge. */
+  async mcpGetPullRequest(runId: string): Promise<string> {
+    const { projectId, automation } = this.get(runId)
+    if (!automation?.pr) throw conflict('runHasNoPullRequest')
+    return this.forge.pullRequestText(projectId, automation.pr.number)
+  }
+
+  async mcpListTickets(runId: string): Promise<string> {
+    const { projectId } = this.get(runId)
+    const { workflow } = this.projects.get(projectId)
+    const locale = this.#locale(projectId)
+    return ticketListText(workflow, await this.tickets.list(projectId), locale)
+  }
+
+  /**
+   * A ticket the agent of an automation finds useful, in the column of the automation: checked
+   * again here, the board may have changed since it was launched.
+   */
+  mcpCreateTicket(runId: string, input: { title: string; body: string }): Promise<string> {
+    return this.#creations.run(runId, async () => {
+      const { projectId, automation } = this.get(runId)
+      if (!automation?.tickets) throw conflict('automationTicketMode')
+      const { column, max } = automation.tickets
+      if (automation.created.length >= max) throw conflict('automationTicketLimit', { max })
+      const { workflow } = this.projects.get(projectId)
+      const problem = ticketColumnProblem(workflow, column, 'agent', !automation.readOnly)
+      if (problem) throw httpError(409, problem)
+      const source = automation.pr ?? automation.issue
+      const ticket = await this.tickets.create(
+        projectId,
+        { ...input, status: column },
+        source && {
+          source: {
+            kind: automation.pr ? 'pr' : 'issue',
+            number: source.number,
+            url: source.url,
+          },
+        },
+      )
+      this.#update(runId, {
+        automation: { ...automation, created: [...automation.created, ticket.id] },
+      })
+      this.#publishRun(runId)
+      return `Ticket #${ticket.id} created.`
+    })
   }
 
   /**
@@ -947,6 +1178,12 @@ export class RunService {
 
   async mcpSetPullRequest(runId: string, url: string): Promise<string> {
     const run = this.get(runId)
+    if (run.automation) {
+      this.#update(runId, { automation: { ...run.automation, prUrl: url } })
+      this.#publishRun(runId)
+      this.#emit(runId, 'status', this.#texts(run.projectId).prRecorded(prLabel(url)))
+      return 'Pull request recorded.'
+    }
     await this.tickets.update(run.projectId, run.ticketId, { prUrl: url })
     this.events.publish({
       type: 'pr.created',
@@ -954,8 +1191,7 @@ export class RunService {
       ticketId: run.ticketId,
       url,
     })
-    const pr = prNumber(url) ? `#${prNumber(url)}` : url
-    this.#emit(runId, 'status', this.#texts(run.projectId).prRecorded(pr))
+    this.#emit(runId, 'status', this.#texts(run.projectId).prRecorded(prLabel(url)))
     return 'Pull request recorded on the ticket.'
   }
 
@@ -1088,7 +1324,9 @@ export class RunService {
     return run
   }
 
-  #finish(id: string, status: AgentRunStatus, result: string, costUsd?: number) {
+  async #finish(id: string, status: AgentRunStatus, result: string, costUsd?: number) {
+    // Before its end is known: the automations waiting for it look at the commits.
+    await this.#recordCommits(this.#row(id))
     this.#update(id, {
       status,
       result,
@@ -1133,8 +1371,11 @@ function toRun(row: RunRow): AgentRun {
   return {
     id: row.id,
     projectId: row.projectId,
+    subject: runSubject(row),
     ticketId: row.ticketId,
     ticketTitle: row.ticketTitle,
+    automation: row.automation ? RunAutomation.parse(row.automation) : undefined,
+    startSha: row.startSha ?? undefined,
     agent: row.agent,
     mode: row.mode,
     role: row.role,
@@ -1169,6 +1410,7 @@ function toQuestion(row: QuestionRow, run: RunRow): AgentQuestion {
     id: row.id,
     runId: row.runId,
     projectId: run.projectId,
+    subject: runSubject(run),
     ticketId: run.ticketId,
     ticketTitle: run.ticketTitle,
     agent: run.agent,
@@ -1187,6 +1429,7 @@ function toReview(row: typeof reviews.$inferSelect, run: RunRow): Review {
   return {
     runId: row.runId,
     projectId: run.projectId,
+    subject: runSubject(run),
     ticketId: run.ticketId,
     agent: run.agent,
     summary: row.summary,
@@ -1194,6 +1437,9 @@ function toReview(row: typeof reviews.$inferSelect, run: RunRow): Review {
     createdAt: row.createdAt,
   }
 }
+
+/** `#12`, or the address of a pull request whose number is not known. */
+const prLabel = (url: string) => (prNumber(url) ? `#${prNumber(url)}` : url)
 
 /** End of the output of a failed command: its last lines explain the error. */
 function tail(output: string, lines = 30): string {

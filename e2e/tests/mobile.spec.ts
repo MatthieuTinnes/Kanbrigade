@@ -27,6 +27,13 @@ test.describe('mobile', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Runs' })).toBeVisible()
   })
 
+  test('reaches the automations from the project', async ({ page, api }) => {
+    const project = await api.createProject(uniqueName('mobileauto'))
+    await page.goto('/projects')
+    await page.getByRole('link', { name: `Automations of ${project.name}` }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Automations' })).toBeVisible()
+  })
+
   test('opens a ticket and answers a question on the phone', async ({ page, api }) => {
     const project = await api.createProject(uniqueName('mobileask'))
     const ticket = await api.createTicket(project.id, 'Phone question [ask]')

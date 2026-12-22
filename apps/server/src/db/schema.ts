@@ -1,17 +1,25 @@
 import {
+  DEFAULT_AUTOMATION_SETTINGS,
   DEFAULT_USER_ID,
   DEFAULT_WORKFLOW,
   type AgentPrompts,
+  type AutomationInput,
+  type AutomationSettings,
   type ChatQuestion,
   type ChatSettingsAction,
   type ChatTicketAction,
   type DefaultAgents,
+  type ErrorInfo,
+  type ExecutionState,
   type HarnessId,
+  type JournalOutcome,
   type McpActivations,
   type ProjectGitSettings,
   type ProjectPreview,
   type RoleEfforts,
   type RoleModels,
+  type RunAutomation,
+  type RunSubject,
   type SkillActivations,
   type SkillSource,
   type UserRole,
@@ -27,6 +35,8 @@ import {
   text,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core'
+import type { AutomationEvent } from '../automations/event.js'
+import type { ExecutionData } from '../automations/execution.js'
 
 const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
 const createdAt = () => text('created_at').notNull().default(now)
@@ -85,6 +95,11 @@ export const projects = sqliteTable(
     autoRun: integer('auto_run', { mode: 'boolean' }).notNull().default(true),
     /** Days in Done before a ticket is archived; 0: never. */
     archiveAfterDays: integer('archive_after_days').notNull().default(7),
+    /** Main switch of the automations. */
+    automationSettings: text('automation_settings', { mode: 'json' })
+      .$type<AutomationSettings>()
+      .notNull()
+      .default(DEFAULT_AUTOMATION_SETTINGS),
     status: text('status', { enum: ['cloning', 'ready', 'error'] }).notNull(),
     error: text('error'),
     createdAt: createdAt(),
@@ -100,8 +115,20 @@ export const agentRuns = sqliteTable(
     projectId: text('project_id')
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
+    /**
+     * 0 for a run without a ticket: making the column nullable would rebuild the table, and the
+     * cascades would empty the events, questions and reviews. Read through `runSubject`.
+     */
     ticketId: integer('ticket_id').notNull(),
     ticketTitle: text('ticket_title').notNull(),
+    /** What a run without a ticket works on: a pull request, or the project. */
+    target: text('target', { mode: 'json' }).$type<Exclude<RunSubject, { kind: 'ticket' }>>(),
+    /** What the automation that launched the run expects of it. */
+    automation: text('automation', { mode: 'json' }).$type<RunAutomation>(),
+    /** Commit the agent started from: what follows is its work. */
+    startSha: text('start_sha'),
+    /** Last message of the agent in full; `result` holds its first line. */
+    report: text('report'),
     agent: text('agent').$type<HarnessId>().notNull(),
     mode: text('mode', { enum: ['async', 'sync'] }).notNull(),
     /** Agent profile of the run (`spec`, `dev`, `review` or one of the library's). */
@@ -231,6 +258,113 @@ export const ticketForge = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.projectId, t.ticketId] }),
     uniqueIndex('ticket_forge_apk_token_idx').on(t.apkToken),
+  ],
+)
+
+/** Commits the agents made, whoever their git identity is. */
+export const agentCommits = sqliteTable(
+  'agent_commits',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    sha: text('sha').notNull(),
+    /** What a rebase keeps of the commit: its author date and its subject. */
+    signature: text('signature').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.sha] })],
+)
+
+/** The automations of the projects. */
+export const automations = sqliteTable(
+  'automations',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    /** Read through `AutomationInput`, which gives the options added since their default. */
+    rule: text('rule', { mode: 'json' }).$type<AutomationInput>().notNull(),
+    /** Enabled, enabled again or its trigger changed: only what comes after counts. */
+    armedAt: text('armed_at').notNull(),
+    /** What existed when it was armed is recorded as seen. */
+    primed: integer('primed', { mode: 'boolean' }).notNull().default(false),
+    /** Last time its trigger was read. */
+    readAt: text('read_at'),
+    createdAt: createdAt(),
+    updatedAt: text('updated_at').notNull().default(now),
+  },
+  (t) => [index('automations_project_idx').on(t.projectId)],
+)
+
+/** Events each automation already handled, or that came before it (`AutomationEvent.key`). */
+export const automationSeen = sqliteTable(
+  'automation_seen',
+  {
+    automationId: text('automation_id')
+      .notNull()
+      .references(() => automations.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    at: text('at').notNull().default(now),
+  },
+  (t) => [primaryKey({ columns: [t.automationId, t.key] })],
+)
+
+/** Executions of the automations. They outlive their automation, whose rule they keep. */
+export const automationExecutions = sqliteTable(
+  'automation_executions',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    automationId: text('automation_id').notNull(),
+    /** The automation as it was when the event came. */
+    rule: text('rule', { mode: 'json' }).$type<AutomationInput>().notNull(),
+    event: text('event', { mode: 'json' }).$type<AutomationEvent>().notNull(),
+    /** `issue:44`, `pr:31`; null: the event has no target. */
+    target: text('target'),
+    state: text('state').$type<ExecutionState>().notNull(),
+    manual: integer('manual', { mode: 'boolean' }).notNull().default(false),
+    runId: text('run_id'),
+    /** Steps, reason and results. */
+    data: text('data', { mode: 'json' }).$type<ExecutionData>().notNull(),
+    createdAt: createdAt(),
+    updatedAt: text('updated_at').notNull().default(now),
+    finishedAt: text('finished_at'),
+  },
+  (t) => [
+    index('automation_executions_project_idx').on(t.projectId, t.state),
+    index('automation_executions_automation_idx').on(t.automationId, t.createdAt),
+    index('automation_executions_target_idx').on(t.projectId, t.target),
+  ],
+)
+
+/** Events handled or set aside, and why: the latest lines of each project. */
+export const automationJournal = sqliteTable(
+  'automation_journal',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    automationId: text('automation_id').notNull(),
+    automationName: text('automation_name').notNull(),
+    /** Set once an execution handles the event. */
+    executionId: text('execution_id'),
+    /** Kept to launch by hand an event set aside. */
+    event: text('event', { mode: 'json' }).$type<AutomationEvent>().notNull(),
+    outcome: text('outcome').$type<JournalOutcome>().notNull(),
+    reason: text('reason', { mode: 'json' }).$type<ErrorInfo>(),
+    params: text('params', { mode: 'json' })
+      .$type<Record<string, string | number>>()
+      .notNull()
+      .default({}),
+    at: text('at').notNull().default(now),
+  },
+  (t) => [
+    index('automation_journal_project_idx').on(t.projectId, t.id),
+    index('automation_journal_automation_idx').on(t.automationId, t.at),
   ],
 )
 

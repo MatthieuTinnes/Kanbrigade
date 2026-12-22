@@ -6,7 +6,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import { useNow } from '@/composables/useNow'
 import { useI18n } from 'vue-i18n'
 import { clock, duration, tokenDetails, tokens, usd } from '@/lib/format'
-import { effortText, isActive, roleLabel, runStatusLabel } from '@/lib/labels'
+import { effortText, isActive, roleLabel, runStatusLabel, subjectRef } from '@/lib/labels'
 import { useProjectsStore } from '@/stores/projects'
 import { useRunsStore } from '@/stores/runs'
 import { useSettingsStore } from '@/stores/settings'
@@ -139,7 +139,7 @@ function resultText(run: AgentRun): string {
               </td>
               <td>
                 <RouterLink :to="{ name: 'run', params: { runId: run.id } }" class="ticket">
-                  <span class="mono id">#{{ run.ticketId }}</span>
+                  <span class="mono id">{{ subjectRef(run.subject) }}</span>
                   <span>{{ run.ticketTitle }}</span>
                 </RouterLink>
               </td>

@@ -8,6 +8,14 @@ export const HttpUrl = z.url({ protocol: /^https?$/, error: 'httpUrlExpected' })
 export const TicketId = z.coerce.number().int().positive()
 export type TicketId = z.infer<typeof TicketId>
 
+/** What an automation created the ticket from. */
+export const TicketSource = z.object({
+  kind: z.enum(['issue', 'pr']),
+  url: HttpUrl,
+  number: z.number().int().positive(),
+})
+export type TicketSource = z.infer<typeof TicketSource>
+
 /** Metadata stored in the YAML frontmatter of the markdown file. */
 export const TicketMeta = z.object({
   id: TicketId,
@@ -17,6 +25,7 @@ export const TicketMeta = z.object({
   position: z.number(),
   branch: z.string().refine(isGitArgument, 'gitArgumentDash').optional(),
   prUrl: HttpUrl.optional(),
+  source: TicketSource.optional(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   /** When the ticket last reached Done; cleared when it leaves. */

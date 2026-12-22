@@ -63,7 +63,11 @@ export class AcpRunner implements AgentRunner {
         if (!answers.length) break
         prompt = answers.map((a) => resumePrompt(a.question, a.answer, ctx.locale)).join('\n\n')
       }
-      return { summary: firstLine(session.lastMessage) || texts.done, costUsd: session.costUsd }
+      return {
+        summary: firstLine(session.lastMessage) || texts.done,
+        report: session.lastMessage.trim(),
+        costUsd: session.costUsd,
+      }
     } finally {
       session.close()
     }

@@ -5,7 +5,7 @@ import QuestionForm from '@/components/QuestionForm.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { useNow } from '@/composables/useNow'
 import { timeAgo } from '@/lib/format'
-import { failedChecks, roleLabel, roleName } from '@/lib/labels'
+import { failedChecks, roleLabel, roleName, subjectRef } from '@/lib/labels'
 import { useForgeStore } from '@/stores/forge'
 import { useQuestionsStore } from '@/stores/questions'
 import { useRunsStore } from '@/stores/runs'
@@ -50,7 +50,7 @@ const builds = computed(() =>
         <div class="item-head">
           <span>
             <RouterLink :to="{ name: 'run', params: { runId: question.runId } }" class="mono">
-              #{{ question.ticketId }}
+              {{ subjectRef(question.subject) }}
             </RouterLink>
             · {{ $t('questions.agent', { role: roleName(question.role) }) }} ·
             {{ AGENT_LABELS[question.agent] }}
@@ -96,7 +96,7 @@ const builds = computed(() =>
         class="card recent"
       >
         <span class="small">
-          <span class="mono">#{{ run.ticketId }}</span> · {{ roleLabel(run.role) }} ·
+          <span class="mono">{{ subjectRef(run.subject) }}</span> · {{ roleLabel(run.role) }} ·
           {{ AGENT_LABELS[run.agent] }} · {{ timeAgo(run.finishedAt, now) }}
         </span>
         <span class="recent-text">{{ run.result }}</span>

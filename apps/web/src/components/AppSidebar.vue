@@ -6,6 +6,7 @@ import AppIcon, { type IconName } from './AppIcon.vue'
 import ProjectBadge from './ProjectBadge.vue'
 import { t } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
+import { useAutomationsStore } from '@/stores/automations'
 import { useChatStore } from '@/stores/chat'
 import { useProjectsStore } from '@/stores/projects'
 import { useQuestionsStore } from '@/stores/questions'
@@ -19,6 +20,7 @@ const projects = useProjectsStore()
 const questions = useQuestionsStore()
 const runs = useRunsStore()
 const chat = useChatStore()
+const automations = useAutomationsStore()
 
 // ── Collapsed: icons only, remembered in this browser ──
 
@@ -75,9 +77,13 @@ function openSwitcher() {
   switcherOpen.value = true
 }
 
-/** Switching project keeps the page: settings to settings, else the board. */
+/** Pages that every project has: switching project stays on them. */
+const SHARED_PAGES = ['project-settings', 'automations']
+
+/** Switching project keeps the page if it can, else shows the board. */
 function switchTarget(p: ProjectSummary): RouteLocationRaw {
-  const name = route.name === 'project-settings' ? 'project-settings' : 'board'
+  const page = String(route.name)
+  const name = SHARED_PAGES.includes(page) ? page : 'board'
   return { name, params: { projectId: p.id } }
 }
 
@@ -110,9 +116,24 @@ interface NavGroup {
   links: NavLink[]
 }
 
+// The badge of the current project: what its automations wait for from the user.
+watch(
+  () => current.value?.id,
+  (id) => {
+    if (id && !automations.executions[id]) {
+      void automations.loadExecutions(id).catch(() => undefined)
+    }
+  },
+  { immediate: true },
+)
+
+const AUTOMATION_PAGES = ['automations', 'automation-new', 'automation', 'execution']
+
 const groups = computed<NavGroup[]>(() => {
   const p = current.value
   const name = route.name
+  const waiting = p ? automations.waiting(p.id).length : 0
+  const working = p ? automations.active(p.id).length : 0
   const projectLinks: NavLink[] = p
     ? [
         {
@@ -122,6 +143,19 @@ const groups = computed<NavGroup[]>(() => {
           icon: 'board',
           active: name === 'board' || name === 'ticket',
           count: p.ticketCount,
+        },
+        {
+          to: { name: 'automations', params: { projectId: p.id } },
+          label: t('nav.automations'),
+          title: waiting
+            ? t('sidebar.automationsWaiting', { n: waiting })
+            : working
+              ? t('sidebar.automationsActive', { n: working })
+              : t('nav.automations'),
+          icon: 'bolt',
+          active: AUTOMATION_PAGES.includes(String(name)),
+          badge: waiting,
+          live: working,
         },
         {
           to: { name: 'project-settings', params: { projectId: p.id } },

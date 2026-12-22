@@ -23,6 +23,7 @@ import {
 } from '@kanbrigade/shared'
 import type { FastifyBaseLogger } from 'fastify'
 import type { Accounts } from '../accounts/accounts.js'
+import { agentEnv, inheritedEnv } from '../agents/agent-env.js'
 import type { TmuxSessions } from '../agents/tmux.js'
 import { InstallTracker } from '../dev-tools/install-tracker.js'
 import type { EventBus } from '../events/event-bus.js'
@@ -201,6 +202,10 @@ export class HarnessService {
     const installed = this.installed(id)
     if (!installed) return { authenticated: false, error: 'Harness not installed', models: [] }
     const { definition, dir } = installed
+    const env = { ...inheritedEnv(), ...agentEnv(), ...this.accounts.env(userId) }
+    if ((await definition.loggedIn?.(definition.cli(dir), env)) === false) {
+      return { authenticated: false, error: 'Connexion requise', models: [] }
+    }
     const cwd = await mkdtemp(join(tmpdir(), 'kanbrigade-check-'))
     const launch = definition.acp(dir, {})
     const agent = new AcpProcess(
