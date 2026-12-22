@@ -314,9 +314,6 @@ describe('saving an automation', () => {
     })
     expect(changed.body).toMatchObject({ id: created.id, name: 'Merge', actions: [MERGE] })
     expect(await get<Automation[]>(BASE)).toHaveLength(1)
-    // The preset its default action plays joined the library.
-    const settings = await get<Settings>('/api/settings')
-    expect(settings.agentProfiles.map((p) => p.id)).toContain('analyst')
   })
 
   it('refuses what cannot be combined', async () => {
@@ -350,10 +347,16 @@ describe('saving an automation', () => {
   })
 
   it('keeps the profile an automation launches', async () => {
-    await automate({ trigger: { type: 'schedule' } })
+    const actions = agent('report', 'reader')
+    expect(await refusal({ trigger: { type: 'schedule' }, actions })).toBe(
+      'automationProfileMissing',
+    )
     const { agentProfiles } = await get<Settings>('/api/settings')
-    const without = { agentProfiles: agentProfiles.filter((p) => p.id !== 'analyst') }
-    const refused = await api('PATCH', '/api/settings', without)
+    const analyst = agentProfiles.find((p) => p.id === 'analyst')!
+    const reader = { ...analyst, id: 'reader', name: 'Reader' }
+    await api('PATCH', '/api/settings', { agentProfiles: [...agentProfiles, reader] })
+    await automate({ trigger: { type: 'schedule' }, actions })
+    const refused = await api('PATCH', '/api/settings', { agentProfiles })
     expect(refused).toMatchObject({ status: 409, body: { code: 'profileStillUsed' } })
   })
 })

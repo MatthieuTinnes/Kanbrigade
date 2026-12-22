@@ -13,7 +13,7 @@ import {
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { VueDraggable } from 'vue-draggable-plus'
-import { columnLabel, roleLabel } from '@/lib/labels'
+import { columnLabel, profileLabel, roleLabel } from '@/lib/labels'
 import { ACCESS_COLORS, newColumnId, roleAccess } from '@/lib/workflow'
 import { useSettingsStore } from '@/stores/settings'
 import AppIcon from './AppIcon.vue'
@@ -366,7 +366,7 @@ const order = computed({
         >
           <option value="">{{ $t('workflow.noAgentOption') }}</option>
           <option v-for="p in profiles" :key="p.id" :value="p.id">
-            {{ p.name }} · {{ $t(`agentProfiles.access.${p.access}`) }}
+            {{ profileLabel(p) }} · {{ $t(`agentProfiles.access.${p.access}`) }}
           </option>
         </select>
         <i18n-t keypath="workflow.agentHint" tag="span" class="hint" scope="global">

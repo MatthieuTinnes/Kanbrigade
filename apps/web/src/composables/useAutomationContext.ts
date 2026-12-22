@@ -1,5 +1,6 @@
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
-import { offeredProfiles, type FormContext } from '@/lib/automations'
+import type { FormContext } from '@/lib/automations'
+import { profileLabel } from '@/lib/labels'
 import { useAutomationsStore } from '@/stores/automations'
 import { useProjectsStore } from '@/stores/projects'
 import { useSettingsStore } from '@/stores/settings'
@@ -18,7 +19,8 @@ export function useAutomationContext(projectId: MaybeRefOrGetter<string>) {
     if (!project || !settings.settings || !status) return undefined
     return {
       workflow: project.workflow,
-      profiles: offeredProfiles(settings.settings.agentProfiles),
+      // Under the names people read: the form and the sentences show them.
+      profiles: settings.settings.agentProfiles.map((p) => ({ ...p, name: profileLabel(p) })),
       forge: status.forge,
       autoRun: project.autoRun,
     }

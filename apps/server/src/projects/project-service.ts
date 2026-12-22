@@ -6,7 +6,6 @@ import {
   DEFAULT_USER_ID,
   detectForge,
   findProfile,
-  presetProfiles,
   ProjectId,
   repoName,
   SECRET_MASK,
@@ -62,8 +61,8 @@ export class ProjectService {
      */
     private readonly defaultHarness: () => HarnessId | undefined,
     private readonly devTools: Pick<DevToolService, 'ensure'>,
-    /** The agent profiles of the library, completed by the templates' presets when needed. */
-    private readonly settings: Pick<SettingsService, 'forUser' | 'update'>,
+    /** The library of agent profiles the workflows launch. */
+    private readonly settings: Pick<SettingsService, 'forUser'>,
   ) {}
 
   /** Wired afterwards: the run service itself depends on the projects. */
@@ -133,7 +132,8 @@ export class ProjectService {
     const body = CreateProjectBody.parse(input)
     const name = body.name ?? repoName(body.repoUrl)
     const id = this.availableId(name, owner)
-    const workflow = this.#withProfiles(body.workflow, owner)
+    const { workflow } = body
+    this.#assertProfilesKnown(workflow, owner)
 
     this.db
       .insert(projects)
@@ -199,8 +199,8 @@ export class ProjectService {
   }
 
   /**
-   * A new workflow brings the presets of its unknown profiles into the library, and moves the
-   * tickets of its removed columns where `columnMoves` says: a ticket left behind refuses it.
+   * A new workflow moves the tickets of its removed columns where `columnMoves` says: a ticket
+   * left behind refuses it.
    */
   async update(id: string, patch: UpdateProjectBody): Promise<Project> {
     const current = this.get(id)
@@ -209,7 +209,7 @@ export class ProjectService {
     if (values.workflow) {
       stranded = await this.#stranded(current, values.workflow, columnMoves)
       const owner = this.ownerOf(id) ?? DEFAULT_USER_ID
-      values.workflow = this.#withProfiles(values.workflow, owner)
+      this.#assertProfilesKnown(values.workflow, owner)
       values.defaultAgents = this.#harnesses(
         values.workflow,
         values.defaultAgents ?? current.defaultAgents,
@@ -238,20 +238,11 @@ export class ProjectService {
     }
   }
 
-  /** Adds to the owner's library the presets of the profiles the workflow names but it lacks. */
-  #withProfiles(workflow: Workflow, owner: string): Workflow {
-    const settings = this.settings.forUser(owner)
-    const library = settings.agentProfiles
-    const missing = workflowRoles(workflow).filter((role) => !findProfile(library, role))
-    if (!missing.length) return workflow
-    const presets = presetProfiles(settings.language)
-    const added = missing.map((role) => {
-      const preset = findProfile(presets, role)
-      if (!preset) throw badRequest('agentProfileUnknown', { role })
-      return preset
-    })
-    this.settings.update(owner, { agentProfiles: [...library, ...added] }, { admin: false })
-    return workflow
+  /** Refuses a workflow that names a profile the owner's library lacks. */
+  #assertProfilesKnown(workflow: Workflow, owner: string) {
+    const library = this.settings.forUser(owner).agentProfiles
+    const role = workflowRoles(workflow).find((id) => !findProfile(library, id))
+    if (role) throw badRequest('agentProfileUnknown', { role })
   }
 
   /** Harness of each profile the workflow launches: the chosen one, the profile's, or the default. */

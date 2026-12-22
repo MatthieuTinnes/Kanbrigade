@@ -8,8 +8,6 @@ import {
   findProfile,
   isExecutionOver,
   nextDates,
-  presetForLibrary,
-  presetProfiles,
   triggerProblem,
   triggerSpec,
   trustProblem,
@@ -416,26 +414,11 @@ export class AutomationService {
     })
   }
 
-  /**
-   * The rule if it can run, a 400 error with the reason otherwise. The preset of a profile the
-   * owner's library lacks is added to it.
-   */
+  /** The rule if it can run, a 400 error with the reason otherwise. */
   #checked(projectId: string, input: AutomationInput): AutomationInput {
     const rule = AutomationInput.parse(input)
-    const state = this.#state(projectId)
-    const library = state.settings.agentProfiles
-    const missing = presetProfiles(state.settings.language).filter(
-      (preset) => !findProfile(library, preset.id),
-    )
-    const problem = automationProblem(rule, { ...state, profiles: [...library, ...missing] })
+    const problem = automationProblem(rule, this.#state(projectId))
     if (problem) throw httpError(400, problem)
-    const role = automationProfile(rule)
-    const preset = role && findProfile(missing, role)
-    if (preset) {
-      const owner = this.#owner(projectId)
-      const agentProfiles = [...library, presetForLibrary(preset, library)]
-      this.settings.update(owner, { agentProfiles }, { admin: false })
-    }
     return rule
   }
 

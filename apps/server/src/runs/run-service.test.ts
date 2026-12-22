@@ -682,14 +682,11 @@ describe('archiving', () => {
 })
 
 describe('suppression d’un projet', () => {
-  it('runs a custom workflow: preset profile, rework on send back, removed columns', async () => {
+  it('runs a custom workflow: another profile, rework on send back, removed columns', async () => {
     const patchWorkflow = (payload: object) =>
       app.inject({ method: 'PATCH', url: '/api/projects/carnet', payload })
     const audit = templateWorkflow('audit')
     expect((await patchWorkflow({ workflow: audit })).statusCode).toBe(200)
-    // The template's profile joins the library.
-    const settings = await get<{ agentProfiles: AgentProfile[] }>('/api/settings')
-    expect(settings.agentProfiles.map((p) => p.id)).toContain('security-audit')
     const project = await get<Project>('/api/projects/carnet')
     // No harness installed here: the profile names none, its run takes the first ready one.
     expect(project.defaultAgents['security-audit']).toBeUndefined()
@@ -754,16 +751,23 @@ describe('suppression d’un projet', () => {
     expect(moved.statusCode).toBe(200)
     expect((await get<Ticket>(`/api/projects/carnet/tickets/${ticket.id}`)).status).toBe('ready')
 
-    // A profile still launched by a column cannot leave the library.
+    // A column only launches a profile of the library, which cannot leave it any more.
     const library = (await get<{ agentProfiles: AgentProfile[] }>('/api/settings')).agentProfiles
-    await patchWorkflow({ workflow: audit })
-    const removal = await app.inject({
-      method: 'PATCH',
-      url: '/api/settings',
-      payload: { agentProfiles: library.filter((p) => p.id !== 'security-audit') },
-    })
-    expect(removal.statusCode).toBe(409)
+    const saveProfiles = (agentProfiles: AgentProfile[]) =>
+      app.inject({ method: 'PATCH', url: '/api/settings', payload: { agentProfiles } })
+    const withQa = {
+      ...audit,
+      columns: audit.columns.map((c) => (c.id === 'security' ? { ...c, agent: 'qa' } : c)),
+    }
+    const refused = await patchWorkflow({ workflow: withQa })
+    expect(refused.statusCode).toBe(400)
+    expect(refused.json()).toMatchObject({ code: 'agentProfileUnknown' })
+    const review = library.find((p) => p.id === 'review')!
+    await saveProfiles([...library, { ...review, id: 'qa', name: 'QA' }])
+    expect((await patchWorkflow({ workflow: withQa })).statusCode).toBe(200)
+    expect((await saveProfiles(library)).statusCode).toBe(409)
     await patchWorkflow({ workflow: DEFAULT_WORKFLOW, columnMoves: {} })
+    expect((await saveProfiles(library)).statusCode).toBe(200)
   })
 
   it('refuse tant que des agents tournent, puis efface le projet et ses fichiers', async () => {

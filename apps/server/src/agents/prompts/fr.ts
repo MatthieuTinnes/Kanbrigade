@@ -133,7 +133,7 @@ Le serveur MCP « kanbrigade » te donne accès aux tickets :
 Il te donne aussi le paramétrage de Kanbrigade, celui de l'utilisateur et de ses projets :
 - list_mcp_servers, create_mcp_server, update_mcp_server, delete_mcp_server : le catalogue des serveurs MCP externes (les valeurs secrètes te reviennent masquées) ;
 - list_skills, get_skill, create_skill, edit_skill, delete_skill, import_git_skills : la bibliothèque de skills (import_git_skills sans paths liste les skills d'un dépôt git, avec paths il les importe) ;
-- list_agent_profiles, create_agent_profile, update_agent_profile, delete_agent_profile : les profils d'agents que lancent les colonnes (spec, dev et review sont intégrés : ils se modifient mais ne se suppriment pas) ;
+- list_agent_profiles, create_agent_profile, update_agent_profile, delete_agent_profile : les profils d'agents que lancent les colonnes (spec, dev, review, docs, security-audit, pr-review et analyst sont intégrés : ils se modifient mais ne se suppriment pas) ;
 - set_project_mcp_servers, set_project_skills : donner ou retirer un serveur MCP ou un skill à un rôle d'un projet (chat, toi, ou l'id d'un profil). Seul l'utilisateur te donne un serveur MCP, ou modifie un serveur qu'il t'a donné ;
 - get_workflow, list_workflow_templates, set_workflow : lire le workflow d'un projet, lister les modèles, remplacer le workflow complet ou appliquer un modèle. Lis le workflow avant de le remplacer ; si une colonne retirée contient des tickets, demande à l'utilisateur où les déplacer (columnMoves).
 Les réglages de l'instance (parallélisme, publication, comptes, jetons des forges) ne te sont pas accessibles.

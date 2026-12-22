@@ -152,6 +152,21 @@ test.describe('automations', () => {
     await expect(page.getByRole('heading', { name: 'Outdated dependency' })).toBeVisible()
   })
 
+  test('shows among the uses of its agent profile in the settings', async ({ page, api }) => {
+    const project = await api.createProject(uniqueName('uses'))
+    const name = uniqueName('Weekly look')
+    await api.post(`/projects/${project.id}/automations`, {
+      name,
+      trigger: { type: 'schedule' },
+      actions: [{ type: 'agent', profile: 'analyst' }],
+    })
+    await page.goto('/settings#agents')
+    const analyst = page.getByRole('button', { name: /Analyst/ })
+    await expect(analyst).toContainText(/\d+ automations?/)
+    await analyst.click()
+    await expect(page.getByText(`${project.name} › automation “${name}”`)).toBeVisible()
+  })
+
   test('switches everything off, and deletes an automation', async ({ page, api }) => {
     const project = await api.createProject(uniqueName('switch'), GITHUB)
     await page.goto(`/p/${project.id}/automations/new?template=reviewPrs`)
