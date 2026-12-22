@@ -1,9 +1,9 @@
 {
   "mise": {
-    "version": "2026.12.13",
+    "version": "2026.12.14",
     "sha256": {
-      "x64": "5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf",
-      "arm64": "cd01b6306bb8e9fc9d5620b8ef9715b48462e1d7e064b65a1bf0f32e3368535f"
+      "x64": "84f22ab67d913ff12e98d6275c0a5aa4d11bcfa6cd2e55deda364982575c336a",
+      "arm64": "ccb47c46a9e728ab2fb7943219d8ea42ab290084febd5fe090253d1a6484aba7"
     }
   },
   "gh": {
