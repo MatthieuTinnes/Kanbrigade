@@ -12,7 +12,6 @@ import { automationTemplate, blankAutomation, TEMPLATE_IDS } from './automation-
 import {
   columnNote,
   fittingProfiles,
-  offeredProfiles,
   optionProblem,
   pushesToBots,
   repair,
@@ -31,7 +30,7 @@ let ctx: FormContext
 beforeEach(() => {
   setActivePinia(createPinia())
   i18n.global.locale.value = 'fr'
-  ctx = { workflow, profiles: offeredProfiles(BUILTIN_PROFILES), forge: true, autoRun: true }
+  ctx = { workflow, profiles: BUILTIN_PROFILES, forge: true, autoRun: true }
 })
 
 const template = (id: (typeof TEMPLATE_IDS)[number]) =>

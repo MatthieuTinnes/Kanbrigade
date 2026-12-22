@@ -1,8 +1,12 @@
 import {
+  automationProfile,
   slugify,
   SLUG_PATTERN,
   type AgentRole,
+  type Automation,
+  type Column,
   type ColumnId,
+  type ProjectSummary,
   type RepoAccess,
   type Workflow,
 } from '@kanbrigade/shared'
@@ -15,9 +19,37 @@ export const ACCESS_COLORS: Record<RepoAccess, string> = {
   write: 'var(--accent)',
 }
 
-/** Access of a profile of the library, or of a preset a template would bring. */
+/** Access of a profile of the library. */
 export function roleAccess(role: AgentRole): RepoAccess | undefined {
   return profileOf(role)?.access
+}
+
+export interface ProfileUses {
+  columns: { project: string; column: Column }[]
+  automations: { project: string; automation: Automation }[]
+}
+
+/**
+ * What launches a profile in the projects: the columns of their workflow, and their automations,
+ * switched off or not (the server keeps the profile of both). `rules`: automations by project.
+ */
+export function profileUses(
+  role: AgentRole,
+  projects: readonly Pick<ProjectSummary, 'id' | 'name' | 'workflow'>[],
+  rules: Readonly<Record<string, readonly Automation[]>>,
+): ProfileUses {
+  return {
+    columns: projects.flatMap(({ name, workflow }) =>
+      workflow.columns
+        .filter((column) => column.agent === role)
+        .map((column) => ({ project: name, column })),
+    ),
+    automations: projects.flatMap(({ id, name }) =>
+      (rules[id] ?? [])
+        .filter((automation) => automationProfile(automation) === role)
+        .map((automation) => ({ project: name, automation })),
+    ),
+  }
 }
 
 /** Free column id from a title: `qa`, `qa-2`… */

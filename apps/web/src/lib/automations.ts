@@ -7,7 +7,6 @@ import {
   findProfile,
   MAIN_BRANCH_TOKEN,
   outputProblem,
-  presetProfiles,
   profileNeed,
   profileProblem,
   startsAgent,
@@ -33,12 +32,6 @@ import { columnTitle, roleName } from './labels'
 
 export interface FormContext extends AutomationContext {
   autoRun: boolean
-}
-
-/** The library with the presets a saved automation would add to it. */
-export function offeredProfiles(library: readonly AgentProfile[]): AgentProfile[] {
-  const presets = presetProfiles(currentLocale()).filter((p) => !findProfile(library, p.id))
-  return [...library, ...presets]
 }
 
 // ── Form ───────────────────────────────────────────────────────────────────

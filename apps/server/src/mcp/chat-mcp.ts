@@ -363,8 +363,8 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
     'delete_agent_profile',
     {
       description:
-        'Deletes an agent profile; refused for a built-in profile (spec, dev, review) or one ' +
-        `a column still launches. ${UNDO}`,
+        'Deletes an agent profile; refused for a built-in profile ' +
+        `(spec, dev, review, docs, security-audit, pr-review, analyst) or one a column still launches. ${UNDO}`,
       inputSchema: { id: z.string().min(1) },
     },
     ({ id: profile }) => text(tools.deleteAgentProfile(scope(), profile)),

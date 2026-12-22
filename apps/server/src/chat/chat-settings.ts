@@ -396,10 +396,7 @@ export class ChatSettings {
   }
 
   listWorkflowTemplates(): string {
-    return (
-      'Workflow templates (template of set_workflow); a profile a template names and the ' +
-      `library lacks is added to it:\n${json(WORKFLOW_TEMPLATES)}`
-    )
+    return `Workflow templates (template of set_workflow):\n${json(WORKFLOW_TEMPLATES)}`
   }
 
   /**

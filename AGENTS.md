@@ -107,10 +107,10 @@ ticket enters a column set to start its agent, a successful agent moves the tick
   ordered columns, each with an optional agent profile, `autoStart`, `onSuccess`, `onBlocking`,
   `chat`; an entry and an end column). Runs play an agent profile (`run.role`, the profile's id):
   the library lives in the settings (`agentProfiles`, `agent-profile.ts`), with the built-in
-  spec, dev and review. Never test a role or a column by name: read the profile's capabilities
+  spec, dev, review, docs, security-audit, pr-review and analyst (`BUILTIN_PROFILES`, their
+  prompts in `agent-prompts.ts`). Never test a role or a column by name: read the profile's capabilities
   (`access`, `tools`, `git`) and the workflow (`findColumn`, `workflow.done`, `codeColumns`).
-  Templates are in `workflow-templates.ts`; a template's missing profiles come from
-  `presetProfiles`.
+  Templates are in `workflow-templates.ts`: they only name built-in profiles.
 
 - Async mode: `agents/acp-runner.ts` drives the harness over the Agent Client Protocol (one ACP
   process per run, permissions by the profile's access: only `write` modifies the repo).

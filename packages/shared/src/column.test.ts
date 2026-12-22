@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { codeColumns, BUILTIN_PROFILES, presetProfiles } from './agent-profile.js'
+import { codeColumns, BUILTIN_PROFILES } from './agent-profile.js'
 import {
   boardColumn,
   columnTitle,
@@ -67,7 +67,7 @@ describe('workflow helpers', () => {
   })
 
   it('polls the forge from the first column that pushes code, up to the end', () => {
-    const profiles = [...BUILTIN_PROFILES, ...presetProfiles('en')]
+    const profiles = BUILTIN_PROFILES
     expect(codeColumns(DEFAULT_WORKFLOW, profiles)).toEqual(['dev', 'review'])
     expect(codeColumns(templateWorkflow('audit'), profiles)).toEqual(['dev', 'review', 'security'])
     expect(codeColumns(templateWorkflow('manual'), profiles)).toEqual([])

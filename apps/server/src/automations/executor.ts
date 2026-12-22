@@ -2,8 +2,10 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import {
   ACTIVE_RUN_STATUSES,
   automationProblem,
+  findProfile,
   isExecutionOver,
   problemText,
+  profileName,
   startsAgent,
   trustProblem,
   type AgentAction,
@@ -366,7 +368,8 @@ export class AutomationExecutor {
     const { output, pr } = run.automation!
     const [action] = rule.actions
     const { settings, project } = this.stateOf(projectId)
-    const profile = settings.agentProfiles.find((p) => p.id === run.role)?.name ?? run.role
+    const played = findProfile(settings.agentProfiles, run.role)
+    const profile = played ? profileName(played, settings.language) : run.role
     const publish = action.type !== 'merge' && action.publish
 
     if (output === 'report') {

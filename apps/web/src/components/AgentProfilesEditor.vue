@@ -16,8 +16,9 @@ import {
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { currentLocale } from '@/i18n'
-import { columnLabel } from '@/lib/labels'
-import { ACCESS_COLORS } from '@/lib/workflow'
+import { columnLabel, profileLabel } from '@/lib/labels'
+import { ACCESS_COLORS, profileUses } from '@/lib/workflow'
+import { useAutomationsStore } from '@/stores/automations'
 import { useHarnessesStore } from '@/stores/harnesses'
 import { useProjectsStore } from '@/stores/projects'
 import { useSettingsStore } from '@/stores/settings'
@@ -35,6 +36,7 @@ const { t } = useI18n()
 const settings = useSettingsStore()
 const harnesses = useHarnessesStore()
 const projects = useProjectsStore()
+const automations = useAutomationsStore()
 
 onMounted(() => {
   void harnesses.ensure().catch(() => undefined)
@@ -52,14 +54,45 @@ watch(
 
 const saved = (id: string) => props.savedIds.includes(id)
 
-/** Columns of the projects that launch the profile: "notebook › Review". */
-function usage(id: string): string[] {
-  return projects.projects.flatMap((project) =>
-    project.workflow.columns
-      .filter((c) => c.agent === id)
-      .map((c) => `${project.name} › ${columnLabel(c, c.id)}`),
-  )
+// The automations of every project: they launch profiles too.
+watch(
+  () => projects.projects.map((p) => p.id),
+  (ids, known = []) => {
+    for (const id of ids) {
+      if (!known.includes(id)) void automations.loadRules(id).catch(() => undefined)
+    }
+  },
+  { immediate: true },
+)
+
+const usages = computed(
+  () =>
+    new Map(
+      profiles.value.map((p) => [p.id, profileUses(p.id, projects.projects, automations.rules)]),
+    ),
+)
+
+/** "4 columns · 1 automation", or that nothing launches the profile. */
+function usageText(id: string): string {
+  const { columns, automations: rules } = usages.value.get(id)!
+  const parts = [
+    ...(columns.length ? [t('agentProfiles.inColumns', columns.length)] : []),
+    ...(rules.length ? [t('agentProfiles.inAutomations', rules.length)] : []),
+  ]
+  return parts.join(' · ') || t('agentProfiles.unused')
 }
+
+/** Everything that launches the selected profile: "notebook › Review". */
+const selectedUses = computed(() => {
+  const uses = usages.value.get(selectedId.value)
+  if (!uses) return []
+  return [
+    ...uses.columns.map(({ project, column }) => `${project} › ${columnLabel(column, column.id)}`),
+    ...uses.automations.map(({ project, automation }) =>
+      t('agentProfiles.automationUse', { project, name: automation.name }),
+    ),
+  ]
+})
 
 function patch(changes: Partial<AgentProfile>) {
   profiles.value = profiles.value.map((p) => {
@@ -93,7 +126,9 @@ function freeId(name: string): string {
 }
 
 function add(from?: AgentProfile) {
-  const name = from ? t('agentProfiles.copyOf', { name: from.name }) : t('agentProfiles.newName')
+  const name = from
+    ? t('agentProfiles.copyOf', { name: profileLabel(from) })
+    : t('agentProfiles.newName')
   const profile: AgentProfile = from
     ? { ...from, tools: [...from.tools], id: freeId(name), name }
     : {
@@ -139,7 +174,7 @@ const idError = computed(() => {
 })
 
 const removable = computed(
-  () => selected.value && !isBuiltinProfile(selected.value.id) && !usage(selected.value.id).length,
+  () => selected.value && !isBuiltinProfile(selected.value.id) && !selectedUses.value.length,
 )
 
 /** Harness the model list follows: the profile's, else the first installed. */
@@ -183,10 +218,12 @@ function setPrompt(value: string) {
             :aria-pressed="p.id === selectedId"
             @click="selectedId = p.id"
           >
-            <span class="avatar" aria-hidden="true">{{ p.name.charAt(0).toUpperCase() }}</span>
+            <span class="avatar" aria-hidden="true">{{
+              profileLabel(p).charAt(0).toUpperCase()
+            }}</span>
             <span class="profile-text">
               <span class="profile-name">
-                {{ p.name }}
+                {{ profileLabel(p) }}
                 <span v-if="isBuiltinProfile(p.id)" class="chip chip-outline">{{
                   $t('agentProfiles.builtin')
                 }}</span>
@@ -195,11 +232,7 @@ function setPrompt(value: string) {
                 <span class="dot" :style="{ background: ACCESS_COLORS[p.access] }"></span>
                 {{ $t(`agentProfiles.access.${p.access}`) }}
               </span>
-              <span class="profile-usage">{{
-                usage(p.id).length
-                  ? $t('agentProfiles.usedIn', usage(p.id).length)
-                  : $t('agentProfiles.unused')
-              }}</span>
+              <span class="profile-usage">{{ usageText(p.id) }}</span>
             </span>
           </button>
         </li>
@@ -208,7 +241,7 @@ function setPrompt(value: string) {
 
     <div v-if="selected" class="editor">
       <div class="editor-head">
-        <h3>{{ selected.name }}</h3>
+        <h3>{{ profileLabel(selected) }}</h3>
         <button type="button" class="btn btn-md" @click="add(selected)">
           {{ $t('agentProfiles.duplicate') }}
         </button>
@@ -229,7 +262,7 @@ function setPrompt(value: string) {
             id="profile-name"
             class="input"
             maxlength="60"
-            :value="selected.name"
+            :value="profileLabel(selected)"
             @input="patch({ name: ($event.target as HTMLInputElement).value })"
           />
         </div>
@@ -382,10 +415,8 @@ function setPrompt(value: string) {
 
       <div class="usage">
         <span class="label">{{ $t('agentProfiles.usedBy') }}</span>
-        <span v-if="!usage(selected.id).length" class="hint">{{
-          $t('agentProfiles.noColumn')
-        }}</span>
-        <span v-for="line in usage(selected.id)" :key="line" class="chip">{{ line }}</span>
+        <span v-if="!selectedUses.length" class="hint">{{ $t('agentProfiles.noUse') }}</span>
+        <span v-for="(line, i) in selectedUses" :key="i" class="chip">{{ line }}</span>
       </div>
       <div class="remove">
         <button type="button" class="btn btn-danger btn-md" :disabled="!removable" @click="remove">
@@ -395,7 +426,7 @@ function setPrompt(value: string) {
         <span class="hint">{{
           isBuiltinProfile(selected.id)
             ? $t('agentProfiles.removeBuiltin')
-            : usage(selected.id).length
+            : selectedUses.length
               ? $t('agentProfiles.removeUsed')
               : $t('agentProfiles.removeFree')
         }}</span>

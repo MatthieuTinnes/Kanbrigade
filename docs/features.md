@@ -61,8 +61,7 @@ The functional reference of Kanbrigade: what each part of the application does, 
    Dev › Review › Done: a successful dev agent moves the ticket to Review, whose blocking remarks
    send it back to Dev. Templates (Spec, dev, review · No spec · With a security audit · With
    documentation · Kanban without agents) are offered at the project's creation and from its
-   settings; a template that needs a profile the library lacks (security audit, docs writer) adds
-   it. Removing a column that holds tickets asks where they go (`columnMoves` of
+   settings. Removing a column that holds tickets asks where they go (`columnMoves` of
    `PATCH /api/projects/:id`, moved without starting any agent); a ticket whose column is gone
    shows in the entry column.
    - _Auto-start_: with the project's automatic start on, a ticket entering a column set to start
@@ -161,11 +160,14 @@ The functional reference of Kanbrigade: what each part of the application does, 
    `update_ticket`, `set_pull_request`, `submit_review` as chosen), whether it commits and pushes
    the branch (git conventions in its prompt, forge polling of its columns, APK of Android
    projects), a default harness, model and reasoning effort, and its prompt: its role and its
-   steps. Spec, Dev and Review are built in: they can be changed and reset, not deleted; a profile
-   a project's column still starts cannot be deleted either. Each project sets the harness, the
-   model, the effort and the prompt of the profiles of its workflow (Project settings › Agents);
-   an empty prompt falls back to the
-   profile's, then to the built-in default (shown in grey). Kanbrigade always adds to the system
+   steps. Seven are built in: Spec, Dev, Review, Docs (updates the documentation on the ticket's
+   branch), Security audit, PR reviewer (reads pull requests from outside, runs nothing) and
+   Analyst (reads the repository and reports). They can be changed and reset, not deleted; one a
+   library lacks joins it with the harness and the model of the others when they all share the
+   same. The page counts the columns and the automations (switched off or not) that launch each
+   profile: one still in use cannot be deleted either. Each project sets
+   the harness, the model, the effort and the prompt of the profiles of its workflow (Project
+   settings › Agents); an empty prompt falls back to the profile's, then to the built-in default (shown in grey). Kanbrigade always adds to the system
    prompt the profile's MCP tools, how to ask questions depending on the mode, the language and,
    for the profiles that push, the commit conventions. The prompt is read at start: editing it does
    not change running runs. The former application prompts become the built-in profiles' prompts.
@@ -491,8 +493,7 @@ The functional reference of Kanbrigade: what each part of the application does, 
     - _Form_: one form for every automation. The templates (answer an issue, review the pull
       requests, repair the CI, merge or repair the dependency bumps, weekly audit, on request) only
       fill it in. A choice that cannot be combined says why, and the server checks the same rules
-      again. A rule that needs a profile the library lacks adds it, with the harness and the model of
-      the other profiles when they all share the same. _Preview_ lists the current items that
+      again. _Preview_ lists the current items that
       match, or the next three dates, without launching anything; a saved automation can be launched
       by hand on one of them.
     - _Triggers_: schedule (daily, weekly, monthly or cron, in a time zone), issue (opened or

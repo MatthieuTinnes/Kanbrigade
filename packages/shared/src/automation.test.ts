@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  BUILTIN_PROFILES,
-  presetForLibrary,
-  presetProfiles,
-  type AgentProfile,
-} from './agent-profile.js'
+import { BUILTIN_PROFILES } from './agent-profile.js'
 import {
   actionProblem,
   automationProblem,
@@ -26,7 +21,7 @@ const workflow: Workflow = {
   ...DEFAULT_WORKFLOW,
   columns: DEFAULT_WORKFLOW.columns.map((c) => (c.id === 'dev' ? { ...c, autoStart: true } : c)),
 }
-const profiles: AgentProfile[] = [...BUILTIN_PROFILES, ...presetProfiles('en')]
+const profiles = BUILTIN_PROFILES
 const ctx: AutomationContext = { workflow, profiles, forge: true }
 
 const trigger = (value: object) => AutomationTrigger.parse(value)
@@ -228,24 +223,5 @@ describe('schedules', () => {
       '2026-04-06T06:00:00.000Z',
     ])
     expect(nextDates(schedule({ timezone: 'Mars/Base' }), from, 3)).toEqual([])
-  })
-})
-
-describe('presetForLibrary', () => {
-  const [preset] = presetProfiles('en') as [AgentProfile]
-  const on = (model: string, harness?: AgentProfile['harness']) =>
-    BUILTIN_PROFILES.map((p) => ({ ...p, model, harness }))
-
-  it('takes the model every profile has, and keeps its own otherwise', () => {
-    expect(presetForLibrary(preset, on('haiku', 'claude'))).toEqual({
-      ...preset,
-      model: 'haiku',
-      harness: 'claude',
-    })
-    expect(presetForLibrary(preset, BUILTIN_PROFILES)).toEqual(preset)
-    expect(presetForLibrary(preset, [...on('haiku'), ...on('opus')])).toEqual(preset)
-    expect(presetForLibrary(preset, [...on('haiku', 'claude'), ...on('haiku', 'codex')])).toEqual(
-      preset,
-    )
   })
 })

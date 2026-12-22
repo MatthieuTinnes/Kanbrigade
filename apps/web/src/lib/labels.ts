@@ -5,7 +5,7 @@ import {
   findColumn,
   findProfile,
   isBuiltinProfile,
-  presetProfiles,
+  profileName,
   type AgentMode,
   type AgentProfile,
   type AgentRole,
@@ -52,13 +52,10 @@ export function modeLabel(mode: AgentMode): string {
   return t(`mode.${mode}`)
 }
 
-/**
- * Agent profile of the library (the built-in ones until the settings are loaded), else the
- * preset a workflow template brings along.
- */
+/** Agent profile of the library (the built-in ones until the settings are loaded). */
 export function profileOf(role: AgentRole): AgentProfile | undefined {
   const library = useSettingsStore().settings?.agentProfiles ?? BUILTIN_PROFILES
-  return findProfile(library, role) ?? findProfile(presetProfiles(currentLocale()), role)
+  return findProfile(library, role)
 }
 
 /**
@@ -77,19 +74,23 @@ export function defaultEffort(
   return effortFor(agent, forProject) || effortFor(agent, forProfile) || effortFor(agent, forApp)
 }
 
+/** Name of an agent profile, in the interface's language for the built-in ones. */
+export const profileLabel = (profile: AgentProfile) => profileName(profile, currentLocale())
+
 /** Name of an agent profile: "Spec", "Security audit"; the id of a profile deleted since. */
 export function roleLabel(role: AgentRole): string {
-  return profileOf(role)?.name ?? role
+  const profile = profileOf(role)
+  return profile ? profileLabel(profile) : role
 }
 
-/** The profile inside a sentence: "the spec agent", "the Security audit agent". */
+/** The profile inside a sentence: "the spec agent", "the security audit agent". */
 export function roleName(role: AgentRole): string {
   const profile = profileOf(role)
   const builtin = BUILTIN_PROFILES.find((p) => p.id === role)
   if (isBuiltinProfile(role) && (!profile || profile.name === builtin?.name)) {
     return t(`rolesLower.${role}`)
   }
-  return profile?.name ?? role
+  return roleLabel(role)
 }
 
 /** A run's model: its catalog label, else the raw value; empty or absent: the harness default. */

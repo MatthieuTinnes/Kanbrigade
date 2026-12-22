@@ -183,8 +183,6 @@ async function save() {
         : { workflow: undefined }),
     })
     moves.value = {}
-    // A template may have brought its profiles into the library.
-    if (workflowChanged) void settings.load()
     original.value = JSON.stringify(edit)
     saved.value = true
     setTimeout(() => (saved.value = false), 2500)

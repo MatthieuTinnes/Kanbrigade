@@ -7,7 +7,6 @@ import {
   DEFAULT_ROLE_MODELS,
   DEFAULT_ROLE_PROMPTS,
   DEFAULT_WORKFLOW,
-  presetProfiles,
   templateWorkflow,
   type GitSettings,
   type Locale,
@@ -233,7 +232,7 @@ describe('prompts in French', () => {
 })
 
 describe('prompts of other profiles', () => {
-  const [audit, docs] = presetProfiles('en')
+  const { docs, 'security-audit': audit } = profiles
   const custom = { id: 'estimate', access: 'read' as const, tools: [], git: false }
 
   it('lists only the platform tools of the profile', () => {

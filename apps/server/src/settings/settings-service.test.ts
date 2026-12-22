@@ -57,23 +57,17 @@ describe('SettingsService', () => {
       .values({ userId: U, key: 'agentPrompts', value: { dev: 'Write tests first.' } })
       .run()
     const profiles = service.forUser(U).agentProfiles
-    expect(profiles.map((p) => [p.id, p.prompt])).toEqual([
-      ['spec', ''],
-      ['dev', 'Write tests first.'],
-      ['review', ''],
-    ])
+    expect(profiles.map((p) => [p.id, p.prompt])).toEqual(
+      BUILTIN_PROFILES.map((p) => [p.id, p.id === 'dev' ? 'Write tests first.' : '']),
+    )
   })
 
   it('saves the profiles and keeps the built-in ones', () => {
     const audit = { ...BUILTIN_PROFILES[2]!, id: 'audit', name: 'Audit', prompt: 'Be strict.' }
     service.update(U, { agentProfiles: [audit] }, ADMIN)
-    expect(service.forUser(U).agentProfiles.map((p) => p.id)).toEqual([
-      'spec',
-      'dev',
-      'review',
-      'audit',
-    ])
-    expect(service.forUser(U).agentProfiles[3]).toEqual(audit)
+    const profiles = service.forUser(U).agentProfiles
+    expect(profiles.map((p) => p.id)).toEqual([...BUILTIN_PROFILES.map((p) => p.id), 'audit'])
+    expect(profiles.at(-1)).toEqual(audit)
   })
 
   it('refuses a change a guard rejects', () => {
