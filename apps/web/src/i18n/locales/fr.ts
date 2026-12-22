@@ -401,10 +401,12 @@ export const fr = {
       projectMcpServers: 'Serveur MCP du projet',
       projectSkills: 'Skill du projet',
       workflow: 'Workflow',
+      automation: 'Automation',
     },
     chatRole: 'Discussion',
     noRole: 'aucun rôle',
     moved: '{n} ticket déplacé | {n} tickets déplacés',
+    automationOff: 'enregistrée désactivée',
     undoLabel: 'Annuler le changement de {name}',
   },
   repoPicker: {

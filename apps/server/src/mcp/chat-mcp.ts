@@ -2,6 +2,11 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import {
   AgentRole,
+  AutomationAction,
+  AutomationInput,
+  AutomationLimits,
+  AutomationTicket,
+  AutomationTrigger,
   ColumnId,
   DefaultAgents,
   Effort,
@@ -24,7 +29,8 @@ import { errorBody } from '../lib/http-error.js'
  * Platform MCP server of the chat agent, at `/mcp/chat/<token>`: one URL per conversation,
  * which identifies its project. The agent reads the tickets of every project, and creates or
  * edits tickets in the columns where no agent starts. It also changes the settings of the
- * project's owner (MCP catalog, skills, agent profiles, projects' activations and workflows).
+ * project's owner (MCP catalog, skills, agent profiles, projects' activations, workflows and
+ * automations).
  * Without `project`, the tools aim at the conversation's project.
  */
 export const chatMcpRoutes: FastifyPluginAsync<{ chat: ChatService }> = async (app, { chat }) => {
@@ -210,12 +216,39 @@ const ActivationFields = {
   project: Project,
 }
 
+/** An automation as the agent writes it: it never switches one on (`ChatSettings`). */
+const AutomationFields = {
+  name: AutomationInput.shape.name.describe('Name of the automation'),
+  trigger: AutomationTrigger.describe(
+    'What starts it, all its fields at once: one left out takes its default. The pull request ' +
+      'filters (authors, labels, branches, files…) apply when they are not empty; “@default” in ' +
+      'branches is the main branch. Without authors, an issue opened, a pull request or its CI ' +
+      'may come from anyone: the agent then only reads. weekday: 1 is Monday',
+  ),
+  action: AutomationAction.describe(
+    'What it does, all its fields at once: agent (output: report, newPr, push to the pull ' +
+      'request, or context: chosen from where the comment is), review (reviews the pull request) ' +
+      'or merge (after a passed CI or on a comment). profile: id of list_agent_profiles. The ' +
+      'instructions can use {{title}}, {{description}}, {{author}}, {{url}}, {{comment}}, ' +
+      '{{failedChecks}} and {{date}}, when the trigger gives them',
+  ),
+  ticket: AutomationTicket.describe(
+    'Ticket of each execution: none (default), create (right away, the agent of its column does ' +
+      'the work), or agent (the agent creates up to max tickets if useful, with a report or a ' +
+      'review). column: id of get_workflow',
+  ),
+  limits: AutomationLimits.describe(
+    'perDay: executions per day; attempts: executions in a row on a pull request without a new ' +
+      'commit from outside Kanbrigade',
+  ),
+}
+
 /** Workflow without its checks: they run in the service, whose message the agent reads. */
 const WorkflowInput = z.object(Workflow.shape)
 
 /**
  * Tools of the settings of the project's owner: MCP catalog, skills, agent profiles, and the
- * activations and workflow of their projects. Every change can be undone by the user.
+ * activations, workflow and automations of their projects. Every change can be undone by the user.
  */
 function registerSettingsTools(server: McpServer, chat: ChatService, id: string) {
   const tools = chat.settingsTools
@@ -433,5 +466,66 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
       },
     },
     async (input) => text(await tools.setWorkflow(scope(), input)),
+  )
+
+  server.registerTool(
+    'list_automations',
+    {
+      description:
+        'Lists the automations of a project: trigger, action, ticket, limits, whether each one ' +
+        'is on, why it cannot run, next date and last execution.',
+      inputSchema: { project: Project },
+    },
+    ({ project }) => text(tools.listAutomations(scope(), project)),
+  )
+
+  const SWITCHED_OFF = 'It is saved switched off: only the user switches it on.'
+
+  server.registerTool(
+    'create_automation',
+    {
+      description:
+        'Creates an automation of a project: when something happens, launch an agent, review or ' +
+        `merge a pull request. ${SWITCHED_OFF} ${UNDO}`,
+      inputSchema: {
+        ...AutomationFields,
+        ticket: AutomationFields.ticket.optional(),
+        limits: AutomationFields.limits.optional(),
+        project: Project,
+      },
+    },
+    async (input) => text(await tools.createAutomation(scope(), input)),
+  )
+
+  const AutomationId = z.string().min(1).describe('Id of the automation (list_automations)')
+
+  server.registerTool(
+    'update_automation',
+    {
+      description:
+        'Changes an automation: only the given fields change, each replaced as a whole (start ' +
+        `from what list_automations gives). ${SWITCHED_OFF} ${UNDO}`,
+      inputSchema: {
+        id: AutomationId,
+        name: AutomationFields.name.optional(),
+        trigger: AutomationFields.trigger.optional(),
+        action: AutomationFields.action.optional(),
+        ticket: AutomationFields.ticket.optional(),
+        limits: AutomationFields.limits.optional(),
+        enabled: z.literal(false).optional().describe('false: switches it off, nothing else'),
+        project: Project,
+      },
+    },
+    async (input) => text(await tools.updateAutomation(scope(), input)),
+  )
+
+  server.registerTool(
+    'delete_automation',
+    {
+      description: `Deletes an automation; its executions in progress finish. ${UNDO}`,
+      inputSchema: { id: AutomationId, project: Project },
+    },
+    async ({ id: automation, project }) =>
+      text(await tools.deleteAutomation(scope(), automation, project)),
   )
 }

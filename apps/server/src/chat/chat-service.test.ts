@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type {
+  Automation,
   ChatEvent,
   Conversation,
   ConversationMatch,
@@ -859,6 +860,94 @@ describe('settings from the chat', () => {
     expect(runner.prompts.at(-1)).toContain('your change of the workflow of the project labo')
   })
 
+  it('manages the automations without ever switching one on, and undoes its changes', async () => {
+    const base = '/api/projects/labo/automations'
+    const list = () => get<Automation[]>(base)
+    const enable = (automationId: string) =>
+      app.inject({ method: 'PATCH', url: `${base}/${automationId}`, payload: { enabled: true } })
+
+    const [created, forced, invalid] = await run(
+      tool('create_automation', {
+        name: 'Audit',
+        trigger: { type: 'schedule', frequency: 'weekly', time: '09:00' },
+        action: { type: 'agent', instructions: 'Audit the dependencies.' },
+        enabled: true,
+      }),
+      tool('update_automation', { id: 'any', enabled: true }),
+      tool('create_automation', {
+        name: 'Merge',
+        trigger: { type: 'schedule' },
+        action: { type: 'merge' },
+      }),
+    )
+    expect(created!.text).toContain('switched off')
+    expect(forced!.kind).toBe('error')
+    expect(invalid).toMatchObject({ kind: 'error' })
+    expect(invalid!.text).toContain('Only possible for an event that always gives a pull request')
+    const [audit, ...others] = await list()
+    expect(others).toEqual([])
+    expect(audit).toMatchObject({ name: 'Audit', enabled: false, limits: { perDay: 10 } })
+    const auditId = audit!.id
+
+    // Switched on by the user, then changed by the agent: off again, until the user reads it.
+    expect((await enable(auditId)).statusCode).toBe(200)
+    const [same, changed] = await run(
+      tool('update_automation', { id: auditId, name: 'Audit' }),
+      tool('update_automation', { id: auditId, limits: { perDay: 3 } }),
+    )
+    expect(same!.text).toContain('Nothing to change')
+    expect(changed!.text).toContain('and switched off')
+    expect((await list())[0]).toMatchObject({
+      enabled: false,
+      limits: { perDay: 3 },
+      trigger: { type: 'schedule', time: '09:00' },
+    })
+    const change = await lastSettings()
+    expect(change.settings).toMatchObject({ target: 'automation', type: 'updated', id: auditId })
+
+    // Switching it on is not a change to lose: the undo still puts back the previous rule.
+    await enable(auditId)
+    expect((await undo(change.id)).statusCode).toBe(200)
+    expect((await list())[0]).toMatchObject({ enabled: true, limits: { perDay: 10 } })
+
+    const [off] = await run(tool('update_automation', { id: auditId, enabled: false }))
+    expect(off!.text).toContain('switched off')
+    await undo((await lastSettings()).id)
+    expect((await list())[0]!.enabled).toBe(true)
+
+    const [listed, deleted] = await run(
+      tool('list_automations', {}),
+      tool('delete_automation', { id: auditId }),
+    )
+    expect(listed!.text).toContain(auditId)
+    expect(deleted!.kind).toBe('text')
+    expect(await list()).toEqual([])
+    const deletion = await lastSettings()
+    expect((await undo(deletion.id)).statusCode).toBe(200)
+    expect(await list()).toMatchObject([{ id: auditId, name: 'Audit', enabled: true }])
+  })
+
+  it('refuses to undo a change of an automation the user edited since', async () => {
+    const base = '/api/projects/labo/automations'
+    await run(
+      tool('create_automation', {
+        name: 'Report',
+        trigger: { type: 'schedule' },
+        action: { type: 'agent' },
+      }),
+    )
+    const event = await lastSettings()
+    const report = (await get<Automation[]>(base)).find((a) => a.name === 'Report')!
+    const edited = await app.inject({
+      method: 'PUT',
+      url: `${base}/${report.id}`,
+      payload: { ...report, name: 'Weekly report' },
+    })
+    expect(edited.statusCode).toBe(200)
+    expect((await undo(event.id)).statusCode).toBe(409)
+    expect((await get<Automation[]>(base)).map((a) => a.name)).toContain('Weekly report')
+  })
+
   it('reaches neither the instance settings nor another user’s projects', async () => {
     const ctx = runner.opened.at(-1)!
     const client = new Client({ name: 'fake', version: '0' })
@@ -883,8 +972,9 @@ describe('settings from the chat', () => {
       tool('set_workflow', { template: 'fast', project: 'voisin' }),
       tool('list_mcp_servers', { project: 'voisin' }),
       tool('update_settings', { parallelism: 16 }),
+      tool('list_automations', { project: 'voisin' }),
     )
-    expect(replies.map((r) => r.kind)).toEqual(['error', 'error', 'error'])
+    expect(replies.map((r) => r.kind)).toEqual(['error', 'error', 'error', 'error'])
     expect(replies[0]!.text).toContain('Project “voisin” not found')
     expect(replies[1]!.text).toContain('Project “voisin” not found')
     expect((await get<{ parallelism: number }>('/api/settings')).parallelism).toBe(

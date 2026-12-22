@@ -1,5 +1,11 @@
 import {
   AgentProfile,
+  type Automation,
+  type AutomationAction,
+  AutomationInput,
+  type AutomationTicket,
+  type AutomationTrigger,
+  type AutomationLimits,
   CHAT_ROLE,
   type ChatSettingsAction,
   type ChatTicketMove,
@@ -11,6 +17,7 @@ import {
   isBuiltinProfile,
   type McpActivations,
   McpServerConfig,
+  problemText,
   type Project,
   type Settings,
   type SkillSnapshot,
@@ -22,6 +29,7 @@ import {
   type WorkflowTemplateId,
 } from '@kanbrigade/shared'
 import type { z } from 'zod'
+import type { AutomationService } from '../automations/automation-service.js'
 import { badRequest, conflict, HttpError, issueCode, notFound } from '../lib/http-error.js'
 import type { ProjectService } from '../projects/project-service.js'
 import { maskMcpServer, type SettingsService } from '../settings/settings-service.js'
@@ -68,13 +76,24 @@ export interface GitSkillsInput {
   paths?: string[]
 }
 
+/** Fields of an automation; those given replace the current ones as a whole. */
+export interface AutomationFields {
+  name?: string
+  trigger?: AutomationTrigger
+  action?: AutomationAction
+  ticket?: AutomationTicket
+  limits?: AutomationLimits
+  project?: string
+}
+
 const json = (value: unknown) => JSON.stringify(value, null, 2)
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const sameRoles = (a: string[], b: string[]) => same([...a].sort(), [...b].sort())
 
 /**
  * The settings the chat agent changes, for the owner of the conversation's project: the MCP
- * catalog, the skill library, the agent profiles, and their projects' activations and workflows.
+ * catalog, the skill library, the agent profiles, and their projects' activations, workflows and
+ * automations.
  * Never the instance's settings, the forge tokens nor the accounts. Each change goes through the
  * same services as the settings pages (validation, guards, events) and is recorded with the
  * previous state, so that `undo` puts it back.
@@ -87,6 +106,10 @@ export class ChatSettings {
       'get' | 'list' | 'update' | 'moveTickets' | 'tickets'
     >,
     private readonly skills: Pick<SkillLibraries, 'of'>,
+    private readonly automations: Pick<
+      AutomationService,
+      'list' | 'create' | 'update' | 'delete' | 'getSettings'
+    >,
   ) {}
 
   // ── MCP servers ──────────────────────────────────────────────────────────
@@ -450,6 +473,113 @@ export class ChatSettings {
     return `Workflow of the project ${project.name} replaced.${moved}`
   }
 
+  // ── Automations ──────────────────────────────────────────────────────────
+
+  /** Without the title of the last event: someone outside the project may have written it. */
+  listAutomations(scope: SettingsScope, project?: string): string {
+    const target = scope.project(project)
+    const automations = this.automations.list(target.id).map((automation) => {
+      const { actions, ticket, limits, ...rule } = ruleOf(automation)
+      const { id, problem, nextAt, lastExecution } = automation
+      return {
+        id,
+        ...rule,
+        action: actions[0],
+        ticket,
+        limits,
+        problem: problem && problemText(problem),
+        nextAt,
+        lastExecution: lastExecution && { state: lastExecution.state, at: lastExecution.at },
+      }
+    })
+    const main = this.automations.getSettings(target.id).enabled
+      ? ''
+      : ' The main switch of the project is off: none of them runs.'
+    if (!automations.length) return `No automation in the project ${target.name}.${main}`
+    return (
+      `Automations of the project ${target.name} (problem: why it cannot run).${main}\n` +
+      json(automations)
+    )
+  }
+
+  /**
+   * What the chat agent writes in an automation is saved switched off, and only the user switches
+   * it on: an automation launches agents, pushes and merges with nobody watching, while the chat
+   * agent reads tickets and code others wrote.
+   */
+  async createAutomation(
+    scope: SettingsScope,
+    input: AutomationFields & Required<Pick<AutomationFields, 'name' | 'trigger' | 'action'>>,
+  ): Promise<string> {
+    const project = scope.project(input.project)
+    const rule = parse(AutomationInput, { ...ruleFields(input), enabled: false }, 'automation')
+    const created = await this.automations.create(project.id, rule)
+    scope.record(
+      {
+        target: 'automation',
+        type: 'created',
+        projectId: project.id,
+        id: created.id,
+        name: created.name,
+        after: ruleOf(created),
+      },
+      `Automation “${created.name}” created (${project.name})`,
+    )
+    return (
+      `Automation “${created.name}” created in the project ${project.name} (id ${created.id}), ` +
+      `switched off. ${SWITCH_ON}`
+    )
+  }
+
+  async updateAutomation(
+    scope: SettingsScope,
+    input: AutomationFields & { id: string; enabled?: false },
+  ): Promise<string> {
+    const project = scope.project(input.project)
+    const before = ruleOf(this.#requireAutomation(project.id, input.id))
+    const rule = parse(AutomationInput, { ...before, ...ruleFields(input) }, 'automation')
+    const edited = !same(before, rule)
+    if (!edited && (input.enabled === undefined || !before.enabled)) {
+      return `Nothing to change on the automation “${before.name}”.`
+    }
+    const updated = await this.automations.update(project.id, input.id, { ...rule, enabled: false })
+    scope.record(
+      {
+        target: 'automation',
+        type: 'updated',
+        projectId: project.id,
+        id: updated.id,
+        name: updated.name,
+        before,
+        after: ruleOf(updated),
+      },
+      `Automation “${updated.name}” changed (${project.name})`,
+    )
+    if (!edited) return `Automation “${updated.name}” switched off.`
+    return (
+      `Automation “${updated.name}” changed` +
+      `${before.enabled ? ', and switched off' : '; it is still off'}. ${SWITCH_ON}`
+    )
+  }
+
+  async deleteAutomation(scope: SettingsScope, id: string, project?: string): Promise<string> {
+    const target = scope.project(project)
+    const before = ruleOf(this.#requireAutomation(target.id, id))
+    await this.automations.delete(target.id, id)
+    scope.record(
+      {
+        target: 'automation',
+        type: 'deleted',
+        projectId: target.id,
+        id,
+        name: before.name,
+        before,
+      },
+      `Automation “${before.name}” deleted (${target.name})`,
+    )
+    return `Automation “${before.name}” deleted from the project ${target.name}.`
+  }
+
   // ── Undo ─────────────────────────────────────────────────────────────────
 
   /**
@@ -473,6 +603,9 @@ export class ChatSettings {
         break
       case 'workflow':
         await this.#undoWorkflow(action)
+        break
+      case 'automation':
+        await this.#undoAutomation(action)
         break
     }
     const what = describe(action)
@@ -589,6 +722,21 @@ export class ChatSettings {
     )
   }
 
+  /**
+   * Puts back the automation, on if it was. The user switching it on or off since does not count
+   * as a change: that is what they do after reading what the agent wrote.
+   */
+  async #undoAutomation(action: Extract<ChatSettingsAction, { target: 'automation' }>) {
+    const { projectId, id, before, after } = action
+    const current = this.automations.list(projectId).find((a) => a.id === id)
+    // Parsed again: options may have been added since the change.
+    const content = (rule?: AutomationInput) => rule && { ...ruleOf(rule), enabled: false }
+    if (!same(content(current), content(after))) throw conflict('settingChangedSince')
+    if (action.type === 'created') await this.automations.delete(projectId, id)
+    else if (action.type === 'deleted') await this.automations.create(projectId, before!, id)
+    else await this.automations.update(projectId, id, ruleOf(before!))
+  }
+
   // ── Internal ─────────────────────────────────────────────────────────────
 
   #library(scope: SettingsScope): SkillService {
@@ -625,6 +773,12 @@ export class ChatSettings {
     const profile = findProfile(this.#profiles(owner), id)
     if (!profile) throw notFound('agentProfileNotFound', { id })
     return profile
+  }
+
+  #requireAutomation(projectId: string, id: string): Automation {
+    const automation = this.automations.list(projectId).find((a) => a.id === id)
+    if (!automation) throw notFound('automationNotFound')
+    return automation
   }
 
   #saveProfiles(owner: string, agentProfiles: AgentProfile[]) {
@@ -714,7 +868,19 @@ function describe(action: SettingsChange): string {
       return `the roles of the skill “${action.name}” in the project ${action.projectId}`
     case 'workflow':
       return `the workflow of the project ${action.name}`
+    case 'automation':
+      return `the automation “${action.name}” in the project ${action.projectId}`
   }
+}
+
+const SWITCH_ON = 'Only the user switches it on, from the Automations page of the project.'
+
+/** The rule of an automation, without what the service adds to it. */
+const ruleOf = (automation: AutomationInput): AutomationInput => AutomationInput.parse(automation)
+
+/** The fields given, as a rule has them. */
+function ruleFields({ name, trigger, action, ticket, limits }: AutomationFields) {
+  return defined({ name, trigger, actions: action && [action], ticket, limits })
 }
 
 function activation(input: RolesInput, project: Project): string {

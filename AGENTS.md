@@ -187,8 +187,9 @@ only puts tickets in the workflow's columns flagged `chat`, where no agent auto-
 synced at every turn too, and the ticket tools take a `project` parameter. Each change is stored as a
 `ticket` entry of the thread with the ticket's previous state, which `undo` puts back. The same
 server changes the settings of the project's owner (MCP catalog, skills, agent profiles, project
-activations and workflows) through `chat/chat-settings.ts`, which calls the services the settings
-routes use; each change is a `settings` entry (`ChatSettingsAction`) undone the same way, stored
+activations, workflows and automations) through `chat/chat-settings.ts`, which calls the services the
+settings routes use (an automation it writes is always saved switched off: only the user switches
+it on); each change is a `settings` entry (`ChatSettingsAction`) undone the same way, stored
 with the MCP secrets in clear and masked on the way out. One ACP
 process per conversation stays open between messages (`chat/chat-runner.ts`, built on
 `agents/acp-session.ts`, which `AcpRunner` shares) and stops after 15 minutes idle; the next message

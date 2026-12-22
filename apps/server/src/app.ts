@@ -281,6 +281,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     accounts,
     options.chatRunner ?? new AcpChatRunner(harnesses),
     skills,
+    automations,
     config,
     app.log,
   )

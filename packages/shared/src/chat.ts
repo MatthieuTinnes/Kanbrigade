@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { AgentProfile } from './agent-profile.js'
 import { AgentKind, AnswerQuestionBody, ModelName, QuestionOption } from './agent-run.js'
+import { AutomationInput } from './automation.js'
 import { ColumnId, Workflow } from './column.js'
 import { McpRole, McpServerConfig } from './mcp-server.js'
 import { Effort } from './harness.js'
@@ -140,6 +141,15 @@ export const ChatSettingsAction = z.discriminatedUnion('target', [
     before: WorkflowSnapshot,
     after: WorkflowSnapshot,
     moves: z.array(ChatTicketMove),
+  }),
+  z.object({
+    target: z.literal('automation'),
+    ...settingsChange,
+    projectId: z.string(),
+    id: z.string(),
+    name: z.string(),
+    before: AutomationInput.optional(),
+    after: AutomationInput.optional(),
   }),
 ])
 export type ChatSettingsAction = z.infer<typeof ChatSettingsAction>

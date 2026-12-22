@@ -104,8 +104,7 @@ export class AutomationStore {
     return found
   }
 
-  create(projectId: string, rule: AutomationInput): StoredAutomation {
-    const id = shortId()
+  create(projectId: string, rule: AutomationInput, id = shortId()): StoredAutomation {
     this.db.insert(automations).values({ id, projectId, rule, armedAt: timestamp() }).run()
     return this.get(projectId, id)
   }
