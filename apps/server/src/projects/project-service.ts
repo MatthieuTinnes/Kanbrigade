@@ -46,6 +46,8 @@ export class ProjectService {
   readonly #stores = new Map<string, TicketStore>()
   /** Owner of each project, still known while `project.deleted` is published. */
   readonly #owners = new Map<string, string>()
+  /** Clones and updates being published, which nobody waits for but `stop`. */
+  readonly #background = new Set<Promise<void>>()
   #stats?: ProjectStats
 
   constructor(
@@ -67,6 +69,14 @@ export class ProjectService {
   /** Wired afterwards: the run service itself depends on the projects. */
   setStats(stats: ProjectStats) {
     this.#stats = stats
+  }
+
+  /**
+   * Waits for the clones and the updates being published: they still use the database. Called
+   * once nothing else changes the projects.
+   */
+  async stop() {
+    while (this.#background.size) await Promise.allSettled(this.#background)
   }
 
   /** Projects of a user (`owner`), or of everyone. */
@@ -154,7 +164,7 @@ export class ProjectService {
       .run()
     const project = this.get(id)
     void this.#publish(project)
-    void this.#clone(project)
+    void this.#track(this.#clone(project))
     this.#requireTools(project)
     return project
   }
@@ -387,8 +397,19 @@ export class ProjectService {
     await this.#publish(this.get(project.id))
   }
 
-  async #publish(project: Project) {
-    this.events.publish({ type: 'project.updated', project: await this.summary(project) })
+  #publish(project: Project): Promise<void> {
+    return this.#track(
+      this.summary(project).then((summary) =>
+        this.events.publish({ type: 'project.updated', project: summary }),
+      ),
+    )
+  }
+
+  /** Has `stop` wait for the work; its failure stays the caller's. */
+  #track(work: Promise<void>): Promise<void> {
+    const tracked = work.finally(() => this.#background.delete(tracked))
+    this.#background.add(tracked)
+    return tracked
   }
 }
 
