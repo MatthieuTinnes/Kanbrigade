@@ -366,6 +366,8 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
     await forge.stop()
     await runs.shutdown()
     await chat.shutdown()
+    // Last: what stops above still publishes projects.
+    await projects.stop()
     db.$client.close()
   })
 
