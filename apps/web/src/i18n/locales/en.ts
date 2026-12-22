@@ -393,10 +393,12 @@ export const en: typeof fr = {
       projectMcpServers: 'Project MCP server',
       projectSkills: 'Project skill',
       workflow: 'Workflow',
+      automation: 'Automation',
     },
     chatRole: 'Chat',
     noRole: 'no role',
     moved: '{n} ticket moved | {n} tickets moved',
+    automationOff: 'saved switched off',
     undoLabel: 'Undo the change of {name}',
   },
   repoPicker: {

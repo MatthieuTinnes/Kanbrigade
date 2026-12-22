@@ -163,6 +163,13 @@ export class FakeChatRunner implements ChatRunner {
             body: 'Created by the fake chat agent.',
           })
           ctx.emit('text', result)
+        } else if (text.includes('[automate]')) {
+          const result = await callTool(ctx.mcpUrl, 'create_automation', {
+            name: 'Weekly audit',
+            trigger: { type: 'schedule' },
+            action: { type: 'agent', instructions: 'Audit the dependencies.' },
+          })
+          ctx.emit('text', result)
         } else if (text.includes('[ask]')) {
           const answer = await ctx.ask({
             question: 'Should the ticket be split?',

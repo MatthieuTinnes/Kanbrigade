@@ -127,7 +127,7 @@ export class ChatService {
   /** Skills last reported in each conversation's thread. */
   readonly #skillSummaries = new Map<string, string>()
   #closing = false
-  /** Settings tools of the chat agent: its project owner's MCP catalog, skills, profiles, workflows. */
+  /** Settings tools of the chat agent: its project owner's MCP catalog, skills, profiles, workflows, automations. */
   readonly settingsTools: ChatSettings
 
   constructor(
@@ -142,10 +142,11 @@ export class ChatService {
     private readonly accounts: Pick<Accounts, 'env'>,
     private readonly runner: ChatRunner,
     private readonly skills: Pick<SkillLibraries, 'of'>,
+    automations: ConstructorParameters<typeof ChatSettings>[3],
     private readonly config: Pick<Config, 'internalUrl'>,
     private readonly log: FastifyBaseLogger,
   ) {
-    this.settingsTools = new ChatSettings(settings, projects, skills)
+    this.settingsTools = new ChatSettings(settings, projects, skills, automations)
     events.subscribe((event) => {
       if (event.type !== 'project.deleted') return
       for (const [id, agent] of this.#agents) {

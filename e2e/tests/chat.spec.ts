@@ -50,6 +50,29 @@ test.describe('chat', () => {
       .toBe(0)
   })
 
+  test('the chat agent creates an automation switched off, which can be undone', async ({
+    page,
+    api,
+  }) => {
+    const project = await api.createProject(uniqueName('chatauto'))
+    const automations = () =>
+      api.get<{ name: string; enabled: boolean }[]>(`/projects/${project.id}/automations`)
+    await page.goto(`/chat?project=${project.id}`)
+    await say(page, 'Audit it every week [automate]')
+
+    const changes = page.getByRole('region', { name: '1 change' })
+    await expect(changes).toContainText('saved switched off')
+    expect(await automations()).toMatchObject([{ name: 'Weekly audit', enabled: false }])
+    await changes.getByRole('link', { name: 'Weekly audit' }).click()
+    await expect(page).toHaveURL(new RegExp(`/p/${project.id}/automations/rules/`))
+    await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Weekly audit')
+
+    await page.goBack()
+    await changes.getByRole('button', { name: 'Undo the change of Weekly audit' }).click()
+    await expect.poll(async () => (await automations()).length).toBe(0)
+    await expect(changes).toContainText('Undone')
+  })
+
   test('a ticket made in the chat shows on the board', async ({ page, api }) => {
     const project = await api.createProject(uniqueName('chatboard'))
     await page.goto(`/chat?project=${project.id}`)

@@ -369,10 +369,11 @@ export class AutomationService {
     return automation
   }
 
-  create(projectId: string, input: AutomationInput): Promise<Automation> {
+  /** `restoredId`: puts back a deleted automation, which finds its executions again. */
+  create(projectId: string, input: AutomationInput, restoredId?: string): Promise<Automation> {
     return this.#queue.run(projectId, async () => {
       const rule = this.#checked(projectId, input)
-      const { id } = this.#store.create(projectId, rule)
+      const { id } = this.#store.create(projectId, rule, restoredId)
       if (rule.enabled) await this.#prime(projectId)
       return this.#publish(projectId, id)
     })

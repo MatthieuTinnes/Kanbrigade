@@ -38,7 +38,7 @@ const name = computed(() => {
 const role = (id: string) => (id === CHAT_ROLE ? t('chatSettings.chatRole') : roleLabel(id))
 const roles = (ids: string[]) => ids.map(role).join(', ') || t('chatSettings.noRole')
 
-/** What changed, in a few words: the roles, or the columns of the new workflow. */
+/** What changed, in a few words: the roles, the columns of the new workflow… */
 const detail = computed(() => {
   const a = action.value
   if (a.target === 'projectMcpServers' || a.target === 'projectSkills') {
@@ -50,12 +50,20 @@ const detail = computed(() => {
       after: a.moves.length ? `${columns} — ${t('chatSettings.moved', a.moves.length)}` : columns,
     }
   }
+  // The user reads what the agent wrote, then switches it on.
+  if (a.target === 'automation' && a.after) return { after: t('chatSettings.automationOff') }
   return undefined
 })
 
-/** The settings page where the setting lives. */
+/** The page where the setting lives. */
 const link = computed<RouteLocationRaw>(() => {
   const a = action.value
+  if (a.target === 'automation') {
+    const gone = a.type === (a.undone ? 'created' : 'deleted')
+    return gone
+      ? { name: 'automations', params: { projectId: a.projectId } }
+      : { name: 'automation', params: { projectId: a.projectId, automationId: a.id } }
+  }
   const hashes = {
     mcpServer: '#mcp',
     skill: '#skills',
