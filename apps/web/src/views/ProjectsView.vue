@@ -7,11 +7,15 @@ import {
 } from '@kanbrigade/shared'
 import { computed, onMounted, ref } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
+import { useIsMobile } from '@/composables/useIsMobile'
 import { profileOf, roleLabel } from '@/lib/labels'
+import { useAutomationsStore } from '@/stores/automations'
 import { useProjectsStore } from '@/stores/projects'
 import { useRunsStore } from '@/stores/runs'
 import { useSettingsStore } from '@/stores/settings'
 
+const isMobile = useIsMobile()
+const automations = useAutomationsStore()
 const projects = useProjectsStore()
 const runs = useRunsStore()
 const settings = useSettingsStore()
@@ -63,6 +67,17 @@ function stepLabel(p: ProjectSummary, role: AgentRole): string {
         <h1>{{ $t('nav.projects') }}</h1>
         <span class="subtitle">{{ $t('projects.subtitle') }}</span>
         <span class="spacer"></span>
+        <RouterLink
+          v-if="isMobile && projects.projects.length"
+          :to="{ name: 'automations-overview' }"
+          class="btn"
+        >
+          <AppIcon name="bolt" :size="16" :stroke-width="1.9" />
+          {{ $t('sidebar.allAutomations') }}
+          <span v-if="automations.allWaiting.length" class="chip chip-warn">
+            {{ automations.allWaiting.length }}
+          </span>
+        </RouterLink>
         <RouterLink :to="{ name: 'project-new' }" class="btn btn-primary">
           <AppIcon name="plus" :size="16" :stroke-width="2.25" />
           {{ $t('sidebar.newProject') }}

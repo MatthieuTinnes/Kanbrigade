@@ -167,6 +167,61 @@ test.describe('automations', () => {
     await expect(page.getByText(`${project.name} › automation “${name}”`)).toBeVisible()
   })
 
+  test('shows the automations of every project, and approves a merge from there', async ({
+    page,
+    api,
+    request,
+  }) => {
+    const merging = await api.createProject(uniqueName('all-merge'), GITHUB)
+    const auditing = await api.createProject(uniqueName('all-audit'))
+    const number = uniqueNumber()
+    const title = `Add filters ${number}`
+    await api.post(`/projects/${merging.id}/automations`, {
+      name: 'Merge what passes',
+      trigger: { type: 'ci', result: 'success', sourceBranches: [`feature-${number}`] },
+      actions: [{ type: 'merge' }],
+    })
+    await api.post(`/projects/${auditing.id}/automations`, {
+      name: 'Weekly look',
+      trigger: { type: 'schedule' },
+      actions: [{ type: 'agent' }],
+    })
+    await onForge(request, { pull: { number, title } })
+
+    await page.goto('/')
+    await page.getByRole('link', { name: /^Automations of every project/ }).click()
+    const group = (name: string) => page.getByRole('article', { name, exact: true })
+    await expect(group(merging.name)).toContainText('Merge what passes')
+    await expect(group(auditing.name)).toContainText('Weekly look')
+    await expect(page.getByRole('region', { name: 'Next dates' })).toContainText(auditing.name)
+
+    // One project, then every one again: the merge to approve names its project.
+    await page.getByLabel('Project', { exact: true }).selectOption({ label: merging.name })
+    await expect(group(auditing.name)).toHaveCount(0)
+    await page.getByRole('button', { name: 'Check now' }).click()
+    const waiting = page.getByRole('region', { name: /^Your turn/ })
+    await expect(waiting).toContainText(title)
+    await expect(waiting).toContainText(merging.name)
+    await waiting.getByRole('button', { name: 'Approve the merge' }).click()
+    await expect(waiting).toHaveCount(0)
+    await expect(group(merging.name)).toContainText('1 of 10 today')
+
+    await page.getByRole('button', { name: 'Journal', exact: true }).click()
+    await expect(page.getByRole('listitem').filter({ hasText: title })).toContainText('Done')
+    await page.getByRole('button', { name: 'Automations', exact: true }).click()
+
+    await page.getByLabel('Project', { exact: true }).selectOption({ label: auditing.name })
+    await group(auditing.name)
+      .getByRole('switch', { name: `Automations of ${auditing.name}` })
+      .uncheck()
+    await expect(group(auditing.name)).toContainText('nothing triggers and nothing merges')
+    await page.getByRole('button', { name: /^On · 0/ }).click()
+    await expect(page.getByText('No automation matches these filters.')).toBeVisible()
+    await page.getByRole('button', { name: /^Off · 1/ }).click()
+    await page.getByRole('button', { name: 'Trigger', exact: true }).click()
+    await expect(group('Schedule')).toContainText(auditing.name)
+  })
+
   test('switches everything off, and deletes an automation', async ({ page, api }) => {
     const project = await api.createProject(uniqueName('switch'), GITHUB)
     await page.goto(`/p/${project.id}/automations/new?template=reviewPrs`)

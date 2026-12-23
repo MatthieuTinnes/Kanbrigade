@@ -11,6 +11,7 @@ import {
   AutomationSettings,
   AutomationStatus,
   JournalEntry,
+  ProjectAutomations,
   type AutomationInput,
   type AutomationPreviewBody,
   type UpdateAutomationSettingsBody,
@@ -125,7 +126,9 @@ const automationsPath = (projectId: string, rest = '') =>
 export type ExecutionAction = 'approve' | 'reject' | 'stop' | 'retry'
 
 export const api = {
-  // Automations of a project
+  // Automations of every project, then of one
+  automationsOverview: () => request(z.array(ProjectAutomations), '/automations'),
+  openExecutions: () => request(z.array(AutomationExecution), '/automations/executions'),
   automations: (projectId: string) => request(z.array(Automation), automationsPath(projectId)),
   createAutomation: (projectId: string, body: AutomationInput) =>
     request(Automation, automationsPath(projectId), json('POST', body)),

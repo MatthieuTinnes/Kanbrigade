@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AutomationExecution } from '@kanbrigade/shared'
 import { ref } from 'vue'
+import ProjectBadge from './ProjectBadge.vue'
 import { useNow } from '@/composables/useNow'
 import { STATE_CHIPS, stateLabel, targetLabel } from '@/lib/automations'
 import { errorText } from '@/lib/errors'
@@ -9,7 +10,7 @@ import { useAutomationsStore } from '@/stores/automations'
 import type { ExecutionAction } from '@/api/client'
 
 /** An execution that waits or is at work, with what the user can do about it. */
-const props = defineProps<{ execution: AutomationExecution }>()
+const props = defineProps<{ execution: AutomationExecution; showProject?: boolean }>()
 
 const now = useNow()
 const automations = useAutomationsStore()
@@ -46,6 +47,10 @@ async function act(action: ExecutionAction) {
       </span>
     </div>
     <div class="meta">
+      <template v-if="showProject">
+        <ProjectBadge :project-id="execution.projectId" tag />
+        <span aria-hidden="true">·</span>
+      </template>
       <template v-if="execution.target">
         <a :href="execution.url" target="_blank" rel="noopener" class="mono">
           {{ targetLabel(execution.target) }}

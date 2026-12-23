@@ -1,14 +1,12 @@
 <script setup lang="ts">
-import type { JournalEntry } from '@kanbrigade/shared'
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import AutomationCard from '@/components/AutomationCard.vue'
 import AutomationTemplates from '@/components/AutomationTemplates.vue'
 import ExecutionRow from '@/components/ExecutionRow.vue'
+import JournalRow from '@/components/JournalRow.vue'
 import { useAutomationContext } from '@/composables/useAutomationContext'
 import { useNow } from '@/composables/useNow'
-import { entryText, STATE_CHIPS, stateLabel } from '@/lib/automations'
 import { errorText } from '@/lib/errors'
 import { timeAgo } from '@/lib/format'
 import { useAutomationsStore } from '@/stores/automations'
@@ -16,7 +14,6 @@ import { useProjectsStore } from '@/stores/projects'
 
 const props = defineProps<{ projectId: string }>()
 
-const router = useRouter()
 const now = useNow()
 const projects = useProjectsStore()
 const automations = useAutomationsStore()
@@ -61,6 +58,7 @@ async function check() {
   await attempt(() => automations.poll(props.projectId))
   checking.value = false
 }
+
 // ── Journal ──
 
 const PAGE = 30
@@ -70,20 +68,6 @@ watch(
   () => (lines.value = PAGE),
 )
 const journal = computed(() => automations.journals[props.projectId] ?? [])
-const chip = (entry: JournalEntry) =>
-  entry.execution
-    ? STATE_CHIPS[entry.execution.state]
-    : entry.outcome === 'refused'
-      ? 'chip-danger'
-      : 'chip-warn'
-const label = (entry: JournalEntry) => (entry.execution ? stateLabel(entry.execution.state) : null)
-
-async function launch(entry: JournalEntry) {
-  await attempt(async () => {
-    const { projectId, id } = await automations.launchEntry(entry)
-    await router.push({ name: 'execution', params: { projectId, executionId: id } })
-  })
-}
 </script>
 
 <template>
@@ -162,39 +146,7 @@ async function launch(entry: JournalEntry) {
           <h2 id="journal-title" class="section-title">{{ $t('automations.journal') }}</h2>
           <p v-if="!journal.length" class="card empty">{{ $t('automations.journalEmpty') }}</p>
           <ul v-else class="card journal">
-            <li v-for="entry in journal.slice(0, lines)" :key="entry.id">
-              <span class="when">{{ timeAgo(entry.at, now) }}</span>
-              <span class="what">
-                <RouterLink
-                  v-if="entry.execution"
-                  :to="{
-                    name: 'execution',
-                    params: { projectId, executionId: entry.execution.id },
-                  }"
-                >
-                  {{ entry.title }}
-                </RouterLink>
-                <a v-else-if="entry.url" :href="entry.url" target="_blank" rel="noopener">
-                  {{ entry.title }}
-                </a>
-                <span v-else>{{ entry.title }}</span>
-                <span class="details">
-                  {{ entry.automationName
-                  }}<template v-if="entryText(entry)"> · {{ entryText(entry) }}</template>
-                </span>
-              </span>
-              <span class="chip" :class="chip(entry)">
-                {{ label(entry) ?? $t(`automations.outcomes.${entry.outcome}`) }}
-              </span>
-              <button
-                v-if="entry.launchable"
-                class="btn btn-sm"
-                :disabled="automations.isOff(projectId)"
-                @click="launch(entry)"
-              >
-                {{ $t('automations.preview.launch') }}
-              </button>
-            </li>
+            <JournalRow v-for="entry in journal.slice(0, lines)" :key="entry.id" :entry="entry" />
           </ul>
           <button v-if="journal.length > lines" class="btn btn-sm more" @click="lines += PAGE">
             {{ $t('automations.journalMore') }}
@@ -227,38 +179,10 @@ async function launch(entry: JournalEntry) {
   padding: 0 16px;
   list-style: none;
 }
-.journal li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  padding: 10px 0;
-}
-.journal li + li {
-  border-top: 1px solid var(--border-soft);
-}
-.when {
-  flex: 0 0 90px;
-  font-size: 12px;
-  color: var(--subtle);
-}
-.what {
-  flex: 1 1 200px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  overflow-wrap: anywhere;
-}
-.details,
 .hint {
   margin: 0;
   font-size: 12px;
   color: var(--subtle);
-}
-@media (max-width: 700px) {
-  .when {
-    flex-basis: 100%;
-  }
 }
 .more {
   align-self: center;

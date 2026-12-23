@@ -518,6 +518,13 @@ The functional reference of Kanbrigade: what each part of the application does, 
       agents finish), “Your turn” (merges to approve, agents' questions), what is in progress, the
       automations with a sentence that sums each one up, and the journal. The badge of the menu
       counts what waits for the user.
+    - _Every project_ (All projects › Automations, `/automations`; on a phone, from the projects
+      page): the merges to approve and the questions of every project, what is in progress, the next
+      dates of the schedules, the automations with their switch and their executions of the day, and
+      the journals as one (the latest 100 lines). The automations are grouped by project, with its
+      main switch and the state of its forge, or by trigger, and filtered by project and by state
+      (on, off, failing). Creating or changing one opens the form of its project. The badge of the
+      menu counts what waits for the user in every project.
     - _Form_: one form for every automation. The templates (answer an issue, review the pull
       requests, repair the CI, merge or repair the dependency bumps, weekly audit, on request) only
       fill it in. A choice that cannot be combined says why, and the server checks the same rules

@@ -116,17 +116,6 @@ interface NavGroup {
   links: NavLink[]
 }
 
-// The badge of the current project: what its automations wait for from the user.
-watch(
-  () => current.value?.id,
-  (id) => {
-    if (id && !automations.executions[id]) {
-      void automations.loadExecutions(id).catch(() => undefined)
-    }
-  },
-  { immediate: true },
-)
-
 const AUTOMATION_PAGES = ['automations', 'automation-new', 'automation', 'execution']
 
 const groups = computed<NavGroup[]>(() => {
@@ -134,6 +123,8 @@ const groups = computed<NavGroup[]>(() => {
   const name = route.name
   const waiting = p ? automations.waiting(p.id).length : 0
   const working = p ? automations.active(p.id).length : 0
+  const allWaiting = automations.allWaiting.length
+  const allWorking = automations.allActive.length
   const projectLinks: NavLink[] = p
     ? [
         {
@@ -213,6 +204,19 @@ const groups = computed<NavGroup[]>(() => {
           icon: 'runs',
           active: name === 'runs' || name === 'run',
           live: runs.activeCount,
+        },
+        {
+          to: { name: 'automations-overview' },
+          label: t('nav.automations'),
+          title: allWaiting
+            ? t('sidebar.allAutomationsWaiting', { n: allWaiting })
+            : allWorking
+              ? t('sidebar.allAutomationsActive', { n: allWorking })
+              : t('sidebar.allAutomations'),
+          icon: 'bolt',
+          active: name === 'automations-overview',
+          badge: allWaiting,
+          live: allWorking,
         },
         {
           to: { name: 'usage' },

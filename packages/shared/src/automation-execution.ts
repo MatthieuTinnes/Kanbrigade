@@ -1,5 +1,12 @@
 import { z } from 'zod'
-import { ActionType, AgentOutput, AutomationInput, TicketMode, TriggerType } from './automation.js'
+import {
+  ActionType,
+  AgentOutput,
+  AutomationInput,
+  AutomationSettings,
+  TicketMode,
+  TriggerType,
+} from './automation.js'
 import { ErrorInfo, ErrorParamValues } from './errors.js'
 
 /** What an automation watches gave: an issue, a pull request, a date… */
@@ -154,6 +161,8 @@ export const Automation = AutomationInput.extend({
   problem: ErrorInfo.optional(),
   /** Next date of a schedule. */
   nextAt: z.string().optional(),
+  /** Executions of the day that count in `limits.perDay`: those launched by hand do not. */
+  today: z.number().int().nonnegative(),
   lastExecution: z
     .object({ id: z.string(), state: ExecutionState, title: z.string(), at: z.string() })
     .optional(),
@@ -171,6 +180,21 @@ export const AutomationStatus = z.object({
   lastAt: z.string().optional(),
 })
 export type AutomationStatus = z.infer<typeof AutomationStatus>
+
+/** Lines of each project's journal the page of every project reads. */
+export const OVERVIEW_JOURNAL_LINES = 100
+
+/** The automations of a project, for the page that shows those of every project. */
+export const ProjectAutomations = z.object({
+  projectId: z.string(),
+  automations: z.array(Automation),
+  settings: AutomationSettings,
+  /** As the last reads of the forge left it. */
+  status: AutomationStatus,
+  /** The latest lines first, up to `OVERVIEW_JOURNAL_LINES`. */
+  journal: z.array(JournalEntry),
+})
+export type ProjectAutomations = z.infer<typeof ProjectAutomations>
 
 export const AutomationPreviewBody = AutomationInput.pick({ trigger: true }).extend({
   /** An existing automation: says which items it already handled. */

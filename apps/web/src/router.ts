@@ -109,6 +109,11 @@ export const router = createRouter({
           typeof route.query.conversation === 'string' ? route.query.conversation : undefined,
       }),
     },
+    {
+      path: '/automations',
+      name: 'automations-overview',
+      component: () => import('./views/AutomationsOverviewView.vue'),
+    },
     { path: '/runs', name: 'runs', component: () => import('./views/RunsView.vue') },
     { path: '/usage', name: 'usage', component: () => import('./views/UsageView.vue') },
     { path: '/system', name: 'system', component: () => import('./views/SystemView.vue') },

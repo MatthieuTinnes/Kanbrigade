@@ -10,10 +10,13 @@ import {
   AutomationStatus,
   JournalEntry,
   LaunchAutomationBody,
+  ProjectAutomations,
   UpdateAutomationSettingsBody,
 } from '@kanbrigade/shared'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
+import { ownedProjects } from '../auth/ownership.js'
+import type { ProjectService } from '../projects/project-service.js'
 import type { AutomationService } from './automation-service.js'
 
 const Project = z.object({ projectId: z.string() })
@@ -24,10 +27,34 @@ const OfEntry = Project.extend({ entryId: z.coerce.number().int().positive() })
 const tags = ['automations']
 const BASE = '/projects/:projectId/automations'
 
-export const automationRoutes: FastifyPluginAsyncZod<{ automations: AutomationService }> = async (
-  app,
-  { automations },
-) => {
+export const automationRoutes: FastifyPluginAsyncZod<{
+  automations: AutomationService
+  projects: ProjectService
+}> = async (app, { automations, projects }) => {
+  app.get(
+    '/automations',
+    {
+      schema: {
+        tags,
+        description: 'Automations of every project, with their settings and latest journal lines.',
+        response: { 200: z.array(ProjectAutomations) },
+      },
+    },
+    (request) => automations.overview(ownedProjects(projects, request)),
+  )
+
+  app.get(
+    '/automations/executions',
+    {
+      schema: {
+        tags,
+        description: 'Executions of every project that wait or are at work, oldest first.',
+        response: { 200: z.array(AutomationExecution) },
+      },
+    },
+    (request) => automations.openExecutions(ownedProjects(projects, request)),
+  )
+
   app.get(
     BASE,
     { schema: { tags, params: Project, response: { 200: z.array(Automation) } } },

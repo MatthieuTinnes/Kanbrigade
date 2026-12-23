@@ -8,6 +8,7 @@ import {
   findProfile,
   isExecutionOver,
   nextDates,
+  OVERVIEW_JOURNAL_LINES,
   triggerProblem,
   triggerSpec,
   trustProblem,
@@ -24,6 +25,7 @@ import {
   type JobStatus,
   type JournalEntry,
   type JournalOutcome,
+  type ProjectAutomations,
   type Ticket,
 } from '@kanbrigade/shared'
 import type { FastifyBaseLogger } from 'fastify'
@@ -324,9 +326,9 @@ export class AutomationService {
     const before = this.#health.get(projectId)
     const after = { ...before, ...patch }
     this.#health.set(projectId, after)
-    const error = (health?: ForgeHealth) =>
-      JSON.stringify([health?.readError, health?.writeError, health?.login?.name])
-    if (error(before) === error(after)) return
+    const shown = (health?: ForgeHealth) =>
+      JSON.stringify([health?.readError, health?.writeError, health?.login?.name, health?.lastAt])
+    if (shown(before) === shown(after)) return
     const status = this.#statusView(projectId)
     this.events.publish({ type: 'automation.status', projectId, status })
   }
@@ -336,6 +338,17 @@ export class AutomationService {
   list(projectId: string): Automation[] {
     const state = this.#state(projectId)
     return this.#store.list(projectId).map((a) => this.#view(a, state))
+  }
+
+  /** The automations of these projects. The forges are not called: their status is the last known. */
+  overview(projectIds: Iterable<string>): ProjectAutomations[] {
+    return [...projectIds].map((projectId) => ({
+      projectId,
+      automations: this.list(projectId),
+      settings: this.#store.settings(projectId),
+      status: this.#statusView(projectId),
+      journal: this.#store.journal(projectId, OVERVIEW_JOURNAL_LINES),
+    }))
   }
 
   #view(automation: StoredAutomation, state: ProjectState): Automation {
@@ -354,6 +367,7 @@ export class AutomationService {
       updatedAt,
       problem: automationProblem(rule, state),
       nextAt: next?.toISOString(),
+      today: this.#store.countToday(id),
       lastExecution: latest && {
         id: latest.id,
         state: latest.state,
@@ -800,6 +814,14 @@ export class AutomationService {
   executions(projectId: string, automationId?: string): AutomationExecution[] {
     this.projects.get(projectId)
     return this.#store.executions({ projectId, automationId }).map(executionView)
+  }
+
+  /** What is waiting or at work in these projects. */
+  openExecutions(projectIds: ReadonlySet<string>): AutomationExecution[] {
+    return this.#store
+      .open()
+      .filter((execution) => projectIds.has(execution.projectId))
+      .map(executionView)
   }
 
   execution(projectId: string, id: string): AutomationExecutionDetail {

@@ -59,7 +59,10 @@ const links = computed<
       label: t('nav.projects'),
       title: t('nav.projects'),
       icon: 'folder',
-      active: name === 'projects' || name === 'project-new' || name === 'project-settings',
+      // The automations of every project are reached from the projects on a phone.
+      active: ['projects', 'project-new', 'project-settings', 'automations-overview'].includes(
+        String(name),
+      ),
     },
     {
       to: { name: 'settings' },

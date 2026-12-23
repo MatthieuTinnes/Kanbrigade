@@ -11,9 +11,13 @@ import {
   type UpdateAutomationSettingsBody,
 } from '@kanbrigade/shared'
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { api, type ExecutionAction } from '@/api/client'
 import { Freshness } from '@/lib/freshness'
+
+const isWaiting = ({ state }: AutomationExecution) => ATTENTION_EXECUTION_STATES.includes(state)
+const isActive = (execution: AutomationExecution) =>
+  !isExecutionOver(execution.state) && !isWaiting(execution)
 
 /** Automations of the projects, their executions and their journal, kept in sync by the events. */
 export const useAutomationsStore = defineStore('automations', () => {
@@ -25,6 +29,10 @@ export const useAutomationsStore = defineStore('automations', () => {
   const settings = ref<Record<string, AutomationSettings>>({})
   const status = ref<Record<string, AutomationStatus>>({})
   const freshness = new Freshness()
+  /** The automations of every project were read. */
+  const overviewLoaded = ref(false)
+  /** Projects whose own page was opened: their whole journal is read. */
+  const opened = new Set<string>()
 
   function list(projectId: string): AutomationExecution[] {
     return Object.values(executions.value[projectId] ?? {}).sort((a, b) =>
@@ -33,14 +41,19 @@ export const useAutomationsStore = defineStore('automations', () => {
   }
 
   /** What waits for the user: the merges to approve and the questions of the agents. */
-  const waiting = (projectId: string) =>
-    list(projectId).filter((e) => ATTENTION_EXECUTION_STATES.includes(e.state))
+  const waiting = (projectId: string) => list(projectId).filter(isWaiting)
 
   /** In the queue or at work. */
-  const active = (projectId: string) =>
-    list(projectId).filter(
-      (e) => !isExecutionOver(e.state) && !ATTENTION_EXECUTION_STATES.includes(e.state),
-    )
+  const active = (projectId: string) => list(projectId).filter(isActive)
+
+  const all = computed(() =>
+    Object.keys(executions.value)
+      .flatMap(list)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+  )
+  /** The same, for every project. */
+  const allWaiting = computed(() => all.value.filter(isWaiting))
+  const allActive = computed(() => all.value.filter(isActive))
 
   /** Main switch off, as far as known: the server refuses the launches and the merges. */
   const isOff = (projectId: string) => settings.value[projectId]?.enabled === false
@@ -55,15 +68,35 @@ export const useAutomationsStore = defineStore('automations', () => {
     executions.value[projectId] = Object.fromEntries(merged.map((e) => [e.id, e]))
   }
 
+  /** What waits or is at work in every project; the ended executions already read stay. */
+  async function loadOpenExecutions() {
+    const mark = freshness.mark()
+    const fetched = await api.openExecutions()
+    const current = Object.values(executions.value).flatMap((byId) => Object.values(byId))
+    const open = current.filter((e) => !isExecutionOver(e.state))
+    const merged = freshness.merge(open, fetched, (e) => e.id, mark)
+    const next: typeof executions.value = {}
+    for (const execution of [...current.filter((e) => isExecutionOver(e.state)), ...merged]) {
+      ;(next[execution.projectId] ??= {})[execution.id] = execution
+    }
+    executions.value = next
+  }
+
   async function loadRules(projectId: string) {
     const mark = freshness.mark()
-    const fetched = await api.automations(projectId)
+    mergeRules(projectId, await api.automations(projectId), mark)
+  }
+
+  function mergeRules(projectId: string, fetched: Automation[], mark: number) {
     const current = rules.value[projectId] ?? []
     rules.value[projectId] = freshness.merge(current, fetched, (a) => a.id, mark)
   }
 
   async function loadJournal(projectId: string) {
-    const fetched = await api.automationJournal(projectId)
+    mergeJournal(projectId, await api.automationJournal(projectId))
+  }
+
+  function mergeJournal(projectId: string, fetched: JournalEntry[]) {
     const known = new Set(fetched.map((e) => e.id))
     const newer = (journals.value[projectId] ?? []).filter(
       (e) => !known.has(e.id) && e.id > (fetched[0]?.id ?? 0),
@@ -84,8 +117,32 @@ export const useAutomationsStore = defineStore('automations', () => {
     status.value[projectId] = await api.pollAutomations(projectId)
   }
 
+  /** The automations of every project, with the latest lines of their journals. */
+  async function loadOverview() {
+    const mark = freshness.mark()
+    for (const project of await api.automationsOverview()) {
+      const { projectId } = project
+      mergeRules(projectId, project.automations, mark)
+      settings.value[projectId] = project.settings
+      status.value[projectId] = project.status
+      // A whole journal is not cut short.
+      if (!opened.has(projectId)) mergeJournal(projectId, project.journal)
+    }
+    overviewLoaded.value = true
+  }
+
+  /** Reads again what was read, after an outage. */
+  async function resync() {
+    await Promise.all([
+      loadOpenExecutions(),
+      ...(overviewLoaded.value ? [loadOverview()] : []),
+      ...[...opened].map((id) => load(id).catch(() => undefined)),
+    ])
+  }
+
   /** Everything the project's page shows. */
   async function load(projectId: string) {
+    opened.add(projectId)
     await Promise.all([
       loadRules(projectId),
       loadExecutions(projectId),
@@ -173,6 +230,7 @@ export const useAutomationsStore = defineStore('automations', () => {
   }
 
   function forget(projectId: string) {
+    opened.delete(projectId)
     for (const state of [rules, executions, journals, settings, status]) {
       delete state.value[projectId]
     }
@@ -184,13 +242,17 @@ export const useAutomationsStore = defineStore('automations', () => {
     journals,
     settings,
     status,
-    list,
     waiting,
     active,
+    allWaiting,
+    allActive,
     isOff,
     find,
     load,
-    loadExecutions,
+    overviewLoaded,
+    loadOverview,
+    loadOpenExecutions,
+    resync,
     loadRules,
     loadSettings,
     loadStatus,
