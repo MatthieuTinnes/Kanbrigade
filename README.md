@@ -20,7 +20,7 @@ questions, and merge. Automations launch them without you: a pull request to rev
 
 ## Demo
 
-https://github.com/user-attachments/assets/6604377e-349a-45c6-b5a3-ad3b10f98a44
+https://github.com/user-attachments/assets/a216df16-92aa-4f34-bdd0-6578d6190734
 
 _Real run, recorded on a tiny pomodoro app with Claude Code (Haiku), sped up while the agents work:
 a ticket from its spec to its pull request, then two automations, a review and a `/kanbrigade`
