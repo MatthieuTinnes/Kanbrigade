@@ -361,7 +361,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
   )
   const webhooks = new WebhookService(db, () => settings.instance().publicUrl, app.log)
   const channels = [push, webhooks]
-  new PushNotifier(events, tickets, projects, settings, channels, audience, app.log)
+  new PushNotifier(events, tickets, projects, settings, automations, channels, audience, app.log)
   app.addHook('onClose', async () => {
     await archiver.stop()
     await worktreeCleaner.stop()

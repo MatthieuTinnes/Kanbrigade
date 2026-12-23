@@ -395,8 +395,10 @@ The functional reference of Kanbrigade: what each part of the application does, 
     and webhooks to Gotify, ntfy, Discord, Slack, Microsoft Teams, Telegram or any other service.
     Each user turns them on per device (“Turn on for this device”: the browser asks for the
     permission), on the phone where the PWA is installed as on a computer, and picks the events:
-    agent questions, PRs created or merged, failed CI, ready APKs, finished reviews and,
-    optionally, tickets that change column (not their edits). A notification goes to the devices
+    agent questions, PRs created or merged, failed CI, ready APKs, finished reviews, automations
+    (a merge to approve or done, a failure, the first daily limit reached) and, optionally,
+    tickets that change column (not their edits). An automation can replace these choices with its
+    own (see _Automations_). A notification goes to the devices
     of the project’s owner, in their language, and opens the ticket’s page when clicked (in the
     open app if there is one). The section lists the user’s devices (with this one marked) to
     remove one, and sends a test notification. The server signs its messages with VAPID keys
@@ -565,5 +567,13 @@ The functional reference of Kanbrigade: what each part of the application does, 
     - _Runs without a ticket_ work in their own worktree (`pr-<n>` for a pull request, `auto-<id>`
       otherwise), removed after the execution.
     - API: `/api/projects/<id>/automations` (rules, `settings`, `status`, `preview`, `poll`,
-      `executions`, `journal`). Notifications: approvals to give, failures, merges and the first
-      daily limit reached (Settings › Notifications).
+      `executions`, `journal`).
+    - _Notifications_: each automation follows the user's settings (Settings › Notifications; the
+      default), chooses its own moments, or sends nothing. Its own choices replace the settings,
+      even when these are off, for all its executions cause: a merge to approve, a question of the
+      agent, a result (report, review, pull request, push, ticket or merge), a failure, the first
+      daily limit reached. A result is only notified by choice, merges aside; the weekly audit
+      template chooses it. A review or a merge on the pull request of a ticket is then told once,
+      by the automation. With a ticket created right away, the result is that ticket: what follows
+      is up to the settings. A change also applies to the executions in progress. Every device
+      and webhook of the project's owner gets them.

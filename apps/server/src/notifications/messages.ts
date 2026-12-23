@@ -1,5 +1,6 @@
 import type {
   AutomationNotice,
+  AutomationNotify,
   Locale,
   PushMessage,
   RunSubject,
@@ -8,6 +9,8 @@ import type {
   Ticket,
 } from '@kanbrigade/shared'
 
+type Result = Extract<ServerEvent, { type: 'automation.notice' }>['result']
+
 type Texts = {
   question: (role: string) => string
   prCreated: string
@@ -15,10 +18,15 @@ type Texts = {
   ciFailed: string
   apkReady: string
   reviewDone: string
-  automation: Record<AutomationNotice, string>
+  automation: Record<Exclude<AutomationNotice, 'done'>, string>
+  done: (result: Result | undefined) => string
   test: { title: string; body: string }
   webhookTest: string
 }
+
+/** The tickets the agent created, after the result. */
+const ticketsFr = (n = 0) => (n ? `, ${n} ${n > 1 ? 'tickets créés' : 'ticket créé'}` : '')
+const ticketsEn = (n = 0) => (n ? `, ${n} ${n > 1 ? 'tickets' : 'ticket'} created` : '')
 
 const TEXTS: Record<Locale, Texts> = {
   fr: {
@@ -33,6 +41,26 @@ const TEXTS: Record<Locale, Texts> = {
       merged: 'PR mergée',
       failed: 'échec',
       limit: 'limite du jour atteinte',
+    },
+    done: (result) => {
+      switch (result?.code) {
+        case 'nothingToChange':
+          return 'rien à changer'
+        case 'pullRequestOpened':
+          return 'pull request créée'
+        case 'pushed':
+          return 'commits poussés'
+        case 'reviewSubmitted':
+        case 'reviewPublished':
+        case 'reviewOutdated':
+          return `review terminée${ticketsFr(result.tickets)}`
+        case 'ticketCreated':
+          return `ticket #${result.ticketId} créé`
+        case 'ticketMoved':
+          return `ticket #${result.ticketId} déplacé`
+        default:
+          return `terminé${ticketsFr(result?.tickets)}`
+      }
     },
     test: {
       title: 'Kanbrigade',
@@ -52,6 +80,26 @@ const TEXTS: Record<Locale, Texts> = {
       merged: 'PR merged',
       failed: 'failed',
       limit: 'daily limit reached',
+    },
+    done: (result) => {
+      switch (result?.code) {
+        case 'nothingToChange':
+          return 'nothing to change'
+        case 'pullRequestOpened':
+          return 'pull request created'
+        case 'pushed':
+          return 'commits pushed'
+        case 'reviewSubmitted':
+        case 'reviewPublished':
+        case 'reviewOutdated':
+          return `review done${ticketsEn(result.tickets)}`
+        case 'ticketCreated':
+          return `ticket #${result.ticketId} created`
+        case 'ticketMoved':
+          return `ticket #${result.ticketId} moved`
+        default:
+          return `done${ticketsEn(result?.tickets)}`
+      }
     },
     test: {
       title: 'Kanbrigade',
@@ -78,9 +126,19 @@ function runPlace(
   return { name, url: `/runs/${item.runId}` }
 }
 
-/** The message a user's devices and webhooks get for an event, or undefined if they don't want it. */
-export function eventMessage(event: ServerEvent, settings: Settings): PushMessage | undefined {
+/**
+ * The message a user's devices and webhooks get for an event, or undefined if they don't want it.
+ * `notify`: choices of the automation behind the event. Its own ones (not `settings`) replace the
+ * user's for all its executions cause, the review or the merge of a ticket's pull request included.
+ */
+export function eventMessage(
+  event: ServerEvent,
+  settings: Settings,
+  notify?: AutomationNotify,
+): PushMessage | undefined {
   const on = settings.notifyOn
+  const own =
+    !notify || notify.mode === 'settings' ? undefined : notify.mode === 'none' ? [] : notify.on
   const text = TEXTS[settings.language]
   const about = (projectId: string, ticketId: number, what: string) => ({
     title: `#${ticketId} · ${what}`,
@@ -89,7 +147,7 @@ export function eventMessage(event: ServerEvent, settings: Settings): PushMessag
   })
   switch (event.type) {
     case 'agent.question': {
-      if (!on.question) return undefined
+      if (!(own ? own.includes('question') : on.question)) return undefined
       const { question } = event
       const role = settings.agentProfiles.find((p) => p.id === question.role)?.name ?? question.role
       const place = runPlace(question, question.subject)
@@ -106,7 +164,8 @@ export function eventMessage(event: ServerEvent, settings: Settings): PushMessag
         ? { ...about(event.projectId, event.ticketId, text.prCreated), body: event.url }
         : undefined
     case 'pr.merged':
-      return on.pr
+      // Merged by an automation with its own choices: its notice tells it.
+      return on.pr && !own
         ? { ...about(event.projectId, event.ticketId, text.prMerged), body: event.ticketTitle }
         : undefined
     case 'ci.failed':
@@ -122,17 +181,22 @@ export function eventMessage(event: ServerEvent, settings: Settings): PushMessag
         : undefined
     case 'review.done':
       // A review without a ticket is the result of an automation, read on its page.
-      return on.review && event.review.ticketId
+      return on.review && !own && event.review.ticketId
         ? {
             ...about(event.review.projectId, event.review.ticketId, text.reviewDone),
             body: event.review.summary,
           }
         : undefined
     case 'automation.notice': {
-      if (!on.automation) return undefined
+      const { reason, result } = event
+      const moment = reason === 'merged' ? 'done' : reason
+      // The settings ask for the merges, not for every other result.
+      const wanted = own ? own.includes(moment) : on.automation && reason !== 'done'
+      if (!wanted) return undefined
+      const what = reason === 'done' ? text.done(result) : text.automation[reason]
       const page = automationsPath(event.projectId)
       return {
-        title: `${event.automationName} · ${text.automation[event.reason]}`,
+        title: `${event.automationName} · ${what}`,
         body: event.title,
         url: event.executionId ? `${page}/executions/${event.executionId}` : page,
         tag: `automation:${event.executionId ?? `${event.projectId}:${event.automationName}`}`,

@@ -893,13 +893,18 @@ describe('settings from the chat', () => {
     expect((await enable(auditId)).statusCode).toBe(200)
     const [same, changed] = await run(
       tool('update_automation', { id: auditId, name: 'Audit' }),
-      tool('update_automation', { id: auditId, limits: { perDay: 3 } }),
+      tool('update_automation', {
+        id: auditId,
+        limits: { perDay: 3 },
+        notify: { mode: 'custom', on: ['done'] },
+      }),
     )
     expect(same!.text).toContain('Nothing to change')
     expect(changed!.text).toContain('and switched off')
     expect((await list())[0]).toMatchObject({
       enabled: false,
       limits: { perDay: 3 },
+      notify: { mode: 'custom', on: ['done'] },
       trigger: { type: 'schedule', time: '09:00' },
     })
     const change = await lastSettings()
@@ -908,7 +913,11 @@ describe('settings from the chat', () => {
     // Switching it on is not a change to lose: the undo still puts back the previous rule.
     await enable(auditId)
     expect((await undo(change.id)).statusCode).toBe(200)
-    expect((await list())[0]).toMatchObject({ enabled: true, limits: { perDay: 10 } })
+    expect((await list())[0]).toMatchObject({
+      enabled: true,
+      limits: { perDay: 10 },
+      notify: { mode: 'settings' },
+    })
 
     const [off] = await run(tool('update_automation', { id: auditId, enabled: false }))
     expect(off!.text).toContain('switched off')

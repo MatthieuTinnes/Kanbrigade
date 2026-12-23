@@ -933,6 +933,11 @@ export const fr = {
       perDayHint: 'Au-delà, les événements sont écartés et notés dans le journal.',
       attempts: 'Tentatives par PR',
       attemptsHint: 'Exécutions successives sur une PR sans nouveau commit extérieur à Kanbrigade.',
+      notify: 'Notifications',
+      notifyWhen: 'Me prévenir quand',
+      notifyTicket:
+        'L’exécution s’arrête à la création du ticket : la suite du ticket suit vos réglages.',
+      notifyHint: 'Envoyées à tous vos appareils et webhooks (Réglages › Notifications).',
       saved: 'Automatisation enregistrée',
     },
     triggers: {
@@ -957,6 +962,27 @@ export const fr = {
         name: 'Laisser l’agent décider',
         desc: 'L’agent crée un ticket seulement si c’est utile.',
       },
+    },
+    notifyModes: {
+      settings: {
+        name: 'Selon mes réglages',
+        desc: 'Un merge à valider ou fait, une question, un échec, la limite du jour, si vos réglages le demandent.',
+      },
+      custom: {
+        name: 'Choisir',
+        desc: 'Les moments choisis ici, quels que soient vos réglages.',
+      },
+      none: {
+        name: 'Aucune',
+        desc: 'Ce qui attend une réponse reste visible sur la page Automatisations.',
+      },
+    },
+    notifyMoments: {
+      approval: 'Un merge attend ma validation',
+      question: 'L’agent pose une question',
+      done: 'Une exécution a donné son résultat (rapport, review, PR, ticket ou merge)',
+      failed: 'Une exécution échoue',
+      limit: 'La limite du jour est atteinte',
     },
     fields: {
       frequency: 'Fréquence',
@@ -1648,6 +1674,7 @@ export const fr = {
       automation:
         'Une automatisation attend une validation, merge, échoue ou atteint sa limite du jour',
     },
+    notifyHint: 'Une automatisation peut avoir ses propres choix, qui remplacent ceux-ci.',
     maxRunsPerUser: 'Agents en parallèle par utilisateur',
     maxRunsPerUserHint:
       'Dans la limite ci-contre, pour qu’un utilisateur ne prenne pas toute la file ; 0 : pas de limite par utilisateur.',

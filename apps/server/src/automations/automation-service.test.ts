@@ -12,6 +12,7 @@ import {
   type JournalEntry,
   type Project,
   type ProjectAutomations,
+  type PushMessage,
   type ReviewRemark,
   type ServerEvent,
   type Settings,
@@ -201,6 +202,8 @@ const byAlice = { authors: ['alice'] }
 const MERGE = { type: 'merge', approval: 'modified' }
 const BUMPS = { type: 'ci', result: 'success', authors: ['dependabot[bot]', 'renovate[bot]'] }
 
+/** Titles of the notifications the owner's device got. */
+let pushed: string[] = []
 let notices: Extract<ServerEvent, { type: 'automation.notice' }>[] = []
 
 beforeAll(async () => {
@@ -232,10 +235,18 @@ beforeAll(async () => {
       migrationsDir: resolve(import.meta.dirname, '../../drizzle'),
       webDistDir: undefined,
     },
-    { runners: [runner], forgeConnector: async () => forge },
+    {
+      runners: [runner],
+      forgeConnector: async () => forge,
+      pushSender: { send: async (_, message: PushMessage) => void pushed.push(message.title) },
+    },
   )
   baseUrl = await app.listen({ port: 0, host: '127.0.0.1' })
   await api('PATCH', '/api/settings', { language: 'en' })
+  await api('POST', '/api/push/devices', {
+    endpoint: 'https://push.example/phone',
+    keys: { p256dh: 'key', auth: 'secret' },
+  })
   const roles = ['spec', 'dev', 'review', 'pr-review', 'analyst']
   await api('POST', '/api/projects', {
     repoUrl: REPO_URL,
@@ -269,6 +280,7 @@ beforeEach(() => {
   runner.idle = false
   runner.forgetsPush = false
   notices = []
+  pushed = []
   forge.pulls.clear()
   forge.issues.clear()
   forge.comments.length = 0
@@ -902,6 +914,106 @@ describe('comments', () => {
   })
 })
 
+describe('notifications', () => {
+  const settled = () => new Promise((r) => setTimeout(r, 100))
+  const own = (...on: string[]) => ({ notify: { mode: 'custom', on } })
+  const ticketWithPr = async (number: number) => {
+    const { id } = await automate({
+      trigger: { type: 'pullRequest', moment: 'opened', ...byAlice },
+      ticket: { mode: 'create', column: 'backlog' },
+    })
+    const headSha = commit(`feature-${number}`)
+    forge.setPull({ number, author: 'alice', headSha, createdAt: past })
+    await reach(id, 'done')
+    await api('DELETE', `${BASE}/${id}`)
+    await settled()
+    pushed = []
+  }
+
+  it('tells the end of the automations that ask for it, with what they gave', async () => {
+    const audit = {
+      trigger: { type: 'schedule' },
+      ticket: { mode: 'agent', column: 'backlog', max: 2 },
+    }
+    const quiet = await automate({ ...audit, name: 'Quiet' })
+    await api('POST', `${BASE}/${quiet.id}/run`, {})
+    await reach(quiet.id, 'done')
+    const { id } = await automate({ ...audit, name: 'Audit', ...own('done') })
+    runner.tickets = ['Outdated dependency']
+    await api('POST', `${BASE}/${id}/run`, {})
+    await reach(id, 'done')
+    await settled()
+    expect(pushed).toEqual(['Audit · done, 1 ticket created'])
+
+    const answer = await automate({
+      name: 'Answer',
+      trigger: labeled,
+      ticket: { mode: 'create', column: 'backlog' },
+      ...own('done'),
+    })
+    forge.setIssue({ number: 80, labels: ['kanbrigade'] })
+    const { ticketId } = await reach(answer.id, 'done')
+    await settled()
+    expect(pushed.at(-1)).toBe(`Answer · ticket #${ticketId} created`)
+  })
+
+  it('tells a review and a merge on a ticket’s pull request once', async () => {
+    await ticketWithPr(81)
+    const review = {
+      trigger: { type: 'pullRequest', moment: 'pushed', ...byAlice, ticketPrs: true },
+      actions: [{ type: 'review', profile: 'pr-review' }],
+    }
+    const asBefore = await automate(review)
+    forge.setPull({ number: 81, headSha: commit('feature-81') })
+    const { ticketId } = await reach(asBefore.id, 'done')
+    await api('DELETE', `${BASE}/${asBefore.id}`)
+    const reviewer = await automate({ ...review, name: 'Review', ...own('done') })
+    forge.setPull({ number: 81, headSha: commit('feature-81') })
+    await reach(reviewer.id, 'done')
+    await settled()
+    expect(pushed).toEqual([`#${ticketId} · review done`, 'Review · review done'])
+    await api('DELETE', `${BASE}/${reviewer.id}`)
+    pushed = []
+
+    const merge = {
+      name: 'Merge',
+      trigger: { type: 'ci', result: 'success', ...byAlice, ticketPrs: true },
+      actions: [{ type: 'merge', approval: 'never' }],
+    }
+    const { id: mergeId } = await automate({ ...merge, ...own('done') })
+    forge.setPull({ number: 81, headSha: commit('feature-81') })
+    await reach(mergeId, 'done')
+    await settled()
+    expect(pushed).toEqual(['Merge · PR merged'])
+  })
+
+  it('goes silent at once, for the execution in progress too', async () => {
+    const rule = {
+      ...RULE,
+      trigger: { type: 'ci', result: 'success' },
+      actions: [{ type: 'merge' }],
+    }
+    const { id } = await automate(rule)
+    forge.setPull({ number: 82 })
+    const asked = await reach(id, 'approval')
+    await settled()
+    expect(pushed).toEqual(['Rule · merge to approve'])
+    await api('PUT', `${BASE}/${id}`, { ...rule, notify: { mode: 'none' } })
+    expect((await act(asked, 'approve')).body).toMatchObject({ state: 'done' })
+    await settled()
+    expect(pushed).toHaveLength(1)
+
+    // Deleted since: the choices the execution keeps.
+    const loud = await automate({ ...rule, ...own('done') })
+    forge.setPull({ number: 83 })
+    const waiting = await reach(loud.id, 'approval')
+    await api('DELETE', `${BASE}/${loud.id}`)
+    await act(waiting, 'approve')
+    await settled()
+    expect(pushed.slice(1)).toEqual(['Rule · PR merged'])
+  })
+})
+
 describe('limits', () => {
   it('sets aside what exceeds the day, and lets it be launched by hand', async () => {
     const { id } = await automate({
@@ -914,9 +1026,9 @@ describe('limits', () => {
     expect((await outcomes(id)).sort()).toEqual(['dailyLimit', 'dailyLimit', 'started'])
     await until(
       () => notices,
-      (n) => n.length > 0,
+      (n) => n.length > 1,
     )
-    expect(notices.map((n) => n.reason)).toEqual(['limit'])
+    expect(notices.map((n) => n.reason)).toEqual(['done', 'limit'])
 
     const aside = (await journal()).find((e) => e.outcome === 'dailyLimit')!
     expect(aside).toMatchObject({ launchable: true, params: { max: 1 } })

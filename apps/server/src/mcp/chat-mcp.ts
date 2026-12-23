@@ -5,6 +5,7 @@ import {
   AutomationAction,
   AutomationInput,
   AutomationLimits,
+  AutomationNotify,
   AutomationTicket,
   AutomationTrigger,
   ColumnId,
@@ -241,6 +242,11 @@ const AutomationFields = {
     'perDay: executions per day; attempts: executions in a row on a pull request without a new ' +
       'commit from outside Kanbrigade',
   ),
+  notify: AutomationNotify.describe(
+    'Notifications to the user. mode: settings (default: as their settings say), custom (only ' +
+      'the moments of on: approval of a merge, question of the agent, done, failed, daily limit ' +
+      'reached) or none',
+  ),
 }
 
 /** Workflow without its checks: they run in the service, whose message the agent reads. */
@@ -472,8 +478,8 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
     'list_automations',
     {
       description:
-        'Lists the automations of a project: trigger, action, ticket, limits, whether each one ' +
-        'is on, why it cannot run, next date and last execution.',
+        'Lists the automations of a project: trigger, action, ticket, limits, ' +
+        'notifications, whether each one is on, why it cannot run, next date and last execution.',
       inputSchema: { project: Project },
     },
     ({ project }) => text(tools.listAutomations(scope(), project)),
@@ -491,6 +497,7 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
         ...AutomationFields,
         ticket: AutomationFields.ticket.optional(),
         limits: AutomationFields.limits.optional(),
+        notify: AutomationFields.notify.optional(),
         project: Project,
       },
     },
@@ -512,6 +519,7 @@ function registerSettingsTools(server: McpServer, chat: ChatService, id: string)
         action: AutomationFields.action.optional(),
         ticket: AutomationFields.ticket.optional(),
         limits: AutomationFields.limits.optional(),
+        notify: AutomationFields.notify.optional(),
         enabled: z.literal(false).optional().describe('false: switches it off, nothing else'),
         project: Project,
       },

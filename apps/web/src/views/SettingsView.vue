@@ -561,6 +561,7 @@ async function logout() {
               {{ $t(`settings.notify.${key}`) }}
             </label>
           </fieldset>
+          <p class="hint">{{ $t('settings.notifyHint') }}</p>
         </section>
 
         <section id="access" class="card panel">

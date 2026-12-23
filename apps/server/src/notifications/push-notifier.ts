@@ -1,5 +1,6 @@
 import { findColumn, type PushMessage } from '@kanbrigade/shared'
 import type { FastifyBaseLogger } from 'fastify'
+import type { AutomationService } from '../automations/automation-service.js'
 import { eventAudience, type AudienceLookups } from '../events/audience.js'
 import type { EventBus } from '../events/event-bus.js'
 import type { ProjectService } from '../projects/project-service.js'
@@ -14,8 +15,8 @@ export interface NotificationChannel {
 
 /**
  * Turns the platform's events into notifications: each goes to the devices (Web Push) and the
- * webhooks of the owner of the event's project, if their settings (`notifyOn`) ask for it, in
- * their language.
+ * webhooks of the owner of the event's project, in their language, if their settings (`notifyOn`)
+ * ask for it, or the automation behind the event when it has its own choices.
  */
 export class PushNotifier {
   constructor(
@@ -23,6 +24,7 @@ export class PushNotifier {
     tickets: TicketService,
     private readonly projects: ProjectService,
     private readonly settings: SettingsService,
+    automations: Pick<AutomationService, 'notifyOf'>,
     private readonly channels: NotificationChannel[],
     private readonly audience: AudienceLookups,
     private readonly log: FastifyBaseLogger,
@@ -30,7 +32,8 @@ export class PushNotifier {
     events.subscribe((event) => {
       const owner = eventAudience(event, audience)
       if (typeof owner !== 'string') return
-      this.#send(owner, eventMessage(event, this.settings.forUser(owner)))
+      const settings = this.settings.forUser(owner)
+      this.#send(owner, eventMessage(event, settings, automations.notifyOf(event)))
     })
     // A move, not a creation nor an edit of the ticket.
     tickets.onStatusChange((projectId, ticket, previous) => {

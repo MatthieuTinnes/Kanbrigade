@@ -7,6 +7,7 @@ import {
   AutomationSettings,
   AutomationTrigger,
   columnAgentName,
+  notifyMoments,
   outputProblem,
   ticketModeProblem,
   type AutomationAction,
@@ -194,11 +195,25 @@ it('gives every option a default, so that a stored automation outlives new ones'
     actions: [{ method: 'squash', approval: 'always', requireReview: false }],
     ticket: { mode: 'none', max: 1 },
     limits: { perDay: 10, attempts: 2 },
+    notify: { mode: 'settings', on: ['approval', 'question', 'done', 'failed', 'limit'] },
   })
   expect(AutomationSettings.parse({})).toEqual({ enabled: true })
   expect(AutomationInput.safeParse({ ...stored, actions: [] }).success).toBe(false)
   const two = [{ type: 'merge' }, { type: 'merge' }]
   expect(AutomationInput.safeParse({ ...stored, actions: two }).success).toBe(false)
+})
+
+it('offers the notifications its executions can give', () => {
+  const moments = (action: object, ticket: object = {}) =>
+    notifyMoments(
+      AutomationInput.parse({ name: 'x', trigger: { type: 'ci' }, actions: [action], ticket }),
+    )
+  expect(moments({ type: 'agent' })).toEqual(['question', 'done', 'failed', 'limit'])
+  expect(moments({ type: 'merge' })).toEqual(['approval', 'done', 'failed', 'limit'])
+  expect(moments({ type: 'merge', approval: 'never' })).toEqual(['done', 'failed', 'limit'])
+  // The agent of the column asks its questions about the ticket.
+  const created = { mode: 'create', column: 'dev' }
+  expect(moments({ type: 'agent' }, created)).toEqual(['done', 'failed', 'limit'])
 })
 
 describe('schedules', () => {
