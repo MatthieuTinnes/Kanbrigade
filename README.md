@@ -8,7 +8,8 @@
 
 Drop a ticket in a column and an agent takes it from there: one writes the spec, one implements it
 and opens the pull request, one reviews it. You stay in charge of the board, answer the agents'
-questions, and merge.
+questions, and merge. Automations launch them without you: a pull request to review, a
+`/kanbrigade` comment to answer, a CI to repair.
 
 [Quick start](#quick-start) · [Features](#features) · [How it works](#how-it-works) ·
 [Documentation](#documentation)
@@ -21,8 +22,9 @@ questions, and merge.
 
 https://github.com/user-attachments/assets/6604377e-349a-45c6-b5a3-ad3b10f98a44
 
-_Real run, recorded on a tiny pomodoro app with Claude Code (Haiku), sped up while the agents work.
-Full video: [`docs/media/demo.mp4`](docs/media/demo.mp4)._
+_Real run, recorded on a tiny pomodoro app with Claude Code (Haiku), sped up while the agents work:
+a ticket from its spec to its pull request, then two automations, a review and a `/kanbrigade`
+comment. Full video: [`docs/media/demo.mp4`](docs/media/demo.mp4)._
 
 ## Quick start
 
@@ -76,6 +78,8 @@ browser, and letting agents from several providers share the work on a kanban bo
 - **Parallel and isolated.** Each ticket gets its own git worktree and branch.
 - **Connected to your forge.** GitHub and GitLab pull requests and CI; a merged PR moves the ticket
   to Done.
+- **Automations.** An issue, a pull request, a finished CI, a comment, an RSS feed or a schedule
+  launches an agent, a review or a merge, with or without a ticket.
 - **Self-hosted.** One container, one volume, SQLite. Tickets are plain markdown files. English and
   French, multi-user with OpenID Connect.
 
@@ -126,6 +130,51 @@ Also: the harness's own CLI in a browser terminal, custom agent profiles, projec
 mise, Android APK builds, and token and cost tracking. Everything is described in
 [docs/features.md](docs/features.md).
 
+### Automations
+
+_When_ something happens, _do_ something. Start from a template, or fill the form in yourself:
+
+- **Review the pull requests.** Every pull request opened or updated is reviewed by an agent that
+  only reads, and the review is published on GitHub or GitLab.
+- **On request.** Write `/kanbrigade` in a comment and the agent does what you ask. On a pull
+  request, it pushes to its branch; on an issue, it opens a pull request:
+
+  > /kanbrigade fix the blocking remark and the suggestions of the review
+
+- **And also:** answer a labelled issue, repair a failing CI, merge or repair the dependency bumps,
+  audit the project every week, follow an RSS feed.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**The review is on the pull request**
+
+![A review published by Kanbrigade on a GitHub pull request, with one blocking remark about the Space key](docs/media/automation-review.png)
+
+The reviewer sorts its remarks: blocking, suggestions, questions.
+
+</td>
+<td width="50%" valign="top">
+
+**One comment, and it is fixed**
+
+![The comment “/kanbrigade fix the blocking remark and the suggestions of the review”, the commit the agent pushed, and the new review without any blocking remark](docs/media/automation-comment.png)
+
+The agent pushes its commit, which gets its own review.
+
+</td>
+</tr>
+</table>
+
+_The same pull request, for real:
+[focus-demo#1](https://github.com/MatthieuTinnes/focus-demo/pull/1)._
+
+Strangers cannot drive your agents: only the comments of the accounts you allow are obeyed, and
+what comes from outside the project only gets an agent that reads. A merge can wait for your
+approval. Each automation has its daily limit and its own notifications
+([more](docs/features.md)).
+
 ## How it works
 
 ```mermaid
@@ -147,6 +196,9 @@ flowchart LR
 3. Through Kanbrigade's MCP server, it updates the ticket, asks its questions, declares its pull
    request or submits its review.
 4. On success the ticket moves on, which may start the next agent.
+
+Automations take the same path without the board: Kanbrigade reads the forge every two minutes (no
+webhook to set up), and the agent works in a worktree of its own, removed afterwards.
 
 It is a pnpm monorepo: `apps/server`, `apps/web` and the zod schemas they share in
 `packages/shared`. [AGENTS.md](AGENTS.md) goes into the architecture.
