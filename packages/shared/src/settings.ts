@@ -40,8 +40,9 @@ export const Settings = z.object({
   /** Events sent to the user's devices (Web Push) and webhooks. */
   notifyOn: NotifyOn,
   /**
-   * Server address as seen from the phone (local network, Tailscale…):
-   * link of the APK QR code. Empty: the browser's address.
+   * Web address of the application (local network, Tailscale, reverse proxy…), used in the
+   * generated links: webhook notifications (no link when empty) and APK QR code (the browser's
+   * address when empty).
    */
   publicUrl: z.string(),
 })

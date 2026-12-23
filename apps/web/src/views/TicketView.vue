@@ -609,7 +609,7 @@ const LEVEL_CHIPS: Record<ReviewRemark['level'], string> = {
             >
               <template #origin>{{ settings.publicOrigin }}</template>
               <template #settings>
-                <RouterLink :to="{ name: 'settings', hash: '#mobile' }">{{
+                <RouterLink :to="{ name: 'settings', hash: '#web-address' }">{{
                   $t('nav.settings')
                 }}</RouterLink>
               </template>

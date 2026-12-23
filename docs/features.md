@@ -255,7 +255,7 @@ The functional reference of Kanbrigade: what each part of the application does, 
       the `glab` configuration. They need read access to PRs, checks and artifacts.
     - Self-hosted GitLab: enter the instance in the settings if its name does not contain
       “gitlab”.
-    - QR code: enter the server address as seen from the phone (Settings › Mobile devices),
+    - QR code: enter the web address of the application (Settings › Web address),
       otherwise it points to the browser’s address.
 13. **Chat agent**: to prepare new features with an agent, before the board. It opens in a panel
     on the right of a project's pages (`c` key, Chat button of the board), on the Conversations
@@ -405,8 +405,8 @@ The functional reference of Kanbrigade: what each part of the application does, 
     subscription. Needs HTTPS (or localhost) and, on iPhone and iPad, iOS 16.4 or later with
     Kanbrigade added to the home screen; the content is end-to-end encrypted up to the browser,
     the push services (Google, Mozilla, Apple) only relay it. `VAPID_SUBJECT` sets the contact
-    the push services get (an `https:` URL or a `mailto:` address; default: the server address
-    from the phone if it is HTTPS, else the project’s page). Only the production build has the
+    the push services get (an `https:` URL or a `mailto:` address; default: the web address
+    of the application if it is HTTPS, else the project’s page). Only the production build has the
     service worker: Web Push does not work with `pnpm dev`.
     - _Webhooks_: each user also adds the services that get the same events, in the same
       language: a **Gotify** server (its address and an application's token), an **ntfy** topic
@@ -417,7 +417,7 @@ The functional reference of Kanbrigade: what each part of the application does, 
       365 connectors in May 2026, they are refused) or a **Telegram** chat (a bot's token and the
       chat's id, or a public channel's `@name`). “Test” sends a notification and shows the
       service's error; for Teams, it only tells that the workflow was triggered. A message links
-      to its page when the server address from the phone (Settings › Mobile devices) is set, and
+      to its page when the web address of the application (Settings › Web address) is set, and
       is cut at 1000 characters. The server sends it once, without retrying: a failure is only logged.
       Private addresses are accepted, for a service on the same network. The secrets (tokens, the
       end of the Discord URL, the Slack, Teams and custom addresses past the host, header values)
@@ -425,7 +425,7 @@ The functional reference of Kanbrigade: what each part of the application does, 
       reads the content in clear.
     - _Custom webhook_: any service that takes a JSON `POST` request (Mattermost, n8n, Home
       Assistant…): its address, HTTP headers and a JSON body where `{{title}}`, `{{message}}` and
-      `{{url}}` (empty without a server address) are replaced in the texts, whatever characters
+      `{{url}}` (empty without a web address) are replaced in the texts, whatever characters
       they hold. By default, the body has these three fields; for Mattermost:
       `{"text": "{{title}}\n{{message}}\n{{url}}"}`.
 16. **Dark mode**: Settings › Language and appearance, either System (default, follows the

@@ -77,7 +77,7 @@ export const useSettingsStore = defineStore('settings', () => {
     return effort ? `${text} · ${effortText(effort)}` : text
   }
 
-  /** Origin to put in the links opened from the phone (QR code of the APK). */
+  /** Origin to put in the generated links (QR code of the APK). */
   const publicOrigin = computed(
     () => settings.value?.publicUrl.trim().replace(/\/+$/, '') || location.origin,
   )
