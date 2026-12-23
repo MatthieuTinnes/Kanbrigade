@@ -462,6 +462,7 @@ export function executionView({ rule, event, data, ...row }: Execution): Automat
     url: event.url,
     target: event.target,
     external: !event.trusted,
+    trustExternal: rule.trustExternal,
     manual: row.manual,
     state: row.state,
     reason: data.reason,

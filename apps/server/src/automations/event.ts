@@ -11,7 +11,10 @@ export interface AutomationEvent {
   url?: string
   /** What the instructions can use, and what the agent reads. */
   variables: Partial<Record<EventVariable, string>>
-  /** Someone the project trusts vouches for it; otherwise its agents only read. */
+  /**
+   * Someone the project trusts vouches for it; otherwise its agents only read, unless the
+   * automation trusts the events from outside (`isTrusted`).
+   */
   trusted: boolean
   /** Issue or pull request it is about; none for a date or an article. */
   target?: AutomationTarget

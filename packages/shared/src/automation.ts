@@ -208,6 +208,11 @@ export const AutomationInput = z.object({
   name: z.string().trim().min(1, 'automationNameRequired').max(80),
   enabled: z.boolean().default(true),
   trigger: AutomationTrigger,
+  /**
+   * The user vouches for events anyone may write (`isTrusted`): they are handled like those of the
+   * project, without the limits set on what comes from outside.
+   */
+  trustExternal: z.boolean().default(false),
   /** A list, limited to one action for now. */
   actions: z.tuple([AutomationAction]),
   ticket: AutomationTicket.prefault({}),
@@ -277,10 +282,10 @@ interface TriggerSpec<T extends AutomationTrigger> {
   variables: readonly EventVariable[]
   /**
    * Every event comes from someone the project trusts; otherwise anyone may write its content,
-   * and the agents only read.
+   * and the agents only read, unless the automation says otherwise (`trustExternal`).
    */
   trusted(trigger: T): boolean
-  /** Its events are never trusted, whatever the filters: nothing lifts what that forbids. */
+  /** Its events are never trusted, whatever the filters: only `trustExternal` lifts that. */
   alwaysExternal?: boolean
   /** The event says a pull request may be merged: its CI passed, or someone allowed asks. */
   allowsMerge(trigger: T): boolean
@@ -485,6 +490,15 @@ function problem<C extends ErrorCode>(code: C, params?: ErrorParams<C>): ErrorIn
 export const problemText = (info: ErrorInfo) =>
   errorMessage(info.code as ErrorCode, info.params ?? {})
 
+/**
+ * The events of the automation may do everything: its trigger only gives those of people the
+ * project trusts, or the user chose to trust the others. `vouched`: what is known of one event.
+ */
+export const isTrusted = (
+  { trigger, trustExternal }: Pick<AutomationInput, 'trigger' | 'trustExternal'>,
+  vouched = triggerSpec(trigger.type).trusted(trigger),
+) => vouched || trustExternal
+
 const onlyPrs = (trigger: AutomationTrigger) => {
   const targets = triggerSpec(trigger.type).targets(trigger)
   return targets.length > 0 && targets.every((kind) => kind === 'pr')
@@ -496,10 +510,11 @@ export function triggerProblem(type: TriggerType, forge: boolean): ErrorInfo | u
 
 /** Why the trigger cannot lead to this result of an agent. */
 export function outputProblem(
-  trigger: AutomationTrigger,
+  rule: Pick<AutomationInput, 'trigger' | 'trustExternal'>,
   output: AgentOutput,
   forge = true,
 ): ErrorInfo | undefined {
+  const { trigger } = rule
   const spec = triggerSpec(trigger.type)
   const targets = spec.targets(trigger)
   switch (output) {
@@ -507,7 +522,7 @@ export function outputProblem(
       return undefined
     case 'newPr':
       if (!forge) return problem('automationNeedsForge')
-      if (spec.alwaysExternal) return problem('automationFeedExternal')
+      if (spec.alwaysExternal && !isTrusted(rule)) return problem('automationFeedExternal')
       return targets.includes('pr') ? problem('automationAlreadyPr') : undefined
     case 'push':
       return onlyPrs(trigger) ? undefined : problem('automationNeedsPr')
@@ -626,13 +641,16 @@ export function triggerRefusal(
     : refusal
 }
 
-/** What the rule asks for that an event nobody vouches for cannot get. */
+/**
+ * What the rule asks for that an event nobody vouches for cannot get. `vouched`: what is known of
+ * the event; by default, of all those of the trigger.
+ */
 export function trustProblem(
-  rule: Pick<AutomationInput, 'trigger' | 'actions' | 'ticket'>,
+  rule: Pick<AutomationInput, 'trigger' | 'trustExternal' | 'actions' | 'ticket'>,
   ctx: Pick<AutomationContext, 'workflow' | 'profiles'>,
-  trusted: boolean,
+  vouched?: boolean,
 ): ErrorInfo | undefined {
-  return triggerRefusal(rule.trigger, untrustedProblem(rule, ctx, trusted))
+  return triggerRefusal(rule.trigger, untrustedProblem(rule, ctx, isTrusted(rule, vouched)))
 }
 
 function untrustedProblem(
@@ -659,7 +677,7 @@ function untrustedProblem(
  * board and the profiles may have changed since.
  */
 export function automationProblem(
-  rule: Pick<AutomationInput, 'trigger' | 'actions' | 'ticket'>,
+  rule: Pick<AutomationInput, 'trigger' | 'trustExternal' | 'actions' | 'ticket'>,
   ctx: AutomationContext,
 ): ErrorInfo | undefined {
   const { trigger, ticket } = rule
@@ -671,9 +689,9 @@ export function automationProblem(
     actionProblem(trigger, action.type) ??
     ticketModeProblem(action, ticket.mode) ??
     (action.type === 'agent' && ticket.mode !== 'create'
-      ? outputProblem(trigger, action.output, ctx.forge)
+      ? outputProblem(rule, action.output, ctx.forge)
       : undefined) ??
-    trustProblem(rule, ctx, spec.trusted(trigger))
+    trustProblem(rule, ctx)
   )
 }
 

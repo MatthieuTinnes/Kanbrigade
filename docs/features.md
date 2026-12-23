@@ -528,8 +528,8 @@ The functional reference of Kanbrigade: what each part of the application does, 
       (on, off, failing). Creating or changing one opens the form of its project. The badge of the
       menu counts what waits for the user in every project.
     - _Form_: one form for every automation. The templates (answer an issue, review the pull
-      requests, repair the CI, merge or repair the dependency bumps, weekly audit, on request) only
-      fill it in. A choice that cannot be combined says why, and the server checks the same rules
+      requests, repair the CI, merge or repair the dependency bumps, weekly audit, prepare for
+      the breaking changes of a GitHub release, on request) only fill it in. A choice that cannot be combined says why, and the server checks the same rules
       again. _Preview_ lists the current items that
       match, or the next three dates, without launching anything; a saved automation can be launched
       by hand on one of them.
@@ -550,7 +550,11 @@ The functional reference of Kanbrigade: what each part of the application does, 
       needs no forge. Each new article triggers once, even if it is edited later; the keywords
       (whole words or phrases, in the title or the text) and the excluded ones filter them. The
       instructions can use its title, text (without its HTML), author, link and date. A feed that
-      does not answer is reported on its automation, and read again later.
+      does not answer is reported on its automation, and read again later. The releases of a GitHub
+      repository have one, `https://github.com/<owner>/<repo>/releases.atom`: the _Prepare for
+      breaking changes_ template follows it with the keyword “breaking changes” and has an agent
+      open a pull request that adapts the code. It ticks the trust in the events from outside, and
+      needs a forge; its feed is an example, to replace with the one of the dependency to follow.
     - _Actions_: launch an agent (a report, a new pull request, a push to the pull request, or for a
       comment one or the other depending on where it was written), review the pull request (never an
       approval on the forge), or merge it. A merge needs a passed CI on the latest commit, no draft,
@@ -568,6 +572,11 @@ The functional reference of Kanbrigade: what each part of the application does, 
       profile that runs no command, its ticket lands in a column that starts no agent, and its merge
       always asks for an approval. The server checks this when saving, when the event arrives and
       again before each launch, since columns and profiles change.
+      _Trust the events from outside_, a box of the form unticked by default, lifts these limits
+      for one automation: its events are handled like those of the project, so a text written by a
+      stranger may lead an agent to run commands or push code. Keep it for sources you trust. The
+      pull requests of forks and the comments of the accounts not allowed stay left out, and the
+      agent is still told that the text comes from outside. The chat agent cannot tick it.
     - _Limits_: executions per day (10), attempts per pull request without a new commit from outside
       Kanbrigade (2), one agent at a time per issue or pull request. What a limit sets aside is
       in the journal (the project's last 500 lines), with its reason, and can be launched by hand.
@@ -582,7 +591,7 @@ The functional reference of Kanbrigade: what each part of the application does, 
       even when these are off, for all its executions cause: a merge to approve, a question of the
       agent, a result (report, review, pull request, push, ticket or merge), a failure, the first
       daily limit reached. A result is only notified by choice, merges aside; the weekly audit
-      template chooses it. A review or a merge on the pull request of a ticket is then told once,
+      and breaking changes templates choose it. A review or a merge on the pull request of a ticket is then told once,
       by the automation. With a ticket created right away, the result is that ticket: what follows
       is up to the settings. A change also applies to the executions in progress. Every device
       and webhook of the project's owner gets them.

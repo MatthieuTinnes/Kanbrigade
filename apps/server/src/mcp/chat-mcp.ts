@@ -226,7 +226,8 @@ const AutomationFields = {
       'branches is the main branch. Without authors, an issue opened, a pull request or its CI ' +
       'may come from anyone: the agent then only reads. feed: the new articles of an RSS or Atom ' +
       'feed (url), whose title or text has one of the keywords when there are any; its agent ' +
-      'always only reads. weekday: 1 is Monday',
+      'only reads too. Only the user can lift this, by ticking the trust in the events from ' +
+      'outside (trustExternal) in the form. weekday: 1 is Monday',
   ),
   action: AutomationAction.describe(
     'What it does, all its fields at once: agent (output: report, newPr, push to the pull ' +

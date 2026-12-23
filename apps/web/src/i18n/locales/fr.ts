@@ -889,6 +889,8 @@ export const fr = {
       startedAt: 'Reçu',
       external:
         'Événement externe : personne du projet ne s’en porte garant, l’agent est en lecture seule.',
+      externalTrusted:
+        'Événement externe : personne du projet ne s’en porte garant, mais l’automatisation lui fait confiance.',
       manual: 'Lancée à la main.',
       steps: 'Étapes',
       links: 'Résultat',
@@ -917,6 +919,11 @@ export const fr = {
       ticket: 'Ticket',
       limits: 'Limites',
       moreFilters: 'Plus de filtres',
+      trustExternal: 'Faire confiance aux événements externes',
+      trustExternalHint:
+        'N’importe qui peut écrire ce qui déclenche cette automatisation : son agent est en lecture seule, ses tickets attendent et ses merges demandent votre validation. Cochez pour lever ces limites.',
+      trustExternalOn:
+        'Les limites de sécurité sont levées : un texte écrit par un inconnu peut amener l’agent à exécuter des commandes, à pousser du code ou, pour un merge, à se passer de votre validation. À réserver aux sources de confiance.',
       insert: 'Insérer une information…',
       removeEntry: 'Retirer {name}',
       fillAuthors: 'Préciser les auteurs',
@@ -1023,7 +1030,7 @@ export const fr = {
       label:
         'Poser ce label vaut validation humaine : ne choisissez pas un label que vos modèles d’issue posent automatiquement.',
       authors:
-        'Vide : tout le monde. Seuls des auteurs précis permettent de modifier le code ou de merger sans validation.',
+        'Vide : tout le monde. Seuls des auteurs précis permettent de modifier le code ou de merger sans validation, sauf si vous faites confiance aux événements externes.',
       branches: 'Un nom ou un motif, comme release/*. Vide : toutes.',
       sourceBranches:
         'Un nom ou un motif, comme renovate/*. Ne remplace pas les auteurs : chacun choisit le nom de sa branche.',
@@ -1033,12 +1040,13 @@ export const fr = {
       ticketPrs: 'Exclues par défaut : le tableau s’en occupe déjà.',
       word: 'Le commentaire doit contenir ce mot. Kanbrigade y réagit avec 👀.',
       accounts: 'Les commentaires des autres comptes sont ignorés.',
-      url: 'Un flux RSS ou Atom, relu toutes les 15 minutes. Son contenu vient de l’extérieur : l’agent ne fait que lire.',
+      url: 'Un flux RSS ou Atom, relu toutes les 15 minutes. Son contenu vient de l’extérieur : l’agent ne fait que lire, sauf si vous lui faites confiance.',
       keywords:
         'Des mots entiers ou des expressions, cherchés dans le titre et le texte. Un seul suffit ; vide : tous les articles.',
       profile: 'Seuls les profils ayant les droits nécessaires sont proposés.',
       method: 'Les protections de la forge s’appliquent toujours.',
-      approval: 'Pour un événement externe, la validation est toujours demandée.',
+      approval:
+        'Pour un événement externe, la validation est toujours demandée, sauf si vous lui faites confiance.',
     },
     options: {
       frequency: {
@@ -1185,6 +1193,12 @@ export const fr = {
         desc: 'Chaque lundi, un agent en lecture seule examine le projet et crée un ticket s’il trouve quelque chose.',
         instructions:
           'Examine le projet : dépendances vulnérables, code fragile, documentation périmée. Crée un ticket seulement pour un problème réel et utile à corriger.',
+      },
+      breakingReleases: {
+        name: 'Préparer les breaking changes',
+        desc: 'Une release GitHub annonce des breaking changes : l’agent adapte le code et ouvre une PR. Indiquez le flux du dépôt à suivre.',
+        instructions:
+          'Cette release d’une dépendance annonce des breaking changes. Cherche cette dépendance dans le projet. Si elle y est, passe à cette version, adapte le code aux changements qui le concernent, puis lance le build et les tests. Dans la PR, liste les breaking changes, ceux qui concernent le projet et ce qui reste à vérifier à la main. Si le projet ne l’utilise pas, a déjà cette version, ou s’il s’agit d’une préversion, ne change rien et dis pourquoi.',
       },
       onRequest: {
         name: 'À la demande',
@@ -2342,11 +2356,11 @@ export const fr = {
     automationColumnStartsAgent:
       'Les tickets créés par un agent doivent arriver dans une colonne qui ne démarre aucun agent seule',
     automationUntrustedColumn:
-      'N’importe qui peut déclencher cette automatisation : ses tickets doivent arriver dans une colonne qui ne démarre aucun agent seule. Pour choisir celle-ci, précisez les auteurs',
+      'N’importe qui peut déclencher cette automatisation : ses tickets doivent arriver dans une colonne qui ne démarre aucun agent seule. Pour choisir celle-ci, précisez les auteurs ou faites confiance aux événements externes',
     automationUntrustedWrite:
-      'N’importe qui peut déclencher cette automatisation : son agent ne peut pas modifier le code. Pour l’autoriser, précisez les auteurs',
+      'N’importe qui peut déclencher cette automatisation : son agent ne peut pas modifier le code. Pour l’autoriser, précisez les auteurs ou faites confiance aux événements externes',
     automationUntrustedMerge:
-      'N’importe qui peut déclencher cette automatisation : chaque merge demande une validation. Pour changer cela, précisez les auteurs',
+      'N’importe qui peut déclencher cette automatisation : chaque merge demande une validation. Pour changer cela, précisez les auteurs ou faites confiance aux événements externes',
     automationProfileMissing: 'Choisissez un profil d’agent',
     automationProfileCannotPush: 'Le profil {profile} ne peut pas pousser de code',
     automationProfileCannotReview: 'Le profil {profile} ne rend pas de review',
@@ -2355,7 +2369,7 @@ export const fr = {
     automationProfileExecutes:
       'N’importe qui peut déclencher cette automatisation : le profil {profile}, qui exécute des commandes, demande de préciser les auteurs',
     automationFeedExternal:
-      'Les articles d’un flux viennent de l’extérieur du projet : l’agent ne fait que lire, avec un profil qui n’exécute aucune commande, et les tickets arrivent dans une colonne qui ne démarre aucun agent seule',
+      'Les articles d’un flux viennent de l’extérieur du projet : l’agent ne fait que lire, avec un profil qui n’exécute aucune commande, et les tickets arrivent dans une colonne qui ne démarre aucun agent seule. Pour lever ces limites, faites confiance aux événements externes',
 
     feedUnreachable: 'Le flux ne répond pas : {detail}',
     feedRefused: 'Le site du flux a répondu par une erreur (HTTP {status})',

@@ -1198,6 +1198,19 @@ describe('feeds', () => {
     )
   })
 
+  it('opens a pull request from an article when the user trusts the outside', async () => {
+    const trigger = { type: 'feed', url, keywords: ['breaking changes'] }
+    const actions = agent('newPr', 'dev')
+    const { id } = await automate({ trigger, actions, trustExternal: true })
+    articles.unshift({ id: 'v2', title: 'v2.0.0', text: 'BREAKING CHANGES: a new API.' })
+    const done = await reach(id, 'done')
+    expect(done).toMatchObject({ external: true, trustExternal: true })
+    expect(done.prUrl).toBeTruthy()
+    const [ctx] = runner.contexts
+    expect(ctx!.access).toBe('write')
+    expect(ctx!.prompt).toContain('written by someone outside the project')
+  })
+
   it('previews the articles, and launches one by hand', async () => {
     const trigger = { type: 'feed', url }
     const { id } = await automate({ trigger })
