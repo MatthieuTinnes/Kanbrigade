@@ -4,6 +4,7 @@ import {
   automationProblem,
   findProfile,
   isExecutionOver,
+  isTrusted,
   problemText,
   profileName,
   startsAgent,
@@ -285,7 +286,7 @@ export class AutomationExecutor {
     const automation: RunAutomation = {
       executionId: execution.id,
       output,
-      readOnly: !event.trusted,
+      readOnly: !isTrusted(rule, event.trusted),
       pr: subject,
       issue:
         event.target?.kind === 'issue' && event.url
@@ -485,7 +486,7 @@ export class AutomationExecutor {
         blocking: latest.review.remarks.some((r) => r.level === 'bloquant'),
         sha: latest.sha,
       },
-      trusted: event.trusted,
+      trusted: isTrusted(execution.rule, event.trusted),
       modified:
         action.approval === 'modified' && (await this.#modified(projectId, pr, ticket, snapshot)),
       approved: options.approved ?? false,

@@ -129,6 +129,15 @@ describe('changing the form', () => {
     )
   })
 
+  it('keeps what writes for a feed the user trusts, until the trust is gone', () => {
+    const start = template('breakingReleases')
+    expect(start).toMatchObject({ trustExternal: true, trigger: { type: 'feed' } })
+    expect(optionProblem(start, 'output', 'newPr', ctx)).toBeUndefined()
+    const next = repair({ ...start, trustExternal: false }, ctx)
+    expect(next.actions[0]).toMatchObject({ output: 'report', profile: 'analyst' })
+    expect(automationProblem(next, ctx)).toBeUndefined()
+  })
+
   it('takes a profile able to do the work', () => {
     const reviewed = withAction(template('fixCi').actions[0], 'review')
     const next = repair({ ...template('fixCi'), actions: [reviewed] }, ctx)

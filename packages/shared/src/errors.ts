@@ -222,11 +222,11 @@ export const ERROR_MESSAGES = {
   automationColumnStartsAgent:
     'The tickets an agent creates must arrive in a column that starts no agent on its own',
   automationUntrustedColumn:
-    'Anyone can trigger this automation: its tickets must arrive in a column that starts no agent on its own. To choose this one, fill in the authors',
+    'Anyone can trigger this automation: its tickets must arrive in a column that starts no agent on its own. To choose this one, fill in the authors or trust the outside events',
   automationUntrustedWrite:
-    'Anyone can trigger this automation: its agent cannot change the code. To allow it, fill in the authors',
+    'Anyone can trigger this automation: its agent cannot change the code. To allow it, fill in the authors or trust the outside events',
   automationUntrustedMerge:
-    'Anyone can trigger this automation: every merge needs an approval. To change it, fill in the authors',
+    'Anyone can trigger this automation: every merge needs an approval. To change it, fill in the authors or trust the outside events',
   automationProfileMissing: 'Choose an agent profile',
   automationProfileCannotPush: 'The profile {profile} cannot push code',
   automationProfileCannotReview: 'The profile {profile} submits no review',
@@ -235,7 +235,7 @@ export const ERROR_MESSAGES = {
     'Anyone can trigger this automation: the profile {profile}, which runs commands, needs the authors to be filled in',
 
   automationFeedExternal:
-    'The articles of a feed come from outside the project: the agent only reads, with a profile that runs no command, and the tickets arrive in a column that starts no agent on its own',
+    'The articles of a feed come from outside the project: the agent only reads, with a profile that runs no command, and the tickets arrive in a column that starts no agent on its own. To lift this, trust the outside events',
 
   // Automations: feeds
   feedUnreachable: 'The feed does not answer: {detail}',

@@ -57,17 +57,18 @@ describe('what can be combined', () => {
   ] as const)('%s', (name, expected) => {
     const from = TRIGGERS[name]
     expect([
-      outputProblem(from, 'report') === undefined,
-      outputProblem(from, 'newPr') === undefined,
-      outputProblem(from, 'push') === undefined,
+      outputProblem({ trigger: from, trustExternal: false }, 'report') === undefined,
+      outputProblem({ trigger: from, trustExternal: false }, 'newPr') === undefined,
+      outputProblem({ trigger: from, trustExternal: false }, 'push') === undefined,
       actionProblem(from, 'review') === undefined,
       actionProblem(from, 'merge') === undefined,
     ]).toEqual(expected)
   })
 
   it('keeps the contextual result for the requests', () => {
-    expect(outputProblem(TRIGGERS.commentOnBoth, 'context')).toBeUndefined()
-    expect(outputProblem(TRIGGERS.issue, 'context')?.code).toBe('automationNeedsRequest')
+    const on = (trigger: AutomationTrigger) => ({ trigger, trustExternal: false })
+    expect(outputProblem(on(TRIGGERS.commentOnBoth), 'context')).toBeUndefined()
+    expect(outputProblem(on(TRIGGERS.issue), 'context')?.code).toBe('automationNeedsRequest')
   })
 
   it.each([
@@ -195,6 +196,21 @@ describe('events from outside', () => {
     )
     expect(merge('never', TRIGGERS.ciSuccess)).toBeUndefined()
   })
+
+  it('get everything once the user trusts them, but not what never goes together', () => {
+    const trusted = (value: object) => problem({ trustExternal: true, ...value })
+    const write = (output: string) => [{ type: 'agent', output, profile: 'dev' }]
+    const inDev = { mode: 'create', column: 'dev' }
+    expect(trusted({ trigger: anyone, actions: write('push') })).toBeUndefined()
+    expect(trusted({ trigger: openedIssue, ticket: inDev })).toBeUndefined()
+    expect(trusted({ trigger: TRIGGERS.feed, actions: write('newPr') })).toBeUndefined()
+    expect(trusted({ trigger: TRIGGERS.feed, ticket: inDev })).toBeUndefined()
+    const merge = [{ type: 'merge', approval: 'never' }]
+    expect(trusted({ trigger: { type: 'ci', result: 'success' }, actions: merge })).toBeUndefined()
+    expect(trusted({ trigger: anyone, actions: merge })).toBe('automationMergeNeedsCi')
+    const decided = { mode: 'agent', column: 'dev' }
+    expect(trusted({ trigger: TRIGGERS.feed, ticket: decided })).toBe('automationColumnStartsAgent')
+  })
 })
 
 it('never lets an agent create its tickets where another agent starts', () => {
@@ -214,6 +230,7 @@ it('gives every option a default, so that a stored automation outlives new ones'
   const stored = { name: 'Old', trigger: { type: 'ci' }, actions: [{ type: 'merge' }] }
   expect(AutomationInput.parse(stored)).toMatchObject({
     enabled: true,
+    trustExternal: false,
     trigger: { result: 'failure', branches: ['@default'], ticketPrs: false },
     actions: [{ method: 'squash', approval: 'always', requireReview: false }],
     ticket: { mode: 'none', max: 1 },

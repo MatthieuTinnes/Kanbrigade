@@ -237,7 +237,13 @@ async function act(action: ExecutionAction) {
             <dt>{{ $t('automations.execution.startedAt') }}</dt>
             <dd>{{ dateTime(execution.createdAt) }}</dd>
           </dl>
-          <p v-if="execution.external" class="hint">{{ $t('automations.execution.external') }}</p>
+          <p v-if="execution.external" class="hint">
+            {{
+              $t(
+                `automations.execution.${execution.trustExternal ? 'externalTrusted' : 'external'}`,
+              )
+            }}
+          </p>
           <p v-if="execution.manual" class="hint">{{ $t('automations.execution.manual') }}</p>
         </section>
 

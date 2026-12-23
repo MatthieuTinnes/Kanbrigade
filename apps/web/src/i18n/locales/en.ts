@@ -877,6 +877,8 @@ export const en: typeof fr = {
       event: 'Event',
       startedAt: 'Received',
       external: 'Outside event: nobody of the project vouches for it, the agent only reads.',
+      externalTrusted:
+        'Outside event: nobody of the project vouches for it, but the automation trusts it.',
       manual: 'Launched by hand.',
       steps: 'Steps',
       links: 'Result',
@@ -905,6 +907,11 @@ export const en: typeof fr = {
       ticket: 'Ticket',
       limits: 'Limits',
       moreFilters: 'More filters',
+      trustExternal: 'Trust the events from outside',
+      trustExternalHint:
+        'Anyone can write what triggers this automation: its agent only reads, its tickets wait and its merges ask for your approval. Tick to lift these limits.',
+      trustExternalOn:
+        'The security limits are off: a text written by a stranger may lead the agent to run commands, push code or, for a merge, do without your approval. Only for sources you trust.',
       insert: 'Insert some information…',
       removeEntry: 'Remove {name}',
       fillAuthors: 'Fill in the authors',
@@ -1018,7 +1025,7 @@ export const en: typeof fr = {
       label:
         'Setting this label counts as a human approval: do not choose one your issue templates set by themselves.',
       authors:
-        'Empty: everyone. Only given authors allow changing the code or merging without approval.',
+        'Empty: everyone. Only given authors allow changing the code or merging without approval, unless you trust the events from outside.',
       branches: 'A name or a pattern, like release/*. Empty: all of them.',
       sourceBranches:
         'A name or a pattern, like renovate/*. Does not replace the authors: anyone chooses the name of their branch.',
@@ -1028,12 +1035,12 @@ export const en: typeof fr = {
       ticketPrs: 'Left out by default: the board already takes care of them.',
       word: 'The comment must contain this word. Kanbrigade reacts to it with 👀.',
       accounts: 'The comments of the other accounts are ignored.',
-      url: 'An RSS or Atom feed, read again every 15 minutes. Its content comes from outside: the agent only reads.',
+      url: 'An RSS or Atom feed, read again every 15 minutes. Its content comes from outside: the agent only reads, unless you trust it.',
       keywords:
         'Whole words or phrases, looked for in the title and the text. One is enough; empty: every article.',
       profile: 'Only the profiles with the rights it takes are offered.',
       method: 'The protections of the forge always apply.',
-      approval: 'For an outside event, the approval is always asked.',
+      approval: 'For an outside event, the approval is always asked, unless you trust it.',
     },
     options: {
       frequency: {
@@ -1181,6 +1188,12 @@ export const en: typeof fr = {
         desc: 'Every Monday, an agent that only reads examines the project and creates a ticket if it finds something.',
         instructions:
           'Examine the project: vulnerable dependencies, fragile code, outdated documentation. Create a ticket only for a real problem worth fixing.',
+      },
+      breakingReleases: {
+        name: 'Prepare for breaking changes',
+        desc: 'A GitHub release announces breaking changes: the agent adapts the code and opens a pull request. Put the feed of the repository to follow.',
+        instructions:
+          'This release of a dependency announces breaking changes. Look for this dependency in the project. If it is there, move to this version, adapt the code to the breaking changes that concern it, then run the build and the tests. In the pull request, list the breaking changes, those that concern the project and what remains to check by hand. If the project does not use it, already has this version, or if it is a pre-release, change nothing and say why.',
       },
       onRequest: {
         name: 'On request',

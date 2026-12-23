@@ -5,6 +5,7 @@ import {
   AutomationTrigger,
   columnAgentName,
   findProfile,
+  isTrusted,
   MAIN_BRANCH_TOKEN,
   outputProblem,
   profileNeed,
@@ -51,9 +52,9 @@ export function optionProblem(
   ctx: FormContext,
 ): ErrorInfo | undefined {
   const { trigger } = rule
-  const trusted = triggerSpec(trigger.type).trusted(trigger)
+  const trusted = isTrusted(rule)
   if (key === 'output') {
-    const impossible = outputProblem(trigger, option as AgentOutput, ctx.forge)
+    const impossible = outputProblem(rule, option as AgentOutput, ctx.forge)
     if (impossible || trusted || option === 'report') return impossible
     return triggerRefusal(trigger, { code: 'automationUntrustedWrite' })
   }
@@ -65,10 +66,9 @@ export function optionProblem(
 
 /** Profiles that can do what the action expects. */
 export function fittingProfiles(rule: AutomationInput, ctx: FormContext): AgentProfile[] {
-  const { trigger } = rule
   const [action] = rule.actions
   if (action.type === 'merge') return []
-  const trusted = triggerSpec(trigger.type).trusted(trigger)
+  const trusted = isTrusted(rule)
   const need = profileNeed(action)
   // A result the event does not allow has its own message: the profiles are not the matter.
   const writes = need === 'newPr' || need === 'push'
@@ -85,21 +85,20 @@ export function repair(rule: AutomationInput, ctx: FormContext): AutomationInput
   let [action] = rule.actions
   let { ticket } = rule
   if (actionProblem(trigger, action.type)) action = AutomationAction.parse({ type: 'agent' })
-  if (action.type === 'agent' && outputProblem(trigger, action.output, ctx.forge)) {
+  if (action.type === 'agent' && outputProblem(rule, action.output, ctx.forge)) {
     const wrote = action.output !== 'report'
     const output = wrote
-      ? OUTPUTS.find((o) => !outputProblem(trigger, o, ctx.forge))!
+      ? OUTPUTS.find((o) => !outputProblem(rule, o, ctx.forge))!
       : ('report' as const)
     action = { ...action, output }
   }
   if (ticketModeProblem(action, ticket.mode)) ticket = { ...ticket, mode: 'none' }
   if (ticket.mode !== 'none') {
-    const { trusted: isTrusted, alwaysExternal } = triggerSpec(trigger.type)
-    const trusted = isTrusted(trigger)
+    const trusted = isTrusted(rule)
     const fits = (column: string) =>
       !ticketColumnProblem(ctx.workflow, column, ticket.mode, trusted)
     // Nothing to fill in would make the column fit.
-    const stuck = ticket.mode === 'agent' || alwaysExternal
+    const stuck = ticket.mode === 'agent' || triggerSpec(trigger.type).alwaysExternal
     if (!ticket.column || (stuck && !fits(ticket.column))) {
       ticket = { ...ticket, column: ctx.workflow.columns.find((c) => fits(c.id))?.id ?? '' }
     }

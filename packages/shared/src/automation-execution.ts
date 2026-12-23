@@ -80,8 +80,10 @@ export const AutomationExecution = z.object({
   title: z.string(),
   url: z.string().optional(),
   target: AutomationTarget.optional(),
-  /** Nobody the project trusts vouches for the event: the agent only reads. */
+  /** Nobody the project trusts vouches for the event: the agent only reads… */
   external: z.boolean(),
+  /** … unless its automation trusts the events from outside. */
+  trustExternal: z.boolean(),
   /** Launched by hand. */
   manual: z.boolean(),
   state: ExecutionState,

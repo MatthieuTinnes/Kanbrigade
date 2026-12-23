@@ -23,6 +23,7 @@ export const TEMPLATE_IDS = [
   'mergeBumps',
   'fixBumps',
   'weeklyAudit',
+  'breakingReleases',
   'onRequest',
 ] as const
 export type TemplateId = (typeof TEMPLATE_IDS)[number]
@@ -34,6 +35,7 @@ export const TEMPLATE_ICONS: Record<TemplateId, IconName> = {
   mergeBumps: 'folder',
   fixBumps: 'gear',
   weeklyAudit: 'calendar',
+  breakingReleases: 'bolt',
   onRequest: 'chat',
 }
 
@@ -48,6 +50,9 @@ const BUMPS = {
   authors: ['dependabot[bot]', 'renovate[bot]'],
   sourceBranches: ['dependabot/*', 'renovate/*'],
 }
+
+/** Every GitHub repository has this feed; its notes are whole in it. To replace with one's own. */
+const EXAMPLE_RELEASES = 'https://github.com/vitest-dev/vitest/releases.atom'
 
 /**
  * The form filled in for a common need. Nothing remembers the template afterwards: it is only a
@@ -102,6 +107,18 @@ export function automationTemplate(id: TemplateId, ctx: TemplateContext): Automa
       actions: [{ type: 'agent', output: 'report', instructions }],
       ticket: { mode: 'agent', column: waiting?.id ?? '' },
       // Its report is what the user waits for.
+      notify: { mode: 'custom', on: ['question', 'done', 'failed'] },
+    },
+    breakingReleases: {
+      trigger: {
+        type: 'feed',
+        url: EXAMPLE_RELEASES,
+        keywords: ['breaking change', 'breaking changes'],
+      },
+      // Nobody of the project writes the release notes, and the agent must change the code.
+      trustExternal: true,
+      actions: [{ ...agent, output: 'newPr' }],
+      // The pull request is what the user waits for.
       notify: { mode: 'custom', on: ['question', 'done', 'failed'] },
     },
     onRequest: {

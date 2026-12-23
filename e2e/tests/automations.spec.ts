@@ -152,6 +152,35 @@ test.describe('automations', () => {
     await expect(page.getByRole('heading', { name: 'Outdated dependency' })).toBeVisible()
   })
 
+  test('lifts the limits of the outside events when the user trusts them', async ({
+    page,
+    api,
+  }) => {
+    const project = await api.createProject(uniqueName('trust'), GITHUB)
+    await page.goto(`/p/${project.id}/automations/new?template=breakingReleases`)
+    const trust = page.getByRole('checkbox', { name: 'Trust the events from outside' })
+    const newPr = page.getByRole('radio', { name: /^New pull request/ })
+    await expect(trust).toBeChecked()
+    await expect(newPr).toBeChecked()
+    await trust.uncheck()
+    await expect(newPr).toBeDisabled()
+    await expect(page.getByRole('radio', { name: /^Report/ })).toBeChecked()
+
+    await trust.check()
+    await expect(page.getByText('The security limits are off')).toBeVisible()
+    await newPr.check()
+    // Never started: the feed is a real one.
+    await page.getByRole('checkbox', { name: 'Enabled' }).uncheck()
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByText('Automation saved')).toBeVisible()
+    await page.reload()
+    await expect(trust).toBeChecked()
+
+    // A schedule comes from the project: nothing to trust.
+    await page.getByRole('radio', { name: /^Schedule/ }).check()
+    await expect(trust).toHaveCount(0)
+  })
+
   test('chooses the notifications of an automation', async ({ page, api }) => {
     const project = await api.createProject(uniqueName('notify'), GITHUB)
     await page.goto(`/p/${project.id}/automations/new?template=weeklyAudit`)
@@ -257,6 +286,8 @@ test.describe('automations', () => {
     await onForge(request, { pull: { number, title } })
 
     await page.goto('/')
+    // The home page leads to a board: a click before that would be lost.
+    await expect(page).toHaveURL(/\/p\//)
     await page.getByRole('link', { name: /^Automations of every project/ }).click()
     const group = (name: string) => page.getByRole('article', { name, exact: true })
     await expect(group(merging.name)).toContainText('Merge what passes')

@@ -7,6 +7,7 @@ import {
   AutomationInput,
   AutomationNotify,
   columnTitle as sharedColumnTitle,
+  isTrusted,
   NotifyMoment,
   notifyMoments,
   ticketColumnProblem,
@@ -164,6 +165,9 @@ function setActionField(key: string, value: unknown) {
   ruledOut = undefined
   change({ actions: [{ ...action.value, [key]: value } as AutomationAction] }, key === 'output')
 }
+/** Only asked when the trigger lets anyone in: there is nothing to lift otherwise. */
+const external = computed(() => !spec.value.trusted(rule.value!.trigger))
+const setTrustExternal = (trustExternal: boolean) => change({ trustExternal })
 const setTicket = (patch: Partial<AutomationInput['ticket']>) =>
   change({ ticket: { ...rule.value!.ticket, ...patch } }, 'mode' in patch)
 const setLimits = (patch: Partial<AutomationInput['limits']>) =>
@@ -215,7 +219,7 @@ const ticketChoices = computed(() =>
 )
 const columns = computed(() => {
   const { trigger, ticket } = rule.value!
-  const trusted = spec.value.trusted(trigger)
+  const trusted = isTrusted(rule.value!)
   return ctx.value!.workflow.columns.map((column) => ({
     id: column.id,
     title: sharedColumnTitle(column, currentLocale()),
@@ -415,6 +419,26 @@ async function launch(key?: string) {
               />
             </div>
           </details>
+          <template v-if="external">
+            <label class="check">
+              <input
+                type="checkbox"
+                aria-describedby="trust-external-hint"
+                :checked="rule.trustExternal"
+                @change="setTrustExternal(($event.target as HTMLInputElement).checked)"
+              />
+              {{ $t('automations.form.trustExternal') }}
+            </label>
+            <p id="trust-external-hint" :class="rule.trustExternal ? 'note warn' : 'hint'">
+              {{
+                $t(
+                  rule.trustExternal
+                    ? 'automations.form.trustExternalOn'
+                    : 'automations.form.trustExternalHint',
+                )
+              }}
+            </p>
+          </template>
         </section>
 
         <section class="card panel" aria-labelledby="do-title">
