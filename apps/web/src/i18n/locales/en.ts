@@ -1656,6 +1656,53 @@ export const en: typeof fr = {
       'No device received the notification | Notification sent to {n} device | Notification sent to {n} devices',
     hint: 'Turn the notifications on for each device, for instance the phone where Kanbrigade is installed. Their content is end-to-end encrypted up to the browser.',
   },
+  webhooks: {
+    title: 'Webhooks',
+    hint: 'The same notifications, sent to Gotify, ntfy, Discord, Slack, Teams, Telegram or any service that takes a JSON request. They link to Kanbrigade when the server address from the phone is set. Their content goes through the service in clear.',
+    empty: 'No webhook receives your notifications.',
+    add: 'Add a webhook',
+    addTitle: 'New webhook',
+    editTitle: 'Edit the webhook',
+    deleteTitle: 'Delete {name}?',
+    deleteBody: 'It will no longer receive the notifications.',
+    service: 'Service',
+    custom: 'Custom',
+    name: 'Name (optional)',
+    url: {
+      gotify: 'Server address',
+      ntfy: 'Topic address',
+      discord: 'Webhook URL',
+      slack: 'Webhook URL',
+      teams: 'Webhook URL',
+      custom: 'Address',
+    },
+    token: {
+      gotify: 'Application token',
+      ntfy: 'Access token (optional)',
+      telegram: 'Bot token',
+    },
+    chatId: 'Chat ID',
+    headers: 'HTTP headers',
+    body: 'JSON body',
+    bodyHint:
+      'Replaced in each notification: {title}, {message} and {url}, the address of the page to open (empty without a server address).',
+    help: {
+      gotify: 'Create an application in Gotify (Apps) and copy its token.',
+      ntfy: 'The address of the topic you subscribe to. The access token is only needed for a protected topic; on ntfy.sh, pick a name that cannot be guessed: anyone who knows it reads the messages.',
+      discord:
+        'In Discord: channel settings › Integrations › Webhooks › New webhook, then copy its URL.',
+      slack:
+        'Create an app on api.slack.com/apps, turn on Incoming Webhooks, add one to a channel, then copy its URL.',
+      teams:
+        'In the Workflows app of Teams, create a workflow that posts to a channel when a webhook request is received, open to anyone, then copy its URL. The addresses of the former connectors no longer work.',
+      telegram:
+        'Create a bot with BotFather and copy its token. Then send it a message, or add it to the group or channel. The chat ID is a number (negative for a group), or the name of a public channel.',
+      custom:
+        'Kanbrigade sends a POST request with this body. Adapt it to what the service expects, for instance a single “text” field for Mattermost.',
+    },
+    test: 'Test',
+    testSent: 'Notification sent',
+  },
   ticket: {
     apk: {
       devBuild: 'build of the dev agent (commit {sha})',

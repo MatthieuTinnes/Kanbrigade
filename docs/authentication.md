@@ -55,7 +55,7 @@ if the SSO supports the RP-initiated logout), then set:
 - The System page (every user's projects, the server's disk) is for the admins only.
 - **Each user has their own settings**: language, harness models, forge tokens and GitLab
   instance, git identity and conventions, agent profiles, MCP server catalog, notifications
-  (their devices and events), and their own skill library. A project's agents (runs and chat) start with its
+  (their devices, webhooks and events), and their own skill library. A project's agents (runs and chat) start with its
   owner's, and the notifications of a project go to its owner. The **instance's settings**
   (agents in parallel, CI polling, server address from the phone) are shared: everyone reads
   them, only the admins change them (`INSTANCE_SETTING_KEYS`; the settings page shows them

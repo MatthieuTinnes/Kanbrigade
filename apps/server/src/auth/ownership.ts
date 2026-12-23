@@ -39,6 +39,8 @@ const INSTANCE: RegExp[] = [
   /^\/api\/skills\/:name(\/|$)/,
   // The push service only reaches the devices of the user making the request.
   /^\/api\/push\/devices\/:id$/,
+  // Same for the webhook service.
+  /^\/api\/notification-webhooks\/:id(\/|$)/,
   /^\/api\/apks\/:token\/:fileName$/,
   /^\/ws\/harnesses\/:id\/login$/,
   /^\/ws\/forges\/:forge\/login$/,

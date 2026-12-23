@@ -14,6 +14,8 @@ import {
   type HarnessId,
   type JournalOutcome,
   type McpActivations,
+  type McpKeyValue,
+  type NotificationWebhookType,
   type ProjectGitSettings,
   type ProjectPreview,
   type RoleEfforts,
@@ -555,6 +557,28 @@ export const pushSubscriptions = sqliteTable(
     uniqueIndex('push_subscriptions_endpoint_idx').on(t.endpoint),
     index('push_subscriptions_user_idx').on(t.userId),
   ],
+)
+
+/** Services (Gotify, ntfy, Slack… or any other) that receive a user's notifications. */
+export const notificationWebhooks = sqliteTable(
+  'notification_webhooks',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    type: text('type').$type<NotificationWebhookType>().notNull(),
+    name: text('name').notNull().default(''),
+    url: text('url').notNull(),
+    token: text('token').notNull().default(''),
+    /** Telegram: chat the bot writes to. */
+    chatId: text('chat_id').notNull().default(''),
+    /** Custom webhooks: headers and JSON body of the request. */
+    headers: text('headers', { mode: 'json' }).$type<McpKeyValue[]>().notNull().default([]),
+    body: text('body').notNull().default(''),
+    createdAt: createdAt(),
+  },
+  (t) => [index('notification_webhooks_user_idx').on(t.userId)],
 )
 
 /** Settings of the instance (`INSTANCE_SETTING_KEYS`). */

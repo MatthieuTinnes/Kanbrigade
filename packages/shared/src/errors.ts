@@ -33,6 +33,17 @@ export const ERROR_MESSAGES = {
   previewFilePathExpected: 'File path expected',
   previewFileInGit: 'Path outside the .git folder expected',
   httpUrlExpected: 'http(s) address expected',
+  ntfyTopicExpected: 'Address of an ntfy topic expected (https://ntfy.sh/my-topic)',
+  discordWebhookExpected:
+    'Address of a Discord webhook expected (https://discord.com/api/webhooks/…)',
+  slackWebhookExpected: 'Address of a Slack webhook expected (https://hooks.slack.com/services/…)',
+  teamsConnectorRetired:
+    'Microsoft retired this kind of address in May 2026: create the webhook in the Workflows app of Teams',
+  telegramTokenExpected: 'Token of a Telegram bot expected (123456:ABC…)',
+  telegramChatExpected: 'Id of a Telegram chat expected: a number, or the name of a channel',
+  gotifyTokenRequired: 'Token of the Gotify application required',
+  webhookHeaderInvalid: 'Invalid header name or value',
+  webhookBodyInvalid: 'The body must be a valid JSON object',
   gitArgumentDash: 'Cannot start with a dash',
   invalidEmail: 'Invalid email address',
   modelNameInvalid: 'Invalid model name',
@@ -57,6 +68,10 @@ export const ERROR_MESSAGES = {
   cannotDeleteLegacyUser: 'The account taken over from the single-user mode cannot be deleted',
   userAgentsRunning: 'Agents of this user are still running: try again in a moment',
   deviceNotFound: 'Device not found',
+  webhookNotFound: 'Webhook not found',
+  webhookUrlMasked: 'Type the whole address again: its hidden part is not kept once changed',
+  webhookRefused: 'The service refused the notification (HTTP {status})',
+  webhookUnreachable: 'The service cannot be reached: {detail}',
 
   // Projects
   projectNotFound: 'Project not found',

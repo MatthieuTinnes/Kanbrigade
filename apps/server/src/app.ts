@@ -61,6 +61,8 @@ import { platformMcpRoutes } from './mcp/platform-mcp.js'
 import { PushNotifier } from './notifications/push-notifier.js'
 import { PushService, WebPushSender, type PushSender } from './notifications/push-service.js'
 import { pushRoutes } from './notifications/routes.js'
+import { webhookRoutes } from './notifications/webhook-routes.js'
+import { WebhookService } from './notifications/webhook-service.js'
 import { loadVapidKeys } from './notifications/vapid.js'
 import { PreviewService } from './previews/preview-service.js'
 import { previewRoutes, previewSocketRoutes } from './previews/routes.js'
@@ -357,7 +359,9 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       new WebPushSender(vapidKeys, () => vapidSubject(config, settings.instance().publicUrl)),
     app.log,
   )
-  new PushNotifier(events, tickets, projects, settings, push, audience, app.log)
+  const webhooks = new WebhookService(db, () => settings.instance().publicUrl, app.log)
+  const channels = [push, webhooks]
+  new PushNotifier(events, tickets, projects, settings, channels, audience, app.log)
   app.addHook('onClose', async () => {
     await archiver.stop()
     await worktreeCleaner.stop()
@@ -401,6 +405,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       await api.register(chatRoutes, { chat, projects })
       await api.register(settingsRoutes, { settings })
       await api.register(pushRoutes, { push, settings })
+      await api.register(webhookRoutes, { webhooks, settings })
       await api.register(harnessRoutes, { harnesses, projects, runs, chat })
       await api.register(forgeRoutes, { forge, clis, devApks, projects })
       await api.register(automationRoutes, { automations })

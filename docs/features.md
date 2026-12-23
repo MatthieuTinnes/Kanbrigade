@@ -391,7 +391,8 @@ The functional reference of Kanbrigade: what each part of the application does, 
       watching, when the ticket moves to Done and when the server restarts. Rendering follows the
       bandwidth (5 to 15 frames per second): fine to test a UI, not to judge an animation. No
       sound, no file upload, no DevTools.
-15. **Notifications** (Settings › Notifications): Web Push, with no outside service to set up.
+15. **Notifications** (Settings › Notifications): Web Push, with no outside service to set up,
+    and webhooks to Gotify, ntfy, Discord, Slack, Microsoft Teams, Telegram or any other service.
     Each user turns them on per device (“Turn on for this device”: the browser asks for the
     permission), on the phone where the PWA is installed as on a computer, and picks the events:
     agent questions, PRs created or merged, failed CI, ready APKs, finished reviews and,
@@ -406,7 +407,27 @@ The functional reference of Kanbrigade: what each part of the application does, 
     the push services (Google, Mozilla, Apple) only relay it. `VAPID_SUBJECT` sets the contact
     the push services get (an `https:` URL or a `mailto:` address; default: the server address
     from the phone if it is HTTPS, else the project’s page). Only the production build has the
-    service worker: notifications do not work with `pnpm dev`.
+    service worker: Web Push does not work with `pnpm dev`.
+    - _Webhooks_: each user also adds the services that get the same events, in the same
+      language: a **Gotify** server (its address and an application's token), an **ntfy** topic
+      (its address, `https://ntfy.sh/<topic>` or a self-hosted server's, and an access token if
+      it is protected), a **Discord** channel (its webhook's URL; `?thread_id=` posts in a
+      thread), a **Slack** channel (the URL of an app's incoming webhook), a **Microsoft Teams**
+      channel (the URL of a webhook of the Workflows app; Microsoft retired those of the Office
+      365 connectors in May 2026, they are refused) or a **Telegram** chat (a bot's token and the
+      chat's id, or a public channel's `@name`). “Test” sends a notification and shows the
+      service's error; for Teams, it only tells that the workflow was triggered. A message links
+      to its page when the server address from the phone (Settings › Mobile devices) is set, and
+      is cut at 1000 characters. The server sends it once, without retrying: a failure is only logged.
+      Private addresses are accepted, for a service on the same network. The secrets (tokens, the
+      end of the Discord URL, the Slack, Teams and custom addresses past the host, header values)
+      are stored in the database and never sent back to the browser. Unlike Web Push, the service
+      reads the content in clear.
+    - _Custom webhook_: any service that takes a JSON `POST` request (Mattermost, n8n, Home
+      Assistant…): its address, HTTP headers and a JSON body where `{{title}}`, `{{message}}` and
+      `{{url}}` (empty without a server address) are replaced in the texts, whatever characters
+      they hold. By default, the body has these three fields; for Mattermost:
+      `{"text": "{{title}}\n{{message}}\n{{url}}"}`.
 16. **Dark mode**: Settings › Language and appearance, either System (default, follows the
     device), Light or Dark. The choice is stored per browser (`localStorage`), with no server
     setting.

@@ -1667,6 +1667,53 @@ export const fr = {
       'Aucun appareil n’a reçu la notification | Notification envoyée à {n} appareil | Notification envoyée à {n} appareils',
     hint: 'Activez les notifications sur chaque appareil, par exemple le téléphone où Kanbrigade est installé. Leur contenu est chiffré de bout en bout jusqu’au navigateur.',
   },
+  webhooks: {
+    title: 'Webhooks',
+    hint: 'Les mêmes notifications, envoyées à Gotify, ntfy, Discord, Slack, Teams, Telegram ou tout service qui accepte une requête JSON. Elles ouvrent Kanbrigade si l’adresse du serveur depuis le téléphone est renseignée. Leur contenu passe en clair par le service.',
+    empty: 'Aucun webhook ne reçoit vos notifications.',
+    add: 'Ajouter un webhook',
+    addTitle: 'Nouveau webhook',
+    editTitle: 'Modifier le webhook',
+    deleteTitle: 'Supprimer {name} ?',
+    deleteBody: 'Il ne recevra plus les notifications.',
+    service: 'Service',
+    custom: 'Personnalisé',
+    name: 'Nom (facultatif)',
+    url: {
+      gotify: 'Adresse du serveur',
+      ntfy: 'Adresse du sujet',
+      discord: 'URL du webhook',
+      slack: 'URL du webhook',
+      teams: 'URL du webhook',
+      custom: 'Adresse',
+    },
+    token: {
+      gotify: 'Jeton de l’application',
+      ntfy: 'Jeton d’accès (facultatif)',
+      telegram: 'Jeton du bot',
+    },
+    chatId: 'Identifiant de la discussion',
+    headers: 'En-têtes HTTP',
+    body: 'Corps JSON',
+    bodyHint:
+      'Remplacés dans chaque notification : {title}, {message} et {url}, l’adresse de la page à ouvrir (vide sans adresse du serveur).',
+    help: {
+      gotify: 'Créez une application dans Gotify (Apps) et copiez son jeton.',
+      ntfy: 'L’adresse du sujet auquel vous êtes abonné. Le jeton d’accès ne sert que pour un sujet protégé ; sur ntfy.sh, choisissez un nom impossible à deviner : quiconque le connaît lit les messages.',
+      discord:
+        'Dans Discord : paramètres du salon › Intégrations › Webhooks › Nouveau webhook, puis copiez son URL.',
+      slack:
+        'Créez une application sur api.slack.com/apps, activez les Incoming Webhooks, ajoutez-en un à un canal, puis copiez son URL.',
+      teams:
+        'Dans l’application Workflows de Teams, créez un flux qui publie dans un canal à la réception d’une requête de webhook, ouvert à tous, puis copiez son URL. Les adresses des anciens connecteurs ne fonctionnent plus.',
+      telegram:
+        'Créez un bot avec BotFather et copiez son jeton. Envoyez-lui ensuite un message, ou ajoutez-le au groupe ou au canal. L’identifiant est un nombre (négatif pour un groupe), ou le nom d’un canal public.',
+      custom:
+        'Kanbrigade envoie une requête POST avec ce corps. Adaptez-le à ce qu’attend le service, par exemple un seul champ « text » pour Mattermost.',
+    },
+    test: 'Tester',
+    testSent: 'Notification envoyée',
+  },
   ticket: {
     apk: {
       devBuild: 'build de l’agent dev (commit {sha})',
@@ -2046,6 +2093,19 @@ export const fr = {
     previewFilePathExpected: 'Chemin de fichier attendu',
     previewFileInGit: 'Chemin hors du dossier .git attendu',
     httpUrlExpected: 'Adresse http(s) attendue',
+    ntfyTopicExpected: 'Adresse d’un sujet ntfy attendue (https://ntfy.sh/mon-sujet)',
+    discordWebhookExpected:
+      'Adresse d’un webhook Discord attendue (https://discord.com/api/webhooks/…)',
+    slackWebhookExpected:
+      'Adresse d’un webhook Slack attendue (https://hooks.slack.com/services/…)',
+    teamsConnectorRetired:
+      'Microsoft a retiré ce type d’adresse en mai 2026 : créez le webhook dans l’application Workflows de Teams',
+    telegramTokenExpected: 'Jeton d’un bot Telegram attendu (123456:ABC…)',
+    telegramChatExpected:
+      'Identifiant d’une discussion Telegram attendu : un nombre, ou le nom d’un canal',
+    gotifyTokenRequired: 'Jeton de l’application Gotify requis',
+    webhookHeaderInvalid: 'Nom ou valeur d’en-tête invalide',
+    webhookBodyInvalid: 'Le corps doit être un objet JSON valide',
     gitArgumentDash: 'Ne peut pas commencer par un tiret',
     invalidEmail: 'Adresse e-mail invalide',
     modelNameInvalid: 'Nom de modèle invalide',
@@ -2070,6 +2130,11 @@ export const fr = {
     cannotDeleteLegacyUser: 'Le compte repris du mode mono-utilisateur ne peut pas être supprimé',
     userAgentsRunning: 'Des agents de cet utilisateur tournent encore : réessayez dans un instant',
     deviceNotFound: 'Appareil introuvable',
+    webhookNotFound: 'Webhook introuvable',
+    webhookUrlMasked:
+      'Ressaisissez l’adresse en entier : sa partie masquée n’est pas conservée une fois modifiée',
+    webhookRefused: 'Le service a refusé la notification (HTTP {status})',
+    webhookUnreachable: 'Le service est injoignable : {detail}',
 
     projectNotFound: 'Projet introuvable',
     projectNameInvalid: 'Nom de projet invalide',
