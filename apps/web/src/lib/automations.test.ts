@@ -106,6 +106,29 @@ describe('changing the form', () => {
     expect(automationProblem(scheduled, ctx)).toBeUndefined()
   })
 
+  it('only keeps for a feed what reads', () => {
+    const start = rule({
+      trigger: { type: 'issue' },
+      actions: [{ type: 'agent', output: 'newPr', profile: 'dev' }],
+      ticket: { mode: 'create', column: 'dev' },
+    })
+    const trigger = withTrigger(start.trigger, 'feed', { timezone: 'UTC' })
+    const next = repair({ ...start, trigger }, ctx)
+    expect(next.ticket).toMatchObject({ mode: 'create', column: 'backlog' })
+    const report = repair({ ...next, ticket: { ...next.ticket, mode: 'none' } }, ctx)
+    expect(report.actions[0]).toMatchObject({ output: 'report', profile: 'analyst' })
+    expect(automationProblem(report, ctx)?.code).toBe('automationFeedUrlInvalid')
+    expect(optionProblem(report, 'output', 'newPr', ctx)?.code).toBe('automationFeedExternal')
+
+    const url = 'https://blog.example/feed.xml?token=secret'
+    const watching = (filters: object) =>
+      summary({ ...report, trigger: { ...trigger, ...filters } as never }, ctx)
+    expect(watching({})).toMatch(/^Quand un article paraît sur …, /)
+    expect(watching({ url, keywords: ['vue', 'vite'], excludeKeywords: ['emploi'] })).toBe(
+      'Quand un article qui mentionne vue ou vite paraît sur blog.example (avec 1 autre filtre), lancer l’agent Analyst pour un rapport, sans ticket.',
+    )
+  })
+
   it('takes a profile able to do the work', () => {
     const reviewed = withAction(template('fixCi').actions[0], 'review')
     const next = repair({ ...template('fixCi'), actions: [reviewed] }, ctx)

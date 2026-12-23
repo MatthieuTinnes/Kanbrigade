@@ -9,6 +9,7 @@ import { useAutomationContext } from '@/composables/useAutomationContext'
 import { useNow } from '@/composables/useNow'
 import { errorText } from '@/lib/errors'
 import { timeAgo } from '@/lib/format'
+import { readsSource } from '@/lib/automations'
 import { useAutomationsStore } from '@/stores/automations'
 import { useProjectsStore } from '@/stores/projects'
 
@@ -92,8 +93,8 @@ const journal = computed(() => automations.journals[props.projectId] ?? [])
           {{ settings.enabled ? $t('automations.on') : $t('automations.off') }}
         </label>
         <span class="spacer"></span>
-        <template v-if="status?.forge && settings?.enabled && rules?.length">
-          <span v-if="status.lastAt" class="hint">
+        <template v-if="settings?.enabled && rules?.some((rule) => readsSource(rule, status))">
+          <span v-if="status?.lastAt" class="hint">
             {{ $t('automations.lastCheck', { ago: timeAgo(status.lastAt, now) }) }}
           </span>
           <button class="btn" :disabled="checking" @click="check">

@@ -41,6 +41,9 @@ const remove = () => automations.deleteRule(props.automation.projectId, props.au
     </div>
     <p class="sentence">{{ sentence }}</p>
     <p v-if="automation.problem" class="error-text small">{{ errorText(automation.problem) }}</p>
+    <p v-else-if="automation.readError" class="error-text small">
+      {{ errorText(automation.readError) }}
+    </p>
     <p v-if="error" class="error-text small" role="alert">{{ error }}</p>
     <div class="meta">
       <RouterLink

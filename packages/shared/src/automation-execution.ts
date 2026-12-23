@@ -159,6 +159,8 @@ export const Automation = AutomationInput.extend({
   updatedAt: z.string(),
   /** Why it cannot run anymore: the board or the profiles changed. */
   problem: ErrorInfo.optional(),
+  /** Why its own source (a feed) could not be read last time; the forge has the project's status. */
+  readError: ErrorInfo.optional(),
   /** Next date of a schedule. */
   nextAt: z.string().optional(),
   /** Executions of the day that count in `limits.perDay`: those launched by hand do not. */

@@ -94,6 +94,8 @@ export class AutomationService {
   readonly #executor: AutomationExecutor
   readonly #queue = new KeyedQueue()
   readonly #health = new Map<string, ForgeHealth>()
+  /** Why the source of an automation that does not read the forge (a feed) could not be read. */
+  readonly #readErrors = new Map<string, ErrorInfo>()
   /** Last read of each automation's trigger. */
   readonly #readAt = new Map<string, number>()
   /** Last look at the merges that wait, by project. */
@@ -368,6 +370,7 @@ export class AutomationService {
       createdAt,
       updatedAt,
       problem: automationProblem(rule, state),
+      readError: rule.enabled ? this.#readErrors.get(id) : undefined,
       nextAt: next?.toISOString(),
       today: this.#store.countToday(id),
       lastExecution: latest && {
@@ -427,6 +430,7 @@ export class AutomationService {
       this.#store.get(projectId, id)
       this.#store.delete(id)
       this.#readAt.delete(id)
+      this.#readErrors.delete(id)
       this.events.publish({ type: 'automation.deleted', projectId, id })
     })
   }
@@ -470,19 +474,11 @@ export class AutomationService {
       // The merges last: they wait for the reviews of the same pass.
       .sort((a, b) => Number(isMerge(a)) - Number(isMerge(b)))
     for (const automation of due) {
-      const { needsForge } = triggerSpec(automation.rule.trigger.type)
-      try {
-        this.#readAt.set(automation.id, Date.now())
+      this.#readAt.set(automation.id, Date.now())
+      await this.#reading(automation, pass, async () => {
         if (!automation.primed) await this.#recordExisting(automation, pass)
         await this.#read(automation, pass)
-        if (needsForge) {
-          this.#setHealth(projectId, { readError: undefined, lastAt: pass.now.toISOString() })
-        }
-      } catch (error) {
-        const reason = errorInfo(forgeError(error))
-        this.log.warn({ err: error, project: projectId, automation: automation.id }, 'trigger read')
-        if (needsForge) this.#setHealth(projectId, { readError: reason })
-      }
+      })
     }
     const open = this.#store.open(projectId)
     if (!open.length) return
@@ -496,6 +492,28 @@ export class AutomationService {
         if (execution.rule.actions[0].type !== 'merge') await this.#executor.advance(execution)
       }
     }
+  }
+
+  /** Reads a trigger; whether its source answered shows on the project's forge or the automation. */
+  async #reading({ id, projectId, rule }: StoredAutomation, pass: Pass, read: () => Promise<void>) {
+    let readError: ErrorInfo | undefined
+    try {
+      await read()
+    } catch (error) {
+      readError = errorInfo(forgeError(error))
+      this.log.warn({ err: error, project: projectId, automation: id }, 'trigger read')
+    }
+    if (triggerSpec(rule.trigger.type).needsForge) {
+      const lastAt = readError ? undefined : { lastAt: pass.now.toISOString() }
+      this.#setHealth(projectId, { readError, ...lastAt })
+      // Left by the feed it read before.
+      this.#readErrors.delete(id)
+      return
+    }
+    const before = this.#readErrors.get(id)
+    if (readError) this.#readErrors.set(id, readError)
+    else this.#readErrors.delete(id)
+    if (JSON.stringify(before) !== JSON.stringify(readError)) this.#publish(projectId, id)
   }
 
   async #pass(projectId: string): Promise<Pass | undefined> {
@@ -525,7 +543,7 @@ export class AutomationService {
     }
   }
 
-  /** Records now what exists for the automations just enabled; later if the forge is away. */
+  /** Records now what exists for the automations just enabled; later if their source is away. */
   async #prime(projectId: string) {
     if (!this.#store.settings(projectId).enabled) return
     try {
@@ -533,7 +551,7 @@ export class AutomationService {
       if (!pass) return
       for (const automation of this.#store.list(projectId)) {
         if (automation.rule.enabled && !automation.primed) {
-          await this.#recordExisting(automation, pass)
+          await this.#reading(automation, pass, () => this.#recordExisting(automation, pass))
         }
       }
     } catch (error) {

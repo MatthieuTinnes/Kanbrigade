@@ -10,7 +10,7 @@ import JournalRow from '@/components/JournalRow.vue'
 import ProjectBadge from '@/components/ProjectBadge.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { useNow } from '@/composables/useNow'
-import { isFailing } from '@/lib/automations'
+import { isFailing, readsSource } from '@/lib/automations'
 import { errorText } from '@/lib/errors'
 import { dateTime, timeAgo } from '@/lib/format'
 import { useAutomationsStore } from '@/stores/automations'
@@ -130,9 +130,8 @@ const watched = computed(() =>
     .map((p) => p.id)
     .filter(
       (id) =>
-        automations.status[id]?.forge &&
         !automations.isOff(id) &&
-        automations.rules[id]?.some((a) => a.enabled),
+        automations.rules[id]?.some((a) => a.enabled && readsSource(a, automations.status[id])),
     ),
 )
 /** The one read the longest ago speaks for all. */

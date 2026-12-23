@@ -1,5 +1,5 @@
 import { matchesGlob } from 'node:path'
-import { MAIN_BRANCH_TOKEN, type PullRequestFilters } from '@kanbrigade/shared'
+import { MAIN_BRANCH_TOKEN, type FeedTrigger, type PullRequestFilters } from '@kanbrigade/shared'
 import type { PullRequestInfo } from '../forges/forge-client.js'
 import { bumpLevel } from './bump-level.js'
 
@@ -22,6 +22,24 @@ const matchesBranches = (branch: string, list: readonly string[]) =>
 
 export const hasLabel = (labels: readonly string[], wanted: readonly string[]) =>
   wanted.some((label) => labels.some((l) => sameName(l, label)))
+
+/** The word or phrase stands on its own in the text, whatever its case: `go` is not in `google`. */
+function mentions(text: string, phrase: string): boolean {
+  const words = phrase.split(/\s+/).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const source = `(?<![\\p{L}\\p{N}])${words.join('\\s+')}(?![\\p{L}\\p{N}])`
+  return new RegExp(source, 'iu').test(text)
+}
+
+/** Keywords and excluded keywords: empty, they set nothing aside. */
+export function matchesKeywords(
+  text: string,
+  filters: Pick<FeedTrigger, 'keywords' | 'excludeKeywords'>,
+): boolean {
+  return (
+    (!filters.keywords.length || filters.keywords.some((k) => mentions(text, k))) &&
+    !filters.excludeKeywords.some((k) => mentions(text, k))
+  )
+}
 
 /** Author and excluded authors: empty, they set nothing aside. */
 export function matchesAuthors(

@@ -1,5 +1,6 @@
 import type { AutomationTrigger, TriggerType } from '@kanbrigade/shared'
 import { comment } from './comment.js'
+import { feed } from './feed.js'
 import { issue } from './issue.js'
 import { ci, pullRequest } from './pull-request.js'
 import { schedule } from './schedule.js'
@@ -11,6 +12,7 @@ const READERS: { [T in TriggerType]: TriggerReader<Extract<AutomationTrigger, { 
   pullRequest,
   ci,
   comment,
+  feed,
 }
 
 /** The reader of a trigger, typed for any of them. */

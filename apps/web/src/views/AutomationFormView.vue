@@ -13,6 +13,7 @@ import {
   TicketMode,
   ticketModeProblem,
   triggerProblem,
+  triggerRefusal,
   triggerSpec,
   TriggerType,
   type AutomationAction,
@@ -218,7 +219,10 @@ const columns = computed(() => {
   return ctx.value!.workflow.columns.map((column) => ({
     id: column.id,
     title: sharedColumnTitle(column, currentLocale()),
-    problem: ticketColumnProblem(ctx.value!.workflow, column.id, ticket.mode, trusted),
+    problem: triggerRefusal(
+      trigger,
+      ticketColumnProblem(ctx.value!.workflow, column.id, ticket.mode, trusted),
+    ),
   }))
 })
 /** Why some columns cannot be chosen. */

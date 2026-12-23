@@ -12,6 +12,7 @@ import {
   startsAgent,
   ticketColumnProblem,
   ticketModeProblem,
+  triggerRefusal,
   triggerSpec,
   type ActionType,
   type AgentOutput,
@@ -54,10 +55,10 @@ export function optionProblem(
   if (key === 'output') {
     const impossible = outputProblem(trigger, option as AgentOutput, ctx.forge)
     if (impossible || trusted || option === 'report') return impossible
-    return { code: 'automationUntrustedWrite' }
+    return triggerRefusal(trigger, { code: 'automationUntrustedWrite' })
   }
   if (key === 'approval' && !trusted && option !== 'always') {
-    return { code: 'automationUntrustedMerge' }
+    return triggerRefusal(trigger, { code: 'automationUntrustedMerge' })
   }
   return undefined
 }
@@ -93,10 +94,13 @@ export function repair(rule: AutomationInput, ctx: FormContext): AutomationInput
   }
   if (ticketModeProblem(action, ticket.mode)) ticket = { ...ticket, mode: 'none' }
   if (ticket.mode !== 'none') {
-    const trusted = triggerSpec(trigger.type).trusted(trigger)
+    const { trusted: isTrusted, alwaysExternal } = triggerSpec(trigger.type)
+    const trusted = isTrusted(trigger)
     const fits = (column: string) =>
       !ticketColumnProblem(ctx.workflow, column, ticket.mode, trusted)
-    if (!ticket.column || (ticket.mode === 'agent' && !fits(ticket.column))) {
+    // Nothing to fill in would make the column fit.
+    const stuck = ticket.mode === 'agent' || alwaysExternal
+    if (!ticket.column || (stuck && !fits(ticket.column))) {
       ticket = { ...ticket, column: ctx.workflow.columns.find((c) => fits(c.id))?.id ?? '' }
     }
   }
@@ -184,6 +188,7 @@ const filled = (...lists: readonly unknown[][]) => lists.filter((list) => list.l
 /** Filters filled in that the sentence does not name. */
 function otherFilters(trigger: AutomationTrigger): number {
   if (trigger.type === 'issue') return filled(trigger.labels, trigger.excludeAuthors)
+  if (trigger.type === 'feed') return filled(trigger.excludeKeywords)
   if (trigger.type !== 'pullRequest' && trigger.type !== 'ci') return 0
   const { labels, sourceBranches, excludeSourceBranches, files, levels, excludeAuthors } = trigger
   // The main branch alone is the usual target: not worth a mention.
@@ -221,6 +226,13 @@ function whenText(trigger: AutomationTrigger): string {
       return t(`automations.sentence.comment.${trigger.on}`, {
         names: trigger.accounts.length ? nameList(trigger.accounts) : '…',
         word: trigger.word || '…',
+      })
+    case 'feed':
+      return t('automations.sentence.feed', {
+        about: trigger.keywords.length
+          ? t('automations.sentence.about', { words: nameList(trigger.keywords) })
+          : '',
+        site: URL.canParse(trigger.url) ? new URL(trigger.url).hostname : '…',
       })
   }
 }
@@ -282,11 +294,16 @@ export const STATE_CHIPS: Record<ExecutionState, string> = {
   abandoned: '',
 }
 
-/** It cannot run, its forge does not answer, or its last execution failed. */
+/** It cannot run, its forge or its feed does not answer, or its last execution failed. */
 export const isFailing = (automation: Automation, status?: AutomationStatus) =>
   automation.problem !== undefined ||
+  automation.readError !== undefined ||
   automation.lastExecution?.state === 'failed' ||
   (status?.error !== undefined && triggerSpec(automation.trigger.type).needsForge)
+
+/** Its source is read regularly, and can be read right now: the forge, or a feed. */
+export const readsSource = (automation: Automation, status?: AutomationStatus) =>
+  status?.forge === true || automation.trigger.type === 'feed'
 
 export const targetLabel = (target: AutomationTarget) =>
   target.kind === 'pr' ? `PR #${target.number}` : `Issue #${target.number}`

@@ -45,7 +45,7 @@ export interface Occurrence {
 }
 
 /**
- * Reads the source of one type of trigger. A new trigger (an RSS feed, say) is its schema and its
+ * Reads the source of one type of trigger. A new trigger is its schema and its
  * fields in the shared catalogue, and one of these: filters, limits, security, tickets, journal
  * and executions only know the events.
  */

@@ -536,13 +536,21 @@ The functional reference of Kanbrigade: what each part of the application does, 
     - _Triggers_: schedule (daily, weekly, monthly or cron, in a time zone), issue (opened or
       labelled), pull request (opened, new commits), CI finished (every check of the latest commit
       is over; a pull request without CI triggers nothing), comment (contains the call word,
-      `/kanbrigade` by default, and comes from an allowed account). The pull request filters
+      `/kanbrigade` by default, and comes from an allowed account), RSS feed (a new article, see
+      below). The pull request filters
       (authors, labels, target and source branches, changed files, level of the dependency update,
       read from the title and the description) also apply to the CI. Drafts, forks and, unless the box is ticked, the pull requests of the
       tickets are left out. The forge is read every `ciPollMinutes` (2 minutes by default), so the
       reaction is not immediate. Enabling an automation, or changing its trigger, never handles
       what already exists; what happened on the forge while Kanbrigade was stopped is caught up,
       except the dates of a schedule, which the journal reports as missed.
+    - _RSS feeds_: an RSS or Atom feed at an `http://` or `https://` address, private ones included
+      (a self-hosted reader), with the account in the address if it needs one
+      (`https://user:password@…`). It is read every 15 minutes, or right away with _Check now_, and
+      needs no forge. Each new article triggers once, even if it is edited later; the keywords
+      (whole words or phrases, in the title or the text) and the excluded ones filter them. The
+      instructions can use its title, text (without its HTML), author, link and date. A feed that
+      does not answer is reported on its automation, and read again later.
     - _Actions_: launch an agent (a report, a new pull request, a push to the pull request, or for a
       comment one or the other depending on where it was written), review the pull request (never an
       approval on the forge), or merge it. A merge needs a passed CI on the latest commit, no draft,
@@ -555,7 +563,8 @@ The functional reference of Kanbrigade: what each part of the application does, 
       maximum, in a column that starts no agent). A pull request that already has a ticket never
       gets a second one: the run joins it, or the ticket moves.
     - _Trust_: an event is trusted if it comes from a schedule, an allowed commenter, an author named
-      in the filter, or a label set on an issue. Any other is external: its agent only reads, with a
+      in the filter, or a label set on an issue. Any other is external, and so is every article of a
+      feed: its agent only reads, with a
       profile that runs no command, its ticket lands in a column that starts no agent, and its merge
       always asks for an approval. The server checks this when saving, when the event arrives and
       again before each launch, since columns and profiles change.
