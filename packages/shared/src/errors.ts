@@ -205,7 +205,7 @@ export const ERROR_MESSAGES = {
   // Automations: what cannot be combined
   automationNameRequired: 'Name the automation',
   automationNeedsForge:
-    'The project has no GitHub or GitLab repository: only a schedule with a report or a ticket works',
+    'The project has no GitHub or GitLab repository: only a schedule or a feed works, with a report or a ticket',
   automationNeedsPr: 'Only possible for an event that always gives a pull request',
   automationAlreadyPr: 'The event may already be a pull request: push to it instead',
   automationNeedsRequest: 'Only possible for a comment, which asks from an issue or a pull request',
@@ -217,6 +217,7 @@ export const ERROR_MESSAGES = {
   automationLabelRequired: 'Choose the label to watch',
   automationWordRequired: 'Fill in the call word',
   automationAccountRequired: 'Allow at least one account to comment',
+  automationFeedUrlInvalid: 'Fill in the address of the feed (http:// or https://)',
   automationColumnRequired: 'Choose the column of the ticket',
   automationColumnStartsAgent:
     'The tickets an agent creates must arrive in a column that starts no agent on its own',
@@ -232,6 +233,15 @@ export const ERROR_MESSAGES = {
   automationProfileWrites: 'The profile {profile} changes the code: choose one that only reads',
   automationProfileExecutes:
     'Anyone can trigger this automation: the profile {profile}, which runs commands, needs the authors to be filled in',
+
+  automationFeedExternal:
+    'The articles of a feed come from outside the project: the agent only reads, with a profile that runs no command, and the tickets arrive in a column that starts no agent on its own',
+
+  // Automations: feeds
+  feedUnreachable: 'The feed does not answer: {detail}',
+  feedRefused: 'The site of the feed answered with an error (HTTP {status})',
+  feedTooLarge: 'The feed is larger than {max} MB',
+  feedInvalid: 'This address does not give an RSS or Atom feed',
 
   // Automations: executions
   automationNotFound: 'Automation not found',

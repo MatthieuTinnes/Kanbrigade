@@ -35,6 +35,7 @@ const TRIGGERS = {
   commentOnIssue: trigger({ type: 'comment', on: 'issues', accounts: ['alice'] }),
   commentOnPr: trigger({ type: 'comment', on: 'prs', accounts: ['alice'] }),
   commentOnBoth: trigger({ type: 'comment', accounts: ['alice'] }),
+  feed: trigger({ type: 'feed', url: 'https://blog.example/feed.xml' }),
 }
 
 const input = (value: object) =>
@@ -52,6 +53,7 @@ describe('what can be combined', () => {
     ['commentOnIssue', [true, true, false, false, false]],
     ['commentOnPr', [true, false, true, true, true]],
     ['commentOnBoth', [true, false, false, false, false]],
+    ['feed', [true, false, false, false, false]],
   ] as const)('%s', (name, expected) => {
     const from = TRIGGERS[name]
     expect([
@@ -92,6 +94,27 @@ describe('what can be combined', () => {
     expect(problem({ trigger: on, actions: [pr] }, local)).toBe('automationNeedsForge')
     expect(problem({ trigger: TRIGGERS.issue }, local)).toBe('automationNeedsForge')
   })
+
+  it('only lets the agents of a feed read, without asking for authors it does not have', () => {
+    const on = TRIGGERS.feed
+    const local = { ...ctx, forge: false }
+    expect(problem({ trigger: on }, local)).toBeUndefined()
+    const ticket = (column: string) => ({ mode: 'create', column })
+    expect(problem({ trigger: on, ticket: ticket('backlog') }, local)).toBeUndefined()
+    expect(problem({ trigger: on, ticket: ticket('dev') })).toBe('automationFeedExternal')
+    const write = { type: 'agent', output: 'newPr', profile: 'dev' }
+    expect(problem({ trigger: on, actions: [write] })).toBe('automationFeedExternal')
+    const { id } = profiles.find((p) => p.access === 'execute')!
+    const report = { type: 'agent', output: 'report', profile: id }
+    expect(problem({ trigger: on, actions: [report] })).toBe('automationFeedExternal')
+  })
+
+  it.each(['', 'blog.example/feed', 'ftp://blog.example/feed', 'file:///etc/passwd'])(
+    'refuses %j as the address of a feed',
+    (url) => {
+      expect(problem({ trigger: { type: 'feed', url } })).toBe('automationFeedUrlInvalid')
+    },
+  )
 
   it('asks for what is missing', () => {
     expect(problem({ trigger: { type: 'comment' } })).toBe('automationAccountRequired')

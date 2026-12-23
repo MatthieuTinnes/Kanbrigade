@@ -935,6 +935,7 @@ export const en: typeof fr = {
       pullRequest: { name: 'Pull request', desc: 'A pull request is opened or gets commits.' },
       ci: { name: 'CI finished', desc: 'Every check of a pull request is over.' },
       comment: { name: 'Comment', desc: 'An allowed account writes the call word.' },
+      feed: { name: 'RSS feed', desc: 'An article comes out in an RSS or Atom feed.' },
     },
     actionTypes: {
       agent: { name: 'Launch an agent', desc: 'A report, a new pull request or a fix.' },
@@ -1001,6 +1002,9 @@ export const en: typeof fr = {
       word: 'Call word',
       on: 'Where',
       accounts: 'Allowed accounts',
+      url: 'Address of the feed',
+      keywords: 'Keywords',
+      excludeKeywords: 'Excluded keywords',
       output: 'Expected result',
       profile: 'Agent profile',
       instructions: 'Instructions',
@@ -1024,6 +1028,9 @@ export const en: typeof fr = {
       ticketPrs: 'Left out by default: the board already takes care of them.',
       word: 'The comment must contain this word. Kanbrigade reacts to it with 👀.',
       accounts: 'The comments of the other accounts are ignored.',
+      url: 'An RSS or Atom feed, read again every 15 minutes. Its content comes from outside: the agent only reads.',
+      keywords:
+        'Whole words or phrases, looked for in the title and the text. One is enough; empty: every article.',
       profile: 'Only the profiles with the rights it takes are offered.',
       method: 'The protections of the forge always apply.',
       approval: 'For an outside event, the approval is always asked.',
@@ -1119,6 +1126,8 @@ export const en: typeof fr = {
         issues: 'When {names} writes “{word}” on an issue',
         prs: 'When {names} writes “{word}” on a pull request',
       },
+      feed: 'When an article{about} comes out on {site}',
+      about: ' that mentions {words}',
       agent: {
         report: 'launch the {agent} agent for a report',
         newPr: 'launch the {agent} agent and open a pull request',

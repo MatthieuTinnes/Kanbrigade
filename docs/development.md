@@ -59,6 +59,7 @@ the HOME is empty, the tokens of the environment are removed, and fakes stand in
   `insteadOf` in the test HOME) and its PRs and CI are those a test declares with
   `PUT /e2e/forge/pulls`. The issues and pull requests the automations read are in a
   `MemoryForge` per repository, filled with `PUT /e2e/forge/<repo>`.
+- **Feeds**: `/e2e/feeds/<name>` serves an RSS feed with the articles of the last `PUT` there.
 
 ```sh
 pnpm exec playwright install chromium    # once, from e2e/

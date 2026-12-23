@@ -93,15 +93,26 @@ export const CommentTrigger = z.object({
 })
 export type CommentTrigger = z.infer<typeof CommentTrigger>
 
+export const FeedTrigger = z.object({
+  type: z.literal('feed'),
+  /** RSS or Atom feed. */
+  url: z.string().trim().max(2000).default(''),
+  /** Words or phrases: at least one is in the title or the text of the article. */
+  keywords: Names.default([]),
+  excludeKeywords: Names.default([]),
+})
+export type FeedTrigger = z.infer<typeof FeedTrigger>
+
 export const AutomationTrigger = z.discriminatedUnion('type', [
   ScheduleTrigger,
   IssueTrigger,
   PullRequestTrigger,
   CiTrigger,
   CommentTrigger,
+  FeedTrigger,
 ])
 export type AutomationTrigger = z.infer<typeof AutomationTrigger>
-export const TriggerType = z.enum(['schedule', 'issue', 'pullRequest', 'ci', 'comment'])
+export const TriggerType = z.enum(['schedule', 'issue', 'pullRequest', 'ci', 'comment', 'feed'])
 export type TriggerType = AutomationTrigger['type']
 
 // ── Actions ────────────────────────────────────────────────────────────────
@@ -269,6 +280,8 @@ interface TriggerSpec<T extends AutomationTrigger> {
    * and the agents only read.
    */
   trusted(trigger: T): boolean
+  /** Its events are never trusted, whatever the filters: nothing lifts what that forbids. */
+  alwaysExternal?: boolean
   /** The event says a pull request may be merged: its CI passed, or someone allowed asks. */
   allowsMerge(trigger: T): boolean
   /** Someone asks for something: the result may follow where they ask it. */
@@ -287,6 +300,8 @@ const filterFields: readonly AutomationField[] = [
   { key: 'levels', kind: 'choices', options: BumpLevel.options, hint: true },
   { key: 'ticketPrs', kind: 'toggle', hint: true, advanced: true },
 ]
+
+const FeedUrl = z.url({ protocol: /^https?$/ })
 
 type TriggerSpecs = { [T in TriggerType]: TriggerSpec<Extract<AutomationTrigger, { type: T }>> }
 
@@ -390,6 +405,23 @@ export const TRIGGER_TYPES: TriggerSpecs = {
       return trigger.accounts.length ? undefined : problem('automationAccountRequired')
     },
   },
+  feed: {
+    needsForge: false,
+    fields: [
+      { key: 'url', kind: 'text', hint: true },
+      { key: 'keywords', kind: 'list', hint: true },
+      { key: 'excludeKeywords', kind: 'list', advanced: true },
+    ],
+    targets: () => [],
+    variables: ['title', 'description', 'author', 'url', 'date'],
+    // Whoever publishes on the site writes what the agent reads.
+    trusted: () => false,
+    alwaysExternal: true,
+    allowsMerge: () => false,
+    isRequest: false,
+    problem: (trigger) =>
+      FeedUrl.safeParse(trigger.url).success ? undefined : problem('automationFeedUrlInvalid'),
+  },
 }
 
 /** The entry of a trigger, typed for any of them. */
@@ -475,6 +507,7 @@ export function outputProblem(
       return undefined
     case 'newPr':
       if (!forge) return problem('automationNeedsForge')
+      if (spec.alwaysExternal) return problem('automationFeedExternal')
       return targets.includes('pr') ? problem('automationAlreadyPr') : undefined
     case 'push':
       return onlyPrs(trigger) ? undefined : problem('automationNeedsPr')
@@ -575,8 +608,34 @@ export interface AutomationContext {
   forge: boolean
 }
 
+/** Refusals of an external event, which ask to fill in the authors. */
+const UNTRUSTED: readonly string[] = [
+  'automationUntrustedColumn',
+  'automationUntrustedWrite',
+  'automationUntrustedMerge',
+  'automationProfileExecutes',
+] satisfies ErrorCode[]
+
+/** The same refusal for this trigger: one without authors to fill in says so instead. */
+export function triggerRefusal(
+  trigger: AutomationTrigger,
+  refusal: ErrorInfo | undefined,
+): ErrorInfo | undefined {
+  return refusal && triggerSpec(trigger.type).alwaysExternal && UNTRUSTED.includes(refusal.code)
+    ? problem('automationFeedExternal')
+    : refusal
+}
+
 /** What the rule asks for that an event nobody vouches for cannot get. */
 export function trustProblem(
+  rule: Pick<AutomationInput, 'trigger' | 'actions' | 'ticket'>,
+  ctx: Pick<AutomationContext, 'workflow' | 'profiles'>,
+  trusted: boolean,
+): ErrorInfo | undefined {
+  return triggerRefusal(rule.trigger, untrustedProblem(rule, ctx, trusted))
+}
+
+function untrustedProblem(
   rule: Pick<AutomationInput, 'actions' | 'ticket'>,
   ctx: Pick<AutomationContext, 'workflow' | 'profiles'>,
   trusted: boolean,

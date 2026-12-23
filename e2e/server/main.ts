@@ -112,6 +112,23 @@ app.get<{ Params: { repo: string } }>('/e2e/forge/:repo', async ({ params }) => 
   const { reviews, merges } = forges.repository(`https://github.com/e2e/${params.repo}`)
   return { reviews, merges }
 })
+// Feeds the automations read: the titles of their articles, the latest first.
+const feeds = new Map<string, string[]>()
+app.put<{ Params: { name: string }; Body: { articles: string[] } }>(
+  '/e2e/feeds/:name',
+  async ({ params, body }, reply) => {
+    feeds.set(params.name, body.articles)
+    return reply.code(204).send()
+  },
+)
+app.get<{ Params: { name: string } }>('/e2e/feeds/:name', async ({ params }, reply) => {
+  const items = (feeds.get(params.name) ?? []).map(
+    (title) => `<item><title>${title}</title><description>About ${title}</description></item>`,
+  )
+  return reply
+    .type('application/rss+xml')
+    .send(`<rss version="2.0"><channel>${items.join('')}</channel></rss>`)
+})
 await app.ready()
 // The tests read the English UI.
 await app.inject({ method: 'PATCH', url: '/api/settings', payload: { language: 'en' } })

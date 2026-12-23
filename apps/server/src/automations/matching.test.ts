@@ -1,7 +1,7 @@
 import { PullRequestTrigger } from '@kanbrigade/shared'
 import { describe, expect, it } from 'vitest'
 import { MemoryForge, type MemoryPull } from '../forges/memory-forge.js'
-import { matchesAccount, matchesBranch, matchesPullRequest } from './matching.js'
+import { matchesAccount, matchesBranch, matchesKeywords, matchesPullRequest } from './matching.js'
 
 const forge = new MemoryForge()
 
@@ -23,6 +23,20 @@ it('reads a branch pattern, whose star spans the slashes', () => {
   expect(matchesBranch('renovate/npm/vue-3.x', 'renovate/*')).toBe(true)
   expect(matchesBranch('my-renovate/vue', 'renovate/*')).toBe(false)
   expect(matchesBranch('releaseX1', 'release.1')).toBe(false)
+})
+
+it('looks for whole words and phrases, whatever their case', () => {
+  const text = 'Go 1.30 est sorti\nUne mise à  jour de C++ et de l’été.'
+  const matches = (keywords: string[], excludeKeywords: string[] = []) =>
+    matchesKeywords(text, { keywords, excludeKeywords })
+  expect(matches([])).toBe(true)
+  expect(matches(['go'])).toBe(true)
+  expect(matches(['sort', 'jou'])).toBe(false)
+  expect(matches(['rust', 'Mise à jour'])).toBe(true)
+  expect(matches(['c++'])).toBe(true)
+  expect(matches(['ÉTÉ'])).toBe(true)
+  expect(matches(['go'], ['c++'])).toBe(false)
+  expect(matches([], ['rust'])).toBe(true)
 })
 
 describe('matchesPullRequest', () => {

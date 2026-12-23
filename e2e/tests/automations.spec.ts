@@ -177,6 +177,49 @@ test.describe('automations', () => {
     ])
   })
 
+  test('turns the new articles of a feed into tickets, without a forge', async ({
+    page,
+    api,
+    request,
+    baseURL,
+  }) => {
+    const project = await api.createProject(uniqueName('feed'))
+    const feed = `/e2e/feeds/${project.id}`
+    const publish = async (...articles: string[]) =>
+      expect((await request.put(feed, { data: { articles } })).status()).toBe(204)
+    await publish('Old release')
+
+    await page.goto(`/p/${project.id}/automations/new`)
+    await page.getByLabel('Name').fill('Watch the releases')
+    await page.getByRole('radio', { name: /^RSS feed/ }).check()
+    const save = page.getByRole('button', { name: 'Save' })
+    await expect(save).toBeDisabled()
+    await page.getByLabel('Address of the feed').fill(`${baseURL}${feed}`)
+    const keywords = page.getByRole('textbox', { name: 'Keywords', exact: true })
+    await keywords.fill('release')
+    await keywords.press('Enter')
+    await expect(page.getByRole('status').first()).toContainText(
+      'When an article that mentions release comes out on 127.0.0.1',
+    )
+    // What the article says comes from outside: nothing it could reach writes.
+    await expect(page.getByRole('radio', { name: /^New pull request/ })).toBeDisabled()
+    await page.getByRole('radio', { name: /^Create it right away/ }).check()
+    await page.getByLabel('Column', { exact: true }).selectOption({ label: 'Backlog' })
+    await page.getByRole('button', { name: 'Show the preview' }).click()
+    await expect(page.getByRole('complementary', { name: 'Preview' })).toContainText('Old release')
+    await save.click()
+    await expect(page.getByText('Automation saved')).toBeVisible()
+
+    await publish('New release', 'Company party', 'Old release')
+    await page.getByRole('link', { name: 'Automations' }).last().click()
+    await page.getByRole('button', { name: 'Check now' }).click()
+    const lines = page.getByRole('region', { name: 'Journal' }).getByRole('listitem')
+    await expect(lines).toHaveCount(1)
+    await expect(lines).toContainText('New release')
+    await page.goto(`/p/${project.id}`)
+    await expect(page.getByText('New release')).toBeVisible()
+  })
+
   test('shows among the uses of its agent profile in the settings', async ({ page, api }) => {
     const project = await api.createProject(uniqueName('uses'))
     const name = uniqueName('Weekly look')

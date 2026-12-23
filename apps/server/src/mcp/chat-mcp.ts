@@ -224,7 +224,9 @@ const AutomationFields = {
     'What starts it, all its fields at once: one left out takes its default. The pull request ' +
       'filters (authors, labels, branches, files…) apply when they are not empty; “@default” in ' +
       'branches is the main branch. Without authors, an issue opened, a pull request or its CI ' +
-      'may come from anyone: the agent then only reads. weekday: 1 is Monday',
+      'may come from anyone: the agent then only reads. feed: the new articles of an RSS or Atom ' +
+      'feed (url), whose title or text has one of the keywords when there are any; its agent ' +
+      'always only reads. weekday: 1 is Monday',
   ),
   action: AutomationAction.describe(
     'What it does, all its fields at once: agent (output: report, newPr, push to the pull ' +

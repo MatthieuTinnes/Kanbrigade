@@ -946,6 +946,7 @@ export const fr = {
       pullRequest: { name: 'Pull request', desc: 'Une PR est ouverte ou reçoit des commits.' },
       ci: { name: 'CI terminée', desc: 'Tous les contrôles d’une PR sont finis.' },
       comment: { name: 'Commentaire', desc: 'Un compte autorisé écrit le mot d’appel.' },
+      feed: { name: 'Flux RSS', desc: 'Un article paraît dans un flux RSS ou Atom.' },
     },
     actionTypes: {
       agent: { name: 'Lancer un agent', desc: 'Un rapport, une nouvelle PR ou un correctif.' },
@@ -1006,6 +1007,9 @@ export const fr = {
       word: 'Mot d’appel',
       on: 'Où',
       accounts: 'Comptes autorisés',
+      url: 'Adresse du flux',
+      keywords: 'Mots-clés',
+      excludeKeywords: 'Mots-clés exclus',
       output: 'Résultat attendu',
       profile: 'Profil d’agent',
       instructions: 'Consignes',
@@ -1029,6 +1033,9 @@ export const fr = {
       ticketPrs: 'Exclues par défaut : le tableau s’en occupe déjà.',
       word: 'Le commentaire doit contenir ce mot. Kanbrigade y réagit avec 👀.',
       accounts: 'Les commentaires des autres comptes sont ignorés.',
+      url: 'Un flux RSS ou Atom, relu toutes les 15 minutes. Son contenu vient de l’extérieur : l’agent ne fait que lire.',
+      keywords:
+        'Des mots entiers ou des expressions, cherchés dans le titre et le texte. Un seul suffit ; vide : tous les articles.',
       profile: 'Seuls les profils ayant les droits nécessaires sont proposés.',
       method: 'Les protections de la forge s’appliquent toujours.',
       approval: 'Pour un événement externe, la validation est toujours demandée.',
@@ -1124,6 +1131,8 @@ export const fr = {
         issues: 'Quand {names} écrit « {word} » sur une issue',
         prs: 'Quand {names} écrit « {word} » sur une PR',
       },
+      feed: 'Quand un article{about} paraît sur {site}',
+      about: ' qui mentionne {words}',
       agent: {
         report: 'lancer l’agent {agent} pour un rapport',
         newPr: 'lancer l’agent {agent} et ouvrir une PR',
@@ -2315,7 +2324,7 @@ export const fr = {
     // Automations: what cannot be combined
     automationNameRequired: 'Donnez un nom à l’automatisation',
     automationNeedsForge:
-      'Le projet n’a pas de dépôt GitHub ou GitLab : seule une planification avec un rapport ou un ticket fonctionne',
+      'Le projet n’a pas de dépôt GitHub ou GitLab : seule une planification ou un flux fonctionne, avec un rapport ou un ticket',
     automationNeedsPr: 'Possible seulement pour un événement qui donne toujours une PR',
     automationAlreadyPr: 'L’événement peut déjà être une PR : poussez plutôt dessus',
     automationNeedsRequest:
@@ -2328,6 +2337,7 @@ export const fr = {
     automationLabelRequired: 'Choisissez le label à surveiller',
     automationWordRequired: 'Indiquez le mot d’appel',
     automationAccountRequired: 'Autorisez au moins un compte à commenter',
+    automationFeedUrlInvalid: 'Indiquez l’adresse du flux (http:// ou https://)',
     automationColumnRequired: 'Choisissez la colonne du ticket',
     automationColumnStartsAgent:
       'Les tickets créés par un agent doivent arriver dans une colonne qui ne démarre aucun agent seule',
@@ -2344,6 +2354,13 @@ export const fr = {
       'Le profil {profile} modifie le code : choisissez-en un qui ne fait que lire',
     automationProfileExecutes:
       'N’importe qui peut déclencher cette automatisation : le profil {profile}, qui exécute des commandes, demande de préciser les auteurs',
+    automationFeedExternal:
+      'Les articles d’un flux viennent de l’extérieur du projet : l’agent ne fait que lire, avec un profil qui n’exécute aucune commande, et les tickets arrivent dans une colonne qui ne démarre aucun agent seule',
+
+    feedUnreachable: 'Le flux ne répond pas : {detail}',
+    feedRefused: 'Le site du flux a répondu par une erreur (HTTP {status})',
+    feedTooLarge: 'Le flux dépasse {max} Mo',
+    feedInvalid: 'Cette adresse ne donne pas de flux RSS ou Atom',
 
     // Automations: executions
     automationNotFound: 'Automatisation introuvable',

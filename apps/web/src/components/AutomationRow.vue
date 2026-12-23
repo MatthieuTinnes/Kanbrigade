@@ -35,6 +35,9 @@ const full = computed(() => props.automation.today >= props.automation.limits.pe
       </RouterLink>
       <span class="sentence">{{ sentence }}</span>
       <span v-if="automation.problem" class="error-text">{{ errorText(automation.problem) }}</span>
+      <span v-else-if="automation.readError" class="error-text">
+        {{ errorText(automation.readError) }}
+      </span>
       <span v-if="error" class="error-text" role="alert">{{ error }}</span>
     </div>
     <div class="last">
