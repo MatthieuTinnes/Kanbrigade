@@ -123,11 +123,7 @@ export function useServerEvents() {
     await Promise.all([
       ...Object.keys(tickets.byProject).map((id) => tickets.load(id)),
       ...Object.keys(chat.loaded).map((id) => chat.load(id).catch(() => undefined)),
-      ...Object.keys(automations.executions).map((id) =>
-        (automations.rules[id] ? automations.load(id) : automations.loadExecutions(id)).catch(
-          () => undefined,
-        ),
-      ),
+      automations.resync().catch(() => undefined),
       ...Object.keys(chat.events).map((id) => chat.loadEvents(id).catch(() => chat.forget(id))),
     ])
   }

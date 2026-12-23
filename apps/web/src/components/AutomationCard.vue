@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { Automation } from '@kanbrigade/shared'
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import ConfirmDialog from './ConfirmDialog.vue'
+import { useAutomationSwitch } from '@/composables/useAutomationSwitch'
 import { useNow } from '@/composables/useNow'
 import { STATE_CHIPS, stateLabel, summary, type FormContext } from '@/lib/automations'
 import { errorText } from '@/lib/errors'
@@ -12,24 +13,13 @@ const props = defineProps<{ automation: Automation; context: FormContext }>()
 
 const now = useNow()
 const automations = useAutomationsStore()
-const error = ref<string>()
+const { toggle, error } = useAutomationSwitch(() => props.automation)
 const sentence = computed(() => summary(props.automation, props.context))
 const route = computed(() => ({
   name: 'automation',
   params: { projectId: props.automation.projectId, automationId: props.automation.id },
 }))
 
-async function toggle(event: Event) {
-  const box = event.target as HTMLInputElement
-  error.value = undefined
-  try {
-    await automations.setEnabled(props.automation.projectId, props.automation.id, box.checked)
-  } catch (e) {
-    error.value = (e as Error).message
-  }
-  // What the server kept, whatever was clicked.
-  box.checked = props.automation.enabled
-}
 const deletion = useTemplateRef<InstanceType<typeof ConfirmDialog>>('deletion')
 const remove = () => automations.deleteRule(props.automation.projectId, props.automation.id)
 </script>

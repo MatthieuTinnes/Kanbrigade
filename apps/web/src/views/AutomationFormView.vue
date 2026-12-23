@@ -61,6 +61,8 @@ const automations = useAutomationsStore()
 const project = computed(() => projects.byId(props.projectId))
 const ctx = useAutomationContext(() => props.projectId)
 const loadError = ref<string>()
+/** Project whose data was read for this page: what another page left may lack the login. */
+const loadedFor = ref<string>()
 
 watch(
   () => props.projectId,
@@ -71,6 +73,7 @@ watch(
         automations.loadStatus(id),
         automations.loadSettings(id),
       ])
+      loadedFor.value = id
     } catch (e) {
       loadError.value = (e as Error).message
     }
@@ -88,11 +91,11 @@ const reference = ref('')
 let filled = ''
 
 watch(
-  [ctx, () => automations.rules[props.projectId], () => props.automationId],
+  [ctx, loadedFor, () => automations.rules[props.projectId], () => props.automationId],
   () => {
     const key = `${props.automationId ?? ''}|${props.template ?? ''}|${props.from ?? ''}`
     const rules = automations.rules[props.projectId]
-    if (!ctx.value || !rules || filled === key) return
+    if (!ctx.value || !rules || loadedFor.value !== props.projectId || filled === key) return
     const source = props.automationId ?? props.from
     const existing = source ? automations.find(props.projectId, source) : undefined
     if (source && !existing) return

@@ -408,7 +408,7 @@ export async function buildApp(config: Config, options: AppOptions = {}) {
       await api.register(webhookRoutes, { webhooks, settings })
       await api.register(harnessRoutes, { harnesses, projects, runs, chat })
       await api.register(forgeRoutes, { forge, clis, devApks, projects })
-      await api.register(automationRoutes, { automations })
+      await api.register(automationRoutes, { automations, projects })
       await api.register(devApkRoutes, { devApks, projects })
       await api.register(devToolRoutes, {
         tools: devTools,

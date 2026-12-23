@@ -7,6 +7,7 @@ import MobileNav from './components/MobileNav.vue'
 import { useIsMobile } from './composables/useIsMobile'
 import { useServerEvents } from './composables/useServerEvents'
 import { useTheme } from './composables/useTheme'
+import { useAutomationsStore } from './stores/automations'
 import { useChatStore } from './stores/chat'
 import { useProjectsStore } from './stores/projects'
 import { useQuestionsStore } from './stores/questions'
@@ -21,6 +22,7 @@ const { connected } = useServerEvents()
 const projects = useProjectsStore()
 const questions = useQuestionsStore()
 const runs = useRunsStore()
+const automations = useAutomationsStore()
 const chat = useChatStore()
 const settings = useSettingsStore()
 
@@ -56,6 +58,8 @@ onMounted(() => {
   void projects.fetchAll()
   void questions.load()
   void runs.load()
+  // The badges of the navigation count what the automations wait for.
+  void automations.loadOpenExecutions().catch(() => undefined)
   // Every project's conversations: the navigation shows those that answer or wait for the user.
   void chat.ensureAll().catch(() => undefined)
   // The language of the settings replaces the fallback one as soon as it is known.

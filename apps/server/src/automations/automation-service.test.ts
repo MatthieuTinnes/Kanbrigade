@@ -11,6 +11,7 @@ import {
   type AutomationPreview,
   type JournalEntry,
   type Project,
+  type ProjectAutomations,
   type ReviewRemark,
   type ServerEvent,
   type Settings,
@@ -924,6 +925,34 @@ describe('limits', () => {
     const after = (await journal()).find((e) => e.id === aside.id)!
     expect(after).toMatchObject({ launchable: false, execution: { state: 'done' } })
     expect((await api('POST', `${BASE}/journal/${aside.id}/run`)).status).toBe(409)
+  })
+
+  it('gives the automations of every project at once, with what counts today', async () => {
+    const rule = await automate({
+      trigger: { type: 'ci', result: 'success' },
+      actions: [{ type: 'merge' }],
+    })
+    forge.setPull({ number: 66 })
+    const asked = await reach(rule.id, 'approval')
+    const open = await get<AutomationExecution[]>('/api/automations/executions')
+    expect(open.find((e) => e.id === asked.id)).toMatchObject({ projectId: 'carnet' })
+
+    const overview = async () =>
+      (await get<ProjectAutomations[]>('/api/automations')).find((p) => p.projectId === 'carnet')!
+    const project = await overview()
+    expect(project).toMatchObject({ settings: { enabled: true }, status: { forge: true } })
+    expect(project.status.lastAt).toBeDefined()
+    expect(project.automations.find((a) => a.id === rule.id)).toMatchObject({ today: 1 })
+    expect(project.journal[0]).toMatchObject({ automationId: rule.id, outcome: 'started' })
+
+    await act(asked, 'reject')
+    expect(await get<AutomationExecution[]>('/api/automations/executions')).not.toContainEqual(
+      expect.objectContaining({ id: asked.id }),
+    )
+    // What is launched by hand does not count.
+    const { id } = await automate({ trigger: { type: 'schedule' } })
+    await api('POST', `${BASE}/${id}/run`, {})
+    expect((await overview()).automations.find((a) => a.id === id)).toMatchObject({ today: 0 })
   })
 
   it('stops everything with the main switch, merges included', async () => {

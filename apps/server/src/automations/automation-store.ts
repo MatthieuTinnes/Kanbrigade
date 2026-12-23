@@ -388,13 +388,14 @@ export class AutomationStore {
     this.db.update(automationJournal).set({ executionId }).where(eq(automationJournal.id, id)).run()
   }
 
-  journal(projectId: string): JournalEntry[] {
+  journal(projectId: string, limit = JOURNAL_LINES): JournalEntry[] {
     const known = new Set(this.list(projectId).map((a) => a.id))
     return this.db
       .select()
       .from(automationJournal)
       .where(eq(automationJournal.projectId, projectId))
       .orderBy(desc(automationJournal.id))
+      .limit(limit)
       .all()
       .map((row) => this.entryView(row, known.has(row.automationId)))
   }

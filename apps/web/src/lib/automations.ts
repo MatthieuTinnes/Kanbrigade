@@ -16,9 +16,11 @@ import {
   type ActionType,
   type AgentOutput,
   type AgentProfile,
+  type Automation,
   type AutomationContext,
   type AutomationExecution,
   type AutomationInput,
+  type AutomationStatus,
   type AutomationTarget,
   type ErrorInfo,
   type ExecutionState,
@@ -279,6 +281,12 @@ export const STATE_CHIPS: Record<ExecutionState, string> = {
   failed: 'chip-danger',
   abandoned: '',
 }
+
+/** It cannot run, its forge does not answer, or its last execution failed. */
+export const isFailing = (automation: Automation, status?: AutomationStatus) =>
+  automation.problem !== undefined ||
+  automation.lastExecution?.state === 'failed' ||
+  (status?.error !== undefined && triggerSpec(automation.trigger.type).needsForge)
 
 export const targetLabel = (target: AutomationTarget) =>
   target.kind === 'pr' ? `PR #${target.number}` : `Issue #${target.number}`

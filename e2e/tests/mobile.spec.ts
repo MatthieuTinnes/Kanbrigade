@@ -34,6 +34,22 @@ test.describe('mobile', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Automations' })).toBeVisible()
   })
 
+  test('reaches the automations of every project, one tab at a time', async ({ page, api }) => {
+    const project = await api.createProject(uniqueName('mobileall'))
+    await api.post(`/projects/${project.id}/automations`, {
+      name: 'Weekly look',
+      trigger: { type: 'schedule' },
+      actions: [{ type: 'agent' }],
+    })
+    await page.goto('/projects')
+    await page.getByRole('link', { name: /^Automations of every project/ }).click()
+    const group = page.getByRole('article', { name: project.name, exact: true })
+    await expect(page.getByRole('heading', { name: 'Next dates' })).toBeVisible()
+    await expect(group).toHaveCount(0)
+    await page.getByRole('button', { name: 'Automations', exact: true }).click()
+    await expect(group).toContainText('Weekly look')
+  })
+
   test('opens a ticket and answers a question on the phone', async ({ page, api }) => {
     const project = await api.createProject(uniqueName('mobileask'))
     const ticket = await api.createTicket(project.id, 'Phone question [ask]')

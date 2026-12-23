@@ -8,6 +8,7 @@ import {
   AuthSession,
   Conversation,
   DEFAULT_USER_ID,
+  ProjectAutomations,
   ProjectSummary,
   PublicSettings,
   Skill,
@@ -136,6 +137,13 @@ describe('projects of each user', () => {
       app.injectWS('/ws/previews/carnet/1', { headers: { cookie: bob } }),
     ).rejects.toThrow(/404/)
     expect((await as(alice).get('/api/projects/carnet/tickets')).statusCode).toBe(200)
+  })
+
+  it('lists the automations of the user’s own projects only', async () => {
+    const seen = async (cookie: string) =>
+      (await as(cookie).get('/api/automations')).json<ProjectAutomations[]>()
+    expect((await seen(alice)).map((p) => p.projectId)).toEqual(['carnet'])
+    expect(await seen(bob)).toEqual([])
   })
 
   it('gives each user their own project id for the same name', async () => {
