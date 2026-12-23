@@ -17,6 +17,7 @@ import {
   type Automation,
   type AutomationExecution,
   type AutomationExecutionDetail,
+  type AutomationNotify,
   type AutomationPreview,
   type AutomationPreviewBody,
   type AutomationStatus,
@@ -26,6 +27,7 @@ import {
   type JournalEntry,
   type JournalOutcome,
   type ProjectAutomations,
+  type ServerEvent,
   type Ticket,
 } from '@kanbrigade/shared'
 import type { FastifyBaseLogger } from 'fastify'
@@ -609,6 +611,7 @@ export class AutomationService {
           type: 'automation.notice',
           projectId,
           reason: 'limit',
+          automationId: id,
           automationName: rule.name,
           title: event.title,
         })
@@ -828,6 +831,39 @@ export class AutomationService {
     const execution = this.#store.execution(id, projectId)
     const known = execution.runId && this.runs.projectOfRun(execution.runId)
     return executionDetail(execution, known ? this.runs.report(execution.runId!) : undefined)
+  }
+
+  /**
+   * What the automation behind an event chose for its notifications, or undefined when there is
+   * none. Its choices of now count, even for an execution in progress; those the execution keeps
+   * if it was deleted since.
+   */
+  notifyOf(event: ServerEvent): AutomationNotify | undefined {
+    const execution = this.#executionBehind(event)
+    const from = event.type === 'automation.notice' ? event : execution
+    const current = from && this.#store.find(from.projectId, from.automationId)
+    return (current ?? execution)?.rule.notify
+  }
+
+  /** The execution that caused an event, if one did. */
+  #executionBehind(event: ServerEvent): Execution | undefined {
+    switch (event.type) {
+      case 'automation.notice':
+        return event.executionId ? this.#store.findExecution(event.executionId) : undefined
+      case 'agent.question':
+        return this.#executionOfRun(event.question.runId)
+      case 'review.done':
+        return this.#executionOfRun(event.review.runId)
+      case 'pr.merged':
+        return this.#store.mergeOf(event.projectId, event.url)
+      default:
+        return undefined
+    }
+  }
+
+  #executionOfRun(runId: string): Execution | undefined {
+    const { automation } = this.runs.get(runId)
+    return automation && this.#store.findExecution(automation.executionId)
   }
 
   journal(projectId: string): JournalEntry[] {

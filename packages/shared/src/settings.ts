@@ -12,7 +12,10 @@ export const NotifyOn = z.object({
   review: z.boolean(),
   ciFailed: z.boolean(),
   ticketMoved: z.boolean(),
-  /** Automations: merge to approve or done, failure, limit reached. */
+  /**
+   * Automations: merge to approve or done, failure, limit reached. One with its own choices
+   * (`AutomationNotify`) follows neither this nor `question`.
+   */
   automation: z.boolean(),
 })
 export type NotifyOn = z.infer<typeof NotifyOn>

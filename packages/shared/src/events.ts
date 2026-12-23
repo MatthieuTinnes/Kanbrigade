@@ -5,6 +5,7 @@ import {
   Automation,
   AutomationExecution,
   AutomationStatus,
+  ExecutionStepCode,
   JournalEntry,
 } from './automation-execution.js'
 import { ChatEvent, Conversation } from './chat.js'
@@ -18,8 +19,8 @@ import { Ticket, TicketId } from './ticket.js'
 
 const ProjectScoped = { projectId: z.string() }
 
-/** Why an automation asks for the user's attention. */
-export const AutomationNotice = z.enum(['approval', 'merged', 'failed', 'limit'])
+/** Why an automation asks for the user's attention; `done`: any other result than a merge. */
+export const AutomationNotice = z.enum(['approval', 'merged', 'done', 'failed', 'limit'])
 export type AutomationNotice = z.infer<typeof AutomationNotice>
 
 /**
@@ -66,14 +67,25 @@ export const ServerEvent = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('automation.execution'), execution: AutomationExecution }),
   z.object({ type: z.literal('automation.journal'), entry: JournalEntry }),
-  /** Worth a notification: a merge to approve or done, a failure, the first limit of the day. */
+  /** Worth a notification: a merge to approve, a result, a failure, the first limit of the day. */
   z.object({
     type: z.literal('automation.notice'),
     ...ProjectScoped,
     reason: AutomationNotice,
+    automationId: z.string(),
     automationName: z.string(),
     title: z.string(),
     executionId: z.string().optional(),
+    /** `done`: what the execution gave. */
+    result: z
+      .object({
+        code: ExecutionStepCode.optional(),
+        /** Ticket created right away, or moved. */
+        ticketId: z.number().optional(),
+        /** Number of tickets the agent created. */
+        tickets: z.number(),
+      })
+      .optional(),
   }),
   z.object({ type: z.literal('devApk.updated'), apk: DevApk }),
   z.object({ type: z.literal('harness.updated'), harness: Harness }),

@@ -6,6 +6,7 @@ import {
   type AutomationTicket,
   type AutomationTrigger,
   type AutomationLimits,
+  type AutomationNotify,
   CHAT_ROLE,
   type ChatSettingsAction,
   type ChatTicketMove,
@@ -83,6 +84,7 @@ export interface AutomationFields {
   action?: AutomationAction
   ticket?: AutomationTicket
   limits?: AutomationLimits
+  notify?: AutomationNotify
   project?: string
 }
 
@@ -479,7 +481,7 @@ export class ChatSettings {
   listAutomations(scope: SettingsScope, project?: string): string {
     const target = scope.project(project)
     const automations = this.automations.list(target.id).map((automation) => {
-      const { actions, ticket, limits, ...rule } = ruleOf(automation)
+      const { actions, ticket, limits, notify, ...rule } = ruleOf(automation)
       const { id, problem, nextAt, lastExecution } = automation
       return {
         id,
@@ -487,6 +489,7 @@ export class ChatSettings {
         action: actions[0],
         ticket,
         limits,
+        notify,
         problem: problem && problemText(problem),
         nextAt,
         lastExecution: lastExecution && { state: lastExecution.state, at: lastExecution.at },
@@ -879,8 +882,8 @@ const SWITCH_ON = 'Only the user switches it on, from the Automations page of th
 const ruleOf = (automation: AutomationInput): AutomationInput => AutomationInput.parse(automation)
 
 /** The fields given, as a rule has them. */
-function ruleFields({ name, trigger, action, ticket, limits }: AutomationFields) {
-  return defined({ name, trigger, actions: action && [action], ticket, limits })
+function ruleFields({ name, trigger, action, ticket, limits, notify }: AutomationFields) {
+  return defined({ name, trigger, actions: action && [action], ticket, limits, notify })
 }
 
 function activation(input: RolesInput, project: Project): string {

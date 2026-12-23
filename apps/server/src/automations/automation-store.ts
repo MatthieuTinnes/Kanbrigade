@@ -293,6 +293,18 @@ export class AutomationStore {
     return this.#count(automationExecutions, where) > 0
   }
 
+  /** The execution that merged a pull request. */
+  mergeOf(projectId: string, url: string): Execution | undefined {
+    const where = and(
+      eq(automationExecutions.projectId, projectId),
+      eq(automationExecutions.state, 'done'),
+      sql`json_extract(${automationExecutions.data}, '$.prUrl') = ${url}`,
+      sql`json_extract(${automationExecutions.rule}, '$.actions[0].type') = 'merge'`,
+    )
+    const row = this.db.select().from(automationExecutions).where(where).get()
+    return row && toExecution(row)
+  }
+
   /**
    * Moves an execution on: its state, a step of its history and its results. The reason is the
    * one of the new state: a state without one clears it.

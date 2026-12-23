@@ -5,8 +5,10 @@ import {
   DEFAULT_USER_ID,
   DEFAULT_WORKFLOW,
   type AgentQuestion,
+  type AutomationNotify,
   type PushDevice,
   type PushMessage,
+  type ServerEvent,
   type Ticket,
 } from '@kanbrigade/shared'
 import type { FastifyBaseLogger } from 'fastify'
@@ -135,6 +137,8 @@ describe('PushNotifier', () => {
   /** What the other channel (the webhooks) is given. */
   let relayed: [string, string][]
   let moved: (projectId: string, ticket: Ticket, previous: Ticket | undefined) => void
+  /** Choices of the automation behind the events, if one is. */
+  let notify: AutomationNotify | undefined
   const owners: Record<string, string> = { p1: DEFAULT_USER_ID }
 
   beforeEach(() => {
@@ -167,11 +171,14 @@ describe('PushNotifier', () => {
       projectOfConversation: () => undefined,
     }
     relayed = []
+    notify = undefined
+    const automations = { notifyOf: () => notify }
     const webhooks = {
       notify: async (userId: string, message: PushMessage) =>
         void relayed.push([userId, message.title]),
     }
-    new PushNotifier(events, tickets, projects, settings, [push, webhooks], audience, silent)
+    const channels = [push, webhooks]
+    new PushNotifier(events, tickets, projects, settings, automations, channels, audience, silent)
   })
 
   const flush = () => new Promise((r) => setTimeout(r, 10))
@@ -213,6 +220,7 @@ describe('PushNotifier', () => {
       type: 'automation.notice',
       projectId: 'p1',
       reason: 'approval',
+      automationId: 'a1',
       automationName: 'Merge bumps',
       title: 'Update vue',
       executionId: 'e1',
@@ -237,6 +245,86 @@ describe('PushNotifier', () => {
         url: '/runs/r1',
       }),
     ])
+  })
+
+  describe('of an automation', () => {
+    type Notice = Extract<ServerEvent, { type: 'automation.notice' }>
+    const notice = (reason: Notice['reason'], result?: Notice['result']) =>
+      events.publish({
+        type: 'automation.notice',
+        projectId: 'p1',
+        reason,
+        automationId: 'a1',
+        automationName: 'Audit',
+        title: 'Audit',
+        executionId: 'e1',
+        result,
+      })
+    const titles = async () => {
+      await flush()
+      return sender.sent.splice(0).map((s) => s.message.title)
+    }
+    /** All an execution on the pull request of a ticket may cause. */
+    const everything = () => {
+      const asked = question('spec')
+      const { runId, projectId, subject, ticketId, ticketTitle, agent, createdAt } = asked
+      const review = { runId, projectId, subject, ticketId, agent, createdAt }
+      events.publish({ type: 'agent.question', question: asked })
+      events.publish({ type: 'review.done', review: { ...review, summary: 'Fine.', remarks: [] } })
+      events.publish({ type: 'pr.merged', projectId, ticketId, ticketTitle, url: 'https://pr' })
+      for (const reason of ['approval', 'merged', 'done', 'failed', 'limit'] as const) {
+        notice(reason)
+      }
+    }
+
+    it('follows the settings by default, which leave out the results', async () => {
+      notify = { mode: 'settings', on: ['done'] }
+      everything()
+      expect(await titles()).toEqual([
+        '#7 · question from the Spec agent',
+        '#7 · review done',
+        '#7 · pull request merged',
+        'Audit · merge to approve',
+        'Audit · PR merged',
+        'Audit · failed',
+        'Audit · daily limit reached',
+      ])
+    })
+
+    it('replaces the settings with its own choices, without telling a result twice', async () => {
+      const { notifyOn } = settings.forUser(DEFAULT_USER_ID)
+      settings.update(
+        DEFAULT_USER_ID,
+        { notifyOn: { ...notifyOn, question: false, automation: false } },
+        { admin: true },
+      )
+      notify = { mode: 'custom', on: ['question', 'done'] }
+      everything()
+      expect(await titles()).toEqual([
+        '#7 · question from the Spec agent',
+        'Audit · PR merged',
+        'Audit · done',
+      ])
+      notify = { mode: 'none', on: ['question', 'done'] }
+      everything()
+      expect(await titles()).toEqual([])
+    })
+
+    it('says what the execution gave, in the user’s language', async () => {
+      notify = { mode: 'custom', on: ['done'] }
+      notice('done', { tickets: 2 })
+      notice('done', { code: 'reviewPublished', tickets: 1 })
+      notice('done', { code: 'ticketCreated', ticketId: 12, tickets: 0 })
+      expect(await titles()).toEqual([
+        'Audit · done, 2 tickets created',
+        'Audit · review done, 1 ticket created',
+        'Audit · ticket #12 created',
+      ])
+      settings.update(DEFAULT_USER_ID, { language: 'fr' }, { admin: true })
+      notice('done', { tickets: 1 })
+      notice('done', { code: 'pushed', tickets: 0 })
+      expect(await titles()).toEqual(['Audit · terminé, 1 ticket créé', 'Audit · commits poussés'])
+    })
   })
 
   it('follows the owner’s choices and skips projects that are gone', async () => {

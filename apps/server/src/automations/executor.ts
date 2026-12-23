@@ -18,6 +18,7 @@ import {
   type Project,
   type ReviewAction,
   type RunAutomation,
+  type ServerEvent,
   type Settings,
   type Ticket,
 } from '@kanbrigade/shared'
@@ -45,7 +46,8 @@ export interface ProjectState extends AutomationContext {
 }
 
 type UpdatePatch = Parameters<AutomationStore['updateExecution']>[1]
-type NoticeReason = 'approval' | 'merged' | 'failed'
+type Notice = Extract<ServerEvent, { type: 'automation.notice' }>
+type NoticeReason = 'approval' | 'merged' | 'done' | 'failed'
 
 const TITLE_LENGTH = 200
 /** GitHub works out the conflicts again for a few seconds after each merge in the target branch. */
@@ -143,14 +145,27 @@ export class AutomationExecutor {
     return this.update(execution.id, { state: 'abandoned', reason: info })
   }
 
-  #notice(execution: Execution, reason: NoticeReason) {
+  /** The execution gave its result. */
+  #done(execution: Execution, { step, data }: Pick<UpdatePatch, 'step' | 'data'>): Execution {
+    const done = this.update(execution.id, { state: 'done', step, data })
+    this.#notice(done, 'done', {
+      code: step?.code,
+      ticketId: done.data.ticketId,
+      tickets: done.data.tickets?.length ?? 0,
+    })
+    return done
+  }
+
+  #notice(execution: Execution, reason: NoticeReason, result?: Notice['result']) {
     this.events.publish({
       type: 'automation.notice',
       projectId: execution.projectId,
       reason,
+      automationId: execution.automationId,
       automationName: execution.rule.name,
       title: execution.event.title,
       executionId: execution.id,
+      result,
     })
   }
 
@@ -221,8 +236,7 @@ export class AutomationExecutor {
         to: column,
         run: starts ? { instructions: automationRequest(event, instructions, language) } : false,
       })
-      return this.update(execution.id, {
-        state: 'done',
+      return this.#done(execution, {
         step: { code: 'ticketMoved', params: { id: linked.id } },
         data: { ticketId: linked.id },
       })
@@ -244,8 +258,7 @@ export class AutomationExecutor {
     )
     // Its CI shows on the board without waiting for the next poll.
     if (pr) void this.forge.refresh(projectId, ticket.id).catch(() => undefined)
-    return this.update(execution.id, {
-      state: 'done',
+    return this.#done(execution, {
       step: { code: 'ticketCreated', params: { id: ticket.id } },
       data: { ticketId: ticket.id },
     })
@@ -347,7 +360,7 @@ export class AutomationExecutor {
         this.#fail(execution, { code: done.failure }, { data: done.data })
         return
       }
-      this.update(execution.id, { state: 'done', step: done.step, data: done.data })
+      this.#done(execution, done)
       if (run.workdir) await this.#removeWorktree(execution.projectId, run.workdir)
     } catch (error) {
       // The agent did its part: its text stays readable in the execution.

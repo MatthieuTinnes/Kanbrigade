@@ -5,7 +5,10 @@ import {
   ActionType,
   automationProblem,
   AutomationInput,
+  AutomationNotify,
   columnTitle as sharedColumnTitle,
+  NotifyMoment,
+  notifyMoments,
   ticketColumnProblem,
   TicketMode,
   ticketModeProblem,
@@ -164,6 +167,15 @@ const setTicket = (patch: Partial<AutomationInput['ticket']>) =>
   change({ ticket: { ...rule.value!.ticket, ...patch } }, 'mode' in patch)
 const setLimits = (patch: Partial<AutomationInput['limits']>) =>
   change({ limits: { ...rule.value!.limits, ...patch } }, false)
+const setNotify = (patch: Partial<AutomationNotify>) =>
+  change({ notify: { ...rule.value!.notify, ...patch } }, false)
+/** A moment this action cannot go through stays chosen, for another action. */
+function toggleMoment(moment: NotifyMoment, wanted: boolean) {
+  const { on } = rule.value!.notify
+  setNotify({
+    on: NotifyMoment.options.filter((m) => (m === moment ? wanted : on.includes(m))),
+  })
+}
 
 const values = computed(() => rule.value!.trigger as unknown as Record<string, unknown>)
 const actionValues = computed<Record<string, unknown>>(() => ({
@@ -211,6 +223,7 @@ const columns = computed(() => {
 })
 /** Why some columns cannot be chosen. */
 const columnReason = computed(() => columns.value.find((c) => c.problem)?.problem)
+const moments = computed(() => notifyMoments(rule.value!))
 const givesPr = computed(() => spec.value.targets(rule.value!.trigger).includes('pr'))
 
 // ── Saving ──
@@ -522,6 +535,45 @@ async function launch(key?: string) {
             />
             <span class="hint">{{ $t('automations.form.attemptsHint') }}</span>
           </div>
+        </section>
+
+        <section class="card panel" aria-labelledby="notify-title">
+          <h2 id="notify-title">{{ $t('automations.form.notify') }}</h2>
+          <fieldset class="choices">
+            <legend class="visually-hidden">{{ $t('automations.form.notify') }}</legend>
+            <label
+              v-for="mode in AutomationNotify.shape.mode.unwrap().options"
+              :key="mode"
+              class="choice"
+            >
+              <input
+                type="radio"
+                name="notify"
+                :value="mode"
+                :checked="rule.notify.mode === mode"
+                @change="setNotify({ mode })"
+              />
+              <span class="choice-text">
+                <span class="choice-title">{{ $t(`automations.notifyModes.${mode}.name`) }}</span>
+                <span class="choice-desc">{{ $t(`automations.notifyModes.${mode}.desc`) }}</span>
+              </span>
+            </label>
+          </fieldset>
+          <fieldset v-if="rule.notify.mode === 'custom'">
+            <legend>{{ $t('automations.form.notifyWhen') }}</legend>
+            <label v-for="moment in moments" :key="moment" class="check">
+              <input
+                type="checkbox"
+                :checked="rule.notify.on.includes(moment)"
+                @change="toggleMoment(moment, ($event.target as HTMLInputElement).checked)"
+              />
+              {{ $t(`automations.notifyMoments.${moment}`) }}
+            </label>
+          </fieldset>
+          <p v-if="rule.ticket.mode === 'create' && rule.notify.mode !== 'settings'" class="note">
+            {{ $t('automations.form.notifyTicket') }}
+          </p>
+          <p class="hint">{{ $t('automations.form.notifyHint') }}</p>
         </section>
 
         <p v-if="problem" class="error-text" role="alert">

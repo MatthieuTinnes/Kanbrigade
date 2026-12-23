@@ -174,6 +174,24 @@ export const AutomationLimits = z.object({
 })
 export type AutomationLimits = z.infer<typeof AutomationLimits>
 
+/** What an execution may notify. `done`: its result is there, or its merge is done. */
+export const NotifyMoment = z.enum(['approval', 'question', 'done', 'failed', 'limit'])
+export type NotifyMoment = z.infer<typeof NotifyMoment>
+
+/** Notifications of the automation, sent to every device and webhook of the project's owner. */
+export const AutomationNotify = z.object({
+  /**
+   * `settings`: what the owner's settings say (`notifyOn`); `custom`: the moments of `on`, whatever
+   * the settings say; `none`: nothing.
+   */
+  mode: z.enum(['settings', 'custom', 'none']).default('settings'),
+  on: z
+    .array(NotifyMoment)
+    .max(20)
+    .default([...NotifyMoment.options]),
+})
+export type AutomationNotify = z.infer<typeof AutomationNotify>
+
 /** What the form edits. */
 export const AutomationInput = z.object({
   name: z.string().trim().min(1, 'automationNameRequired').max(80),
@@ -183,6 +201,7 @@ export const AutomationInput = z.object({
   actions: z.tuple([AutomationAction]),
   ticket: AutomationTicket.prefault({}),
   limits: AutomationLimits.prefault({}),
+  notify: AutomationNotify.prefault({}),
 })
 export type AutomationInput = z.infer<typeof AutomationInput>
 
@@ -605,6 +624,16 @@ export function automationProfile(
 ): AgentRole | undefined {
   const [action] = rule.actions
   return action.type === 'merge' || rule.ticket.mode === 'create' ? undefined : action.profile
+}
+
+/** Moments the executions of the automation can go through. */
+export function notifyMoments(rule: Pick<AutomationInput, 'actions' | 'ticket'>): NotifyMoment[] {
+  const [action] = rule.actions
+  const asksApproval = action.type === 'merge' && action.approval !== 'never'
+  return NotifyMoment.options.filter((moment) => {
+    if (moment === 'approval') return asksApproval
+    return moment !== 'question' || automationProfile(rule) !== undefined
+  })
 }
 
 /** What a column will do with the ticket, for the form: the agent that starts, if one does. */

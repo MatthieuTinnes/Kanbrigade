@@ -922,6 +922,11 @@ export const en: typeof fr = {
       attempts: 'Attempts per pull request',
       attemptsHint:
         'Successive executions on a pull request without a new commit from outside Kanbrigade.',
+      notify: 'Notifications',
+      notifyWhen: 'Notify me when',
+      notifyTicket:
+        'The execution ends when the ticket is created: what follows on the ticket is up to your settings.',
+      notifyHint: 'Sent to all your devices and webhooks (Settings › Notifications).',
       saved: 'Automation saved',
     },
     triggers: {
@@ -952,6 +957,27 @@ export const en: typeof fr = {
         name: 'Let the agent decide',
         desc: 'The agent creates a ticket only if it is useful.',
       },
+    },
+    notifyModes: {
+      settings: {
+        name: 'As my settings say',
+        desc: 'A merge to approve or done, a question, a failure, the daily limit, if your settings ask for it.',
+      },
+      custom: {
+        name: 'Choose',
+        desc: 'The moments chosen here, whatever your settings say.',
+      },
+      none: {
+        name: 'None',
+        desc: 'What waits for an answer still shows on the Automations page.',
+      },
+    },
+    notifyMoments: {
+      approval: 'A merge waits for my approval',
+      question: 'The agent asks a question',
+      done: 'An execution gave its result (report, review, pull request, ticket or merge)',
+      failed: 'An execution fails',
+      limit: 'The daily limit is reached',
     },
     fields: {
       frequency: 'Frequency',
@@ -1637,6 +1663,7 @@ export const en: typeof fr = {
       ticketMoved: 'A ticket changes column',
       automation: 'An automation needs an approval, merges, fails or reaches its daily limit',
     },
+    notifyHint: 'An automation can have its own choices, which replace these.',
     maxRunsPerUser: 'Agents in parallel per user',
     maxRunsPerUserHint:
       'Within the limit next to it, so that one user does not take the whole queue; 0: no limit per user.',

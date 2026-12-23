@@ -376,6 +376,7 @@ legend {
 .check input {
   width: 18px;
   height: 18px;
+  flex-shrink: 0;
   accent-color: var(--accent);
 }
 .input {

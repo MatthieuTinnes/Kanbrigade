@@ -101,6 +101,8 @@ export function automationTemplate(id: TemplateId, ctx: TemplateContext): Automa
       trigger: { type: 'schedule', timezone: userTimezone() },
       actions: [{ type: 'agent', output: 'report', instructions }],
       ticket: { mode: 'agent', column: waiting?.id ?? '' },
+      // Its report is what the user waits for.
+      notify: { mode: 'custom', on: ['question', 'done', 'failed'] },
     },
     onRequest: {
       trigger: { type: 'comment', accounts: account },

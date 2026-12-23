@@ -152,6 +152,31 @@ test.describe('automations', () => {
     await expect(page.getByRole('heading', { name: 'Outdated dependency' })).toBeVisible()
   })
 
+  test('chooses the notifications of an automation', async ({ page, api }) => {
+    const project = await api.createProject(uniqueName('notify'), GITHUB)
+    await page.goto(`/p/${project.id}/automations/new?template=weeklyAudit`)
+    const notify = page.getByRole('region', { name: 'Notifications' })
+    // The audit tells its end: its report is what the user waits for.
+    await expect(notify.getByRole('radio', { name: /^Choose/ })).toBeChecked()
+    const result = notify.getByRole('checkbox', { name: /^An execution gave its result/ })
+    await expect(result).toBeChecked()
+    await expect(notify.getByRole('checkbox', { name: /approval/ })).toHaveCount(0)
+    await notify.getByRole('checkbox', { name: 'The daily limit is reached' }).check()
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByText('Automation saved')).toBeVisible()
+
+    await page.reload()
+    await expect(notify.getByRole('checkbox', { name: 'The daily limit is reached' })).toBeChecked()
+    await notify.getByRole('radio', { name: /^None/ }).check()
+    await expect(notify.getByRole('checkbox')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByText('Automation saved')).toBeVisible()
+    const rules = await api.get<{ notify: object }[]>(`/projects/${project.id}/automations`)
+    expect(rules).toMatchObject([
+      { notify: { mode: 'none', on: ['question', 'done', 'failed', 'limit'] } },
+    ])
+  })
+
   test('shows among the uses of its agent profile in the settings', async ({ page, api }) => {
     const project = await api.createProject(uniqueName('uses'))
     const name = uniqueName('Weekly look')
