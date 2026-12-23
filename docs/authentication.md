@@ -57,7 +57,7 @@ if the SSO supports the RP-initiated logout), then set:
   instance, git identity and conventions, agent profiles, MCP server catalog, notifications
   (their devices, webhooks and events), and their own skill library. A project's agents (runs and chat) start with its
   owner's, and the notifications of a project go to its owner. The **instance's settings**
-  (agents in parallel, CI polling, server address from the phone) are shared: everyone reads
+  (agents in parallel, CI polling, web address of the application) are shared: everyone reads
   them, only the admins change them (`INSTANCE_SETTING_KEYS`; the settings page shows them
   read-only to the others).
 - **Each user has their own harness and forge accounts**, in their own HOME,

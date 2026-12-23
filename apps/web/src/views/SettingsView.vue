@@ -241,7 +241,7 @@ async function logout() {
         <a href="#forges">{{ $t('settings.forges') }}</a>
         <a href="#git">{{ $t('projectForm.commits') }}</a>
         <a href="#tools">{{ $t('settings.devTools') }}</a>
-        <a href="#mobile">{{ $t('settings.mobile') }}</a>
+        <a href="#web-address">{{ $t('settings.webAddress') }}</a>
         <a href="#notif">{{ $t('settings.notifications') }}</a>
         <a href="#access">{{ $t('settings.access') }}</a>
       </nav>
@@ -530,8 +530,8 @@ async function logout() {
           <ToolInstallList v-bind="devToolInstalls" manage />
         </section>
 
-        <section id="mobile" class="card panel">
-          <h2>{{ $t('settings.mobile') }}</h2>
+        <section id="web-address" class="card panel">
+          <h2>{{ $t('settings.webAddress') }}</h2>
           <div class="field">
             <label for="public-url">{{ $t('settings.publicUrl') }}</label>
             <input

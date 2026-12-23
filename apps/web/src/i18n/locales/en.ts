@@ -1575,7 +1575,7 @@ export const en: typeof fr = {
       'The tools that run the agents. They are installed on demand in the data volume, for everyone; each user logs their own account in, kept in their home folder.',
     forges: 'Forges and CI',
     devTools: 'Development tools',
-    mobile: 'Mobile devices',
+    webAddress: 'Web address',
     notifications: 'Notifications',
     access: 'Access',
     parallelism: 'Agents in parallel',
@@ -1601,9 +1601,9 @@ export const en: typeof fr = {
     devToolsHint:
       'So that the agents install, test and run the projects. mise installs in the data volume the versions of Node, Python, Java… each repository asks for ({files}), without admin rights. The Android SDK (command-line tools, JDK 17) builds Android apps with Gradle. Each one is enabled in the projects that need it, and installs itself with the first one that enables it. Installing the Android SDK, here or from a project, means accepting its {licenses}.',
     licenses: 'licenses',
-    publicUrl: 'Server address from the phone',
+    publicUrl: 'Web address of the application',
     publicUrlHint:
-      'Link of the APK QR code: local network, Tailscale or reverse proxy. Empty: the address of this browser.',
+      'Used in the links Kanbrigade generates: webhook notifications, APK QR code. Local network, Tailscale or reverse proxy address. Empty: the QR code uses the address of this browser and the webhooks have no link.',
     pwaHint:
       'The interface is a PWA: open it on the phone, then "Add to Home Screen". QR code pairing and revocable tokens come with authentication.',
     notifyWhen: 'Notify me when',
@@ -1658,7 +1658,7 @@ export const en: typeof fr = {
   },
   webhooks: {
     title: 'Webhooks',
-    hint: 'The same notifications, sent to Gotify, ntfy, Discord, Slack, Teams, Telegram or any service that takes a JSON request. They link to Kanbrigade when the server address from the phone is set. Their content goes through the service in clear.',
+    hint: 'The same notifications, sent to Gotify, ntfy, Discord, Slack, Teams, Telegram or any service that takes a JSON request. They link to Kanbrigade when the web address of the application is set. Their content goes through the service in clear.',
     empty: 'No webhook receives your notifications.',
     add: 'Add a webhook',
     addTitle: 'New webhook',
@@ -1685,7 +1685,7 @@ export const en: typeof fr = {
     headers: 'HTTP headers',
     body: 'JSON body',
     bodyHint:
-      'Replaced in each notification: {title}, {message} and {url}, the address of the page to open (empty without a server address).',
+      'Replaced in each notification: {title}, {message} and {url}, the address of the page to open (empty without a web address).',
     help: {
       gotify: 'Create an application in Gotify (Apps) and copy its token.',
       ntfy: 'The address of the topic you subscribe to. The access token is only needed for a protected topic; on ntfy.sh, pick a name that cannot be guessed: anyone who knows it reads the messages.',
@@ -1713,7 +1713,7 @@ export const en: typeof fr = {
       built: 'Built on {date}',
       download: 'Download the APK',
       localOnly:
-        'The QR points to {origin}, unreachable from the phone: set the server address in {settings}.',
+        'The QR points to {origin}, unreachable from the phone: set the web address of the application in {settings}.',
     },
     noPr: 'No PR found for this branch.',
     saving: 'saving…',

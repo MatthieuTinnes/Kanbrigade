@@ -1585,7 +1585,7 @@ export const fr = {
       'Les outils qui font tourner les agents. Ils s’installent à la demande dans le volume de données, pour tous ; chacun y connecte son propre compte, gardé dans son dossier personnel.',
     forges: 'Forges et CI',
     devTools: 'Outils de développement',
-    mobile: 'Appareils mobiles',
+    webAddress: 'Adresse web',
     notifications: 'Notifications',
     access: 'Accès',
     parallelism: 'Agents en parallèle',
@@ -1611,9 +1611,9 @@ export const fr = {
     devToolsHint:
       'Pour que les agents installent, testent et lancent les projets. mise installe dans le volume de données les versions de Node, Python, Java… que demande chaque dépôt ({files}), sans droits administrateur. Le SDK Android (command-line tools, JDK 17) sert à construire les applications Android avec Gradle. Chacun s’active dans les projets qui en ont besoin, et s’installe tout seul au premier qui l’active. Installer le SDK Android, ici ou depuis un projet, vaut acceptation de ses {licenses}.',
     licenses: 'licences',
-    publicUrl: 'Adresse du serveur depuis le téléphone',
+    publicUrl: 'Adresse web de l’application',
     publicUrlHint:
-      'Lien du QR code de l’APK : réseau local, Tailscale ou reverse proxy. Vide : l’adresse de ce navigateur.',
+      'Utilisée dans les liens que génère Kanbrigade : notifications des webhooks, QR code de l’APK. Adresse du réseau local, de Tailscale ou du reverse proxy. Vide : le QR code prend l’adresse de ce navigateur et les webhooks n’ont pas de lien.',
     pwaHint:
       'L’interface est une PWA : ouvrez-la sur le téléphone puis « Ajouter à l’écran d’accueil ». L’appairage par QR code et les jetons révocables arrivent avec l’authentification.',
     notifyWhen: 'Me prévenir quand',
@@ -1669,7 +1669,7 @@ export const fr = {
   },
   webhooks: {
     title: 'Webhooks',
-    hint: 'Les mêmes notifications, envoyées à Gotify, ntfy, Discord, Slack, Teams, Telegram ou tout service qui accepte une requête JSON. Elles ouvrent Kanbrigade si l’adresse du serveur depuis le téléphone est renseignée. Leur contenu passe en clair par le service.',
+    hint: 'Les mêmes notifications, envoyées à Gotify, ntfy, Discord, Slack, Teams, Telegram ou tout service qui accepte une requête JSON. Elles ouvrent Kanbrigade si l’adresse web de l’application est renseignée. Leur contenu passe en clair par le service.',
     empty: 'Aucun webhook ne reçoit vos notifications.',
     add: 'Ajouter un webhook',
     addTitle: 'Nouveau webhook',
@@ -1696,7 +1696,7 @@ export const fr = {
     headers: 'En-têtes HTTP',
     body: 'Corps JSON',
     bodyHint:
-      'Remplacés dans chaque notification : {title}, {message} et {url}, l’adresse de la page à ouvrir (vide sans adresse du serveur).',
+      'Remplacés dans chaque notification : {title}, {message} et {url}, l’adresse de la page à ouvrir (vide sans adresse web).',
     help: {
       gotify: 'Créez une application dans Gotify (Apps) et copiez son jeton.',
       ntfy: 'L’adresse du sujet auquel vous êtes abonné. Le jeton d’accès ne sert que pour un sujet protégé ; sur ntfy.sh, choisissez un nom impossible à deviner : quiconque le connaît lit les messages.',
@@ -1724,7 +1724,7 @@ export const fr = {
       built: 'Construit le {date}',
       download: 'Télécharger l’APK',
       localOnly:
-        'Le QR pointe vers {origin}, injoignable depuis le téléphone : renseignez l’adresse du serveur dans {settings}.',
+        'Le QR pointe vers {origin}, injoignable depuis le téléphone : renseignez l’adresse web de l’application dans {settings}.',
     },
     noPr: 'Aucune PR trouvée pour cette branche.',
     saving: 'enregistrement…',
