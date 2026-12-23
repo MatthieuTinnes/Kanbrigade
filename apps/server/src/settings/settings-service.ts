@@ -3,7 +3,6 @@ import {
   DEFAULT_SETTINGS,
   withBuiltinProfiles,
   type AgentProfile,
-  type McpKeyValue,
   type McpServerConfig,
   SECRET_MASK,
   Settings,
@@ -19,6 +18,7 @@ import type { FastifyBaseLogger } from 'fastify'
 import type { Db } from '../db/client.js'
 import { settings as settingsTable, userSettings } from '../db/schema.js'
 import { HttpError } from '../lib/http-error.js'
+import { maskEntries, unmaskEntries } from '../lib/secrets.js'
 
 const SECRET_KEYS = ['githubToken', 'gitlabToken'] as const
 
@@ -169,28 +169,19 @@ function legacyProfiles(agentPrompts: unknown): AgentProfile[] {
   return BUILTIN_PROFILES.map((profile) => ({ ...profile, prompt: prompts[profile.id] ?? '' }))
 }
 
-const mask = (entry: McpKeyValue): McpKeyValue =>
-  entry.value ? { ...entry, value: SECRET_MASK } : entry
-
 /** An MCP server of the catalog with its header and env values masked. */
 export function maskMcpServer(server: McpServerConfig): McpServerConfig {
-  return { ...server, headers: server.headers.map(mask), env: server.env.map(mask) }
+  return { ...server, headers: maskEntries(server.headers), env: maskEntries(server.env) }
 }
 
 /** Header and env values sent back masked keep their stored value (same server, same name). */
 function unmaskServers(servers: McpServerConfig[], stored: McpServerConfig[]): McpServerConfig[] {
   return servers.map((server) => {
     const previous = stored.find((s) => s.name === server.name)
-    const unmask = (entries: McpKeyValue[], old: McpKeyValue[] = []) =>
-      entries.map((entry) =>
-        entry.value === SECRET_MASK
-          ? { ...entry, value: old.find((o) => o.name === entry.name)?.value ?? '' }
-          : entry,
-      )
     return {
       ...server,
-      headers: unmask(server.headers, previous?.headers),
-      env: unmask(server.env, previous?.env),
+      headers: unmaskEntries(server.headers, previous?.headers),
+      env: unmaskEntries(server.env, previous?.env),
     }
   })
 }

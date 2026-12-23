@@ -1,4 +1,4 @@
-import type { Settings } from '@kanbrigade/shared'
+import type { NotificationWebhook, Settings } from '@kanbrigade/shared'
 import { expect, test, uniqueName } from './fixtures.js'
 
 test.describe('application settings', () => {
@@ -70,6 +70,105 @@ test.describe('application settings', () => {
     await expect
       .poll(async () => (await api.get<Settings>('/settings')).mcpServers.map((s) => s.name))
       .not.toContain(name)
+  })
+
+  test('adds, edits and deletes a notification webhook', async ({ page, api }) => {
+    const name = uniqueName('hook')
+    const names = async () =>
+      (await api.get<NotificationWebhook[]>('/notification-webhooks')).map((w) => w.name)
+    await page.goto('/settings#notif')
+    await page.getByRole('button', { name: 'Add a webhook' }).click()
+    const dialog = page.getByRole('dialog', { name: 'New webhook' })
+    await dialog.getByRole('combobox', { name: 'Service' }).selectOption('discord')
+    await dialog.getByRole('textbox', { name: 'Name' }).fill(name)
+    await dialog
+      .getByRole('textbox', { name: 'Webhook URL' })
+      .fill('https://discord.com/api/webhooks/12/s3cret')
+    await dialog.getByRole('button', { name: 'Add a webhook' }).click()
+    await expect(dialog).toBeHidden()
+    const webhook = page.getByRole('listitem').filter({ hasText: name })
+    await expect(webhook).toContainText('https://discord.com/api/webhooks/12/••••••••')
+
+    await webhook.getByRole('button', { name: 'Edit' }).click()
+    const edit = page.getByRole('dialog', { name: 'Edit the webhook' })
+    await edit.getByRole('textbox', { name: 'Name' }).fill(`${name} bis`)
+    await edit.getByRole('button', { name: 'Save' }).click()
+    await expect(edit).toBeHidden()
+    await expect.poll(names).toContain(`${name} bis`)
+
+    await webhook.getByRole('button', { name: 'Delete' }).click()
+    const confirm = page.getByRole('alertdialog', { name: `Delete ${name} bis?` })
+    await confirm.getByRole('button', { name: 'Delete' }).click()
+    await expect(confirm).toBeHidden()
+    await expect.poll(names).not.toContain(`${name} bis`)
+  })
+
+  test('adds a custom webhook with its headers and body', async ({ page, api }) => {
+    const name = uniqueName('custom')
+    const find = async () =>
+      (await api.get<NotificationWebhook[]>('/notification-webhooks')).find((w) => w.name === name)
+    await page.goto('/settings#notif')
+    await page.getByRole('button', { name: 'Add a webhook' }).click()
+    const dialog = page.getByRole('dialog', { name: 'New webhook' })
+    await dialog.getByRole('combobox', { name: 'Service' }).selectOption('custom')
+    await dialog.getByRole('textbox', { name: 'Name (optional)' }).fill(name)
+    await dialog.getByRole('textbox', { name: 'Address' }).fill('https://hooks.example.com/s3cret')
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('X-Key')
+    await dialog.getByLabel('Value').fill('s3cret')
+    const body = dialog.getByRole('textbox', { name: 'JSON body' })
+    await expect(body).toHaveValue(/"title": "{{title}}"/)
+    await body.fill('{"text": {{message}}}')
+    await dialog.getByRole('button', { name: 'Add a webhook' }).click()
+    await expect(dialog.getByRole('alert')).toHaveText('The body must be a valid JSON object')
+    await body.fill('{"text": "{{message}}"}')
+    await dialog.getByRole('button', { name: 'Add a webhook' }).click()
+    await expect(dialog).toBeHidden()
+    const webhook = page.getByRole('listitem').filter({ hasText: name })
+    await expect(webhook).toContainText('https://hooks.example.com/••••••••')
+    expect(await find()).toMatchObject({
+      headers: [{ name: 'X-Key', value: '••••••••' }],
+      body: '{"text": "{{message}}"}',
+    })
+
+    await webhook.getByRole('button', { name: 'Delete' }).click()
+    const confirm = page.getByRole('alertdialog', { name: `Delete ${name}?` })
+    await confirm.getByRole('button', { name: 'Delete' }).click()
+    await expect.poll(find).toBeUndefined()
+  })
+
+  test('adds a Telegram chat, without an address to type', async ({ page, api }) => {
+    const name = uniqueName('telegram')
+    const find = async () =>
+      (await api.get<NotificationWebhook[]>('/notification-webhooks')).find((w) => w.name === name)
+    await page.goto('/settings#notif')
+    await page.getByRole('button', { name: 'Add a webhook' }).click()
+    const dialog = page.getByRole('dialog', { name: 'New webhook' })
+    const service = dialog.getByRole('combobox', { name: 'Service' })
+    await expect(service.getByRole('option')).toHaveText([
+      'Gotify',
+      'ntfy',
+      'Discord',
+      'Slack',
+      'Microsoft Teams',
+      'Telegram',
+      'Custom',
+    ])
+    await service.selectOption('telegram')
+    await expect(dialog.getByRole('textbox', { name: /URL|address/i })).toHaveCount(0)
+    await dialog.getByRole('textbox', { name: 'Name' }).fill(name)
+    await dialog.getByLabel('Bot token').fill('12:s3cret')
+    await dialog.getByRole('textbox', { name: 'Chat ID' }).fill('-10042')
+    await dialog.getByRole('button', { name: 'Add a webhook' }).click()
+    await expect(dialog).toBeHidden()
+    const webhook = page.getByRole('listitem').filter({ hasText: name })
+    await expect(webhook).toContainText('-10042')
+    expect(await find()).toMatchObject({ url: 'https://api.telegram.org', token: '••••••••' })
+
+    await webhook.getByRole('button', { name: 'Delete' }).click()
+    const confirm = page.getByRole('alertdialog', { name: `Delete ${name}?` })
+    await confirm.getByRole('button', { name: 'Delete' }).click()
+    await expect.poll(find).toBeUndefined()
   })
 
   test('creates and deletes a skill', async ({ page, api }) => {

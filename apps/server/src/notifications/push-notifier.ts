@@ -6,11 +6,16 @@ import type { ProjectService } from '../projects/project-service.js'
 import type { SettingsService } from '../settings/settings-service.js'
 import type { TicketService } from '../tickets/ticket-service.js'
 import { eventMessage, moveMessage } from './messages.js'
-import type { PushService } from './push-service.js'
+
+/** Where the notifications of a user go: their devices, their webhooks. */
+export interface NotificationChannel {
+  notify(userId: string, message: PushMessage): Promise<unknown>
+}
 
 /**
- * Turns the platform's events into Web Push notifications: each goes to the devices of the
- * owner of the event's project, if their settings (`notifyOn`) ask for it, in their language.
+ * Turns the platform's events into notifications: each goes to the devices (Web Push) and the
+ * webhooks of the owner of the event's project, if their settings (`notifyOn`) ask for it, in
+ * their language.
  */
 export class PushNotifier {
   constructor(
@@ -18,7 +23,7 @@ export class PushNotifier {
     tickets: TicketService,
     private readonly projects: ProjectService,
     private readonly settings: SettingsService,
-    private readonly push: PushService,
+    private readonly channels: NotificationChannel[],
     private readonly audience: AudienceLookups,
     private readonly log: FastifyBaseLogger,
   ) {
@@ -40,8 +45,10 @@ export class PushNotifier {
 
   #send(userId: string, message: PushMessage | undefined) {
     if (!message) return
-    this.push.notify(userId, message).catch((error: unknown) => {
-      this.log.warn({ err: error }, 'Web Push notifications not sent')
-    })
+    for (const channel of this.channels) {
+      channel.notify(userId, message).catch((error: unknown) => {
+        this.log.warn({ err: error }, 'notifications not sent')
+      })
+    }
   }
 }

@@ -19,6 +19,7 @@ import AgentProfilesEditor from '@/components/AgentProfilesEditor.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import EffortSelect from '@/components/EffortSelect.vue'
 import McpServersFields from '@/components/McpServersFields.vue'
+import NotificationWebhooks from '@/components/NotificationWebhooks.vue'
 import PushDevices from '@/components/PushDevices.vue'
 import SkillLibrary from '@/components/SkillLibrary.vue'
 import ToolInstallList from '@/components/ToolInstallList.vue'
@@ -552,6 +553,7 @@ async function logout() {
         <section id="notif" class="card panel">
           <h2>{{ $t('settings.notifications') }}</h2>
           <PushDevices />
+          <NotificationWebhooks />
           <fieldset>
             <legend>{{ $t('settings.notifyWhen') }}</legend>
             <label v-for="key in NOTIFY_KEYS" :key="key" class="check">

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { McpKeyValue } from '@kanbrigade/shared'
 
-/** Headers or environment variables of an MCP server: the values are secrets. */
+/** Headers of a webhook, or headers or variables of an MCP server: the values are secrets. */
 defineProps<{ idPrefix: string; legend: string; namePlaceholder: string }>()
 const entries = defineModel<McpKeyValue[]>({ required: true })
 

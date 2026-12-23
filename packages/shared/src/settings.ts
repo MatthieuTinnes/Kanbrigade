@@ -37,7 +37,7 @@ export const Settings = z.object({
   agentProfiles: AgentProfiles,
   /** External MCP servers the projects can give their agents; header and env values are secrets. */
   mcpServers: McpServerCatalog,
-  /** Events pushed to the user's devices (Web Push). */
+  /** Events sent to the user's devices (Web Push) and webhooks. */
   notifyOn: NotifyOn,
   /**
    * Server address as seen from the phone (local network, Tailscale…):

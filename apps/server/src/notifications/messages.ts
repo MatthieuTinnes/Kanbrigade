@@ -17,6 +17,7 @@ type Texts = {
   reviewDone: string
   automation: Record<AutomationNotice, string>
   test: { title: string; body: string }
+  webhookTest: string
 }
 
 const TEXTS: Record<Locale, Texts> = {
@@ -37,6 +38,7 @@ const TEXTS: Record<Locale, Texts> = {
       title: 'Kanbrigade',
       body: 'Les notifications arrivent bien sur cet appareil.',
     },
+    webhookTest: 'Les notifications arrivent bien sur ce service.',
   },
   en: {
     question: (role) => `question from the ${role} agent`,
@@ -55,6 +57,7 @@ const TEXTS: Record<Locale, Texts> = {
       title: 'Kanbrigade',
       body: 'Notifications reach this device.',
     },
+    webhookTest: 'Notifications reach this service.',
   },
 }
 
@@ -75,7 +78,7 @@ function runPlace(
   return { name, url: `/runs/${item.runId}` }
 }
 
-/** The message a user's devices get for an event, or undefined if they don't want it. */
+/** The message a user's devices and webhooks get for an event, or undefined if they don't want it. */
 export function eventMessage(event: ServerEvent, settings: Settings): PushMessage | undefined {
   const on = settings.notifyOn
   const text = TEXTS[settings.language]
@@ -158,4 +161,8 @@ export function moveMessage(
 
 export function testMessage(locale: Locale): PushMessage {
   return { ...TEXTS[locale].test, url: '/settings#notif', tag: 'test' }
+}
+
+export function webhookTestMessage(locale: Locale): PushMessage {
+  return { ...testMessage(locale), body: TEXTS[locale].webhookTest }
 }

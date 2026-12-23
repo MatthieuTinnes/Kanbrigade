@@ -33,6 +33,7 @@ import {
   SystemReport,
   LoginSession,
   LogoutResult,
+  NotificationWebhook,
   ProjectSummary,
   Project,
   PublicSettings,
@@ -58,6 +59,7 @@ import {
   type GitSkillsBody,
   type ImportGitSkillsBody,
   type HarnessId,
+  type NotificationWebhookBody,
   type SendChatMessageBody,
   type UpdateConversationBody,
   type StartRunBody,
@@ -326,6 +328,17 @@ export const api = {
   removePushDevice: (id: string) =>
     request(z.null(), `/push/devices/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   testPush: () => request(PushTestResult, '/push/test', { method: 'POST' }),
+
+  // Webhooks (Gotify, ntfy, Slack… or custom) that receive the user's notifications
+  webhooks: () => request(z.array(NotificationWebhook), '/notification-webhooks'),
+  addWebhook: (body: NotificationWebhookBody) =>
+    request(NotificationWebhook, '/notification-webhooks', json('POST', body)),
+  updateWebhook: (id: string, body: NotificationWebhookBody) =>
+    request(NotificationWebhook, `/notification-webhooks/${id}`, json('PUT', body)),
+  removeWebhook: (id: string) =>
+    request(z.null(), `/notification-webhooks/${id}`, { method: 'DELETE' }),
+  testWebhook: (id: string) =>
+    request(z.null(), `/notification-webhooks/${id}/test`, { method: 'POST' }),
 
   // Forge CLIs (gh, glab)
   listForgeClis: () => request(z.array(ForgeCli), '/forge-clis'),

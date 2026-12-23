@@ -82,8 +82,10 @@ cross-site and security-header guards (`browser-guards.ts`); `accounts/` gives e
 processes their HOME and credentials; `browser/` drives the previews' Chromium.
 
 Services publish changes on `EventBus` (`events/event-bus.ts`), which `/ws` relays to the browser
-and `PushNotifier` (`notifications/`) turns into Web Push notifications to the project owner's
-devices (`push_subscriptions`; the service worker is `apps/web/src/sw/sw.ts`). When adding state the UI shows, emit an event and
+and `PushNotifier` (`notifications/`) turns into notifications to the project owner: Web Push to
+their devices (`push_subscriptions`; the service worker is `apps/web/src/sw/sw.ts`) and their
+Gotify, ntfy, Discord, Slack, Teams, Telegram or custom webhooks (`notification_webhooks`; `webhook-request.ts` holds the
+format of each service). When adding state the UI shows, emit an event and
 handle it in `useServerEvents`.
 
 ### Data

@@ -132,6 +132,8 @@ describe('PushNotifier', () => {
   let events: EventBus
   let settings: SettingsService
   let sender: FakeSender
+  /** What the other channel (the webhooks) is given. */
+  let relayed: [string, string][]
   let moved: (projectId: string, ticket: Ticket, previous: Ticket | undefined) => void
   const owners: Record<string, string> = { p1: DEFAULT_USER_ID }
 
@@ -164,7 +166,12 @@ describe('PushNotifier', () => {
       projectOfRun: () => undefined,
       projectOfConversation: () => undefined,
     }
-    new PushNotifier(events, tickets, projects, settings, push, audience, silent)
+    relayed = []
+    const webhooks = {
+      notify: async (userId: string, message: PushMessage) =>
+        void relayed.push([userId, message.title]),
+    }
+    new PushNotifier(events, tickets, projects, settings, [push, webhooks], audience, silent)
   })
 
   const flush = () => new Promise((r) => setTimeout(r, 10))
@@ -184,7 +191,7 @@ describe('PushNotifier', () => {
     createdAt: new Date().toISOString(),
   })
 
-  it('sends a question to the project owner’s devices, opening the ticket', async () => {
+  it('sends a question to the project owner’s devices and webhooks, opening the ticket', async () => {
     events.publish({ type: 'agent.question', question: question('spec') })
     await flush()
     expect(sender.sent).toEqual([
@@ -198,6 +205,7 @@ describe('PushNotifier', () => {
         },
       },
     ])
+    expect(relayed).toEqual([[DEFAULT_USER_ID, '#7 · question from the Spec agent']])
   })
 
   it('tells what an automation needs or did, and where a run without a ticket is', async () => {
